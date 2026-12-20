@@ -1,0 +1,11 @@
+pass-through:
+  lanterns: true
+
+swinging-bells:
+  ring: true
+  pass-through: true
+
+swinging-chains:
+  pass-through: true
+
+debug: false

@@ -1,0 +1,11 @@
+{
+    "split":  "B-243d-1",
+    "checkedAt":  "2026-12-20T10:33:33.2513767Z",
+    "originalLoader":  "fabric-loader-0.19.3.jar",
+    "targetLoader":  "fabric-loader-0.19.5.jar",
+    "addModsDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d1-work\\20261220-193204\\add-mods-7",
+    "exitCode":  null,
+    "fabricLanguageKotlinRequiresLoader0195":  true,
+    "resolutionErrorObserved":  true,
+    "log":  "loader-0.19.3-probe.log"
+}

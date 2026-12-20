@@ -1,0 +1,12 @@
+OK paper swinginglanterns swinginglanterns-paper-1.0.1.jar size=26111
+OK paper better-boat-movement better-boat-movement-3.2.0-26.1+paper.jar size=92780
+OK paper legacyfreecam legacyfreecam-paper-2.0.0.jar size=64487
+OK paper notenoughglints NotEnoughGlints-1.5.51-mc26.2-Paper.jar size=22125
+OK fabric sodium sodium-fabric-0.9.4+mc26.2.jar size=1919209
+OK fabric yet-another-config-lib-v3 yet_another_config_lib_v3-3.9.12+26.2-fabric.jar size=1127050
+OK fabric fabric-language-kotlin fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar size=8344584
+OK fabric swinginglanterns swinginglanterns-fabric-26.2-2.1.3.jar size=1932263
+OK fabric better-boat-movement better-boat-movement-3.2.0-26.1+fabric.jar size=381075
+OK fabric legacyfreecam legacyfreecam-fabric-2.0.0+mc26.2.jar size=1632594
+OK fabric not-enough-glints NotEnoughGlints-1.5.5-mc26.2-Fabric.jar size=1937452
+PASS paperArtifacts=4 runtimeSupport=0 fabricArtifacts=7 totalVerified=11 split=B-243d-1 verifyOnly=True

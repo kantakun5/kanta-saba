@@ -1,0 +1,20 @@
+[PASS] ps-scripts-pure-ascii -- test-b243d1-configs.ps1 nonAsciiBytes=0; verify-b243d1-client-mods.ps1 nonAsciiBytes=0
+[PASS] ps-scripts-no-bom -- test-b243d1-configs.ps1 hasBom=False; verify-b243d1-client-mods.ps1 hasBom=False
+[PASS] ps-scripts-parse-0-errors -- test-b243d1-configs.ps1 parseErrors=0; verify-b243d1-client-mods.ps1 parseErrors=0
+[PASS] probe-files-pure-ascii-no-bom -- checked=2; B243d1ClientProbeMod.java nonAsciiBytes=0 hasBom=False; fabric.mod.json nonAsciiBytes=0 hasBom=False
+[PASS] b243d1-config-files-exact-5 -- files=BetterBoatMovement/better-boat-movement.json,LegacyFreecam/policy.properties,NotEnoughGlints/config.yml,NotEnoughGlints/not_enough_glints_datapack-custom.zip,SwingingLanterns/config.yml
+[PASS] b243d1-config-text-no-bom -- SwingingLanterns/config.yml bom=False; LegacyFreecam/policy.properties bom=False; BetterBoatMovement/better-boat-movement.json bom=False; NotEnoughGlints/config.yml bom=False
+[PASS] swinginglanterns-config-values -- lanternsTrue=True ringTrue=True passThroughTrue=True debugFalse=True
+[PASS] legacyfreecam-policy-java-probe -- exit=0 output: maxDistance=64.0; maxSpeed=2.0; allowsTRIPOD=true; allowsPLAYER_CONTROL=false; allowsDISABLE_ON_DAMAGE=true; allowsNOCLIP=false; allowsINTERACTION=false; allowsFULL_BRIGHT=false; allowsHIDE_SUBMERSION_FOG=false; allowsUNLOADED_CHUNKS=false; LEGACY_PASS=true
+[PASS] bbm-json-ps-parse -- version=7 stepHeight=0.6 playerEjectTicks=200 onlyForPlayers=True allowJumpKeybind=True keybindJumpHeightMultiplier=1.2 onlyKeybindJumpOnGroundOrWater=True
+[PASS] bbm-java-deserialize-probe -- exit=0 output: version=7; stepHeight=0.6; playerEjectTicks=200.0; allowJumpKeybind=true; keybindJumpHeightMultiplier=1.2; onlyKeybindJumpOnGroundOrWater=true; BBM_PASS=true
+[PASS] notenoughglints-config-values -- autoSelectPacksFalse=True skipIfFabricModTrue=True requiredFalse=True idNotEnoughGlints=True
+[PASS] notenoughglints-datapack-zip -- entries=2724 missingRequired= electricEntries=0 trimJsonValid=True trimValuesCount=17 trimHasNetherStar=False netherStarJsonFiles=0
+[PASS] workroot-remove-guard-negative -- threw=True stillExistsAfterRefusal=True emptyFolderCleaned=True detail=REFUSAL: cleanup path is not strictly under C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-tests : C:\Users\12100f\AppData\Local\Temp\bd653739d74e4aaeaf7d53b78975d58e
+[PASS] verify-negative-evidence-nonempty-exit2 -- exit=2 filesAfter=1 refusal=True
+[PASS] verify-negative-slot1-refusal -- exit=2 refusal=True evidenceCreated=False
+[PASS] verify-negative-production-refusal -- exit=2 refusal=True evidenceCreated=False
+[PASS] verify-negative-beta-refusal -- exit=2 refusal=True evidenceCreated=False
+[PASS] verify-negative-botuser-refusal -- exit=2 refusal=True evidenceCreated=False whitelist=fugubot1,fugubot2,fugubot3
+[PASS] protection-boundary-git-diff -- exit=0 changedFiles=1 forbiddenHits=0 hits=
+B243D1 self-test total=19 passed=19 failed=0 pass=True

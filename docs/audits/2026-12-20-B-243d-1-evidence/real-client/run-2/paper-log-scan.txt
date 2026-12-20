@@ -1,0 +1,3 @@
+fuguErrorCount=0
+glintsNote=[19:35:28] [Server thread/INFO]: [NotEnoughGlints] Skipping resource pack for fugubot1 (Fabric NotEnoughGlints mod detected).
+companionAcceptSeen=True

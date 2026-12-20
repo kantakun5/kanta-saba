@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "fugu_b243d1_probe",
+  "version": "1.0.0",
+  "name": "Fugu B-243d-1 Isolated Probe",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.fugu.b243d1probe.B243d1ClientProbeMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.2",
+    "fugu-companion": "*"
+  }
+}

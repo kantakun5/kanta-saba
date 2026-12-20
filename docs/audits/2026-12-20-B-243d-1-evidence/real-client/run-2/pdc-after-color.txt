@@ -1,0 +1,3 @@
+unbreaking_query=fugubot1 has the following entity data: 2048
+max_damage_query=fugubot1 has the following entity data: 3198489
+item_model_query=fugubot1 has the following entity data: "minecraft:diamondtools/sword/cyan_diamond_sword"

@@ -1,0 +1,37 @@
+{
+  "pass": true,
+  "status": "PASS",
+  "error": null,
+  "user": "fugubot1",
+  "phase": "FINISH",
+  "startedAtMs": 1797762852423,
+  "finishedAtMs": 1797762883955,
+  "elapsedMs": 31532,
+  "loadedMods": {"fabricloader": "0.19.5", "fugu-companion": "0.1.6-S9", "sodium": "0.9.4+mc26.2", "yet_another_config_lib_v3": "3.9.12+26.2-fabric", "fabric-language-kotlin": "1.14.4+kotlin.2.5.0", "swinginglanterns": "26.2-2.1.3", "bbm": "3.2.0-26.1+fabric", "legacyfreecam": "2.0.0", "not_enough_glints": "1.5.5"},
+  "freecamModLoaded": false,
+  "freecamPolicy": {
+    "verified": true,
+    "maxDistance": 64.0,
+    "maxSpeed": 2.0,
+    "tripod": true,
+    "playerControl": false,
+    "disableOnDamage": true,
+    "noclip": false,
+    "interaction": false,
+    "fullBright": false,
+    "hideSubmersionFog": false,
+    "unloadedChunks": false,
+    "summary": "maxDistance=64.0 maxSpeed=2.0 TRIPOD=true PLAYER_CONTROL=false DISABLE_ON_DAMAGE=true NOCLIP=false INTERACTION=false FULL_BRIGHT=false HIDE_SUBMERSION_FOG=false UNLOADED_CHUNKS=false"
+  },
+  "bbmRemoteConfig": {
+    "verified": true,
+    "stepHeight": 0.6,
+    "allowJumpKeybind": true,
+    "keybindJumpHeightMultiplier": 1.2,
+    "onlyKeybindJumpOnGroundOrWater": true,
+    "summary": "stepHeight=0.6 allowJumpKeybind=true keybindJumpHeightMultiplier=1.2 onlyKeybindJumpOnGroundOrWater=true"
+  },
+  "smithingChecks": {"rainbowLocked": true, "cyanPreview": true, "removeKeepsUnbreaking": true},
+  "screenshots": ["01-world-hud-lanterns.png", "02-hub-menu-stone-ui.png", "03-companion-fishing-screen.png", "04-chat-emoji-ui.png", "05-freecam-active-64m-policy.png", "06-better-boat-step-climb.png", "07-smithing-rainbow-locked.png", "08-smithing-cyan-glint-preview.png", "09-colored-and-rainbow-glint-inhand.png"],
+  "steps": ["join-life-reset", "freecam-policy-verified", "bbm-remote-verified", "client-ready", "01-world-hud-lanterns", "hub-menu-companion-opened", "02-hub-menu-stone-ui", "03-companion-fishing-screen", "04-chat-emoji-ui", "05-freecam-active-64m-policy", "freecam-toggle-off", "boat-mount-request", "boat-step-climb", "06-better-boat-step-climb", "smithing-place-rainbow", "07-smithing-rainbow-locked", "smithing-place-cyan", "08-smithing-cyan-glint-preview", "smithing-take-close", "09-colored-and-rainbow-glint-inhand", "smithing-place-remove", "smithing-remove-result-checked", "smithing-remove-take-close", "smithing-remove-color"]
+}

@@ -1,0 +1,25 @@
+{
+  "version": 7,
+  "config": {
+    "stepHeight": 0.6,
+    "playerEjectTicks": 200.0,
+    "boosting": {
+      "boostStates": [
+        "ON_LAND",
+        "IN_WATER",
+        "UNDER_FLOWING_WATER",
+        "UNDER_WATER"
+      ],
+      "allowedSupportingBlocks": [],
+      "allowedCollidingBlocks": [],
+      "onlyForPlayers": true,
+      "extraCollisionDetectionRange": 0.5,
+      "heightTolerance": 0.25
+    },
+    "keybind": {
+      "allowJumpKeybind": true,
+      "keybindJumpHeightMultiplier": 1.2,
+      "onlyKeybindJumpOnGroundOrWater": true
+    }
+  }
+}
