@@ -15,6 +15,16 @@ public final class SkillPointService {
         this.xpStore = xpStore;
     }
 
+    /** B-305: true when the backing lifetime-XP store was attempted and failed strict load. */
+    public boolean isBackingStoreDegraded() {
+        return xpStore != null && xpStore.isDegraded();
+    }
+
+    /** B-305: lazily loads (once) and reports whether the backing store is healthy. */
+    public boolean ensureBackingStoreHealthy() {
+        return xpStore == null || xpStore.ensureHealthy();
+    }
+
     public int totalSpEarned(UUID playerId) {
         long xp = xpStore.get(playerId);
         int sp = 0;

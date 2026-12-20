@@ -1,0 +1,3 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=8 paperActive=8 runtimeSupport=0 fabricTarget=0 baselineAvailable=True priorAvailable=True failures=0 warnings=1 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=B-243c-e1
+WARN Active paper plugins with no commands in descriptor (programmatic/Brigadier registration cannot be checked statically): lib-5555ff, sleep, FarmAssistReboot, cutter, leash-fences, custom-breed-cooldown, bigger-stack-size, NoLocatorBar
+JSON_OUT docs\audits\2026-12-20-B-243c-e0-evidence\static-matrix\B-243c-e1-cond.json

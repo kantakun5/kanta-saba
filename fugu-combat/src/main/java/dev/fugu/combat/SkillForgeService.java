@@ -12,6 +12,7 @@ import dev.fugu.combat.core.StatKey;
 import dev.fugu.combat.core.StatRoll;
 import dev.fugu.combat.core.StoredSkill;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Proof economy + skill leveling/evolution/forge across virtual storage and legacy inventory slots. */
 public final class SkillForgeService {
+    static final String STORE_DEGRADED_MESSAGE = "戦闘データの読み込み異常により保護中のため操作できません";
+
+    static final String STORE_SAVE_FAILED_MESSAGE = "戦闘データの保存に失敗したため操作を取り消しました";
+
     public record Result(boolean ok, String message) {}
 
     public record BulkDismantleResult(boolean ok, int count, int proofsGained, String message) {}
@@ -56,6 +61,9 @@ public final class SkillForgeService {
     }
 
     public void setProofs(Player player, int amount) {
+        if (player == null || !store.ensureHealthy()) {
+            return;
+        }
         CombatPlayer data = store.getOrCreate(player);
         data.proofs(amount);
         store.save(data);
@@ -81,6 +89,9 @@ public final class SkillForgeService {
     }
 
     public Result toggleLockByUid(Player player, String uid) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -96,6 +107,9 @@ public final class SkillForgeService {
     }
 
     public Result dismantleByUid(Player player, String uid) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -121,6 +135,9 @@ public final class SkillForgeService {
     }
 
     public Result upgradeByUid(Player player, String uid) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -165,6 +182,9 @@ public final class SkillForgeService {
     }
 
     public Result evolveByUid(Player player, String uid) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -229,6 +249,9 @@ public final class SkillForgeService {
     }
 
     public BulkDismantleResult bulkDismantle(Player player, Rarity maxRarity) {
+        if (!store.ensureHealthy()) {
+            return new BulkDismantleResult(false, 0, 0, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || maxRarity == null) {
             return new BulkDismantleResult(false, 0, 0, "対象が見つかりません");
         }
@@ -263,6 +286,9 @@ public final class SkillForgeService {
 
     public Result rerollStatByUid(
             Player player, String uid, int statIndex, RandomGenerator rng) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -353,6 +379,9 @@ public final class SkillForgeService {
     }
 
     public Result promoteRarityByUid(Player player, String uid, RandomGenerator rng) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null || uid == null || uid.isBlank()) {
             return new Result(false, "スキルが見つかりません");
         }
@@ -415,6 +444,9 @@ public final class SkillForgeService {
     }
 
     public Result craftEpicUlt(Player player, RandomGenerator rng) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         if (player == null) {
             return new Result(false, "プレイヤーが見つかりません");
         }
@@ -512,6 +544,9 @@ public final class SkillForgeService {
     }
 
     public Result dismantle(Player player, int slot) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         Optional<SkillItem> optional = readAt(player, slot);
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
@@ -524,12 +559,66 @@ public final class SkillForgeService {
         SkillItem item = optional.get();
         int gain = SkillForgeRules.proofsFor(item.rarity());
         String name = displayName(item);
-        player.getInventory().setItem(slot, null);
         CombatPlayer data = store.getOrCreate(player);
+        int prevProofs = data.proofs();
+        data.ensureLoadout();
+        List<String> prevLoadout = new ArrayList<>(data.loadout());
+        List<String> prevLoadoutUids = new ArrayList<>(data.loadoutUids());
+        Map<CombatJob, List<String>> prevJobLoadouts = new EnumMap<>(CombatJob.class);
+        Map<CombatJob, List<String>> prevJobLoadoutUids = new EnumMap<>(CombatJob.class);
+        for (CombatJob job : CombatJob.values()) {
+            List<String> savedSkills = data.jobLoadouts().get(job);
+            if (savedSkills != null) {
+                prevJobLoadouts.put(job, new ArrayList<>(savedSkills));
+            }
+            List<String> savedUids = data.jobLoadoutUids().get(job);
+            if (savedUids != null) {
+                prevJobLoadoutUids.put(job, new ArrayList<>(savedUids));
+            }
+        }
+        StoredSkill replacement = data.bestSkill(item.skillId());
+        boolean hasVirtualReplacement = replacement != null;
+        boolean hasOtherPaper = false;
+        if (items != null && player.getInventory() != null) {
+            for (int s = 0; s < 36 && !hasOtherPaper; s++) {
+                if (s == slot) {
+                    continue;
+                }
+                ItemStack other = player.getInventory().getItem(s);
+                if (other != null
+                        && items.read(other)
+                                .map(SkillItem::skillId)
+                                .filter(item.skillId()::equals)
+                                .isPresent()) {
+                    hasOtherPaper = true;
+                }
+            }
+        }
+        boolean stillOwnsOther = hasVirtualReplacement || hasOtherPaper;
+        cleanupLoadoutAfterSlotDismantle(
+                data,
+                item.skillId(),
+                stillOwnsOther,
+                hasVirtualReplacement ? replacement.uid() : "",
+                hasVirtualReplacement);
         data.addProofs(gain);
-        cleanupAfterDismantle(player, data, null, item.skillId());
-        applyPassives(player);
         store.save(data);
+        if (!store.trySaveAll()) {
+            data.proofs(prevProofs);
+            data.ensureLoadout();
+            for (int i = 0; i < Math.min(6, prevLoadout.size()); i++) {
+                String prevUid = i < prevLoadoutUids.size() ? prevLoadoutUids.get(i) : "";
+                data.setLoadoutBinding(i, prevLoadout.get(i), prevUid);
+            }
+            for (Map.Entry<CombatJob, List<String>> entry : prevJobLoadouts.entrySet()) {
+                List<String> prevUids =
+                        prevJobLoadoutUids.getOrDefault(entry.getKey(), List.of());
+                data.putJobLoadout(entry.getKey(), entry.getValue(), prevUids);
+            }
+            return new Result(false, STORE_SAVE_FAILED_MESSAGE);
+        }
+        player.getInventory().setItem(slot, null);
+        applyPassives(player);
         return new Result(
                 true,
                 "分解: "
@@ -542,6 +631,9 @@ public final class SkillForgeService {
     }
 
     public Result upgrade(Player player, int slot) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         Optional<SkillItem> optional = readAt(player, slot);
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
@@ -576,10 +668,15 @@ public final class SkillForgeService {
         }
         CombatEnchantGuard.preserveExternalState(
                 raw, stack, SkillItemFactory.legacySkillLorePlainLines(item));
-        player.getInventory().setItem(slot, stack);
-        data.proofs(data.proofs() - cost);
-        applyPassives(player);
+        int prevProofs = data.proofs();
+        data.proofs(prevProofs - cost);
         store.save(data);
+        if (!store.trySaveAll()) {
+            data.proofs(prevProofs);
+            return new Result(false, STORE_SAVE_FAILED_MESSAGE);
+        }
+        player.getInventory().setItem(slot, stack);
+        applyPassives(player);
         return new Result(
                 true,
                 "強化: "
@@ -594,6 +691,9 @@ public final class SkillForgeService {
     }
 
     public Result evolve(Player player, int slot) {
+        if (!store.ensureHealthy()) {
+            return new Result(false, STORE_DEGRADED_MESSAGE);
+        }
         Optional<SkillItem> optional = readAt(player, slot);
         if (optional.isEmpty()) {
             return new Result(false, "スキルアイテムがありません");
@@ -633,10 +733,15 @@ public final class SkillForgeService {
         }
         CombatEnchantGuard.preserveExternalState(
                 raw, stack, SkillItemFactory.legacySkillLorePlainLines(item));
-        player.getInventory().setItem(slot, stack);
-        data.proofs(data.proofs() - SkillForgeRules.EVOLUTION_COST);
-        applyPassives(player);
+        int prevProofs = data.proofs();
+        data.proofs(prevProofs - SkillForgeRules.EVOLUTION_COST);
         store.save(data);
+        if (!store.trySaveAll()) {
+            data.proofs(prevProofs);
+            return new Result(false, STORE_SAVE_FAILED_MESSAGE);
+        }
+        player.getInventory().setItem(slot, stack);
+        applyPassives(player);
         return new Result(
                 true,
                 "進化: "
@@ -682,6 +787,66 @@ public final class SkillForgeService {
         }
         SkillDefinition definition = CombatSkills.byId(item.skillId()).orElse(null);
         return definition == null ? item.skillId() : definition.name();
+    }
+
+    private static void cleanupLoadoutAfterSlotDismantle(
+            CombatPlayer data,
+            String skillId,
+            boolean stillOwnsOther,
+            String replacementUid,
+            boolean hasVirtualReplacement) {
+        data.ensureLoadout();
+        for (int s = 0; s < 6; s++) {
+            String equippedId = data.loadout().get(s);
+            if (!stillOwnsOther && skillId.equals(equippedId)) {
+                data.setLoadoutBinding(s, "", "");
+                continue;
+            }
+            if (hasVirtualReplacement && skillId.equals(equippedId)) {
+                data.setLoadoutUid(s, replacementUid);
+            }
+        }
+        for (CombatJob job : CombatJob.values()) {
+            List<String> savedSkills = data.jobLoadouts().get(job);
+            List<String> savedUids = data.jobLoadoutUids().get(job);
+            if (savedSkills == null && savedUids == null) {
+                continue;
+            }
+            List<String> nextSkills = new ArrayList<>(6);
+            List<String> nextUids = new ArrayList<>(6);
+            boolean changed = false;
+            for (int s = 0; s < 6; s++) {
+                String equippedId =
+                        (savedSkills != null && s < savedSkills.size() && savedSkills.get(s) != null)
+                                ? savedSkills.get(s)
+                                : "";
+                String equippedUid =
+                        (savedUids != null && s < savedUids.size() && savedUids.get(s) != null)
+                                ? savedUids.get(s)
+                                : "";
+                if (!stillOwnsOther && skillId.equals(equippedId)) {
+                    nextSkills.add("");
+                    nextUids.add("");
+                    if (!equippedId.isEmpty() || !equippedUid.isEmpty()) {
+                        changed = true;
+                    }
+                    continue;
+                }
+                if (hasVirtualReplacement && skillId.equals(equippedId)) {
+                    nextSkills.add(equippedId);
+                    nextUids.add(replacementUid);
+                    if (!replacementUid.equals(equippedUid)) {
+                        changed = true;
+                    }
+                    continue;
+                }
+                nextSkills.add(equippedId);
+                nextUids.add(equippedUid);
+            }
+            if (changed) {
+                data.putJobLoadout(job, nextSkills, nextUids);
+            }
+        }
     }
 
     private void cleanupAfterDismantle(

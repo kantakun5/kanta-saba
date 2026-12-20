@@ -14,11 +14,13 @@
 | 1 | SCore | `ZfcV7L06` | `ufYgQ07o` | `5.26.12.8` | `SCore-5.26.12.8.jar` | `4,526,623 B` | `646318807ce477dd` | `MyFurniture` 必須依存 |
 | 2 | MyFurniture | `5bB2tTKm` | `E4ajjto6` | `1.26.12.8` | `MyFurniture-1.26.12.8.jar` | `467,506 B` | `510198e1ea1b3ecd` | 既製3D家具・座り・収納・Blockbench取込 |
 | 3 | BetterStructures | `KYXglN2M` | `YSf9epa7` | `2.7.17` | `BetterStructures.jar` | `5,060,230 B` | `1ebe7363fc18645e` | 新規チャンク構造物・ダンジョン生成 |
-| 4 | Slumber | `ksm6XRZ9` | `8VNqZydR` | `mc26.2-2.0.0` | `Slumber-2.0.0.jar` | `20,362 B` | `cd18a78c42bc9f3b` | 無人時 `/tick freeze` 省エネ・接続即復帰 |
+| 4 | Slumber *(stageDisabled)* | `ksm6XRZ9` | `8VNqZydR` | `mc26.2-2.0.0` | `Slumber-2.0.0.jar` | `20,362 B` | `cd18a78c42bc9f3b` | 実JAR検査で0バイト `paper-plugin.yml`（Ignite Mixin Mod）と判明（2026-12-20 ユーザー確認済み）：ピン検証台帳は保持しつつ `stageDisabled: true` で `plugins/` 非投入とし、本分割では Paper 26.2 標準 `pause-when-empty-seconds` を検証 |
 | 5 | AntiRedstoneClock-Remastered | `UWh9tyEa` | `3knc490n` | `2.10.1` | `AntiRedstoneClock-Remastered-2.10.1.jar` | `9,537,492 B` | `07b993f7d9ebe81d` | 高速赤石クロック検知・停止 |
 | 6 | StackMob | `EqaioisK` | `AwpJJPq0` | `5.10.9` | `StackMob-5.10.9.jar` | `228,456 B` | `cd76b087c5431f5b` | モブ合体＆過密軽減 |
 | 7 | UltraChunkCollector | `H782T6vt` | `wRqm0lZH` | `3.0.0` | `UltraChunkCollector-3.0.0-Free.jar` | `124,364 B` | `b500cfcf6a8d11d1` | チャンク自動回収ホッパー |
 | 8 | ClearLaggEnhanced | `KAaZvh09` | `L0SzOOPd` | `26.12.0` | `ClearLaggEnhanced-26.12.0.jar` | `730,062 B` | `03d7a2e351cb5042` | ドロップ掃除・エンティティ過密対策 |
+
+- **追加 `runtimeSupportArtifacts`（2026-12-20 `B-243c-e0` 実JAR検査・ユーザー確認済み）**: `MyFurniture-1.26.12.8.jar` の `plugin.yml` に必須依存 `depend: [ExecutableItems]` があるため、無料版 `ExecutableItems 7.26.12.8`（Modrinth proj `g8Zwnnmn`, verId `ckmYYIBv`, `ExecutableItems-7.26.12.8.jar`, `923,977 B`, sha512 先頭 `bf5e1e84a631e5d2`）を `b243c-extra-plugins.json` の `runtimeSupportArtifacts` にピン固定済み（`MyFurniture` 選択時に同時検証・ステージ）。また `BetterStructures` の `depend: [WorldEdit]` は先行確定済み `b243c-external-plugins.json` の `WorldEdit` で充足する。
 
 ## 2. ゴール / 非ゴール
 
@@ -36,7 +38,7 @@
 |---|---|---|---|---|
 | G0-1 | `MyFurniture` リソースパック配信方式＋家具入手経路 | 独自ポート露出は禁止。1.20.3+ マルチRP UUID分離または `B-219` `FuguUnifiedPack.zip` 統合のどちらにするか＋家具入手経路［クラフト一般開放 vs ショップ/管理者配布］が未確定 | `B-219` `FuguUnifiedPack.zip` 統合を推奨（ユーザー確定） | ポート露出防止・RP 管理の一本化 |
 | G0-2 | `BetterStructures` 生成対象ワールドと宝箱戦利品 | 通常ワールド/ネザー/エンド対象範囲、`fugu_raid`/`fugu_hunt_arena`/`fugu_lounge` 完全除外、ダイヤ/ネザライト等の経済インフレ抑制が未確定 | 対象ワールド・戦利品上限をユーザー確定 | 経済破壊・専用ワールド汚染の防止 |
-| G0-3 | `Slumber` 無人休止までの待機秒数 | 例: 60〜300秒。無人時は `FuelChunkLoader` も凍結しログイン中のみチャンクローダーが稼働する仕様確認 | 60〜300秒の範囲でユーザー確定 | 省エネとチャンクローダー稼働条件の整合 |
+| G0-3 | Paper 標準 `pause-when-empty-seconds` 無人休止までの待機秒数（`Slumber` は Ignite Mixin Mod のため `stageDisabled: true` 代替） | 例: 60〜300秒（現行 `server.properties` 既定値との比較）。無人時は `FuelChunkLoader` も凍結しログイン中のみチャンクローダーが稼働する仕様確認 | 60〜300秒の範囲でユーザー確定 | 省エネとチャンクローダー稼働条件の整合 |
 | G0-4 | `StackMob` 合体対象・最大スタック数 | トラップ/牧場の自然湧き一般モブのみ最大16〜32体等、ドロップ・Jobs/Life XP 倍率の扱いが未確定 | 一般モブのみ・上限16〜32体を推奨（ユーザー確定） | 報酬インフレ・ドロップ倍増の防止 |
 | G0-5 | `ClearLaggEnhanced` 地上アイテム定期削除の ON/OFF・周期・除外品 | 誤ロスト防止のため「チャンク過密時のみ」または長周期＋事前警告＋貴重品/死亡ドロップ除外にするかが未確定 | 長周期＋事前警告＋除外を推奨（ユーザー確定） | プレイヤーアイテムの誤ロスト防止 |
 | G0-6 | `AntiRedstoneClock-Remastered`（検知パルス閾値・回路破壊せず停止のみ推奨）＆ `UltraChunkCollector`（入手方法・1人設置上限） | 閾値・入手方法・設置上限が未確定 | 回路破壊せず停止のみを推奨。入手方法・1人設置上限はユーザー確定 | 建築物破壊防止と負荷上限の管理 |

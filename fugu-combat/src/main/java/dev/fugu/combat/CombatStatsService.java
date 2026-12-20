@@ -224,11 +224,15 @@ public final class CombatStatsService {
 
     /** Moves all skill paper/star items from inventory into persistent virtual storage. */
     public int migratePaperSkills(Player player) {
-        if (player == null) {
+        if (player == null || !store.ensureHealthy()) {
             return 0;
         }
         CombatPlayer data = store.getOrCreate(player);
-        int migrated = 0;
+        data.ensureLoadout();
+        List<String> prevLoadout = new ArrayList<>(data.loadout());
+        List<String> prevLoadoutUids = new ArrayList<>(data.loadoutUids());
+        List<Integer> targetSlots = new ArrayList<>();
+        List<StoredSkill> addedSkills = new ArrayList<>();
         for (int slot = 0; slot < player.getInventory().getSize(); slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             Optional<SkillItem> parsed = itemFactory.read(stack);
@@ -239,21 +243,35 @@ public final class CombatStatsService {
                     || CombatEnchantGuard.hasProtectedExternalState(stack)) {
                 continue;
             }
-            data.addSkill(parsed.get());
+            StoredSkill added = data.addSkill(parsed.get());
+            addedSkills.add(added);
+            targetSlots.add(slot);
+        }
+        if (addedSkills.isEmpty()) {
+            return 0;
+        }
+        rebindLoadoutBestUids(data);
+        store.save(data);
+        if (!store.trySaveAll()) {
+            for (StoredSkill added : addedSkills) {
+                data.removeSkill(added.uid());
+            }
+            for (int slot = 0; slot < 6; slot++) {
+                String skillId = slot < prevLoadout.size() ? prevLoadout.get(slot) : "";
+                String uid = slot < prevLoadoutUids.size() ? prevLoadoutUids.get(slot) : "";
+                data.setLoadoutBinding(slot, skillId, uid);
+            }
+            return 0;
+        }
+        for (int slot : targetSlots) {
             player.getInventory().setItem(slot, null);
-            migrated++;
         }
-        if (migrated > 0) {
-            rebindLoadoutBestUids(data);
-            store.save(data);
-            store.flush();
-        }
-        return migrated;
+        return targetSlots.size();
     }
 
     /** Equips up to 6 unique skills prioritizing highest score. Returns filled slot count. */
     public int autoEquipBest(Player player) {
-        if (player == null) {
+        if (player == null || !store.ensureHealthy()) {
             return 0;
         }
         CombatPlayer data = store.getOrCreate(player);

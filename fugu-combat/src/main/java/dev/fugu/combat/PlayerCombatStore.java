@@ -10,12 +10,17 @@ import dev.fugu.combat.core.StatKey;
 import dev.fugu.combat.core.StoredSkill;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +113,12 @@ public final class PlayerCombatStore {
         return loadGeneration;
     }
 
+    /** Lazily loads once, then reports whether the store is healthy (not degraded). */
+    public synchronized boolean ensureHealthy() {
+        ensureLoaded();
+        return loadedSuccessfully;
+    }
+
     /** One-time lazy load for entry points used before an explicit {@code load()}. */
     private void ensureLoaded() {
         if (!loadAttempted) {
@@ -118,14 +129,18 @@ public final class PlayerCombatStore {
     public synchronized void load() {
         loadAttempted = true;
         Map<UUID, CombatPlayer> staging = new LinkedHashMap<>();
+        Path path = file.toPath();
         try {
-            if (!file.isFile()) {
+            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path)) {
                 players = staging;
                 loadedSuccessfully = true;
                 loadGeneration++;
                 return;
             }
-            String raw = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalArgumentException("players.yml is not a regular file");
+            }
+            String raw = Files.readString(path, StandardCharsets.UTF_8);
             if (raw.isEmpty() || raw.isBlank()) {
                 throw new IllegalArgumentException("players.yml is empty or blank");
             }
@@ -166,6 +181,9 @@ public final class PlayerCombatStore {
         } catch (Exception ex) {
             loadedSuccessfully = false;
             loadGeneration = 0L;
+            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                preserveCorruptOriginal(path);
+            }
             logger.warning("FuguCombat players.yml strict load failed (store degraded, writes suppressed): "
                     + ex.getMessage());
             return;
@@ -173,6 +191,47 @@ public final class PlayerCombatStore {
         players = staging;
         loadedSuccessfully = true;
         loadGeneration++;
+    }
+
+    /**
+     * Copies a corrupt regular file aside without touching the original. The copy is created
+     * non-overwriting ({@code players.yml.corrupt-<epochMillis>}, then {@code -1}, {@code -2}...),
+     * fsynced, and verified byte-for-byte against the original. Any failure here only logs a
+     * warning; the caller stays degraded regardless.
+     */
+    private void preserveCorruptOriginal(Path path) {
+        try {
+            byte[] original = Files.readAllBytes(path);
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent == null) {
+                parent = dataFolder.toPath().toAbsolutePath();
+            }
+            String baseName = file.getName() + ".corrupt-" + System.currentTimeMillis();
+            for (int attempt = 0; ; attempt++) {
+                Path candidate = parent.resolve(attempt == 0 ? baseName : baseName + "-" + attempt);
+                try (FileChannel channel =
+                        FileChannel.open(candidate, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                    ByteBuffer buffer = ByteBuffer.wrap(original);
+                    while (buffer.hasRemaining()) {
+                        channel.write(buffer);
+                    }
+                    channel.force(true);
+                } catch (FileAlreadyExistsException collision) {
+                    continue;
+                }
+                if (!Arrays.equals(Files.readAllBytes(candidate), original)) {
+                    logger.warning(
+                            "FuguCombat players.yml corrupt-copy verification mismatch: " + candidate.getFileName());
+                } else {
+                    logger.warning(
+                            "FuguCombat players.yml corrupt original preserved as " + candidate.getFileName());
+                }
+                return;
+            }
+        } catch (Exception preserveFailure) {
+            logger.warning(
+                    "FuguCombat players.yml corrupt-copy preservation failed: " + preserveFailure.getMessage());
+        }
     }
 
     private CombatPlayer parseRow(UUID id, Map<String, Object> row) {
@@ -567,16 +626,28 @@ public final class PlayerCombatStore {
             return;
         }
         if (dirty) {
-            saveAll();
+            trySaveAll();
         }
     }
 
     public synchronized void saveAll() {
+        trySaveAll();
+    }
+
+    /**
+     * Atomically persists all rows: serializes to UTF-8 bytes, fsyncs a unique temp file in the
+     * same directory, re-checks the load generation fence, atomically replaces the target (no
+     * non-atomic fallback), then verifies the target reads back byte-for-byte identical.
+     *
+     * @return {@code true} only when the bytes on disk exactly match what was serialized
+     */
+    public synchronized boolean trySaveAll() {
         ensureLoaded();
-        if (!loadedSuccessfully) {
+        if (!loadedSuccessfully || loadGeneration <= 0L) {
             logger.warning("FuguCombat players.yml save suppressed: store degraded (strict load failed)");
-            return;
+            return false;
         }
+        long expectedGen = loadGeneration;
         YamlConfiguration yaml = new YamlConfiguration();
         if (players.isEmpty()) {
             yaml.set("players", new LinkedHashMap<>());
@@ -642,26 +713,66 @@ public final class PlayerCombatStore {
                 }
             }
         }
+        String yamlText = yaml.saveToString();
+        if (players.isEmpty() || yamlText == null || yamlText.isBlank()) {
+            yamlText = "players: {}\n";
+        }
+        byte[] bytes = yamlText.getBytes(StandardCharsets.UTF_8);
+        Path target = file.toPath();
+        Path temp = null;
+        boolean tmpCreated = false;
         try {
-            if (!dataFolder.exists()) {
-                dataFolder.mkdirs();
+            Path parent = target.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
             }
-            Path target = file.toPath();
-            Path temp = target.resolveSibling(file.getName() + ".tmp");
-            yaml.save(temp.toFile());
-            try {
-                Files.move(
-                        temp,
-                        target,
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            temp =
+                    target.resolveSibling(
+                            file.getName()
+                                    + "."
+                                    + UUID.randomUUID().toString().substring(0, 8)
+                                    + ".tmp");
+            try (FileChannel channel =
+                    FileChannel.open(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                tmpCreated = true;
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
+            }
+            if (!loadedSuccessfully || loadGeneration != expectedGen) {
+                dirty = true;
+                logger.warning("FuguCombat players.yml save aborted: load generation changed during save");
+                return false;
+            }
+            Files.move(
+                    temp,
+                    target,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+            if (!Arrays.equals(Files.readAllBytes(target), bytes)) {
+                logger.severe(
+                        "FuguCombat players.yml save verification failed: read-back mismatch (store degraded)");
+                loadedSuccessfully = false;
+                loadGeneration = 0L;
+                dirty = true;
+                return false;
             }
             dirty = false;
+            return true;
         } catch (IOException ex) {
             dirty = true;
             logger.warning("FuguCombat players.yml save failed: " + ex.getMessage());
+            return false;
+        } finally {
+            if (temp != null && tmpCreated) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // Best-effort temp cleanup; the save outcome is already decided.
+                }
+            }
         }
     }
 }

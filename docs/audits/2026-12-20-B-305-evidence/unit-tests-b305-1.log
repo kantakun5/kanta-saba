@@ -1,0 +1,151 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+> Task :fugu-map-core:compileJava
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\ExternalMiningVisualCompatListener.java:1202: 警告: [removal] BlockCanBuildEventのBlockCanBuildEvent(@org.jetbrains.annotations.NotNull Block,@org.jetbrains.annotations.Nullable Player,@org.jetbrains.annotations.NotNull BlockData,boolean)は推奨されておらず、削除用にマークされています
+                    new BlockCanBuildEvent(target, player, saplingData, true);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 警告: [removal] MaterialのLEGACY_AIRは推奨されておらず、削除用にマークされています
+                || m == Material.LEGACY_AIR;
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:276: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのgetKnockbackStrength()は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:433: 警告: [removal] AbstractArrowのsetShotFromCrossbow(boolean)は推奨されておらず、削除用にマークされています
+        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\LootingNativeLootPolicy.java:282: 警告: [removal] GameRuleのDO_MOB_LOOTは推奨されておらず、削除用にマークされています
+                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告7個
+
+> Task :fugu-mob-bridge:compileJava
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:196: 警告: [removal] GameRuleのDO_MOB_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:197: 警告: [removal] GameRuleのDO_DAYLIGHT_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:198: 警告: [removal] GameRuleのDO_WEATHER_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:199: 警告: [removal] GameRuleのDO_FIRE_TICKは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:200: 警告: [removal] GameRuleのMOB_GRIEFINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告5個
+
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:jar
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+
+> Task :fugu-rpg:compileTestJava
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-rpg\src\test\java\dev\fugu\rpg\hunt\HuntIncomingDebugTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+
+> Task :fugu-combat:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\main\java\dev\fugu\combat\CombatMotionBroadcaster.java:634: 警告: [removal] java.langのThreadDeathは推奨されておらず、削除用にマークされています
+        if (ex instanceof ThreadDeath td) {
+                          ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告1個
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+
+> Task :fugu-combat:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\B176CombatWave2Test.java:81: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                new EntityDamageByEntityEvent(
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:151: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                new EntityDamageByEntityEvent(boss, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:170: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                new EntityDamageByEntityEvent(arrow, victim, EntityDamageEvent.DamageCause.PROJECTILE, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:175: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                new EntityDamageEvent(victim, EntityDamageEvent.DamageCause.FALL, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:127: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+    private static sun.misc.Unsafe unsafe() {
+                           ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:129: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+            java.lang.reflect.Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:131: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+            return (sun.misc.Unsafe) field.get(null);
+                            ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:172: 警告: [removal] PlayerQuitEventのPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable String)は推奨されておらず、削除用にマークされています
+        listener.onQuit(new PlayerQuitEvent(victim, "quit"));
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:260: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+        return new EntityDamageByEntityEvent(
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:273: 警告: [removal] PlayerItemDamageEventのPlayerItemDamageEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.NotNull ItemStack,int)は推奨されておらず、削除用にマークされています
+        return new PlayerItemDamageEvent(player, null, damage);
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\SoulListenerRaidTest.java:167: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                new EntityDamageByEntityEvent(
+                ^
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg\fugu-combat\src\test\java\dev\fugu\combat\B158Lane3B3CombatEnchantSafetyTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告11個
+
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-combat:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b305-p0-combat-rpg/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 46s
+22 actionable tasks: 22 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
