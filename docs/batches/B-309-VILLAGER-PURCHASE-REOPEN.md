@@ -1,6 +1,6 @@
 # B-309: 村人・3D設備ショップ購入再開＆床落ち全廃・`/shop claim`・Core照合・初回承認発行導線
 
-- **状態**: `IN_PROGRESS`
+- **状態**: `CLOSED PASS`（2026-12-20・`main` 統合 `c10ccf51`）
 - **作成日**: 2026-12-20
 - **起点 `main` HEAD**: `2d11bfca7e58018836b290e3bbae0c60233a639e` / 作業ブランチ: `feat/b309-villager-purchase-reopen` / 専用 worktree: `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b309-villager-purchase-reopen`
 - **対象リリース段階（B-307 4段階フロー）**: **Stage 1（検証環境で確認・問題解消）**（検証スロット `slot-3`/`slot-2` は事前バックアップ＋SHA-256 完全原状回復。実ベータ `C:\Users\12100f\Desktop\26.2 beta`・`distribution/client-installer/`・本番 `C:\Users\12100f\Desktop\26.2 - コピー` は一切未接触）

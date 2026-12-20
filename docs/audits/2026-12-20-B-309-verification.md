@@ -1,5 +1,7 @@
 # B-309 検証・独立パトロール記録（村人・3D設備ショップ購入再開＆床落ち全廃・`/shop claim`・Core照合・初回承認発行導線）
 
+- **状態**: `CLOSED PASS`
+- **main 統合**: `c10ccf51`（2026-12-20、`merge(B-309): 村人・3D設備ショップ購入再開＆床落ち全廃・/shop claim・Core照合・初回承認発行導線を統合`）
 - **検証日**: 2026-12-20
 - **バッチ計画書**: [B-309-VILLAGER-PURCHASE-REOPEN.md](../batches/B-309-VILLAGER-PURCHASE-REOPEN.md)
 - **設計メモ**: [2026-12-20-B-309-villager-purchase-reopen-design.md](2026-12-20-B-309-villager-purchase-reopen-design.md)
