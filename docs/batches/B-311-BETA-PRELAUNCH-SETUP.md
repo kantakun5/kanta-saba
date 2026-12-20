@@ -79,5 +79,6 @@
 
 ## 5. 完了記録（2026-12-20）
 
+- **`main` 統合コミット**: `67d282c0`（作業ブランチ `e90b38ad`）
 - **検証記録・独立パトロール 4 体結果**: [2026-12-20-B-311-beta-prelaunch-setup-verification.md](../audits/2026-12-20-B-311-beta-prelaunch-setup-verification.md)
 - **証跡**: `docs/audits/2026-12-20-B-311-evidence/`（単体テスト 7/7 PASS・Stage 2 100 JAR 2 回連続起動＆Gateway/RP 4 種 SHA-256 配信スモーク・Stage 3 手順A 退避台帳照合＆実ベータ 591 ファイル未起動クリーン反映）
