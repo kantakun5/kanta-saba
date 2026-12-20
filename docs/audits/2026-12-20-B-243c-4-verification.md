@@ -13,11 +13,11 @@
 
 | # | 区分 | pluginName | バージョン | ファイル | サイズ | SHA-256 | 配置先 |
 |---:|---|---|---|---|---:|---|---|
-| 1 | `split=B-243c-4` | `InteractiveChat` | `2026.1.3` | `InteractiveChat-2026.1.3.0.jar` | 2,940,398 | `8a159a6546016b841cf8824da60b0f6857210878a142620f70cfba542f9c0f38` | `distribution/artifacts/b243c/` |
-| 2 | `split=B-243c-4` | `InteractiveChatDiscordSrvAddon` | `2026.1.3` | `InteractiveChatDiscordSrvAddon-2026.1.3.0.jar` | 12,188,695 | `d0772ab64626c203363f9e59641dc6643a99c62f4b87e3c3ec0ef8ef44924c2a` | `distribution/artifacts/b243c/` |
-| 3 | `split=B-243c-4` | `Maintenance` | `5.1.1` | `Maintenance-Paper-5.1.1.jar` | 1,750,823 | `56dd1df8ac6b807c07941d74e9d38a62d8cf844a62a0dc234e4cf676fa088705` | `distribution/artifacts/b243c/` |
-| 4 | `split=B-243c-4` | `MiniMOTD` | `2.2.5` | `minimotd-paper-2.2.5.jar` | 1,039,587 | `a1f5bff3abf4c9c907b670939ba265bd20069e838823c976b7934f973b219ae9` | `distribution/artifacts/b243c/` |
-| 5 | `split=B-243c-4` | `Plan` | `5.9+build.3945` | `Plan-5.9-dev-build-3945.jar` | 20,765,019 | `326298a86cb1b945963be774b76e835398c3737c6bb0cc372dc8fc1a93c5328d` | `distribution/artifacts/b243c/` |
+| 1 | `split=B-243c-4` | `InteractiveChat` | `2026.1.3` | `InteractiveChat-2026.1.3.0.jar` | 7,808,218 | `8a159a6546016b8415f4f4d5693b8f97d1355a8c7e4212dcb78cf0bbd635ecb0` | `distribution/artifacts/b243c/` |
+| 2 | `split=B-243c-4` | `InteractiveChatDiscordSrvAddon` | `2026.1.3` | `InteractiveChatDiscordSrvAddon-2026.1.3.0.jar` | 4,161,853 | `d0772ab64626c203a73b24bdf2e6f3e551f0bab331415b3eb8c275c793efec11` | `distribution/artifacts/b243c/` |
+| 3 | `split=B-243c-4` | `Maintenance` | `5.1.1` | `Maintenance-Paper-5.1.1.jar` | 235,953 | `56dd1df8ac6b807c246f0611e54a04b5efb1c8489390ca4d8aa559a775dbee12` | `distribution/artifacts/b243c/` |
+| 4 | `split=B-243c-4` | `MiniMOTD` | `2.2.5` | `minimotd-paper-2.2.5.jar` | 758,777 | `a1f5bff3abf4c9c90bd4417ce26612e621c83a1564f3fc7aa39848996cbea6c6` | `distribution/artifacts/b243c/` |
+| 5 | `split=B-243c-4` | `Plan` | `5.9+build.3945` | `Plan-5.9-dev-build-3945.jar` | 18,886,762 | `326298a86cb1b945fdcb2a0a7fa058bf229fadef1ac20f64f1470e77bdd4f57a` | `distribution/artifacts/b243c/` |
 | S1 | `runtimeSupportArtifacts` | `InteractiveChat-PacketEvents` | `1.3.2` | `InteractiveChat-PacketEvents-1.3.2.jar` | 76,271 | `ae320b1acca23888fdf40025e9312121facc5372ef95ae02ae182dcc9dfc0713` | `distribution/artifacts/b243c/b243c-4-bridge/`（Modrinth 公式 `ZCj3UtlF` / `6enmQZBN`） |
 
 > **技術注記（`InteractiveChat-PacketEvents 1.3.2` 同伴理由）**: B-243 選定方針（`ProtocolLib` 見送り・`PacketEvents` 統一）の下、`InteractiveChat 2026.1.3.0` は `InteractiveChat.onEnable()`（`InteractiveChat.java:466`）で `ProtocolPlatform` プロバイダ不在時に `IllegalStateException: No protocol provider was found!` を投げて無効化される。他 Split と共有する `b243c-external-plugins.json` の `artifacts` 31件不変条件および `distribution/artifacts/b243c/` 直下フラット走査を一切壊さないよう、サブディレクトリ `b243c-4-bridge/` に LOOHP 公式 Modrinth Paper 26.2 対応モジュール `InteractiveChat-PacketEvents-1.3.2.jar` を配置して `runtimeSupportArtifacts` にピン留めし、`InteractiveChat` 選択時に `packetevents-spigot-2.15.1.jar`（未導入時のみフォールバック）と共にステージ・検証・完全復元するよう統合した。
