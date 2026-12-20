@@ -42,6 +42,7 @@
     - `FuguTv-0.1.0-TV-verify.jar` 657,392 bytes / `SHA-256: 0B1F4716943B24B12CF6B4FF5DEED86F890B043466EBEFE98734A29920EEBD63`
   - 一般 JAR 内 `config.yml` 実測（[jar-config-check.txt](2026-12-20-B-310-evidence/jar-config-check.txt)）: `purchase.enabled: true`, `purchase.verify-harness-enabled: false`, `purchase.auto-refund-on-delivery-failure: false`, `public-history.enabled: true`, `public-history.max-entries: 50`, `public-history.retention-days: 30`, `external-catalog.enabled: false`, `admin.issue-commands-enabled: false`, `admin.no-return-remove-enabled: false`, `limits.player-max-tvs: 3`。
 - 証跡ログ: [unit-tests-b310-final.log](2026-12-20-B-310-evidence/unit-tests-b310-final.log)
+- main 取り込み後再実行: `git merge main`（当時 main `058f2e94`、B-308・B-243c-e4 取り込み済み）後に `:fugu-tv:test --rerun-tasks --no-daemon` を再実行し **`BUILD SUCCESSFUL`**（44 tasks executed）。証跡: [unit-tests-b310-postmerge.log](2026-12-20-B-310-evidence/unit-tests-b310-postmerge.log)（`SHA-256: C8EDA4977A33D84D956B49BAAF4250A4CE27E3852FDD0D71EFFFFF3CACB4FA9C`）
 - 主要証跡 SHA-256: `unit-tests-b310-summary.json` = `51C63B60ADBBAC510421DB1A5DE082B90CF339B028A3F1BFD10041BD0B635D2A`、`jar-config-check.txt` = `24AB29513824D1B60D3274058517A25CD382E00CB6DB7652468B58E142B8ECAF`、`slot3-restore-verification.json` = `0C3B26F170DF803217242CF61112CE5A28A82A4560F59D748041E70EC8474369`。
 
 ---
