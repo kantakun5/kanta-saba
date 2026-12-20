@@ -1,0 +1,52 @@
+translations:
+  - 'en-US'
+  - 'ja-JP'
+
+check:
+  mode: 'dynamic'
+  redstoneAndRepeater: true
+  observer: true
+  piston: true
+  comparator: true
+  sculk: true
+  hopper: true
+  ignoredWorlds: []
+  ignoredRegions: []
+
+clock:
+  endDelay: 300
+  maxCount: 150
+  autoBreak: false
+  notifyAdmins: true
+  notifyConsole: true
+  drop: false
+
+debug:
+  enabled: false
+  keepFiles: 5
+
+tps:
+  interval: 2
+  max: 20
+  min: 15
+
+notification:
+  enabled:
+    - console
+    - admins
+  discord:
+    webhook: ""
+    avatar: ""
+    color: 0xFF00FF
+    description: ""
+    fields: []
+  sign:
+    material: OAK_SIGN
+    front:
+      - ""
+      - ""
+      - ""
+    back:
+      - ""
+      - ""
+      - ""

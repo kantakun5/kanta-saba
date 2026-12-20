@@ -1,0 +1,77 @@
+config-version: 6
+
+requireSupportBlock: true
+supportBlockMaterial: DIAMOND_BLOCK
+giveHopperDirectlyOnBreak: false
+requireEmptyToBreak: false
+explosionProtection: true
+
+enabledWorlds: [world, world_nether, world_the_end]
+
+pickupSound:
+  enabled: true
+  sound: ENTITY_ITEM_PICKUP
+  volume: 0.5
+  pitch: 1.2
+pickupEffect:
+  enabled: true
+  particle: HAPPY_VILLAGER
+  count: 5
+  offsetX: 0.3
+  offsetY: 0.3
+  offsetZ: 0.3
+  extraData: 0.0
+pickupEffectCooldownTicks: 10
+activateSound:
+  enabled: true
+  sound: BLOCK_BEACON_ACTIVATE
+  volume: 1.0
+  pitch: 1.5
+activateEffect:
+  enabled: true
+  particle: END_ROD
+  count: 30
+  offsetX: 0.2
+  offsetY: 0.2
+  offsetZ: 0.2
+  extraData: 0.05
+deactivateSound:
+  enabled: true
+  sound: BLOCK_BEACON_DEACTIVATE
+  volume: 1.0
+  pitch: 1.0
+deactivateEffect:
+  enabled: true
+  particle: LARGE_SMOKE
+  count: 20
+  offsetX: 0.2
+  offsetY: 0.2
+  offsetZ: 0.2
+  extraData: 0.05
+
+whitelistMode: false
+filterItems: []
+fullHopperBehavior: DROP
+hopperFullMessageCooldown: 5000
+
+maxActiveHoppersPerChunk: 1
+
+playerHopperLimit:
+  fixedAmount: 2
+
+itemScanner:
+  enabled: true
+  scanIntervalTicks: 20
+  minItemAgeTicksForScan: 40
+  maxItemsPerChunkPerScan: 64
+
+filterGUI:
+  title: "&8Hopper Filter &7- &a%mode%"
+  size: 54
+  fillerItem: GRAY_STAINED_GLASS_PANE
+  modeToggleSlot: 49
+  matchMode: MATERIAL
+  whitelistItem: { material: GREEN_STAINED_GLASS_PANE, name: "&a&lWhitelist Mode", lore: ["&7Only items in the filter will be", "&7picked up by this collector."] }
+  blacklistItem: { material: RED_STAINED_GLASS_PANE, name: "&c&lBlacklist Mode", lore: ["&7All items EXCEPT those in the", "&7filter will be picked up."] }
+
+debugMode: false

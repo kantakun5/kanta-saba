@@ -1,0 +1,34 @@
+locale: EN
+useMySQL: false
+dbIP: ""
+dbPort: 3306
+dbName: ""
+dbUser: ""
+dbPassword: ""
+configVerbosity: NORMAL
+reduceDamageIndicatorWithProtolcolLib: false
+silenceOutputs: []
+globalSilenceOutputs: []
+debugCheckDamages: false
+enableDetectionEntitiesFromSpawner: true
+loopKillMode: false
+disableCustomMetadataOnEntities: false
+beforeDeathIgnoreCancelledDamage: false
+enableCommentsInConfig: true
+editorIconPreview: true
+breakChains: true
+selfHostPackDebug: false
+selfHostPackIp: ""
+hologramsPlugin: NONE
+screens:
+  enabled: false
+  prefer-mode: AUTO
+  pinned-pack: false
+  forced-chest: []
+hub:
+  splugins-alias: false
+  remote-catalog: false
+  catalog-url: ""
+  join-notification: false
+  review-reminder: false
+  review-reminder-days: 14

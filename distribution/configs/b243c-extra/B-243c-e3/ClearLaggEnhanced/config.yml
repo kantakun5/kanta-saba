@@ -1,0 +1,22 @@
+# ClearLaggEnhanced (B-243c-e3 G0-5): ground-item clearing and spawner limiter stay OFF.
+# Diagnostics-only modules plus auxiliary caps; protects Fugu custom mobs and display entities.
+database:
+  enabled: true
+  type: "sqlite"
+  file: "clearlagg.db"
+  mysql: { host: "localhost", port: 3306, database: "clearlagg", username: "root", password: "password", ssl-mode: "PREFERRED", properties: {} }
+  pool: { maximum-pool-size: 10, minimum-idle: 2, connection-timeout-ms: 10000, idle-timeout-ms: 600000, max-lifetime-ms: 1800000, keepalive-time-ms: 0, validation-timeout-ms: 5000 }
+
+modules:
+  entity-clearing: false
+  spawner-limiter: false
+  mob-limiter: true
+  misc-entity-limiter: true
+  chunk-finder: true
+  performance: true
+  packet-limiter: false
+  afk: false
+  wildstacker: false
+  rosestacker: false
+  modernshowcase: false
+  griefprevention3d: false

@@ -1,0 +1,11 @@
+OK paper score SCore-5.26.12.8.jar size=4526623
+OK paper myfurniture MyFurniture-1.26.12.8.jar size=467506
+OK paper betterstructures BetterStructures.jar size=5060230
+OK paper slumber Slumber-2.0.0.jar size=20362
+OK paper antiredstoneclock-remastered AntiRedstoneClock-Remastered-2.10.1.jar size=9537492
+OK paper stackmob StackMob-5.10.9.jar size=228456
+OK paper ultrachunkcollector UltraChunkCollector-3.0.0-Free.jar size=124364
+OK paper clearlaggenhanced ClearLaggEnhanced-26.12.0.jar size=730062
+OK runtimeSupport executableitems ExecutableItems-7.26.12.8.jar size=923977
+OK prior-readonly WorldEdit worldedit-bukkit-7.4.6.jar size=7870216
+PASS paperArtifacts=8 runtimeSupport=1 fabricArtifacts=0 totalVerified=9 split=B-243c-e3 verifyOnly=True
