@@ -496,6 +496,100 @@ function Resolve-PinnedJarPath {
   return $candidates[0]
 }
 
+# --- Runtime support (InteractiveChat-PacketEvents bridge) state and validator ---
+$runtimeSupportPlugins = New-Object System.Collections.Generic.List[object]
+$runtimeSupportChecked = New-Object System.Collections.Generic.List[object]
+$runtimeBridgeTargeted = @($targetArtifacts | Where-Object { [string]$_.pluginName -eq 'InteractiveChat' }).Count -gt 0
+
+function Test-RuntimeSupportArtifact {
+  param(
+    [Parameter(Mandatory = $true)]$Artifact,
+    [Parameter(Mandatory = $true)][string]$Role
+  )
+  $jarPath = Resolve-PinnedJarPath $Artifact
+  $fileExists = Test-Path -LiteralPath $jarPath
+  $sizeOk = $false; $sha512Ok = $false; $sha256Ok = $false
+  $descriptor = $null
+  if (-not $fileExists) {
+    Add-Failure -Check 'runtime-artifact-missing' -Message ("Missing runtime support JAR: role={0} id={1} file={2} expectedAt={3}" -f $Role, $Artifact.id, $Artifact.filename, $jarPath)
+  } else {
+    $actualSize = (Get-Item -LiteralPath $jarPath).Length
+    $sizeOk = ($actualSize -eq [long]$Artifact.size)
+    if (-not $sizeOk) {
+      Add-Failure -Check 'runtime-artifact-size' -Message ("Runtime support size mismatch: role={0} id={1} file={2} manifest={3} actual={4}" -f $Role, $Artifact.id, $Artifact.filename, $Artifact.size, $actualSize)
+    }
+    $sha512Ok = ((Get-FileHexHash -Path $jarPath -Algorithm SHA512) -eq ([string]$Artifact.sha512).ToLowerInvariant())
+    if (-not $sha512Ok) {
+      Add-Failure -Check 'runtime-artifact-sha512' -Message ("Runtime support SHA512 mismatch: role={0} id={1} file={2}" -f $Role, $Artifact.id, $Artifact.filename)
+    }
+    $sha256Ok = ((Get-FileHexHash -Path $jarPath -Algorithm SHA256) -eq ([string]$Artifact.sha256).ToLowerInvariant())
+    if (-not $sha256Ok) {
+      Add-Failure -Check 'runtime-artifact-sha256' -Message ("Runtime support SHA256 mismatch: role={0} id={1} file={2}" -f $Role, $Artifact.id, $Artifact.filename)
+    }
+    $descriptorFailed = $false
+    try {
+      $descriptor = Get-PrimaryDescriptor -JarPath $jarPath -Label ([string]$Artifact.filename)
+    } catch {
+      $descriptorFailed = $true
+      Add-Failure -Check 'runtime-descriptor-corrupt' -Message ("Failed to read runtime support descriptor (corrupt JAR?): role={0} id={1} file={2} error={3}" -f $Role, $Artifact.id, $Artifact.filename, $_.Exception.Message)
+    }
+    if ($null -ne $descriptor) {
+      if ([string]::IsNullOrWhiteSpace([string]$descriptor.name)) {
+        Add-Failure -Check 'runtime-descriptor-name-missing' -Message ("Runtime support descriptor has no name: role={0} id={1} file={2}" -f $Role, $Artifact.id, $Artifact.filename)
+      } elseif ([string]$descriptor.name -cne [string]$Artifact.pluginName) {
+        Add-Failure -Check 'runtime-pluginName-mismatch' -Message ("Runtime support pluginName mismatch: role={0} id={1} manifest='{2}' descriptor='{3}' file={4}" -f $Role, $Artifact.id, $Artifact.pluginName, $descriptor.name, $Artifact.filename)
+      }
+    } elseif ($fileExists -and -not $descriptorFailed) {
+      Add-Failure -Check 'runtime-descriptor-missing' -Message ("No plugin.yml/paper-plugin.yml in runtime support JAR: role={0} id={1} file={2}" -f $Role, $Artifact.id, $Artifact.filename)
+    }
+  }
+  $entryDepend = @()
+  $entrySoftdepend = @()
+  $entryLoadbefore = @()
+  $entryProvides = @()
+  $entryPaperDependencies = @()
+  $entryCommands = @()
+  if ($null -ne $descriptor) {
+    $entryDepend = @($descriptor.depend)
+    $entrySoftdepend = @($descriptor.softdepend)
+    $entryLoadbefore = @($descriptor.loadbefore)
+    $entryProvides = @($descriptor.provides)
+    $entryPaperDependencies = @($descriptor.paperDependencies)
+    $entryCommands = @($descriptor.commands)
+  }
+  $replacesArr = @()
+  if ($Artifact.PSObject.Properties.Name -contains 'replacesFiles') { $replacesArr = @($Artifact.replacesFiles) }
+  $upgradeOfValue = $null
+  if ($Artifact.PSObject.Properties.Name -contains 'upgradeOf') { $upgradeOfValue = $Artifact.upgradeOf }
+  $entry = [ordered]@{
+    id = [string]$Artifact.id
+    role = $Role
+    group = $(if ($Artifact.PSObject.Properties.Name -contains 'group') { [string]$Artifact.group } else { $null })
+    split = $(if ($Artifact.PSObject.Properties.Name -contains 'split') { [string]$Artifact.split } else { $null })
+    pluginName = [string]$Artifact.pluginName
+    filename = [string]$Artifact.filename
+    localPath = $jarPath
+    fileExists = [bool]$fileExists
+    sizeOk = [bool]$sizeOk
+    sha512Ok = [bool]$sha512Ok
+    sha256Ok = [bool]$sha256Ok
+    descriptorKind = $(if ($null -ne $descriptor) { [string]$descriptor.descriptorKind } else { $null })
+    descriptorName = $(if ($null -ne $descriptor) { $descriptor.name } else { $null })
+    descriptorVersion = $(if ($null -ne $descriptor) { $descriptor.version } else { $null })
+    main = $(if ($null -ne $descriptor) { $descriptor.main } else { $null })
+    apiVersion = $(if ($null -ne $descriptor) { $descriptor.apiVersion } else { $null })
+    depend = $entryDepend
+    softdepend = $entrySoftdepend
+    loadbefore = $entryLoadbefore
+    provides = $entryProvides
+    paperDependencies = $entryPaperDependencies
+    commands = $entryCommands
+    replacesFiles = $replacesArr
+    upgradeOf = $upgradeOfValue
+  }
+  return $entry
+}
+
 # --- 対象artifactの完全性と記述子抽出（split未指定時は31件全て） ---..
 $pinnedPlugins = New-Object System.Collections.Generic.List[object]
 $pinnedByNameLower = @{}
@@ -595,6 +689,40 @@ foreach ($artifact in $targetArtifacts) {
     $pinnedFilenameLower[$fileKey] = New-Object System.Collections.Generic.List[string]
   }
   $pinnedFilenameLower[$fileKey].Add([string]$artifact.id)
+}
+
+# --- Runtime support bridge validation (InteractiveChat-PacketEvents) ---
+if ($runtimeBridgeTargeted) {
+  $runtimeEntries = @()
+  if ($null -ne $manifestObj -and $manifestObj.PSObject.Properties.Name -contains 'runtimeSupportArtifacts') {
+    $runtimeEntries = @($manifestObj.runtimeSupportArtifacts | Where-Object {
+      ([string]$_.split -eq 'B-243c-4') -or ([string]$_.requiredForPlugin -eq 'InteractiveChat')
+    })
+  }
+  if ($runtimeEntries.Count -eq 0) {
+    Add-Failure -Check 'runtime-artifact-missing' -Message "runtimeSupportArtifacts entry for InteractiveChat (InteractiveChat-PacketEvents) not found in manifest"
+  }
+  foreach ($runtimeArtifact in $runtimeEntries) {
+    $runtimeEntry = Test-RuntimeSupportArtifact -Artifact $runtimeArtifact -Role 'runtimeSupport'
+    $runtimeSupportPlugins.Add($runtimeEntry)
+    $runtimeSupportChecked.Add([ordered]@{
+      id = [string]$runtimeEntry.id
+      role = 'runtimeSupport'
+      pluginName = [string]$runtimeEntry.pluginName
+      filename = [string]$runtimeEntry.filename
+      localPath = [string]$runtimeEntry.localPath
+      fileExists = [bool]$runtimeEntry.fileExists
+      sizeOk = [bool]$runtimeEntry.sizeOk
+      sha512Ok = [bool]$runtimeEntry.sha512Ok
+      sha256Ok = [bool]$runtimeEntry.sha256Ok
+      descriptorKind = $runtimeEntry.descriptorKind
+      descriptorName = $runtimeEntry.descriptorName
+      descriptorVersion = $runtimeEntry.descriptorVersion
+      depend = @($runtimeEntry.depend)
+      softdepend = @($runtimeEntry.softdepend)
+      commands = @($runtimeEntry.commands)
+    })
+  }
 }
 
 # --- ベースライン走査（トップレベルの *.jar のみ。libs配下は対象外） ---..
@@ -741,6 +869,74 @@ foreach ($b in $baselineRemaining) {
   }
 }
 
+# --- Runtime support fallback: pinned packetevents JAR when not available via targets/baseline ---
+if ($runtimeBridgeTargeted -and -not $availableNames.ContainsKey('packetevents')) {
+  $packeteventsArtifact = @($artifacts | Where-Object { [string]$_.id -eq 'packetevents' }) | Select-Object -First 1
+  if ($null -eq $packeteventsArtifact) {
+    Add-Failure -Check 'runtime-fallback-missing' -Message "Runtime support fallback: packetevents artifact not found in manifest artifacts"
+  } else {
+    $peEntry = Test-RuntimeSupportArtifact -Artifact $packeteventsArtifact -Role 'runtimeSupportFallback'
+    $runtimeSupportPlugins.Add($peEntry)
+    $runtimeSupportChecked.Add([ordered]@{
+      id = [string]$peEntry.id
+      role = 'runtimeSupportFallback'
+      pluginName = [string]$peEntry.pluginName
+      filename = [string]$peEntry.filename
+      localPath = [string]$peEntry.localPath
+      fileExists = [bool]$peEntry.fileExists
+      sizeOk = [bool]$peEntry.sizeOk
+      sha512Ok = [bool]$peEntry.sha512Ok
+      sha256Ok = [bool]$peEntry.sha256Ok
+      descriptorKind = $peEntry.descriptorKind
+      descriptorName = $peEntry.descriptorName
+      descriptorVersion = $peEntry.descriptorVersion
+      depend = @($peEntry.depend)
+      softdepend = @($peEntry.softdepend)
+      commands = @($peEntry.commands)
+    })
+    $availableNames['packetevents'] = $true
+    if (-not [string]::IsNullOrWhiteSpace([string]$peEntry.descriptorName)) {
+      $availableNames[([string]$peEntry.descriptorName).ToLowerInvariant()] = $true
+    }
+    foreach ($peProv in @($peEntry.provides)) { $availableNames[([string]$peProv).ToLowerInvariant()] = $true }
+  }
+}
+foreach ($rp0 in $runtimeSupportPlugins) {
+  if (-not [string]::IsNullOrWhiteSpace([string]$rp0.descriptorName)) {
+    $availableNames[([string]$rp0.descriptorName).ToLowerInvariant()] = $true
+  }
+  foreach ($rpProv in @($rp0.provides)) { $availableNames[([string]$rpProv).ToLowerInvariant()] = $true }
+}
+
+# --- Runtime support hard depend check (softdepend is warning only) ---
+foreach ($rp in $runtimeSupportPlugins) {
+  $seenRuntimeHard = @{}
+  foreach ($rdep in @($rp.depend)) {
+    $rdk = ([string]$rdep).ToLowerInvariant()
+    if ($seenRuntimeHard.ContainsKey($rdk)) { continue }
+    $seenRuntimeHard[$rdk] = $true
+    if (-not $availableNames.ContainsKey($rdk)) {
+      if ($baselineAvailable) {
+        $missingHardDepends.Add([ordered]@{ plugin = [string]$rp.pluginName; missingDepend = [string]$rdep; file = [string]$rp.filename })
+        Add-Failure -Check 'runtime-depend-missing' -Message ("Runtime support hard depend not satisfied: plugin={0} missing={1} file={2}" -f $rp.pluginName, $rdep, $rp.filename)
+      } else {
+        $hardDependsUnknownWithoutBaseline.Add([ordered]@{ plugin = [string]$rp.pluginName; missingDepend = [string]$rdep; file = [string]$rp.filename })
+        $warnings.Add("Runtime support hard depend outside pinned JARs cannot be verified without baseline (unknown, not assumed present): plugin=$($rp.pluginName) missing=$rdep file=$($rp.filename)")
+      }
+    }
+  }
+  $seenRuntimeSoft = @{}
+  foreach ($rsdep in @($rp.softdepend)) {
+    $rsk = ([string]$rsdep).ToLowerInvariant()
+    if ($seenRuntimeSoft.ContainsKey($rsk)) { continue }
+    $seenRuntimeSoft[$rsk] = $true
+    if (-not $availableNames.ContainsKey($rsk)) {
+      $missingSoftDepends.Add([ordered]@{ plugin = [string]$rp.pluginName; missingSoftDepend = [string]$rsdep })
+      $warnings.Add("Runtime support softdepend not present (not a failure): plugin=$($rp.pluginName) softdepend=$rsdep")
+    }
+  }
+}
+
 # --- 検査3: プラグイン名衝突（31 vs ベースライン残存） ---..
 $baselineNameSet = @{}
 foreach ($b in $baselineRemaining) {
@@ -881,6 +1077,71 @@ if ($baselineAvailable) {
   }
 }
 
+# --- Runtime support collision checks (pluginName / filename / commands) ---
+foreach ($rp in $runtimeSupportPlugins) {
+  if (-not [string]::IsNullOrWhiteSpace([string]$rp.descriptorName)) {
+    $rk = ([string]$rp.descriptorName).ToLowerInvariant()
+    if ($pinnedByNameLower.ContainsKey($rk)) {
+      $rownerFiles = $pinnedByNameLower[$rk]
+      $pluginNameCollisions.Add([ordered]@{ scope = 'runtimeSupportVs31'; pluginName = [string]$rp.descriptorName; files = @($rownerFiles.ToArray()); runtimeFile = [string]$rp.filename })
+      Add-Failure -Check 'runtime-pluginName-collision-pinned' -Message ("Runtime support pluginName collides with pinned JARs: name={0} runtimeFile={1} pinnedFiles={2}" -f $rp.descriptorName, $rp.filename, ($rownerFiles -join ','))
+    }
+    if ($baselineNameSet.ContainsKey($rk)) {
+      $pluginNameCollisions.Add([ordered]@{ scope = 'runtimeSupportVsBaseline'; pluginName = [string]$rp.descriptorName; runtimeFile = [string]$rp.filename; baselineFile = $baselineNameSet[$rk] })
+      Add-Failure -Check 'runtime-pluginName-collision-baseline' -Message ("Runtime support pluginName collides with baseline: name={0} runtimeFile={1} baselineFile={2}" -f $rp.descriptorName, $rp.filename, $baselineNameSet[$rk])
+    }
+  }
+  $rfk = ([string]$rp.filename).ToLowerInvariant()
+  if ($pinnedFilenameLower.ContainsKey($rfk)) {
+    $rfowners = $pinnedFilenameLower[$rfk]
+    Add-Failure -Check 'runtime-filename-collision-pinned' -Message ("Runtime support filename collides with pinned JARs: file={0} runtimeId={1} pinnedIds={2}" -f $rp.filename, $rp.id, ($rfowners -join ','))
+  }
+  if ($baselineFileSet.ContainsKey($rfk)) {
+    Add-Failure -Check 'runtime-filename-collision-baseline' -Message ("Runtime support filename collides with baseline JAR: file={0} runtimeId={1} baselineFile={2}" -f $rp.filename, $rp.id, $baselineFileSet[$rfk])
+  }
+}
+if ($runtimeSupportPlugins.Count -gt 0) {
+  $runtimeCmdMap = Build-CommandOwnerMap @($runtimeSupportPlugins.ToArray())
+  foreach ($rlabelKey in @($runtimeCmdMap.Keys | Sort-Object)) {
+    $rowners = @($runtimeCmdMap[$rlabelKey].Keys | Sort-Object)
+    if ($rowners.Count -ge 2) {
+      $isAllowedR0 = $allowedLabels.ContainsKey($rlabelKey)
+      $rrecord0 = [ordered]@{ scope = 'withinRuntimeSupport'; label = $rlabelKey; owners = $rowners; allowed = [bool]$isAllowedR0; reason = $(if ($isAllowedR0) { $allowedLabels[$rlabelKey] } else { $null }) }
+      $commandCollisions.Add($rrecord0)
+      if ($isAllowedR0) {
+        $allowedCollisionsFound.Add($rrecord0)
+        $warnings.Add("Allowed runtime support command collision (documented): label=$rlabelKey owners=$($rowners -join ',') reason=$($allowedLabels[$rlabelKey])")
+      } else {
+        Add-Failure -Check 'command-collision-runtimeSupport' -Message ("Command/alias collision within runtime support JARs: label={0} owners={1}" -f $rlabelKey, ($rowners -join ','))
+      }
+    }
+    if ($pinnedCmdMap.ContainsKey($rlabelKey)) {
+      $pownersR = @($pinnedCmdMap[$rlabelKey].Keys | Sort-Object)
+      $isAllowedR = $allowedLabels.ContainsKey($rlabelKey)
+      $rrecord = [ordered]@{ scope = 'runtimeSupportVs31'; label = $rlabelKey; runtimeOwners = $rowners; pinnedOwners = $pownersR; allowed = [bool]$isAllowedR; reason = $(if ($isAllowedR) { $allowedLabels[$rlabelKey] } else { $null }) }
+      $commandCollisions.Add($rrecord)
+      if ($isAllowedR) {
+        $allowedCollisionsFound.Add($rrecord)
+        $warnings.Add("Allowed runtime support command collision with pinned JARs (documented): label=$rlabelKey runtime=$($rowners -join ',') pinned=$($pownersR -join ',') reason=$($allowedLabels[$rlabelKey])")
+      } else {
+        Add-Failure -Check 'command-collision-runtimeSupport' -Message ("Command/alias collision runtime support vs pinned JARs: label={0} runtimeOwners={1} pinnedOwners={2}" -f $rlabelKey, ($rowners -join ','), ($pownersR -join ','))
+      }
+    }
+    if ($baselineAvailable -and $baselineCmdMap.ContainsKey($rlabelKey)) {
+      $bownersR = @($baselineCmdMap[$rlabelKey].Keys | Sort-Object)
+      $isAllowedR2 = $allowedLabels.ContainsKey($rlabelKey)
+      $rrecord2 = [ordered]@{ scope = 'runtimeSupportVsBaseline'; label = $rlabelKey; runtimeOwners = $rowners; baselineOwners = $bownersR; allowed = [bool]$isAllowedR2; reason = $(if ($isAllowedR2) { $allowedLabels[$rlabelKey] } else { $null }) }
+      $commandCollisions.Add($rrecord2)
+      if ($isAllowedR2) {
+        $allowedCollisionsFound.Add($rrecord2)
+        $warnings.Add("Allowed runtime support command collision with baseline (documented): label=$rlabelKey runtime=$($rowners -join ',') baseline=$($bownersR -join ',') reason=$($allowedLabels[$rlabelKey])")
+      } else {
+        Add-Failure -Check 'command-collision-runtimeSupport' -Message ("Command/alias collision runtime support vs baseline: label={0} runtimeOwners={1} baselineOwners={2}" -f $rlabelKey, ($rowners -join ','), ($bownersR -join ','))
+      }
+    }
+  }
+}
+
 # --- 結果集約 ---..
 $ok = ($failures.Count -eq 0)
 $result = [ordered]@{
@@ -911,6 +1172,7 @@ $result = [ordered]@{
     pluginNameCollisionsCount = $pluginNameCollisions.Count
     commandCollisionsCount = $commandCollisions.Count
     allowedCommandCollisionsCount = $allowedCollisionsFound.Count
+    runtimeSupportCheckedCount = $runtimeSupportChecked.Count
   }
   failures = @($failures.ToArray())
   warnings = @($warnings.ToArray())
@@ -922,6 +1184,7 @@ $result = [ordered]@{
   allowedCommandCollisions = @($allowedCollisionsFound.ToArray())
   pinnedPlugins = @($pinnedPlugins.ToArray())
   baselinePlugins = @($baselinePlugins.ToArray())
+  runtimeSupportChecked = @($runtimeSupportChecked.ToArray())
 }
 
 $outWritten = $null

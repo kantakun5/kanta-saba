@@ -1,0 +1,68 @@
+[B-243c static verify] PASS ok=True pinned=5 baselineAvailable=True baselineRemaining=47 failures=0 warnings=66 missingHardDepends=0 unknownHardDepends=0 commandCollisions=0 split=B-243c-4 targets=5
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=Essentials
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=EssentialsDiscord
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=EssentialsChat
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=DeluxeChat
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=CMI
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=SuperVanish
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=PremiumVanish
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=VentureChat
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=dynmap
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=eco
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=ProtocolSupport
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=MysqlPlayerDataBridge
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=ChatControlRed
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=floodgate
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=Geyser-Spigot
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=ExcellentEnchants
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=ProtocolLib
+WARN Softdepend not present (not a failure): plugin=InteractiveChat softdepend=CraftEngine
+WARN Softdepend not present (not a failure): plugin=InteractiveChatDiscordSrvAddon softdepend=ItemsAdder
+WARN Softdepend not present (not a failure): plugin=InteractiveChatDiscordSrvAddon softdepend=CraftEngine
+WARN Softdepend not present (not a failure): plugin=Maintenance softdepend=ServerListPlus
+WARN Softdepend not present (not a failure): plugin=Maintenance softdepend=ProtocolSupport
+WARN Softdepend not present (not a failure): plugin=MiniMOTD softdepend=MiniPlaceholders
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=AAC
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=ASkyBlock
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=AdvancedAchievements
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=AdvancedBan
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=AuthMe
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=BanManager
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=BentoBox
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=CoreProtect
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=DKCoins
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=DKBans
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Essentials
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=CMI
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Factions
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=FastLogin
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=GriefPreventionPlus
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Kingdoms
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=LiteBans
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=LogBlock
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=MarriageMaster
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=mcMMO
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=MinigamesLib
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=MyPet
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=nuVotifier
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=ProtectionStones
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=ProtocolSupport
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Quests
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=React
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=RedProtect
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=SuperbVote
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=Plan softdepend=Votifier
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=ProtocolLib
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=ProtocolSupport
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=ViaVersion
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=ViaBackwards
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=ViaRewind
+WARN Runtime support softdepend not present (not a failure): plugin=packetevents softdepend=Geyser-Spigot
+WARN paper-plugin.yml plugins expose no commands section; Brigadier-registered commands cannot be checked statically: MiniMOTD
+WARN Pinned plugins with no commands in descriptor (programmatic registration cannot be checked statically): MiniMOTD
+WARN Baseline paper-plugin.yml plugins expose no commands section; their Brigadier commands cannot be checked statically: FuguSoundboard, magnetic, Veinminer_Enchantment, Veinminer
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-4-admin-chat\docs\audits\2026-12-20-b243c-4-evidence\static-verify.json

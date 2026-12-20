@@ -126,6 +126,8 @@ export async function run(ctx) {
     pluginsReplies: {},
     missingExternal: [],
     missingFugu: [],
+    runtimeSupportPluginNames: [],
+    missingRuntimeSupport: [],
     probes: {},
     bedsLines: [],
     logScan: null,
@@ -229,6 +231,19 @@ export async function run(ctx) {
 
         sidecar.missingExternal = missingExternal;
         sidecar.missingFugu = missingFugu;
+        // InteractiveChat has no protocol provider without the PacketEvents bridge
+        // (and packetevents itself); require both names in the plugins reply.
+        const hasInteractiveChatSelected = expectedExternal.some(
+          (n) => n.toLowerCase() === "interactivechat"
+        );
+        const runtimeSupportPluginNames = hasInteractiveChatSelected
+          ? ["InteractiveChat-PacketEvents", "packetevents"]
+          : [];
+        const missingRuntimeSupport = runtimeSupportPluginNames.filter(
+          (n) => !hasPluginInText(reply, n)
+        );
+        sidecar.runtimeSupportPluginNames = runtimeSupportPluginNames;
+        sidecar.missingRuntimeSupport = missingRuntimeSupport;
         // Keep the raw candidate tokens for first-measurement debugging.
         sidecar.pluginTokensSample = [
           ...new Set(
@@ -244,6 +259,11 @@ export async function run(ctx) {
         if (missingExternal.length > 0 || missingFugu.length > 0) {
           throw new Error(
             `plugins list missing external=[${missingExternal.join(", ")}] fugu=[${missingFugu.join(", ")}]`
+          );
+        }
+        if (missingRuntimeSupport.length > 0) {
+          throw new Error(
+            `plugins list missing runtime support=[${missingRuntimeSupport.join(", ")}]`
           );
         }
         ctx.note(`plugins reply sample: ${oneLine(reply, 400)}`);
@@ -338,6 +358,64 @@ export async function run(ctx) {
       45_000
     );
 
+    const selectedPluginNamesForBotSteps = Array.isArray(sidecar.externalPluginNames)
+      ? sidecar.externalPluginNames
+      : [];
+    const hasSelectedBotPlugin = (name) =>
+      selectedPluginNamesForBotSteps.some((n) => n.toLowerCase() === name.toLowerCase());
+
+    await ctx.step(
+      "plan info via op bot",
+      async () => {
+        if (!hasSelectedBotPlugin("Plan")) return "skipped: Plan not selected";
+        await ctx.sleep(COMMAND_GAP_MS);
+        const lines = await collectUntil(
+          ctx,
+          bot1,
+          "/plan info",
+          (ls) => ls.some((l) => /5\.9|SQLite/i.test(l)),
+          25_000
+        );
+        const joined = lines.join("\n");
+        const ok = !UNKNOWN_COMMAND_RE.test(joined) && /5\.9|SQLite/i.test(joined);
+        sidecar.probes["bot:/plan info"] = {
+          ok,
+          reply: oneLine(joined, 300),
+          lines: lines.slice(0, 20),
+        };
+        flushSidecar();
+        if (UNKNOWN_COMMAND_RE.test(joined) || !/5\.9|SQLite/i.test(joined)) {
+          throw new Error(`/plan info via op bot failed: ${oneLine(joined, 200)}`);
+        }
+        return oneLine(lines.find((l) => /5\.9|SQLite/i.test(l)) || joined, 200);
+      },
+      60_000
+    );
+
+    await ctx.step(
+      "interactivechat [pos] keyword between bots",
+      async () => {
+        if (!hasSelectedBotPlugin("InteractiveChat")) {
+          return "skipped: InteractiveChat not selected";
+        }
+        const posToken = "fugu-ic-pos-" + Date.now();
+        const heard = ctx.bots.waitMessage(
+          bot2,
+          (text) => text.includes(posToken) && text.includes("座標:"),
+          20_000
+        );
+        bot1.chat(posToken + " [pos]");
+        const message = await heard;
+        sidecar.probes["bot:chat [pos]"] = {
+          ok: true,
+          reply: oneLine(message, 300),
+        };
+        flushSidecar();
+        return oneLine(message, 200);
+      },
+      45_000
+    );
+
     await ctx.step(
       "external read-only probe commands",
       async () => {
@@ -347,7 +425,13 @@ export async function run(ctx) {
         const hasSelected = (name) =>
           selectedNames.some((n) => n.toLowerCase() === name.toLowerCase());
         const probeCommands = [...ALWAYS_PROBE_COMMANDS];
-        if (hasSelected("Plan")) probeCommands.push("plan");
+        // Plan is intentionally NOT probed via synchronous RCON: Plan's
+        // BukkitCommand runs every command via runTaskAsynchronously()
+        // (UnscheduledTask.runTaskAsynchronously()) and returns immediately, so
+        // the RCON reply is always "" (same as LuckPerms `lp info`). Plan is
+        // verified instead by the OP-bot `/plan info` step above.
+        if (hasSelected("InteractiveChat")) probeCommands.push("interactivechat");
+        if (hasSelected("Maintenance")) probeCommands.push("maintenance status");
         if (hasSelected("Chunky")) probeCommands.push("chunky");
         sidecar.probeCommands = probeCommands;
         ctx.note(
