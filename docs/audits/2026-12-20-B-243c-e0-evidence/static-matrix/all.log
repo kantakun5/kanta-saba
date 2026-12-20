@@ -1,0 +1,51 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=31 paperActive=29 runtimeSupport=1 fabricTarget=8 baselineAvailable=True priorAvailable=True failures=0 warnings=49 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=(all)
+WARN Stage-disabled artifact pinned only (excluded from active plugins pool): kind=paper id=slumber file=Slumber-2.0.0.jar loader=ignite
+WARN Fabric version range note: fabric-language-kotlin declares fabricloader '>=0.19.5'; verify the actual loader version satisfies it at runtime (static check only)
+WARN Fabric version range note: voxy declares sodium '=0.9.1;>=0.9.2- <=0.9.2' but pinned sodium descriptorVersion is '0.9.4+mc26.2'; verify compatibility at runtime (static check only)
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Lands
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=RedProtect
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Geyser-Spigot
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=ViaRewind
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=GriefDefender
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=MedievalFactions
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=mcMMO
+WARN Softdepend not present (not a failure): plugin=WorldEditDisplay softdepend=floodgate
+WARN Softdepend not present (not a failure): plugin=WorldEditDisplay softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=OpenInv softdepend=PriVault
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=NBTAPI
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=PolymartHelper
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=Polymart
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=DecentHolograms
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=HolographicDisplaysAPI
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=HolographicDisplays
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=MyWorlds
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=ExcellentClaims
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=FabledSkyBlock
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=EliteMobs
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=FreeMinecraftModels
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=MythicMobs
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=MMOItems
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Terralith
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Iris
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Terra
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=TerraformGenerator
+WARN Softdepend not present (not a failure): plugin=AntiRedstoneClock-Remastered softdepend=PlotSquared
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=MythicMobs
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=ClearLag
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=MyPet
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=mcMMO
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=Citizens
+WARN Softdepend not present (not a failure): plugin=UltraChunkCollector softdepend=RoseStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=RoseStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=WildStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=ModernShowcase
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=ItemsAdder
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=GriefPrevention3D
+WARN Softdepend not present (not a failure): plugin=VoxyServerSide softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=VoxyServerSide softdepend=LibsDisguises
+WARN Active paper plugins with no commands in descriptor (programmatic/Brigadier registration cannot be checked statically): lib-5555ff, sleep, FarmAssistReboot, cutter, leash-fences, custom-breed-cooldown, bigger-stack-size, AntiRedstoneClock-Remastered, no-build-limit, ProtocolLib, BetterBoatMovement, LegacyFreecam, NotEnoughGlints
+WARN Conditional plugins excluded from active pool (use -IncludeConditional to include): NoLocatorBar
+JSON_OUT docs\audits\2026-12-20-B-243c-e0-evidence\static-matrix\all.json

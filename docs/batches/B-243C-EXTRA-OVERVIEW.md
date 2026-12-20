@@ -1,6 +1,6 @@
 # Batch B-243c-extra & B-243d: 追加外部 Paper 26.2 プラグイン（29+2 JAR）＆ クライアント Fabric 26.2 追加8 Mod — 総括・共通基盤＋6分割実行計画
 
-- **状態**: `計画`（2026-12-20 一括起票・ユーザー方針確定：c-extra＋B-243d一括起票／高リスク2件も隔離検証対象に含める／専用worktree並行OK）
+- **状態**: `CLOSED PASS（共通基盤 B-243c-e0 完了・後続6分割は別セッション実行待ち）`（2026-12-20 一括起票・共通基盤 `B-243c-e0` 実装・ピン40件検証・静的10パターンPASS・自己テスト139/139 PASS・`slot-2` 基盤スモーク2連続PASS・独立パトロール4体 P0=0/P1=0・監査記録 [2026-12-20-B-243c-e0-foundation-verification](../audits/2026-12-20-B-243c-e0-foundation-verification.md)／実JAR検査反映：`MyFurniture` 必須依存 `ExecutableItems 7.26.12.8` を `runtimeSupportArtifacts` 追加、`Slumber 2.0.0` は Ignite Mixin Mod［0バイト `paper-plugin.yml`］のためピン保持＋`stageDisabled: true` とし `B-243c-e3` は Paper 標準 `pause-when-empty-seconds` を検証）
 - **作成日**: 2026-12-20
 - **前提・関連**:
   - `B-243a`（[B-243A-ENCHANT-AND-QOL-REBUILD](./B-243A-ENCHANT-AND-QOL-REBUILD.md)）：`LightningBoost`／`StopDropNRoll`／`NoEndermanGrief`／`FuelChunkLoader`／`InspectStickBridge` の5成分は既に `fugu-qol` ネイティブ実装済みのため外部JAR重複導入は行わない。一方、`Sleep` と `FarmAssist` は外部本家採用前提で `fugu-qol` から外してあったため `B-243c-e1` で導入する。
@@ -64,7 +64,7 @@
 
 ### 2.4 `B-243c-e3`（`./B-243C-E3-FURNITURE-WORLD-OPTIMIZE.md`）
 
-- 3D家具・構造物生成・省エネ＆最適化 8 Paper JAR（`SCore`, `MyFurniture`, `BetterStructures`, `Slumber`, `AntiRedstoneClock-Remastered`, `StackMob`, `UltraChunkCollector`, `ClearLaggEnhanced`）＋`B-219` 統合RP共存・Fuguペット/3D表示/ボス保護。
+- 3D家具・構造物生成・省エネ＆最適化 8 Paper JAR（`SCore`, `MyFurniture`［＋`runtimeSupportArtifacts`: 無料版 `ExecutableItems 7.26.12.8` `g8Zwnnmn`/`ckmYYIBv`］, `BetterStructures`［先行 `WorldEdit` 依存］, `Slumber`［0バイト `paper-plugin.yml` / Ignite Mixin Mod のためピン保持＋`stageDisabled: true`、`B-243c-e3` では Paper 標準 `pause-when-empty-seconds` を検証］, `AntiRedstoneClock-Remastered`, `StackMob`, `UltraChunkCollector`, `ClearLaggEnhanced`）＋`B-219` 統合RP共存・Fuguペット/3D表示/ボス保護。
 
 ### 2.5 `B-243c-e4`（`./B-243C-E4-HIGHRISK-ISOLATED-TRIALS.md`）
 
@@ -109,10 +109,10 @@
 
 ## 6. 完了条件（共通基盤 `B-243c-e0`）
 
-- [ ] **新規マニフェスト計2ファイル**（Paper側 `b243c-extra-plugins.json` 1ファイル＋Fabric側 `b243d-client-mods.json` 1ファイル）に全39アーティファクトがピン付きで固定され、本番・先行確定 BOM が未変更である（ピン固定は **`B-243c-e0` が単独オーナーとして一括完了** し、内訳は「Modrinth 38件（Paper 29＋条件付き予備 `NoLocatorBar` 1＋Fabric 8）＝Modrinth公式 SHA-512＋実ファイル SHA-256＋size 固定」＋「Jenkins CI 1件（`ProtocolLib.jar` Build `#779`）＝`B-243c-e0` 初回取得時に実ファイル size＋SHA-256＋SHA-512 を固定（`source: jenkins-ci`）」。後続の `B-243c-e1`〜`e4`・`B-243d-1`〜`2` 各サブバッチは **新規マニフェスト2ファイルは `B-243c-e0` 単独オーナーとし、各分割サブバッチでは編集禁止（`-VerifyOnly` 検証のみ）**ため、各自専用の設定ディレクトリ `distribution/configs/b243c-extra/<split>/`（またはプラグイン名別非重複サブフォルダ）のみを追加する契約である）
-- [ ] 共通スクリプト5本（すべて純粋ASCII・PS 5.1）が `-Split` 対応し、`verify-b243c-extra.ps1` が一時完全コピー検証 `-UseIsolatedCopy` に対応する
-- [ ] ピン検証・静的検証・自己テストが PASS し、基盤スモークが2回連続 PASS・SHA-256 完全復元・リース解放を確認する
-- [ ] 独立パトロール4体 P0=0/P1=0、監査記録・共通基盤 CLOSED・`main` 統合・片付け完了
+- [x] **新規マニフェスト計2ファイル**（Paper側 `b243c-extra-plugins.json` 1ファイル＋Fabric側 `b243d-client-mods.json` 1ファイル）に全39アーティファクト（＋ユーザー確認済み `runtimeSupportArtifacts` `ExecutableItems 7.26.12.8` 1件）がピン付きで固定され、本番・先行確定 BOM が未変更である（ピン固定は **`B-243c-e0` が単独オーナーとして一括完了** し、内訳は「Modrinth 38件（Paper 29＋条件付き予備 `NoLocatorBar` 1＋Fabric 8）＝Modrinth公式 SHA-512＋実ファイル SHA-256＋size 固定」＋「Jenkins CI 1件（`ProtocolLib.jar` Build `#779`）＝`B-243c-e0` 初回取得時に実ファイル size＋SHA-256＋SHA-512 を固定（`source: jenkins-ci`）」。後続の `B-243c-e1`〜`e4`・`B-243d-1`〜`2` 各サブバッチは **新規マニフェスト2ファイルは `B-243c-e0` 単独オーナーとし、各分割サブバッチでは編集禁止（`-VerifyOnly` 検証のみ）**ため、各自専用の設定ディレクトリ `distribution/configs/b243c-extra/<split>/`（またはプラグイン名別非重複サブフォルダ）のみを追加する契約である）
+- [x] 共通スクリプト5本（すべて純粋ASCII・PS 5.1）が `-Split` 対応し、`verify-b243c-extra.ps1` が一時完全コピー検証 `-UseIsolatedCopy` に対応する
+- [x] ピン検証・静的検証・自己テスト（`139/139 PASS`）が PASS し、基盤スモーク（`-Split B-243c-e0`, `slot-2`, `lease-2edc1a489e3e`）が2回連続 PASS・SHA-256 完全復元（`plugins` 421ファイル＋外部台帳＋`server.properties`/`ops.json`）・リース解放を確認する
+- [x] 独立パトロール4体 P0=0/P1=0（[2026-12-20-B-243c-e0-foundation-verification](../audits/2026-12-20-B-243c-e0-foundation-verification.md)）、監査記録・共通基盤 CLOSED・`main` 統合・片付け完了
 - **未検証明記**: 6分割の実プラグイン／実Mod投入・機能検証・監査は各分割セッションで実施する。本計画書起票時点では未着手である。本番配備・ユーザー実機目視は未実施である。
 
 ---
