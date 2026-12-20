@@ -45,15 +45,16 @@ import org.slf4j.LoggerFactory;
  * V-14 complement): opens {@code /menu} -> economy tab -> {@code minionsell} inline panel with
  * all {@code minion-overhaul.*-enabled} flags true, waits for the 2nd async probe (panel snapshot
  * + milestone summary), then drives select ({@code sl_}) -> upgrade confirm ({@code up_}) ->
- * execute ({@code up_}) -> milestone claim ({@code mt_} / chat mail notice) -> permission-denied
- * view, photographing each stage.
+ * execute ({@code up_}) -> milestone claim ({@code mt_} / chat mail notice) -> permission
+ * gating (the {@code minionsell} entry disappears from {@code /menu} after revoke + deop),
+ * photographing each stage.
  *
  * <p>Requires the verify slot prepared by the commander: overhaul flags all true,
  * {@code interval-minutes: 5}, AxMinions migrated, FuguLife installed, a fugubot1-owned lumber
  * minion placed at (10030,150,10000) with forceload, DB actions &gt;= 100, sufficient Core balance.
  * The bot user must be OP (for the {@code /lp permission set ... false} + {@code deop} stage:
  * while OP, LuckPerms keeps {@code hasPermission} true despite the explicit false node, so the
- * deop is required for the denied view to appear). Cleanup always sends the matching
+ * deop is required for the entry gating to hide {@code minionsell}). Cleanup always sends the matching
  * {@code permission unset} on both success and failure paths (harmless after deop: it just
  * queues a chat command inside a catch-all; any residue is cleared by the ps1 prep unset).
  */
@@ -139,7 +140,8 @@ public final class MinionOverhaulEnabledUiBotScenario {
     private String milestoneStartActionId = "";
     private String milestoneOptionActionId = "";
     private boolean milestoneExistingState;
-    private boolean permInspectSent;
+    private int permCloseTick = -1;
+    private int permLastOpenRequestTick = -999;
 
     private static boolean mouseReflectionInit;
     private static Method mouseOnMoveMethod;
@@ -759,41 +761,114 @@ public final class MinionOverhaulEnabledUiBotScenario {
             return;
         }
         // Step 2 (still OP, a few ticks later): deop so the false node actually denies.
-        // The following sendInspect travels the companion plugin channel, not a command,
-        // so it keeps working after the bot loses OP.
+        // The wait phase then reopens /menu: with the permission gone the server no longer
+        // lists the minionsell entry at all (HubGui.visible gating in the snapshot build, and
+        // handlePanel silently returns without a response, so no denied panel view arrives).
         sendCommand(client, "deop " + user);
-        permInspectSent = false;
+        permCloseTick = -1;
+        permLastOpenRequestTick = -999;
         subTicks = 0;
         tickWait = 20;
         phase = Phase.PERM_DENY_WAIT;
     }
 
+    /**
+     * Permission gating is enforced before the panel provider is ever consulted
+     * ({@code HubChannelHandler.handlePanel} returns without a response when
+     * {@code HubGui.visible(player, entry)} is false, and the server-built menu snapshot only
+     * lists visible entries), so after set-false + deop the observable behavior is that the
+     * {@code minionsell} entry disappears from {@code /menu}. Close the current menu, reopen
+     * it (any HubMenuScreen seen after the close carries the fresh server snapshot), select
+     * the economy tab, and wait until {@code minionsell} is no longer listed.
+     */
     private void tickPermDenyWait(Minecraft client) {
-        HubMenuScreen screen = requireHubScreen(client);
-        HubMenuModel.PanelView view = HubClientMod.state().activePanelView();
         subTicks++;
-        if (!permInspectSent || subTicks == 300 || subTicks == 900) {
-            HubNetworking.sendInspect("minionsell");
-            permInspectSent = true;
+        if (permCloseTick < 0) {
+            closeCurrentScreen(client);
+            HubClientMod.requestOpenMenu(client);
+            permCloseTick = subTicks;
+            permLastOpenRequestTick = subTicks;
+            return;
         }
-        lastWaitSummary = summarize(view);
-        if (!isPermissionDeniedView(view)) {
+        Screen active = client.gui == null ? null : client.gui.screen();
+        boolean hubOpen =
+                active instanceof HubMenuScreen && HubClientMod.state().snapshot() != null;
+        if (!hubOpen) {
+            // Re-request periodically (requestOpenMenu debounces at 250ms; 40 ticks is safe).
+            if (subTicks - permLastOpenRequestTick >= 40) {
+                closeCurrentScreen(client);
+                HubClientMod.requestOpenMenu(client);
+                permLastOpenRequestTick = subTicks;
+            }
+            lastWaitSummary = menuWaitSummary(client);
             if (subTicks > PERMISSION_WAIT_MAX_TICKS) {
                 throw new IllegalStateException(
-                        "Permission-denied view (権限なし/権限不足) did not appear within "
+                        "/menu did not reopen after permission revoke within "
                                 + PERMISSION_WAIT_MAX_TICKS
                                 + " ticks: "
                                 + lastWaitSummary);
             }
             return;
         }
-        panelSummary = lastWaitSummary;
-        moveCursorTo(client, screen, 4.0, 4.0);
-        clearClientChat(client);
-        clearVanillaToasts(client);
-        subTicks = 0;
-        tickWait = 4;
-        phase = Phase.PERM_DENY_SHOT;
+        HubMenuScreen screen = (HubMenuScreen) active;
+        if (!"economy".equals(HubClientMod.state().activeTab())) {
+            screen.selectTabForTest("economy");
+        }
+        List<String> visibleIds =
+                HubClientMod.state().visibleEntries().stream().map(e -> e.id()).toList();
+        lastWaitSummary =
+                "activeTab="
+                        + HubClientMod.state().activeTab()
+                        + " visibleEntries="
+                        + visibleIds
+                        + " panel="
+                        + summarize(HubClientMod.state().activePanelView());
+        boolean snapshotIsFresh = subTicks >= permCloseTick + 2;
+        if (snapshotIsFresh && "economy".equals(HubClientMod.state().activeTab())
+                && !visibleIds.contains("minionsell")) {
+            panelSummary = lastWaitSummary;
+            moveCursorTo(client, screen, 4.0, 4.0);
+            clearClientChat(client);
+            clearVanillaToasts(client);
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.PERM_DENY_SHOT;
+            return;
+        }
+        // Still listed in this snapshot: refetch a fresh menu snapshot periodically instead
+        // of polling the stale one forever (the server may have built it before the
+        // permission change took effect).
+        if (subTicks - permLastOpenRequestTick >= 200) {
+            closeCurrentScreen(client);
+            HubClientMod.requestOpenMenu(client);
+            permCloseTick = subTicks;
+            permLastOpenRequestTick = subTicks;
+            return;
+        }
+        if (subTicks > PERMISSION_WAIT_MAX_TICKS) {
+            throw new IllegalStateException(
+                    "minionsell entry still visible on /menu economy tab after set-false + deop "
+                            + "within "
+                            + PERMISSION_WAIT_MAX_TICKS
+                            + " ticks: "
+                            + lastWaitSummary);
+        }
+    }
+
+    private static String menuWaitSummary(Minecraft client) {
+        Screen active = client.gui == null ? null : client.gui.screen();
+        List<String> visibleIds =
+                HubClientMod.state() == null
+                        ? List.of()
+                        : HubClientMod.state().visibleEntries().stream().map(e -> e.id()).toList();
+        return "screen="
+                + (active == null ? "null" : active.getClass().getSimpleName())
+                + " snapshot="
+                + (HubClientMod.state().snapshot() == null ? "null" : "present")
+                + " activeTab="
+                + HubClientMod.state().activeTab()
+                + " visibleEntries="
+                + visibleIds;
     }
 
     private void tickPermDenyShot(Minecraft client, long now) {
@@ -801,8 +876,8 @@ public final class MinionOverhaulEnabledUiBotScenario {
         captureScreenshot(client, "07-permission-denied.png");
         recordPass(
                 "07_permission_denied",
-                "After /lp permission set fugu.minion.sell false + deop the panel shows the "
-                        + "permission-denied view: "
+                "After /lp permission set fugu.minion.sell false + deop, reopened /menu no "
+                        + "longer lists the minionsell entry (permission gating): "
                         + panelSummary,
                 now);
         subTicks = 0;
@@ -932,27 +1007,6 @@ public final class MinionOverhaulEnabledUiBotScenario {
             }
         }
         return "";
-    }
-
-    private static boolean isPermissionDeniedView(HubMenuModel.PanelView view) {
-        if (view == null || !"minionsell".equals(view.entryId())) {
-            return false;
-        }
-        StringBuilder sb = new StringBuilder();
-        sb.append(view.title()).append('|').append(view.subtitle()).append('|')
-                .append(view.statusBadge()).append('|').append(view.notice());
-        for (HubMenuModel.PanelMetric metric : view.metrics()) {
-            sb.append('|').append(metric.label()).append(':').append(metric.value());
-        }
-        for (HubMenuModel.PanelSection section : view.sections()) {
-            sb.append('|').append(section.heading());
-            for (HubMenuModel.PanelRow row : section.rows()) {
-                sb.append('|').append(row.label()).append(':').append(row.value())
-                        .append(':').append(row.subtext());
-            }
-        }
-        String text = sb.toString();
-        return text.contains("権限なし") || text.contains("権限不足");
     }
 
     // Server failure notices actually emitted on these paths (MinionHubPanelProvider
