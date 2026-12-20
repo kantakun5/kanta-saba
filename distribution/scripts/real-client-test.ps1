@@ -47,6 +47,15 @@ if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui" -or $Scenario -eq "boss-wave-b" -or $Scenario -eq "minion-overhaul-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
+if ($Scenario -eq "minion-overhaul-enabled-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-302 enabled run: bot-side HARD_TIMEOUT_MS is 660s (overhaul panel fills only at the
+  # 2nd probe, ~5 min after plugin enable; client waits up to 6 min for the panel shape).
+  $TimeoutSec = 780
+}
+if ($Scenario -eq "minion-overhaul-native-stop" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-302 native-stop run: bot-side HARD_TIMEOUT_MS is 200s.
+  $TimeoutSec = 300
+}
 if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # B-279 D1: base 300s covered cuts 01-10; C1 extension cuts (11+ history/codex tabs)
   # need headroom. An explicit -TimeoutSec still wins. Bot-side HARD_TIMEOUT_MS in
@@ -2590,6 +2599,29 @@ try {
       "time set noon",
       "weather clear"
     )
+  } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
+    # B-302 enabled run: standard 10000 arena plus forceload over the commander-placed
+    # lumber minion fixture at (10030,150,10000) so its chunk stays loaded for the probes.
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear",
+      "forceload add 10012 9990 10045 10010"
+    )
+  } elseif ($Scenario -eq "minion-overhaul-native-stop") {
+    # B-302 native-stop run: standard 10000 arena plus AxMinions reset for the bot user.
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear",
+      "axminions reset $BotUser"
+    )
   } else {
     @(
       "forceload add 9990 9990 10010 10010",
@@ -2831,6 +2863,37 @@ try {
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
               "tp $BotUser 60009.0 150 60015.0 180 0"
+            )
+          } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
+            # B-302 enabled run: all 7 life jobs at level 10 (milestone achievement source).
+            # No entity kill here: the commander-placed lumber minion fixture must survive.
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              $joinTpCmd,
+              "lifeadmin setlevel $BotUser MINER 10",
+              "lifeadmin setlevel $BotUser HARVESTER_CHEF 10",
+              "lifeadmin setlevel $BotUser ANGLER 10",
+              "lifeadmin setlevel $BotUser BLACKSMITH 10",
+              "lifeadmin setlevel $BotUser ALCHEMIST 10",
+              "lifeadmin setlevel $BotUser ARCHITECT 10",
+              "lifeadmin setlevel $BotUser EXPLORER 10"
+            )
+          } elseif ($Scenario -eq "minion-overhaul-native-stop") {
+            # B-302 native-stop run: kill stray entities BEFORE the give so the granted
+            # miner head item can never be swept away by the kill sweep.
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              $joinTpCmd,
+              "execute at $BotUser run kill @e[type=!player,distance=..30]",
+              "axminions give $BotUser miner 1"
             )
           } else {
             @(
