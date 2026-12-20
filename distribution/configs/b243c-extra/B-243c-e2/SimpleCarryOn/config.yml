@@ -1,0 +1,116 @@
+# Message language: file name in plugins/SimpleCarryOn/lang/ (en, de, ...)
+language: en
+
+# Notify players with the permission simplecarryon.update about new versions on Modrinth
+update-checker: false
+
+settings:
+  max-distance: 3.0
+  interaction-cooldown-ms: 400
+  require-empty-offhand: true
+  allow-adventure-mode: false
+  lock-hotbar-slot: true
+  hit-while-carrying: false
+  drop-when-hit: false
+  face-player-on-place: true
+  # PLACE or DROP
+  on-death: PLACE
+  sounds: true
+  debug: false
+
+blocks:
+  enabled: true
+  # false = only blocks with contents (chests, furnaces, signs, ...), true = all blocks
+  pickup-all-blocks: false
+  pickup-unbreakable-blocks: false
+  # Also requires the permission simplecarryon.pickup.spawners
+  allow-spawners: false
+  allow-trial-spawners: false
+  allowed-blocks: []
+  use-whitelist: false
+  whitelist: []
+  # Supports wildcards (*_bed) and tags (#minecraft:beds)
+  blacklist:
+    - "#minecraft:beds"
+    - "#minecraft:doors"
+    - "minecraft:end_portal"
+    - "minecraft:end_gateway"
+    - "minecraft:nether_portal"
+    - "minecraft:moving_piston"
+    - "minecraft:piston_head"
+    - "minecraft:vault"
+    - "minecraft:creaking_heart"
+    - "minecraft:tall_grass"
+    - "minecraft:large_fern"
+    - "minecraft:tall_seagrass"
+    - "minecraft:big_dripleaf_stem"
+    - "minecraft:*_command_block"
+    - "minecraft:command_block"
+    - "minecraft:structure_block"
+    - "minecraft:jigsaw"
+    - "minecraft:spawner"
+    - "minecraft:trial_spawner"
+    - "minecraft:lodestone"
+    - "minecraft:barrier"
+    - "minecraft:light"
+    - "minecraft:bedrock"
+    - "minecraft:end_portal_frame"
+    - "minecraft:reinforced_deepslate"
+
+entities:
+  enabled: true
+  pickup-hostile-mobs: false
+  pickup-players: true
+  only-owner-can-pickup-pets: true
+  max-width: 1.5
+  max-height: 2.5
+  use-whitelist: false
+  whitelist: []
+  blacklist:
+    - "minecraft:ender_dragon"
+    - "minecraft:wither"
+    - "minecraft:ghast"
+    - "minecraft:happy_ghast"
+    - "minecraft:giant"
+    - "minecraft:warden"
+    - "minecraft:elder_guardian"
+    - "minecraft:shulker"
+    - "minecraft:armor_stand"
+    - "minecraft:creaking"
+    - "minecraft:villager"
+    - "minecraft:wandering_trader"
+    - "minecraft:zombie_villager"
+    - "minecraft:interaction"
+    - "minecraft:item_display"
+    - "minecraft:block_display"
+    - "minecraft:text_display"
+    - "minecraft:item_frame"
+    - "minecraft:glow_item_frame"
+    - "minecraft:painting"
+    - "minecraft:leash_knot"
+  stacking:
+    enabled: true
+    max-stack-size: 10
+    size-matters: true
+
+slowness:
+  heavy-blocks: true
+  heavy-entities: true
+  block-multiplier: 1.0
+  entity-multiplier: 1.0
+  in-creative: false
+
+visual:
+  enabled: true
+  held-item: true
+  # Other players see the carrier holding it with both arms (Minecraft 1.21.4+)
+  arm-pose: true
+  scale: 0.75
+  forward-offset: 0.6
+  height: 1.0
+
+protection:
+  check-block-break: true
+  check-block-place: true
+  check-entity-damage: true
+  check-entity-place: true

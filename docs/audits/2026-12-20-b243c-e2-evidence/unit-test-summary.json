@@ -1,0 +1,61 @@
+{
+    "timestamp":  "2026-12-20T08:56:53.0385488Z",
+    "module":  ":fugu-qol",
+    "suites":  59,
+    "totalTests":  579,
+    "failures":  0,
+    "errors":  0,
+    "skipped":  1,
+    "b243ce2Suites":  8,
+    "b243ce2Tests":  70,
+    "b243ce2Details":  [
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2BigDoorsGuardTest",
+                               "tests":  8,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2ChestSorterGuardTest",
+                               "tests":  9,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2CommandAndSignGuardTest",
+                               "tests":  8,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2EnderchestProgressionGuardTest",
+                               "tests":  8,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2ExternalPluginGuardsTest",
+                               "tests":  7,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2FacilityProbeTest",
+                               "tests":  14,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2SimpleCarryOnGuardTest",
+                               "tests":  10,
+                               "failures":  0,
+                               "errors":  0
+                           },
+                           {
+                               "suite":  "dev.fugu.qol.feature.b243ce2.B243ce2TransientPermMaskTest",
+                               "tests":  6,
+                               "failures":  0,
+                               "errors":  0
+                           }
+                       ]
+}

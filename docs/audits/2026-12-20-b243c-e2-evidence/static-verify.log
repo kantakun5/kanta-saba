@@ -1,0 +1,14 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=7 paperActive=7 runtimeSupport=0 fabricTarget=0 baselineAvailable=True priorAvailable=True failures=0 warnings=12 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=B-243c-e2
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Lands
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=RedProtect
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=Geyser-Spigot
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=ViaRewind
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=GriefDefender
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=MedievalFactions
+WARN Softdepend not present (not a failure): plugin=BigDoors softdepend=mcMMO
+WARN Softdepend not present (not a failure): plugin=WorldEditDisplay softdepend=floodgate
+WARN Softdepend not present (not a failure): plugin=WorldEditDisplay softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=OpenInv softdepend=PriVault
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243c-e2-gimmick-storage-carry\docs\audits\2026-12-20-b243c-e2-evidence\static-verify.json

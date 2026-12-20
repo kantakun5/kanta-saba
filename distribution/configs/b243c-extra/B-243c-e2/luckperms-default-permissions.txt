@@ -1,0 +1,45 @@
+# B-243c-e2: LuckPerms default group permissions seed (7 plugins)
+# General players (LuckPerms default group): permissions below only.
+# OP-only permissions are NOT granted to default; keep them OP-only:
+#   bigdoors.admin.* (no admin grant to default)
+#   simplecarryon.pickup.hostile / simplecarryon.bypass / simplecarryon.reload
+#   chestsorter.sort.player.others
+#   worldeditdisplay.reload / worldeditdisplay.use.view (viewall) / worldeditdisplay.use.render
+#   signmanager.command.sign.edit / signmanager.command.sign.admin
+#   openinv.use / openinv.admin / openinv.modify.* / openinv.check / openinv.enderchest (all OP-only)
+#   enderchest.boxes.2 / enderchest.boxes.3 / enderchest.boxes.4 (granted by FuguLife EXPLORER Lv30/Lv60/Lv100 progression, not to default)
+#   enderchest.admin
+lp group default permission set bigdoors.user.* true
+lp group default permission set bigdoors.user.gui true
+lp group default permission set bigdoors.user.createdoor.* true
+lp group default permission set bigdoors.user.deletedoor true
+lp group default permission set bigdoors.user.toggledoor true
+lp group default permission set bigdoors.user.doorinfo true
+lp group default permission set bigdoors.user.setclosetime true
+lp group default permission set simplecarryon.use true
+lp group default permission set simplecarryon.pickup.blocks true
+lp group default permission set simplecarryon.pickup.entities true
+lp group default permission set simplecarryon.pickup.players true
+lp group default permission set simplecarryon.pickup.spawners false
+lp group default permission set simplecarryon.toggle true
+lp group default permission set simplecarryon.drop true
+lp group default permission set chestsorter.sort.container true
+lp group default permission set chestsorter.sort.player.self true
+lp group default permission set chestsorter.sneak.sort false
+lp group default permission set chestsorter.middleclick.sort true
+lp group default permission set enderchest.use true
+lp group default permission set worldeditdisplay.use false
+lp group default permission set worldeditdisplay.use.settings false
+lp group default permission set worldeditdisplay.use.share false
+lp group default permission set worldeditdisplay.use.share.invite false
+lp group default permission set worldeditdisplay.use.share.accept false
+lp group default permission set worldeditdisplay.use.share.revoke false
+lp group default permission set worldeditdisplay.use.share.unwatch false
+lp group default permission set worldeditdisplay.use.share.list false
+lp group default permission set worldeditdisplay.use.view.list false
+lp group default permission set worldeditdisplay.use.view.label false
+lp group default permission set worldeditdisplay.use.view.label.defaultenable false
+lp group default permission set worldeditdisplay.render.auto-enable false
+lp group default permission set signmanager.command.sign false
+lp group default permission set openinv.self false
+lp group default permission set openinv.usen false
