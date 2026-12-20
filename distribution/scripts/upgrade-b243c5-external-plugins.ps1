@@ -168,6 +168,28 @@ function Assert-U5PathAllowed {
   }
 }
 
+function Assert-U5RollbackRelativePath {
+  param([string]$RelPath, [string]$BaseFull, [string]$Label)
+  if ([string]::IsNullOrWhiteSpace($RelPath)) { throw "REFUSAL: $Label is empty" }
+  if ([string]::IsNullOrWhiteSpace($BaseFull)) { throw "REFUSAL: $Label base path is empty" }
+  if ($RelPath.Contains(':')) { throw "REFUSAL: $Label contains ':' : $RelPath" }
+  if ($RelPath.StartsWith('\\')) { throw "REFUSAL: $Label is a UNC path: $RelPath" }
+  if ([System.IO.Path]::IsPathRooted($RelPath)) { throw "REFUSAL: $Label is rooted: $RelPath" }
+  foreach ($seg in @($RelPath -split '[\\/]')) {
+    if ([string]::IsNullOrEmpty($seg)) { throw "REFUSAL: $Label contains an empty segment: $RelPath" }
+    if ($seg -eq '.' -or $seg -eq '..') { throw "REFUSAL: $Label contains a '.' or '..' segment: $RelPath" }
+  }
+  $baseFullPath = ConvertTo-U5FullPath $BaseFull
+  if ($baseFullPath.Length -gt 3) { $baseFullPath = $baseFullPath.TrimEnd('\', '/') }
+  $joined = Join-Path $baseFullPath ($RelPath.Replace('/', '\'))
+  $normalized = [System.IO.Path]::GetFullPath($joined)
+  $baseKey = ConvertTo-U5Key $baseFullPath
+  $childKey = ConvertTo-U5Key $normalized
+  if ($childKey -eq $baseKey -or -not (Test-U5EqualOrUnder -ChildKey $childKey -BaseKey $baseKey)) {
+    throw "REFUSAL: $Label escapes its base folder: $RelPath"
+  }
+}
+
 function Get-U5PropValue {
   param([string]$Text, [string]$Key)
   foreach ($line in ($Text -split "`r`n|`n|`r")) {
@@ -716,12 +738,27 @@ try {
     }
     $fileRecords = @()
     if ($null -ne $backup.files) { $fileRecords = @($backup.files) }
+    $addedJarNames = @()
+    if ($null -ne $backup.addedJars) { $addedJarNames = @($backup.addedJars) }
+    $seededConfigRels = @()
+    if ($null -ne $backup.seededConfigs) { $seededConfigRels = @($backup.seededConfigs) }
+
+    foreach ($rec in $fileRecords) {
+      Assert-U5RollbackRelativePath -RelPath ([string]$rec.path) -BaseFull $targetFull -Label "rollback files[].path"
+      Assert-U5RollbackRelativePath -RelPath ([string]$rec.backupRel) -BaseFull $backupFull -Label "rollback files[].backupRel"
+    }
+    foreach ($jarName in $addedJarNames) {
+      Assert-U5RollbackRelativePath -RelPath ([string]$jarName) -BaseFull $targetFull -Label "rollback addedJars[]"
+      Assert-U5RollbackRelativePath -RelPath ('plugins/' + [string]$jarName) -BaseFull $targetFull -Label "rollback addedJars[] (plugins/)"
+    }
+    foreach ($seededRel in $seededConfigRels) {
+      Assert-U5RollbackRelativePath -RelPath ([string]$seededRel) -BaseFull $targetFull -Label "rollback seededConfigs[]"
+    }
 
     $verified = New-Object System.Collections.Generic.List[object]
     foreach ($rec in $fileRecords) {
       $rel = [string]$rec.path
       $backupRel = [string]$rec.backupRel
-      if ([string]::IsNullOrWhiteSpace($backupRel)) { $backupRel = ("files/" + $rel) }
       $src = Join-Path $backupFull ($backupRel.Replace('/', '\'))
       if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
         throw "REFUSAL: backed up file missing for ${rel}: $src"
@@ -735,7 +772,7 @@ try {
 
     $removedAdded = New-Object System.Collections.Generic.List[string]
     if ($null -ne $backup.addedJars) {
-      foreach ($name in @($backup.addedJars)) {
+      foreach ($name in $addedJarNames) {
         $rel = 'plugins/' + [string]$name
         $abs = Join-Path $targetFull ($rel.Replace('/', '\'))
         if (Test-Path -LiteralPath $abs -PathType Leaf) {
@@ -746,7 +783,7 @@ try {
     }
     $removedSeeded = New-Object System.Collections.Generic.List[string]
     if ($null -ne $backup.seededConfigs) {
-      foreach ($relRaw in @($backup.seededConfigs)) {
+      foreach ($relRaw in $seededConfigRels) {
         $rel = ([string]$relRaw).Replace('\', '/')
         $abs = Join-Path $targetFull ($rel.Replace('/', '\'))
         if (Test-Path -LiteralPath $abs -PathType Leaf) {

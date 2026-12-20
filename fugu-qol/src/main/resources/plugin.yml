@@ -54,8 +54,8 @@ permissions:
     description: Bed history commands
     default: true
   fugu.qol.inspectstick:
-    description: Issue/use the inspect stick bridge
-    default: true
+    description: Issue/use the inspect stick bridge (OP only)
+    default: op
   fugu.qol.diag:
     description: Read-only diagnostics (console/OP only)
     default: op

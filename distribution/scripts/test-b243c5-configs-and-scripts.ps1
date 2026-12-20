@@ -319,6 +319,36 @@ try {
   }
   Add-Result 'stage-beta: no Get-Content without -Encoding' ($guardProblems.Count -eq 0) (($guardProblems.ToArray() -join "; "))
 
+  $markerProblems = New-Object System.Collections.ArrayList
+  if (-not (Test-Path -LiteralPath $script:StageBetaScript -PathType Leaf)) {
+    [void]$markerProblems.Add("stage-beta script missing: $($script:StageBetaScript)")
+  } else {
+    $markerBytes = [System.IO.File]::ReadAllBytes($script:StageBetaScript)
+    $markerEnc = New-Object System.Text.UTF8Encoding($false, $true)
+    $markerText = $null
+    try {
+      $markerText = $markerEnc.GetString($markerBytes)
+    } catch {
+      [void]$markerProblems.Add("stage-beta script is not strict UTF-8")
+    }
+    if ($null -ne $markerText) {
+      $unguardedMarkers = @(@($markerText -split "`r`n|`n|`r") | Where-Object {
+        $mt = ([string]$_).Trim()
+        $mt.StartsWith('<<<<<<<') -or $mt.StartsWith('=======') -or $mt.StartsWith('>>>>>>>')
+      })
+      if ($unguardedMarkers.Count -ne 0) {
+        [void]$markerProblems.Add("conflict markers present: $($unguardedMarkers.Count) line(s)")
+      }
+      if (-not $markerText.Contains('function Get-BetaB243cSplit1Artifacts')) {
+        [void]$markerProblems.Add("missing: Get-BetaB243cSplit1Artifacts")
+      }
+      if (-not $markerText.Contains('function Assert-BetaB243c5Pins')) {
+        [void]$markerProblems.Add("missing: Assert-BetaB243c5Pins")
+      }
+    }
+  }
+  Add-Result 'stage-beta: no conflict markers + both B-243c-1 and B-243c-5 functions' ($markerProblems.Count -eq 0) (($markerProblems.ToArray() -join "; "))
+
   $pinProblems = New-Object System.Collections.ArrayList
   $b243cManifestPath = Join-Path $script:RepoRoot 'distribution\manifests\b243c-external-plugins.json'
   $b243cManifest = $null
@@ -471,6 +501,12 @@ try {
   $prodTarget = Join-Path $work ("26.2 - " + $script:CopyMarker)
   $r = Invoke-PsScript $script:ApplyScript @('-Target', $prodTarget, '-DryRun', '-SeedFile', $seed22Path)
   Add-Result 'apply: production path refusal' (($r.ExitCode -ne 0) -and ($r.Text -match 'REFUSAL')) ("exit=$($r.ExitCode)")
+
+  $prodOutJsonParent = Join-Path $work ("26.2 - " + $script:CopyMarker)
+  $prodOutJson = Join-Path $prodOutJsonParent 'evil-out.json'
+  $r = Invoke-PsScript $script:ApplyScript @('-DryRun', '-SeedFile', $seed22Path, '-OutJson', $prodOutJson)
+  $outJsonPass = ($r.ExitCode -ne 0) -and ($r.Text -match 'REFUSAL') -and (-not (Test-Path -LiteralPath $prodOutJson)) -and (-not (Test-Path -LiteralPath $prodOutJsonParent))
+  Add-Result 'apply: OutJson production path refusal before write' $outJsonPass ("exit=$($r.ExitCode) fileExists=$(Test-Path -LiteralPath $prodOutJson) dirExists=$(Test-Path -LiteralPath $prodOutJsonParent)")
 
   $badSeedPath = Join-Path $work 'bad-seed.commands'
   Write-Utf8File $badSeedPath ("lp group default permission set gsit.sit true`nop fugubot1`nlp group default permission set vault.update false`n")
@@ -635,6 +671,55 @@ try {
   $jsonAfter = ($afterInventory | ConvertTo-Json -Depth 5 -Compress)
   $rbPass = ($r.ExitCode -eq 0) -and ($null -ne $rbObj) -and ([string]$rbObj.mode -eq 'rollback') -and ($jsonBefore -eq $jsonAfter)
   Add-Result 'rollback: inventory + all hashes fully restored' $rbPass ("exit=$($r.ExitCode) equal=$($jsonBefore -eq $jsonAfter)")
+
+  $validBackupText = [System.IO.File]::ReadAllText((Join-Path $backupDir 'cold-upgrade-backup.json'), [System.Text.Encoding]::UTF8)
+  $outsideWorkPath = Join-Path $work 'outside.jar'
+  $outsideSlotPath = Join-Path $slotDir 'outside.jar'
+  $outsideWorkText = "sentinel-work-outside`n"
+  $outsideSlotText = "sentinel-slot-outside`n"
+  Write-Utf8File $outsideWorkPath $outsideWorkText
+  Write-Utf8File $outsideSlotPath $outsideSlotText
+  $evilSlotBefore = Get-Inventory $slotDir
+  $evilSlotBeforeJson = ($evilSlotBefore | ConvertTo-Json -Depth 5 -Compress)
+  $evilVariants = @(
+    @{ Suffix = 'addedjars'; Label = 'upgrade rollback: addedJars traversal refusal + outside unchanged' },
+    @{ Suffix = 'filespath'; Label = 'upgrade rollback: files[].path traversal refusal + outside unchanged' }
+  )
+  foreach ($evilVariant in $evilVariants) {
+    $evilProblems = New-Object System.Collections.ArrayList
+    $evilBackupDir = Join-Path $work ('evil-backup-' + [string]$evilVariant.Suffix)
+    try {
+      if (Test-Path -LiteralPath $evilBackupDir) { Remove-Item -LiteralPath $evilBackupDir -Recurse -Force }
+      Copy-Item -LiteralPath $backupDir -Destination $evilBackupDir -Recurse -Force
+      $evilObj = ($validBackupText | ConvertFrom-Json)
+      if ([string]$evilVariant.Suffix -eq 'addedjars') {
+        $evilObj.addedJars = @('..\outside.jar')
+      } else {
+        $evilObj.files[0].path = '..\outside.jar'
+      }
+      Write-Utf8File (Join-Path $evilBackupDir 'cold-upgrade-backup.json') (($evilObj | ConvertTo-Json -Depth 8) + "`n")
+      $rEvil = Invoke-PsScript $script:UpgradeScript @('-Mode', 'rollback', '-Target', $slotDir, '-BackupDir', $evilBackupDir)
+      if ($rEvil.ExitCode -eq 0) { [void]$evilProblems.Add("exit=0 expected REFUSAL") }
+      if ($rEvil.Text -notmatch 'REFUSAL') { [void]$evilProblems.Add("output missing REFUSAL") }
+    } catch {
+      [void]$evilProblems.Add($_.Exception.Message)
+    }
+    if (-not (Test-Path -LiteralPath $outsideWorkPath -PathType Leaf)) {
+      [void]$evilProblems.Add("work outside.jar missing or deleted")
+    } else {
+      $outsideWorkNow = [System.IO.File]::ReadAllText($outsideWorkPath, [System.Text.Encoding]::UTF8)
+      if ($outsideWorkNow -ne $outsideWorkText) { [void]$evilProblems.Add("work outside.jar changed") }
+    }
+    if (-not (Test-Path -LiteralPath $outsideSlotPath -PathType Leaf)) {
+      [void]$evilProblems.Add("slot outside.jar missing or deleted")
+    } else {
+      $outsideSlotNow = [System.IO.File]::ReadAllText($outsideSlotPath, [System.Text.Encoding]::UTF8)
+      if ($outsideSlotNow -ne $outsideSlotText) { [void]$evilProblems.Add("slot outside.jar changed") }
+    }
+    $evilSlotAfterJson = ((Get-Inventory $slotDir) | ConvertTo-Json -Depth 5 -Compress)
+    if ($evilSlotAfterJson -ne $evilSlotBeforeJson) { [void]$evilProblems.Add("slot inventory changed") }
+    Add-Result ([string]$evilVariant.Label) ($evilProblems.Count -eq 0) (($evilProblems.ToArray() -join "; "))
+  }
 
   $failedCount = @($results | Where-Object { -not $_.pass }).Count
   Write-Host ("B-243c-5 self-test: {0} passed, {1} failed" -f ($results.Count - $failedCount), $failedCount)

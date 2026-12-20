@@ -1,0 +1,80 @@
+{
+    "timestamp":  "2026-12-20T01:24:24.0844641Z",
+    "betaTarget":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "betaCleanFiles":  132,
+    "betaPluginJarCount":  51,
+    "boot1":  {
+                  "boot":  1,
+                  "initializedPlugins":  51,
+                  "done":  true,
+                  "doneSeconds":  92.897,
+                  "exitCode":  0,
+                  "stoppedCleanly":  true,
+                  "enableErrorCount":  0,
+                  "fuguSevereCount":  0,
+                  "fuguCoreActive":  true,
+                  "ledgerFailClosed":  false,
+                  "ledgerBytes":  1306,
+                  "lpSeedApplyExit":  0,
+                  "b243c5Loaded":  {
+                                       "GSit":  true,
+                                       "LuckPerms":  true,
+                                       "TAB":  true,
+                                       "Vault":  true,
+                                       "AxMinions":  true,
+                                       "packetevents":  true
+                                   },
+                  "b243c1Loaded":  {
+                                       "CoreProtect":  true,
+                                       "Chunky":  true,
+                                       "ChunkyBorder":  true,
+                                       "AxInventoryRestore":  true,
+                                       "WorldEdit":  true,
+                                       "WorldGuard":  true,
+                                       "ViewDistanceTweaks":  true,
+                                       "FreedomChat":  true
+                                   },
+                  "vaultUpdaterRan":  false,
+                  "gsitUpdaterRan":  false,
+                  "logFile":  "docs/audits/2026-12-20-b243c-5-evidence/beta-and-selftests/beta-51jars-boot1-latest.log"
+              },
+    "boot2":  {
+                  "boot":  2,
+                  "initializedPlugins":  51,
+                  "done":  true,
+                  "doneSeconds":  17.531,
+                  "exitCode":  0,
+                  "stoppedCleanly":  true,
+                  "enableErrorCount":  0,
+                  "fuguSevereCount":  0,
+                  "fuguCoreActive":  true,
+                  "ledgerFailClosed":  false,
+                  "ledgerBytes":  2042,
+                  "lpSeedApplyExit":  null,
+                  "b243c5Loaded":  {
+                                       "GSit":  true,
+                                       "LuckPerms":  true,
+                                       "TAB":  true,
+                                       "Vault":  true,
+                                       "AxMinions":  true,
+                                       "packetevents":  true
+                                   },
+                  "b243c1Loaded":  {
+                                       "CoreProtect":  true,
+                                       "Chunky":  true,
+                                       "ChunkyBorder":  true,
+                                       "AxInventoryRestore":  true,
+                                       "WorldEdit":  true,
+                                       "WorldGuard":  true,
+                                       "ViewDistanceTweaks":  true,
+                                       "FreedomChat":  true
+                                   },
+                  "vaultUpdaterRan":  false,
+                  "gsitUpdaterRan":  false,
+                  "logFile":  "docs/audits/2026-12-20-b243c-5-evidence/beta-and-selftests/beta-51jars-boot2-latest.log"
+              },
+    "ledgerGrew":  true,
+    "allB243c5Loaded":  true,
+    "allB243c1Loaded":  true,
+    "overallOk":  true
+}

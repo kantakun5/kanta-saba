@@ -190,6 +190,7 @@ function Write-LpSeedJson {
   $json = $Obj | ConvertTo-Json -Depth 6
   if (-not [string]::IsNullOrWhiteSpace($OutPath)) {
     $full = ConvertTo-LpSeedFullPath $OutPath
+    Assert-LpSeedTargetAllowed -TargetFull $full
     $parent = Split-Path -Parent $full
     if ($parent -and -not (Test-Path -LiteralPath $parent)) {
       New-Item -ItemType Directory -Force -Path $parent | Out-Null
@@ -256,6 +257,13 @@ try {
     $targetFull = ConvertTo-LpSeedFullPath $Target
     if ($targetFull.Length -gt 3) { $targetFull = $targetFull.TrimEnd('\', '/') }
     Assert-LpSeedTargetAllowed -TargetFull $targetFull
+  }
+
+  $outJsonFull = ""
+  if (-not [string]::IsNullOrWhiteSpace($OutJson)) {
+    $outJsonFull = ConvertTo-LpSeedFullPath $OutJson
+    if ($outJsonFull.Length -gt 3) { $outJsonFull = $outJsonFull.TrimEnd('\', '/') }
+    Assert-LpSeedTargetAllowed -TargetFull $outJsonFull
   }
 
   $seedPath = ""
@@ -375,7 +383,7 @@ try {
 } catch {
   $msg = $_.Exception.Message
   foreach ($secret in @($script:ResolvedPassword, $RconPassword)) {
-    if (-not [string]::IsNullOrEmpty([string]$secret) -and ([string]$secret).Length -ge 4) {
+    if (-not [string]::IsNullOrEmpty([string]$secret) -and ([string]$secret).Length -ge 1) {
       $msg = $msg.Replace([string]$secret, "***")
     }
   }

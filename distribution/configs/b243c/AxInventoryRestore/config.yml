@@ -1,0 +1,103 @@
+# DOCUMENTATION: https://docs.artillex-studios.com/axinventoryrestore.html
+
+prefix: "<gradient:#00AAFF:#00CCFF><b>AxInventoryRestore</b></gradient> &7» "
+
+database:
+  # h2, mysql
+  # for single servers we suggest using h2 as it requires no setup and it is faster
+  type: "h2"
+  # you only need to touch these when using mysql
+  address: 127.0.0.1
+  port: 3306
+  database: admin
+  username: admin
+  password: 'admin'
+  pool:
+    maximum-pool-size: 10
+    minimum-idle: 10
+    maximum-lifetime: 1800000
+    keepalive-time: 0
+    connection-timeout: 5000
+
+# how long should the plugin keep backups? (in days)
+# this will run at server start and when using /axir cleanup
+cleanup-after-days: 14
+
+# https://docs.oracle.com/en/java/javase/17/docs/api/java.base/java/text/SimpleDateFormat.html
+# some examples:
+# - day/month/year (most used) format: dd/MM/yyyy hh:mm:ss
+# - month/day/year (usa) format: MM/dd/yyyy h:mm:ss a
+# - year/month/day (default) format: yyyy/MM/dd hh:mm:ss
+date-format: "yyyy/MM/dd HH:mm:ss"
+
+# should there also be an all category that contains all the backups of a player?
+enable-all-category: true
+
+# should the plugin make automatic backups periodically?
+# do not set "seconds" to anything below 1
+automatic-backup:
+  enabled: true
+  seconds: 300
+
+# minimum 2, maximum 6
+menu-rows:
+  main-menu: 4
+  backup-selector: 4
+
+# if your server often doesn't stop randomly and axir spams stuff, try disabling this
+# runs the databases builtin cleanup mechanism to decrease disk size
+# if you have 100K+ backups or a lot of storage you can disable this as this could slow down the server shutdown process
+compact-database: true
+
+# you can disable categories by setting them to false
+# some of these might take up a lot of storage
+enabled-backups:
+  ender-chest: true
+  death: true
+  join: true
+  quit: true
+  world-change: true
+  gamemode-change: true
+  container-close: false
+
+# how many saves should we allow per player in these categories?
+# set to -1 to allow unlimited
+# you can add your own categories here, that you save to via the api
+save-limits:
+  ender-chest: 20
+  death: 50
+  join: 20
+  quit: 20
+  world-change: 20
+  gamemode-change: 10
+  container-close: 0
+  manual: 30
+  automatic: 30
+  total: 200
+
+# check out the discord.yml for more info
+enable-discord-addon: false
+
+# settings for /axir search
+search:
+  # after how many matching backups should the plugin stop searching?
+  maximum-matches: 1000
+  # after how many seconds should the plugin stop up searching?
+  # search is quite resource intensive, so it is recommended to keep this relatively low
+  timeout-seconds: 60
+  # how many search tasks threads can run at a time? these run asynchronously, however if you set this high, it can overload the cpu
+  maximum-tasks: 4
+
+# should be plugin notify you if there is a new update?
+update-notifier:
+  # if enabled, it will display the message in the console
+  enabled: true
+  # if enabled, it will broadcast the update message to all players who have the <plugin-name>.update-notify permission
+  on-join: false
+
+# prints out a lot of information about the plugin in the console
+# this can cause a lot of spam, only use if a developer asks you to
+debug: false
+
+# do not change this
+version: 9

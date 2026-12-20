@@ -9,7 +9,7 @@ version: 8
 # Master switch. The plugin manages sim/view distance out of the box with the
 # defaults below; set this to false if you want to configure everything first
 # (or use /vdt disable in-game).
-enabled: false
+enabled: true
 
 # ============================================================
 #   UPDATES
@@ -18,7 +18,7 @@ enabled: false
 # blocks the server, and nothing is downloaded. Turn it off if the machine has
 # no outbound internet access. /vdt update always checks on demand regardless.
 # (This was called update-checker before 2.8.3; the old name still works.)
-update-notify: true
+update-notify: false
 
 # Installs new releases on its own. OFF by default, you decide each update.
 # Set enabled to true if you would rather not think about it again.
@@ -294,11 +294,11 @@ proactive-mode-settings:
 reactive-mode-settings:
 
   # Below which MSPT should an increase of the distance be considered?
-  increase-mspt-threshold: 40.0
+  increase-mspt-threshold: 38.0
 
   # Above which MSPT should a decrease of the distance be considered?
   # A tick lasts at most 50ms (= 20 TPS); players notice lag from ~47ms.
-  decrease-mspt-threshold: 47.0
+  decrease-mspt-threshold: 45.0
 
   # If true: when the server is overloaded, simulation distance is reduced FIRST.
   # View distance is only reduced once simulation distance has already hit its
@@ -307,7 +307,7 @@ reactive-mode-settings:
   # players, so this avoids touching view distance unless it's really needed.
   # If false: simulation and view distance are reduced together (old behavior).
   # Default: false
-  prioritize-simulation-distance: false
+  prioritize-simulation-distance: true
 
   # Maximum number of steps simulation/view distance may change by in a single
   # check cycle, in EACH direction. Setting both to 1 gives the old behaviour of
@@ -859,6 +859,66 @@ world-settings:
 
     # NEW: This world gets 50% more chunk budget in proactive calculations.
     # Useful for the main world on servers with multiple dimensions.
+    priority-world: false
+
+  world:
+    simulation-distance:
+      exclude: false
+      min-simulation-distance: 6
+      max-simulation-distance: 10
+    view-distance:
+      exclude: false
+      min-view-distance: 8
+      max-view-distance: 16
+    chunk-weight: 1.0
+    priority-world: true
+
+  world_nether:
+    simulation-distance:
+      exclude: false
+      min-simulation-distance: 4
+      max-simulation-distance: 8
+    view-distance:
+      exclude: false
+      min-view-distance: 6
+      max-view-distance: 12
+    chunk-weight: 0.8
+    priority-world: false
+
+  world_the_end:
+    simulation-distance:
+      exclude: false
+      min-simulation-distance: 4
+      max-simulation-distance: 8
+    view-distance:
+      exclude: false
+      min-view-distance: 6
+      max-view-distance: 12
+    chunk-weight: 0.5
+    priority-world: false
+
+  fugu_raid:
+    simulation-distance:
+      exclude: true
+      min-simulation-distance: 6
+      max-simulation-distance: 10
+    view-distance:
+      exclude: true
+      min-view-distance: 8
+      max-view-distance: 16
+    chunk-weight: 0.0
+    priority-world: false
+
+  fugu_hunt_arena:
+    simulation-distance:
+      exclude: true
+      min-simulation-distance: 6
+      max-simulation-distance: 10
+    view-distance:
+      exclude: true
+      min-view-distance: 8
+      max-view-distance: 16
+    chunk-weight: 0.0
     priority-world: false
 
   # Example: Nether world
