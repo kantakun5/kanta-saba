@@ -43,17 +43,58 @@ class GuideHookSourceTest {
         String src = raidRunServiceSource();
         // onRunBuildReady starters + both joinRun success branches (no-billing and charged).
         assertEquals(3, count(src, "AdventureGuideSteps.CH4_RAID_ENTER"));
-        // Each hook must directly follow a successful enterActiveRun check in its own branch
-        // (two joinRun branches plus the onRunBuildReady starter loop).
-        int from = 0;
-        for (int i = 0; i < 3; i++) {
-            int hook = src.indexOf("AdventureGuideSteps.CH4_RAID_ENTER", from);
-            assertTrue(hook >= 0, "missing CH4_RAID_ENTER hook " + i);
-            int windowStart = Math.max(0, hook - 500);
+
+        int joinRun = src.indexOf("public void joinRun(Player player, Consumer<Boolean> onConfirmed)");
+        int freeBranchStart = src.indexOf("if (entryBillingService == null)", joinRun);
+        int chargedBranchStart = src.indexOf("future.whenComplete", freeBranchStart);
+        int buildReadyStart = src.indexOf("public boolean onRunBuildReady(", chargedBranchStart);
+        int buildReadyEnd = src.indexOf("public void onRunBuildFailed(", buildReadyStart);
+        assertTrue(
+                joinRun >= 0
+                        && freeBranchStart > joinRun
+                        && chargedBranchStart > freeBranchStart
+                        && buildReadyStart > chargedBranchStart
+                        && buildReadyEnd > buildReadyStart,
+                "raid branch boundaries must exist in joinRun/onRunBuildReady order");
+
+        assertHookAfterDurableEntry(
+                src.substring(freeBranchStart, chargedBranchStart),
+                "free joinRun branch",
+                "§aレイドランに参加しました！runId=",
+                "tryRecordRunStartedWithCooldown",
+                "if (!recorded)");
+        assertHookAfterDurableEntry(
+                src.substring(chargedBranchStart, buildReadyStart),
+                "charged joinRun branch",
+                "§aレイドランに参加しました！runId=",
+                "entryBillingService.tryRecordJoinedPlayerEntered(",
+                "isEntryParentConfirmed",
+                "if (!parentConfirmed)");
+        assertHookAfterDurableEntry(
+                src.substring(buildReadyStart, buildReadyEnd),
+                "onRunBuildReady branch",
+                "§aレイドラン開始！runId=",
+                "if (thisConfirmed)");
+    }
+
+    private static void assertHookAfterDurableEntry(
+            String branch, String branchName, String successMessage, String... durableGuards) {
+        int handover = branch.indexOf("teleportEntryHandover(");
+        int entry = branch.indexOf("enterActiveRun(player");
+        int hook = branch.indexOf("AdventureGuideSteps.CH4_RAID_ENTER");
+        assertTrue(
+                handover >= 0 && handover < hook,
+                branchName + ": teleport handover must precede CH4_RAID_ENTER hook");
+        assertTrue(
+                entry >= 0 && entry < hook,
+                branchName + ": enterActiveRun must precede CH4_RAID_ENTER hook");
+        for (String guard : durableGuards) {
+            int at = branch.indexOf(guard, entry);
             assertTrue(
-                    src.substring(windowStart, hook).contains("enterActiveRun(player"),
-                    "CH4_RAID_ENTER hook " + i + " must follow successful enterActiveRun");
-            from = hook + "AdventureGuideSteps.CH4_RAID_ENTER".length();
+                    at > entry && at < hook,
+                    branchName + ": durable-entry guard must follow entry and precede hook: " + guard);
         }
+        int success = branch.indexOf(successMessage);
+        assertTrue(success > hook, branchName + ": success message must follow CH4_RAID_ENTER hook");
     }
 }

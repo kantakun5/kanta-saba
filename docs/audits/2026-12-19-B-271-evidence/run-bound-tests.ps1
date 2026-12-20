@@ -18,7 +18,11 @@ function Get-CandidateManifest {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("HEAD`t" + (git rev-parse HEAD))
     $lines.Add("STATUS")
-    $status = git status --porcelain
+    $status = @(git status --porcelain | Where-Object {
+        $_ -notlike "*docs/audits/2026-12-19-B-271-evidence/bundle-$RunId*" -and
+        $_ -notlike "*docs/audits/2026-12-19-B-271-evidence/unit-tests-$RunId*" -and
+        $_ -notlike "*docs/audits/2026-12-19-B-271-evidence/test-results-$RunId*"
+    })
     foreach ($row in $status) { $lines.Add($row) }
     $gitDiffLines = git diff HEAD
     $patchText = ($gitDiffLines -join "`n")
@@ -26,19 +30,37 @@ function Get-CandidateManifest {
     try { $patchHash = ($shaPatch.ComputeHash([Text.Encoding]::UTF8.GetBytes($patchText)) | ForEach-Object { $_.ToString("X2") }) -join "" } finally { $shaPatch.Dispose() }
     $lines.Add("PATCH_SHA256`t" + $patchHash)
     $lines.Add("FILES")
+    $fileSet = New-Object 'System.Collections.Generic.SortedSet[string]'
+    foreach ($d in @(git diff --name-only 0eac1e49c6a511e4f85f4955020ff0f9cb83dad8~1..0eac1e49c6a511e4f85f4955020ff0f9cb83dad8)) {
+        $norm = $d.Trim().Replace('\', '/')
+        if ($norm -like "fugu-*" -or $norm -eq "distribution/manifests/platform-s0-s3.json" -or $norm -eq "build.gradle.kts" -or $norm -eq "settings.gradle.kts" -or $norm -eq "gradle.properties" -or $norm -like "gradle/*") {
+            [void]$fileSet.Add($norm)
+        }
+    }
+    foreach ($d in @(git diff --name-only main..HEAD)) {
+        $norm = $d.Trim().Replace('\', '/')
+        if ($norm -like "fugu-*" -or $norm -eq "distribution/manifests/platform-s0-s3.json" -or $norm -eq "build.gradle.kts" -or $norm -eq "settings.gradle.kts" -or $norm -eq "gradle.properties" -or $norm -like "gradle/*") {
+            [void]$fileSet.Add($norm)
+        }
+    }
     foreach ($row in $status) {
-        $p = $row.Substring(3).Trim('"')
+        $p = $row.Substring(3).Trim('"').Replace('\', '/')
         if ($p.EndsWith("/")) {
             Get-ChildItem $p -Recurse -File | Sort-Object FullName | ForEach-Object {
-                $rel = $_.FullName.Substring($root.Length + 1)
-                if ($rel -like "fugu-*" -or $rel -eq "build.gradle.kts" -or $rel -eq "settings.gradle.kts" -or $rel -eq "gradle.properties" -or $rel -like "gradle/*") {
-                    $lines.Add($rel + "`t" + (Get-FileHash $_.FullName -Algorithm SHA256).Hash)
+                $rel = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+                if ($rel -like "fugu-*" -or $rel -eq "distribution/manifests/platform-s0-s3.json" -or $rel -eq "build.gradle.kts" -or $rel -eq "settings.gradle.kts" -or $rel -eq "gradle.properties" -or $rel -like "gradle/*") {
+                    [void]$fileSet.Add($rel)
                 }
             }
         } elseif (Test-Path $p) {
-            if ($p -like "fugu-*" -or $p -eq "build.gradle.kts" -or $p -eq "settings.gradle.kts" -or $p -eq "gradle.properties" -or $p -like "gradle/*") {
-                $lines.Add($p + "`t" + (Get-FileHash $p -Algorithm SHA256).Hash)
+            if ($p -like "fugu-*" -or $p -eq "distribution/manifests/platform-s0-s3.json" -or $p -eq "build.gradle.kts" -or $p -eq "settings.gradle.kts" -or $p -eq "gradle.properties" -or $p -like "gradle/*") {
+                [void]$fileSet.Add($p)
             }
+        }
+    }
+    foreach ($f in $fileSet) {
+        if (Test-Path $f) {
+            $lines.Add($f + "`t" + (Get-FileHash $f -Algorithm SHA256).Hash)
         }
     }
     return $lines

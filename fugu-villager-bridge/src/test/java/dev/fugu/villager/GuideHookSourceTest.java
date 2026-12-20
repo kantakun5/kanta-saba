@@ -60,11 +60,15 @@ class GuideHookSourceTest {
         }
         assertEquals(9, count(src, "AdventureGuideSteps.CH5_SHOP"));
         String companionBuy = region(src, "public void tryCompanionBuy(");
+        int companionSeq = companionBuy.indexOf("runDeliveredCompletionSequence(");
         int companionHook = companionBuy.indexOf("AdventureGuideSteps.CH5_SHOP");
-        int companionFinish = companionBuy.indexOf("finishBuy(onDone, true, okMsg, itemName, totalPrice);");
+        int companionFinish =
+                companionBuy.indexOf("finishBuy(notifyOnDone, true, okMsg, itemName, totalPrice);");
         assertTrue(
-                companionHook >= 0 && companionFinish > companionHook,
-                "Companion buy CH5_SHOP must precede the successful finishBuy");
+                companionSeq >= 0
+                        && companionHook > companionSeq
+                        && companionFinish > companionHook,
+                "Companion buy CH5_SHOP must follow the completion sequence and precede finishBuy");
         String equipmentClassic = region(src, "private boolean buyEquipmentClassic(");
         int classicOk = equipmentClassic.indexOf("result.ok()");
         int classicHook = equipmentClassic.indexOf("AdventureGuideSteps.CH5_SHOP");
