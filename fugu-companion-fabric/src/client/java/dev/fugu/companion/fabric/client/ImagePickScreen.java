@@ -1,5 +1,8 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.media.ImageFolderList;
 import dev.fugu.companion.fabric.media.UploadMessages;
 import java.io.IOException;
@@ -20,7 +23,8 @@ import org.slf4j.LoggerFactory;
  * In-game image list. No OS window is required. A drop onto this screen uploads too.
  * Paths stay on this machine.
  */
-public final class ImagePickScreen extends Screen {
+public final class ImagePickScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final String HINT = "クリックで送信。2MB超は自動圧縮。画像をドロップしても送れます";
     private static final String LOADING = "読み込み中…";
@@ -47,6 +51,7 @@ public final class ImagePickScreen extends Screen {
     private List<ImageFolderList.Folder> folders = List.of();
     private List<ImageFolderList.Entry> entries = List.of();
     private Button osButton;
+    private Button backToMenuBtn;
     private int selected;
     private int scroll;
     private int listTop = 48;
@@ -78,7 +83,24 @@ public final class ImagePickScreen extends Screen {
     }
 
     @Override
+    public boolean fuguCanReturnToMenu() {
+        return !osBusy && !checking;
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "ファイル処理中はメニューへ戻れません";
+    }
+
+    @Override
     protected void init() {
+        backToMenuBtn =
+                addRenderableWidget(
+                        HubBackButtons.create(
+                                this,
+                                new BackToMenuButtonMath.Rect(8, 2, 72, 18),
+                                null,
+                                this::cancelAndInvalidateForMenuExit));
         folderButtons.clear();
         int x = 8;
         int y = 22;
@@ -124,6 +146,10 @@ public final class ImagePickScreen extends Screen {
 
     @Override
     public void tick() {
+        if (backToMenuBtn != null) {
+            boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+            backToMenuBtn.active = !locked;
+        }
         if (loading && !loadTimedOut && System.currentTimeMillis() - loadStartedAt >= LOAD_TIMEOUT_MS) {
             loadTimedOut = true;
             loading = false;
@@ -151,7 +177,17 @@ public final class ImagePickScreen extends Screen {
             if (scroll > max) {
                 scroll = max;
             }
-            graphics.centeredText(font, getTitle(), width / 2, 6, 0xFFFFFFFF);
+            if (width < 260) {
+                int titleX = 84;
+                graphics.text(
+                        font,
+                        trim(getTitle().getString(), Math.max(8, width - 8 - titleX)),
+                        titleX,
+                        6,
+                        0xFFFFFFFF);
+            } else {
+                graphics.centeredText(font, getTitle(), width / 2, 6, 0xFFFFFFFF);
+            }
             drawList(graphics, mouseX, mouseY);
             String line = status.isEmpty() && !loading ? HINT : status;
             int color = status.isEmpty() && !loading ? 0xFFDDDDDD : 0xFFFFCCAA;
@@ -225,6 +261,25 @@ public final class ImagePickScreen extends Screen {
             onCancel.run();
         }
         super.onClose();
+    }
+
+    @Override
+    public void removed() {
+        cancelAndInvalidateForMenuExit();
+        super.removed();
+    }
+
+    private void cancelAndInvalidateForMenuExit() {
+        loadTicket++;
+        osTicket++;
+        pickTicket++;
+        loading = false;
+        checking = false;
+        osBusy = false;
+        if (!finished) {
+            finished = true;
+            onCancel.run();
+        }
     }
 
     @Override

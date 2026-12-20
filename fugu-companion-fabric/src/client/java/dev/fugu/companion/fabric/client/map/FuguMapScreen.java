@@ -7,8 +7,9 @@ import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
-import dev.fugu.companion.fabric.client.hub.HubMenuScreen;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
 import java.util.ArrayList;
@@ -111,6 +112,7 @@ public final class FuguMapScreen extends Screen {
     private boolean renderWarned;
     private boolean terrainWarned;
 
+    private Button backBtn;
     private Button caveBtn;
     private final List<McCreativeTabButton> tabButtons = new ArrayList<>();
     private final List<Button> rowPrimaryButtons = new ArrayList<>();
@@ -351,9 +353,11 @@ public final class FuguMapScreen extends Screen {
         rowSecondaryButtons.clear();
 
         int headerY = l.panelY() + 4;
-        addRenderableWidget(
-                new McLightDisabledButton(
-                        l.panelX() + 4, headerY, 76, 18, Component.literal("← メニュー"), b -> goBack()));
+        backBtn =
+                addRenderableWidget(
+                        new McLightDisabledButton(
+                                l.panelX() + 4, headerY, 76, 18, Component.literal("← メニュー"), b -> goBack()));
+        syncBackButton();
         int right = l.panelX() + l.panelW() - 4;
         Button closeBtn =
                 addRenderableWidget(
@@ -648,6 +652,18 @@ public final class FuguMapScreen extends Screen {
         if (caveBtn != null) {
             caveBtn.setMessage(Component.literal(caveMode ? "洞窟" : "地上"));
         }
+        syncBackButton();
+    }
+
+    private void syncBackButton() {
+        if (backBtn == null) {
+            return;
+        }
+        // With a return screen this button simply goes back there; the raid/menu lock only
+        // applies to the confirmed menu return when there is no return screen.
+        boolean canBack = returnScreen != null || HubMenuReturnGuard.canLeaveForMenu(this);
+        backBtn.active = canBack;
+        backBtn.setTooltip(canBack ? null : HubBackButtons.buildTooltip(this, null));
     }
 
     private boolean primaryVisibleForSlot(int slot, boolean leader, UUID self) {
@@ -1864,23 +1880,7 @@ public final class FuguMapScreen extends Screen {
             mc.gui.setScreen(returnScreen);
             return;
         }
-        boolean requested = false;
-        try {
-            requested =
-                    HubClientMod.requestOpenMenuEntry(
-                            mc,
-                            null,
-                            () -> {
-                                if (!HubClientMod.state().isServerSupported()) {
-                                    mc.gui.setScreen(null);
-                                }
-                            });
-        } catch (Throwable t) {
-            LOG.debug("FuguMapScreen back-to-menu request failed: {}", t.toString());
-        }
-        if (!requested) {
-            mc.gui.setScreen(new HubMenuScreen());
-        }
+        HubClientMod.requestConfirmedMenuReturn(mc, this, "fugu_map", () -> true, () -> {});
     }
 
     @Override

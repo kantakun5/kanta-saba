@@ -25,7 +25,8 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
-import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.raid.RaidUiViewHelpers;
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -59,7 +60,8 @@ import org.slf4j.LoggerFactory;
  * Plan C {@code /menu}-faithful two-container stone &amp; spruce-wood Companion UI for Fugu Raid
  * ({@code 442x256} logical px: slim left dock + 4/5-tab right tray).
  */
-public final class FuguRaidScreen extends Screen {
+public final class FuguRaidScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final int CANDIDATES_PER_PAGE = 4;
     private static final int VISIBLE_PARTY_ROWS = 4;
@@ -176,17 +178,43 @@ public final class FuguRaidScreen extends Screen {
         rankingMode = Math.max(0, Math.min(2, mode));
     }
 
+    /**
+     * Pure lock policy in a static nested class so headless tests never initialize
+     * {@code FuguRaidScreen} itself (whose static {@code ItemStack} fields need the
+     * Minecraft registries; JLS 12.4.1). Only {@code inRaidWorld} (this player inside the
+     * raid space) locks the return; a non-empty {@code activeRunId} merely means some
+     * run is active elsewhere and lobby players may still open the menu (途中参加).
+     */
+    public static final class LockPolicy {
+        private LockPolicy() {}
+
+        public static boolean isBackToMenuAllowed(RaidUiSnapshot snap) {
+            return snap == null || !snap.inRaidWorld();
+        }
+    }
+
+    public static boolean isBackToMenuAllowed(RaidUiSnapshot snap) {
+        return LockPolicy.isBackToMenuAllowed(snap);
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return isBackToMenuAllowed(currentSnapshot()) && !HubMenuReturnGuard.isRaidLocked();
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : HubMenuReturnGuard.RAID_LOCK_REASON;
+    }
+
     public void triggerBackToMenu() {
-        Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
-        HubClientMod.requestOpenMenuEntry(
-                mc,
-                null,
+        HubBackButtons.triggerReturn(
+                this,
+                "raid_ui",
+                this::fuguCanReturnToMenu,
                 () -> {
                     playClickSound(1.1f);
                     notifyServerCloseOnce();
-                    if (!HubClientMod.state().isServerSupported() && mc != null) {
-                        mc.gui.setScreen(parent);
-                    }
                 });
     }
 
@@ -476,6 +504,13 @@ public final class FuguRaidScreen extends Screen {
     private void syncWidgets() {
         RaidUiSnapshot snap = currentSnapshot();
         activeTab = Math.max(0, Math.min(snap.visibleTabCount() - 1, activeTab));
+
+        if (backToMenuBtn != null) {
+            boolean locked = !fuguCanReturnToMenu();
+            backToMenuBtn.active = !locked;
+            backToMenuBtn.setTooltip(
+                    locked ? HubBackButtons.buildTooltip(this, null) : null);
+        }
 
         if (runQuickActionBtn != null) {
             if (snap.canJoinActiveRun()) {
@@ -1383,6 +1418,10 @@ public final class FuguRaidScreen extends Screen {
             super.keyPressed(event);
             return true;
         }
+        // ESC is intentionally NOT blocked here (unlike the lock-guarded screens):
+        // a player who opened this UI from inside the raid world must be able to close
+        // the overlay with ESC and return to the 3D battle. Only the ← メニュー return
+        // is lock-guarded via fuguCanReturnToMenu().
         if (key == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;

@@ -14,7 +14,9 @@ import dev.fugu.companion.client.hud.HudOverlapSolver;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.map.MapClientSettings;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
 import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
 import dev.fugu.companion.fabric.client.map.MapNavHudOverlay;
@@ -192,12 +194,13 @@ public final class CombatHudLayoutScreen extends Screen {
                 rx += btnW + gap;
             }
             // Compact action row (y synced in syncToolbarPositions):
-            // 全表示: OFF/ON | 全リセット | 保存. At 640x360 (innerW=340) the widths are
-            // 134/107/95px, so every label fits without clipping.
-            int actionAvail = Math.max(3, innerW - gap * 2);
-            int wShowAllWide = Math.max(1, actionAvail * 40 / 100);
-            int wResetAllWide = Math.max(1, actionAvail * 32 / 100);
-            int wSaveWide = Math.max(1, actionAvail - wShowAllWide - wResetAllWide);
+            // 全表示: OFF/ON | 全リセット | 保存 | ← メニュー. At 640x360 (innerW=340) the widths are
+            // 98/76/74/86px, so every label fits without clipping.
+            int actionAvail = Math.max(4, innerW - gap * 3);
+            int wShowAllWide = Math.max(1, actionAvail * 29 / 100);
+            int wResetAllWide = Math.max(1, actionAvail * 23 / 100);
+            int wSaveWide = Math.max(1, actionAvail * 22 / 100);
+            int wBackWide = Math.max(1, actionAvail - wShowAllWide - wResetAllWide - wSaveWide);
             int actionPlaceholderY = ty + 62;
             showAllPartsBtn =
                     addRenderableWidget(
@@ -229,16 +232,36 @@ public final class CombatHudLayoutScreen extends Screen {
                                             wSaveWide,
                                             18)
                                     .build()));
+            rowActionButtons.add(
+                    addRenderableWidget(
+                            HubBackButtons.create(
+                                    this,
+                                    new BackToMenuButtonMath.Rect(
+                                            innerX + wShowAllWide + gap + wResetAllWide + gap + wSaveWide + gap,
+                                            actionPlaceholderY,
+                                            wBackWide,
+                                            18),
+                                    "hud_layout",
+                                    () -> {
+                                        draggingPart = null;
+                                        snappedX = false;
+                                        snappedY = false;
+                                        CombatClientSettings.get().flush();
+                                        MapClientSettings.get().flush();
+                                        MinimapHudOverlay.setExternalEditorSuppressed(false);
+                                        MapNavHudOverlay.setExternalEditorSuppressed(false);
+                                    })));
         } else {
             int row1Y = ty + 2;
-            int totalButtons = partCount + 3;
+            int totalButtons = partCount + 4;
             int avail1 = Math.max(totalButtons, innerW - gap * (totalButtons - 1));
             int wSave = Math.max(30, Math.min(44, avail1 * 9 / 100));
             int wResetAll = Math.max(44, Math.min(56, avail1 * 12 / 100));
             int wShowAll = Math.max(40, Math.min(62, avail1 * 15 / 100));
-            int partsBudget = Math.max(partCount * 20, avail1 - wShowAll - wResetAll - wSave);
-            if (partsBudget + wShowAll + wResetAll + wSave > avail1) {
-                partsBudget = Math.max(partCount, avail1 - wShowAll - wResetAll - wSave);
+            int wBack = Math.max(48, Math.min(74, avail1 * 13 / 100));
+            int partsBudget = Math.max(partCount * 20, avail1 - wShowAll - wResetAll - wSave - wBack);
+            if (partsBudget + wShowAll + wResetAll + wSave + wBack > avail1) {
+                partsBudget = Math.max(partCount, avail1 - wShowAll - wResetAll - wSave - wBack);
             }
             int basePartW = partsBudget / partCount;
             int extraPartPx = partsBudget - basePartW * partCount;
@@ -275,12 +298,28 @@ public final class CombatHudLayoutScreen extends Screen {
                                     .bounds(rx, row1Y, wResetAll, 18)
                                     .build()));
             rx += wResetAll + gap;
-            int finalSaveW = Math.max(1, (innerX + innerW) - rx);
             row1aButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("保存"), btn -> onClose())
-                                    .bounds(rx, row1Y, finalSaveW, 18)
+                                    .bounds(rx, row1Y, wSave, 18)
                                     .build()));
+            rx += wSave + gap;
+            int finalBackW = Math.max(1, (innerX + innerW) - rx);
+            row1aButtons.add(
+                    addRenderableWidget(
+                            HubBackButtons.create(
+                                    this,
+                                    new BackToMenuButtonMath.Rect(rx, row1Y, finalBackW, 18),
+                                    "hud_layout",
+                                    () -> {
+                                        draggingPart = null;
+                                        snappedX = false;
+                                        snappedY = false;
+                                        CombatClientSettings.get().flush();
+                                        MapClientSettings.get().flush();
+                                        MinimapHudOverlay.setExternalEditorSuppressed(false);
+                                        MapNavHudOverlay.setExternalEditorSuppressed(false);
+                                    })));
         }
 
         // Row 2: Scale -/+ , Opacity -/+ , Align L/C/R , Reset Part
@@ -859,6 +898,11 @@ public final class CombatHudLayoutScreen extends Screen {
 
     @Override
     public void removed() {
+        draggingPart = null;
+        snappedX = false;
+        snappedY = false;
+        CombatClientSettings.get().flush();
+        MapClientSettings.get().flush();
         MinimapHudOverlay.setExternalEditorSuppressed(false);
         MapNavHudOverlay.setExternalEditorSuppressed(false);
         super.removed();

@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.auction;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.auction.AuctionClientState;
 import dev.fugu.companion.client.auction.AuctionSnapshot;
 import dev.fugu.companion.client.auction.AuctionSnapshot.HistoryView;
@@ -8,6 +9,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -180,6 +182,19 @@ public final class FuguAuctionScreen extends Screen {
             snapshot = AuctionClientState.get().snapshot();
         }
         layout = computeLayout(width, height);
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width,
+                        height,
+                        layout.rightPane().x(),
+                        layout.rightPane().y(),
+                        layout.rightPane().width(),
+                        layout.tabBar().height());
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "auction", this::notifyServerCloseOnce));
+        }
 
         String prevSearch =
                 searchInput != null ? searchInput.getValue() : snapshot.query();

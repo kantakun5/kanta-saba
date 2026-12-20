@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.signshop;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.signshop.SignShopClientState;
 import dev.fugu.companion.client.signshop.SignShopLayoutMath;
 import dev.fugu.companion.client.signshop.SignShopLayoutMath.Layout;
@@ -13,6 +14,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -220,6 +222,19 @@ public final class SignShopScreen extends Screen {
             snapshot = SignShopClientState.get().snapshot();
         }
         layout = SignShopLayoutMath.compute(width, height);
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width,
+                        height,
+                        layout.leftPane().x(),
+                        layout.leftPane().y(),
+                        layout.leftPane().width(),
+                        layout.tabBar().height());
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "fugushop_browse", this::notifyCloseOnce));
+        }
         boolean showCreate = hasCreateTab(snapshot);
         int tabCount = showCreate ? 3 : 2;
 
@@ -1258,10 +1273,7 @@ public final class SignShopScreen extends Screen {
     public void onClose() {
         blurBox(searchBox);
         blurBox(priceInputBox);
-        if (!closeNotified && !serverClosed) {
-            closeNotified = true;
-            SignShopNetworking.close();
-        }
+        notifyCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
         }
@@ -1271,11 +1283,15 @@ public final class SignShopScreen extends Screen {
     public void removed() {
         blurBox(searchBox);
         blurBox(priceInputBox);
+        notifyCloseOnce();
+        super.removed();
+    }
+
+    private void notifyCloseOnce() {
         if (!closeNotified && !serverClosed) {
             closeNotified = true;
             SignShopNetworking.close();
         }
-        super.removed();
     }
 
     @Override

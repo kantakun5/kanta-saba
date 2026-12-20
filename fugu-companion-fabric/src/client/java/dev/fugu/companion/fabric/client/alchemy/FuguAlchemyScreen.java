@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.alchemy;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.alchemy.AlchemyAction;
 import dev.fugu.companion.client.alchemy.AlchemyCauldronAnimator;
 import dev.fugu.companion.client.alchemy.AlchemyCauldronAnimator.Particle;
@@ -14,6 +15,7 @@ import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -297,6 +299,19 @@ public final class FuguAlchemyScreen extends Screen {
         }
         lastFrameNanos = System.nanoTime();
         layout = computeLayout(width, height);
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width,
+                        height,
+                        layout.leftPane().x(),
+                        layout.leftPane().y(),
+                        layout.leftPane().width(),
+                        layout.tabBar().height());
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "alchemy", this::notifyServerCloseOnce));
+        }
 
         Rect t0 = layout.tabRect(0);
         Rect t1 = layout.tabRect(1);

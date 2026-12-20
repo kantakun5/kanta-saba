@@ -14,7 +14,7 @@ commands:
     permission: fugu.enchant.admin
   forge:
     description: Enchant Forge (Shift+Right-click Anvil) status and classic GUI toggle
-    usage: /forge [status|classic|open]
+    usage: /<command> [status|classic|open|open-current]
     aliases: [enchantforge, kaji]
   enchantbridge:
     description: EnchantBridge read-only diagnostics (console/OP)

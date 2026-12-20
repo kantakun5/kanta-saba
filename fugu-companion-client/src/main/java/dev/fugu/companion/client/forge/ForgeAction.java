@@ -13,7 +13,8 @@ public record ForgeAction(Kind kind, int intParam, String strParam) {
         START_FORGE(8),
         RESET_PREP(9),
         OPEN_CLASSIC(10),
-        CLOSE(11);
+        CLOSE(11),
+        OPEN_CURRENT_ANVIL(12);
 
         private final int wireId;
 
@@ -84,5 +85,9 @@ public record ForgeAction(Kind kind, int intParam, String strParam) {
 
     public static ForgeAction close() {
         return new ForgeAction(Kind.CLOSE, 0, "");
+    }
+
+    public static ForgeAction openCurrentAnvil() {
+        return new ForgeAction(Kind.OPEN_CURRENT_ANVIL, 0, "");
     }
 }

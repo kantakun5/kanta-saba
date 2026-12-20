@@ -1,0 +1,13 @@
+﻿{
+    "ok":  true,
+    "slot":  "slot-2",
+    "leaseId":  "lease-4ecacf631c29",
+    "leaseReleased":  true,
+    "entryCount":  5386,
+    "checkedCount":  5386,
+    "verifyMismatch":  0,
+    "missingAfter":  0,
+    "strayAfter":  0,
+    "maintenanceState":  "CLEAR",
+    "verifiedAt":  "2026-12-21T00:16:59.7838599+09:00"
+}

@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.shop.ShopLayoutMath;
 import dev.fugu.companion.client.shop.ShopLayoutMath.Layout;
@@ -14,6 +15,7 @@ import dev.fugu.companion.client.shop.ShopSnapshot.TraderCard;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.companion.fabric.client.TraderBbModelLoader.LoadedTraderModel;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +82,7 @@ public final class TraderShopScreen extends Screen {
     private float previewYawDeg = DEFAULT_PREVIEW_YAW;
     private float previewPitchDeg = DEFAULT_PREVIEW_PITCH;
     private boolean draggingModel;
+    private boolean closeNotified;
     private final long animEpochMs = System.currentTimeMillis();
 
     private String lastSpeechText = "";
@@ -125,6 +128,26 @@ public final class TraderShopScreen extends Screen {
     @Override
     protected void init() {
         layout = ShopLayoutMath.compute(width, height);
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width,
+                        height,
+                        layout.leftPane().x(),
+                        layout.leftPane().y(),
+                        layout.leftPane().width(),
+                        layout.tabBar().height());
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(
+                            this,
+                            backToMenuRect,
+                            "shop",
+                            () -> {
+                                draggingModel = false;
+                                notifyServerCloseOnce();
+                            }));
+        }
 
         String prevTalk = talkInput != null ? talkInput.getValue() : "";
         String prevSearch =
@@ -1265,9 +1288,23 @@ public final class TraderShopScreen extends Screen {
     @Override
     public void onClose() {
         draggingModel = false;
-        ShopNetworking.close();
+        notifyServerCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(returnScreen);
+        }
+    }
+
+    @Override
+    public void removed() {
+        draggingModel = false;
+        notifyServerCloseOnce();
+        super.removed();
+    }
+
+    private void notifyServerCloseOnce() {
+        if (!closeNotified) {
+            closeNotified = true;
+            ShopNetworking.close();
         }
     }
 

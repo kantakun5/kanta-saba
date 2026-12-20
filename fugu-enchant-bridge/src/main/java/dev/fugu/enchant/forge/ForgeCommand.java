@@ -14,10 +14,11 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 /**
- * {@code /forge} helper command:
+ * {@code /forge [status|classic|open|open-current]} helper command:
  * - {@code /forge} / {@code /forge status}: shows usage (Shift+Right-click Anvil) and Smithing skill bonuses
  * - {@code /forge classic}: toggles 54-slot classic chest GUI preference
  * - {@code /forge open}: opens Enchant Forge at a nearby looked-at/adjacent Anvil (within 6.5m)
+ * - {@code /forge open-current}: opens Enchant Forge at the currently open Anvil container (B-237 Wave B)
  */
 public final class ForgeCommand implements CommandExecutor, TabCompleter {
     private final ForgeSessionService service;
@@ -62,6 +63,10 @@ public final class ForgeCommand implements CommandExecutor, TabCompleter {
                                 || service.prefersClassic(player.getUniqueId())
                                 || !companionBridge.supportsCompanion(player);
                 service.openAtAnvil(player, near, useClassic);
+                return true;
+            }
+            case "open-current" -> {
+                service.tryOpenFromCurrentAnvilContainer(player, companionBridge.supportsCompanion(player));
                 return true;
             }
             default -> {
@@ -130,7 +135,7 @@ public final class ForgeCommand implements CommandExecutor, TabCompleter {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             String p = args[0].toLowerCase(Locale.ROOT);
-            return List.of("status", "classic", "open").stream().filter(s -> s.startsWith(p)).toList();
+            return List.of("status", "classic", "open", "open-current").stream().filter(s -> s.startsWith(p)).toList();
         }
         return List.of();
     }

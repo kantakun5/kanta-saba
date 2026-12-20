@@ -131,6 +131,7 @@ public final class ForgeCompanionBridge implements PluginMessageListener, Listen
             case RESET_PREP -> service.handleResetPrep(player);
             case OPEN_CLASSIC -> service.handleSwitchToClassic(player);
             case CLOSE -> service.handleClose(player);
+            case OPEN_CURRENT_ANVIL -> service.tryOpenFromCurrentAnvilContainer(player, supportsCompanion(player));
         }
     }
 

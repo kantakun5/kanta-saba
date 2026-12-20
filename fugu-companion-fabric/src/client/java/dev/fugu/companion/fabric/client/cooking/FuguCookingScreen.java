@@ -24,7 +24,9 @@ import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
 import dev.fugu.companion.fabric.client.OsImageDialog;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -290,10 +292,16 @@ public final class FuguCookingScreen extends Screen {
                                 backRect.height(),
                                 Component.literal("← メニュー"),
                                 b -> onBackToMenu(),
-                                () ->
-                                        List.of(
-                                                Component.literal("料理UIを閉じてメニューへ戻る")
-                                                        .withStyle(ChatFormatting.GOLD))));
+                                () -> {
+                                    String lockReason = HubMenuReturnGuard.lockReason(this);
+                                    if (lockReason != null && !lockReason.isBlank()) {
+                                        return List.of(
+                                                Component.literal(lockReason).withStyle(ChatFormatting.GOLD));
+                                    }
+                                    return List.of(
+                                            Component.literal("料理UIを閉じてメニューへ戻る")
+                                                    .withStyle(ChatFormatting.GOLD));
+                                }));
 
         Rect pr = layout.prevBtn();
         prevBtn =
@@ -334,7 +342,9 @@ public final class FuguCookingScreen extends Screen {
             }
         }
         if (backBtn != null) {
-            backBtn.active = !transitioningOut;
+            boolean canBack = !transitioningOut && HubMenuReturnGuard.canLeaveForMenu(this);
+            backBtn.active = canBack;
+            backBtn.setTooltip(canBack ? null : HubBackButtons.buildTooltip(this, null));
         }
         boolean showPager = showPagerControls();
         int cur = currentPage();
@@ -3582,8 +3592,9 @@ public final class FuguCookingScreen extends Screen {
             transitioningOut = false;
             transitioningOutAtMs = 0L;
             setLocalFeedback("画面切替がタイムアウトしました", CookingSnapshot.TONE_WARN);
-            syncWidgets();
         }
+        // Keep the back-to-menu button's lock state (raid etc.) in sync every tick.
+        syncWidgets();
     }
 
     @Override
@@ -3726,13 +3737,15 @@ public final class FuguCookingScreen extends Screen {
         if (transitioningOut) {
             return;
         }
-        transitioningOut = true;
-        notifyServerCloseOnce();
-        Minecraft client = minecraft;
-        if (client != null && client.gui != null) {
-            client.gui.setScreen(parent);
-            HubClientMod.requestOpenMenuEntry(client, null, null);
-        }
+        HubClientMod.requestConfirmedMenuReturn(
+                minecraft,
+                this,
+                "cooking",
+                () -> true,
+                () -> {
+                    transitioningOut = true;
+                    notifyServerCloseOnce();
+                });
     }
 
     private void onPrimaryAction() {

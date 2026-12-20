@@ -6,8 +6,11 @@ import dev.fugu.companion.client.boss.HuntLobbyLayoutMath.LobbyLayout;
 import dev.fugu.companion.client.boss.HuntLobbyLayoutMath.Rect;
 import dev.fugu.companion.client.boss.HuntLobbySnapshot;
 import dev.fugu.companion.client.boss.HuntLobbySnapshot.BossEntry;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -237,8 +240,61 @@ public final class HuntLobbyScreen extends Screen {
         int bty = badgeY + Math.max(1, (badgeH - 8) / 2);
         g.text(font, badgeText, btx, bty, McUiPalette.DARK_TEXT_PRIMARY, true);
 
+        // B-237 back-to-menu: panel top band, or header left of the close/badge group on short screens.
+        Rect panel = layout.panel();
+        int rightReserved = (btnSize + 4) + (badgeW + 5) + 4;
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        panel.x(),
+                        panel.y(),
+                        panel.width(),
+                        18,
+                        h.x(),
+                        h.y(),
+                        h.width(),
+                        h.height(),
+                        rightReserved);
+        boolean backInHeader = false;
+        if (!backRect.isEmpty()) {
+            boolean raidLocked = HubMenuReturnGuard.isRaidLocked();
+            boolean hovered = backRect.contains(mouseX, mouseY);
+            HubBackButtons.drawStoneBackButton(
+                    g,
+                    font,
+                    backRect.x(),
+                    backRect.y(),
+                    backRect.width(),
+                    backRect.height(),
+                    hovered,
+                    !raidLocked);
+            hitZones.add(
+                    new HitZone(
+                            new Rect(
+                                    backRect.x(),
+                                    backRect.y(),
+                                    backRect.width(),
+                                    backRect.height()),
+                            () ->
+                                    HubBackButtons.triggerReturn(
+                                            this, "hunt", () -> true, this::notifyServerCloseOnce),
+                            true));
+            if (hovered && raidLocked) {
+                g.setComponentTooltipForNextFrame(
+                        font,
+                        List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                        mouseX,
+                        mouseY);
+            }
+            backInHeader = backRect.y() >= h.y() && backRect.y() < h.bottom();
+        }
+
         int titleX = h.x() + 10;
         int titleMaxW = Math.max(32, badgeX - 6 - titleX);
+        if (backInHeader) {
+            titleMaxW = Math.max(24, Math.min(titleMaxW, backRect.x() - 6 - titleX));
+        }
         String title = trimText(font, "協力ハント ロビー", titleMaxW);
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
         // 01 P2: drop-shadowed warm-white title on a slightly dark cushion band
@@ -810,12 +866,22 @@ public final class HuntLobbyScreen extends Screen {
 
     @Override
     public void onClose() {
+        notifyServerCloseOnce();
+        if (minecraft != null) {
+            minecraft.gui.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void removed() {
+        notifyServerCloseOnce();
+        super.removed();
+    }
+
+    private void notifyServerCloseOnce() {
         if (!serverClosed && !closeNotified) {
             closeNotified = true;
             HuntLobbyNetworking.sendAction("close");
-        }
-        if (minecraft != null) {
-            minecraft.gui.setScreen(parent);
         }
     }
 

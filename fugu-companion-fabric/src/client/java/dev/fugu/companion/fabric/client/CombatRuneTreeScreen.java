@@ -10,6 +10,8 @@ import dev.fugu.companion.client.combat.CombatRuneTreeState.CanvasViewport.TreeB
 import dev.fugu.companion.client.combat.CombatTreeProtocolCodec;
 import dev.fugu.companion.client.combat.CombatTreeProtocolCodec.TreeNodeView;
 import dev.fugu.companion.client.combat.CombatTreeProtocolCodec.TreeSnapshot;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -162,7 +164,18 @@ public final class CombatRuneTreeScreen extends Screen {
         int closeX = Math.max(4, width - closeW - 4);
         int searchW = width >= 540 ? 128 : 90;
         int searchX = Math.max(120, closeX - 4 - searchW);
-        badgeAreaLeft = 4;
+        int backW = compact ? 58 : 70;
+        addRenderableWidget(
+                HubBackButtons.create(
+                        this,
+                        new BackToMenuButtonMath.Rect(4, row2Y, backW, row2H),
+                        "combat_passives",
+                        () -> {
+                            pressedNodeId = "";
+                            draggingCanvas = false;
+                            draggingMinimap = false;
+                        }));
+        badgeAreaLeft = 4 + backW + 4;
         badgeAreaRight = Math.max(badgeAreaLeft + 60, searchX - 4);
 
         searchBox = new EditBox(font, searchX, row2Y, searchW, row2H, Component.literal("検索"));
@@ -949,6 +962,14 @@ public final class CombatRuneTreeScreen extends Screen {
         if (minecraft != null) {
             minecraft.gui.setScreen(returnScreen);
         }
+    }
+
+    @Override
+    public void removed() {
+        pressedNodeId = "";
+        draggingCanvas = false;
+        draggingMinimap = false;
+        super.removed();
     }
 
     @Override

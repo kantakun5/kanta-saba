@@ -26,8 +26,10 @@ import dev.fugu.companion.client.raid.RaidUiClientState;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.signshop.SignShopClientState;
 import dev.fugu.companion.client.treasury.TreasuryClientState;
+import dev.fugu.companion.client.navigation.VanillaStationChipState;
 import dev.fugu.companion.fabric.client.craft.WorkbenchNetworking;
 import dev.fugu.companion.fabric.client.craft.WorkbenchOverlay;
+import dev.fugu.companion.fabric.client.navigation.VanillaStationOverlay;
 import dev.fugu.companion.fabric.client.alchemy.AlchemyNetworking;
 import dev.fugu.companion.fabric.client.auction.AuctionNetworking;
 import dev.fugu.companion.fabric.client.casino.CasinoNetworking;
@@ -200,6 +202,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         InventoryRuneBuffOverlay.register();
         InventoryCombatTabOverlay.register();
         WorkbenchOverlay.register();
+        VanillaStationOverlay.register();
         SlotOddsHudOverlay.register();
         CombatHudOverlay.register();
         LifeHudOverlay.register();
@@ -233,6 +236,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     DiscordEmojiTextureCache.get().configureForGameDir(joinDir);
                                     PetClientState.get().ensureLoaded(joinDir);
                                     WorkbenchPanelState.get().ensureLoaded(joinDir);
+                                    VanillaStationChipState.get().ensureLoaded(joinDir);
                                     CombatStudioController.get().configureForGameDir(joinDir);
                                     MediaGatewayState.localGateway(fileGatewayUrl);
                                     String address =

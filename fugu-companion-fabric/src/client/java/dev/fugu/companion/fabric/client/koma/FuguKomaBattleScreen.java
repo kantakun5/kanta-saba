@@ -18,9 +18,12 @@ import dev.fugu.companion.client.koma.KomaSnapshot.EntryView;
 import dev.fugu.companion.client.koma.KomaSnapshot.OutcomeRow;
 import dev.fugu.companion.client.koma.KomaSnapshot.ParticipantView;
 import dev.fugu.companion.client.koma.KomaSnapshot.ResultView;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -49,7 +52,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Vanilla stone & spruce companion UI for Koma Loot Battle ({@code B-176}).
  */
-public final class FuguKomaBattleScreen extends Screen {
+public final class FuguKomaBattleScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final int TIER_GRAND_COLOR = 0xFFC59A3D;
     private static final int TIER_MEDIUM_COLOR = 0xFF7B3FA0;
@@ -116,6 +120,20 @@ public final class FuguKomaBattleScreen extends Screen {
 
     public KomaSnapshot currentSnapshot() {
         return snapshot == null ? KomaSnapshot.EMPTY : snapshot;
+    }
+
+    public static boolean isBackToMenuAllowed(KomaSnapshot snap) {
+        return snap == null || !"ANIMATING_BATTLE".equalsIgnoreCase(snap.phase());
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return isBackToMenuAllowed(currentSnapshot());
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "コマ決戦の抽選演出中はメニューへ戻れません";
     }
 
     public int entryCardCount() {
@@ -280,8 +298,64 @@ public final class FuguKomaBattleScreen extends Screen {
                 battleVictory ? McUiPalette.DARK_GOLD : McUiPalette.DARK_TEXT_PRIMARY);
         cursor = pr.x() - 5;
 
+        // B-237 back-to-menu: panel top band, or header left of the right element group.
+        Rect panel = layout.panel();
+        int rightReserved = h.right() - pr.x() + 4;
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        panel.x(),
+                        panel.y(),
+                        panel.width(),
+                        18,
+                        h.x(),
+                        h.y(),
+                        h.width(),
+                        h.height(),
+                        rightReserved);
+        boolean backInHeader = false;
+        if (!backRect.isEmpty()) {
+            boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+            boolean hovered = backRect.contains(mouseX, mouseY);
+            HubBackButtons.drawStoneBackButton(
+                    g,
+                    font,
+                    backRect.x(),
+                    backRect.y(),
+                    backRect.width(),
+                    backRect.height(),
+                    hovered,
+                    !locked);
+            hitZones.add(
+                    new HitZone(
+                            new Rect(
+                                    backRect.x(),
+                                    backRect.y(),
+                                    backRect.width(),
+                                    backRect.height()),
+                            () ->
+                                    HubBackButtons.triggerReturn(
+                                            this,
+                                            "koma_loot",
+                                            () -> isBackToMenuAllowed(currentSnapshot()),
+                                            this::notifyServerCloseOnce),
+                            true));
+            if (hovered && locked) {
+                g.setComponentTooltipForNextFrame(
+                        font,
+                        List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                        mouseX,
+                        mouseY);
+            }
+            backInHeader = backRect.y() >= h.y() && backRect.y() < h.bottom();
+        }
+
         int titleX = h.x() + 9;
         int titleMaxW = Math.max(24, cursor - titleX);
+        if (backInHeader) {
+            titleMaxW = Math.max(24, Math.min(titleMaxW, backRect.x() - 5 - titleX));
+        }
         String title = snapshot.title().isBlank() ? "コマ決戦" : snapshot.title();
         int ty = h.y() + Math.max(2, (h.height() - 8) / 2);
         g.text(font, trim(title, titleMaxW), titleX, ty, McUiPalette.WOOD_HEADER_TEXT, true);
@@ -1037,6 +1111,9 @@ public final class FuguKomaBattleScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (!isBackToMenuAllowed(currentSnapshot())) {
+                return true;
+            }
             onClose();
             return true;
         }
@@ -1045,12 +1122,22 @@ public final class FuguKomaBattleScreen extends Screen {
 
     @Override
     public void onClose() {
+        notifyServerCloseOnce();
+        if (minecraft != null) {
+            minecraft.gui.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void removed() {
+        notifyServerCloseOnce();
+        super.removed();
+    }
+
+    private void notifyServerCloseOnce() {
         if (!serverClosed && !closeNotified && snapshot != null && snapshot.open() && !snapshot.encounterId().isEmpty()) {
             closeNotified = true;
             KomaNetworking.close(snapshot.encounterId());
-        }
-        if (minecraft != null) {
-            minecraft.gui.setScreen(parent);
         }
     }
 

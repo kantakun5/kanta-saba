@@ -47,6 +47,7 @@ import org.bukkit.block.Block;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
@@ -323,6 +324,88 @@ public final class ForgeSessionService {
         revalidateSelection(player, st);
         pushView(player, st);
         refreshBalanceAsync(player, st);
+    }
+
+    /**
+     * B-237 Wave B: opens the forge at the anvil whose server-side {@link AnvilInventory} is
+     * currently open for {@code player} (vanilla {@code AnvilScreen} chip direct transition).
+     * Never scans nearby blocks or picks a different anvil: when the open container cannot be
+     * strictly re-validated, it only sends guidance and leaves the open screen untouched.
+     *
+     * @return true only when the forge was opened at the currently open anvil
+     */
+    public boolean tryOpenFromCurrentAnvilContainer(Player player, boolean companionSupported) {
+        if (player == null
+                || !player.isOnline()
+                || player.isDead()
+                || player.getGameMode() == GameMode.SPECTATOR) {
+            return false;
+        }
+        if (player.isPermissionSet("fugu.enchant.forge") && !player.hasPermission("fugu.enchant.forge")) {
+            player.sendMessage(Component.text("[鍛造] 鍛造を開く権限がありません", NamedTextColor.RED));
+            return false;
+        }
+        if (isForbiddenWorld(player.getWorld())) {
+            player.sendMessage(Component.text("このワールドでは鍛造できません", NamedTextColor.RED));
+            return false;
+        }
+        if (isForgeBusy(player.getUniqueId())) {
+            player.sendMessage(Component.text("[鍛造] 現在鍛造が進行中です", NamedTextColor.RED));
+            return false;
+        }
+        String unconfirmedAnvil =
+                "[鍛造] 現在開いている金床を確認できません。金床の前で Shift+右クリックしてください";
+        var view = player.getOpenInventory();
+        var top = view == null ? null : view.getTopInventory();
+        if (!(top instanceof AnvilInventory anvilInv)) {
+            player.sendMessage(Component.text(unconfirmedAnvil, NamedTextColor.RED));
+            return false;
+        }
+        Location loc = anvilInv.getLocation();
+        if (loc == null
+                || loc.getWorld() == null
+                || !loc.getWorld().equals(player.getWorld())
+                || isForbiddenWorld(loc.getWorld())) {
+            player.sendMessage(Component.text(unconfirmedAnvil, NamedTextColor.RED));
+            return false;
+        }
+        Block anvilBlock = loc.getBlock();
+        if (anvilBlock == null || !ForgeEligibility.isAnvilBlock(anvilBlock.getType())) {
+            player.sendMessage(Component.text(unconfirmedAnvil, NamedTextColor.RED));
+            return false;
+        }
+        Location pLoc = player.getLocation();
+        boolean tooFar =
+                pLoc == null || pLoc.getWorld() == null || !loc.getWorld().equals(pLoc.getWorld());
+        if (!tooFar) {
+            double dx = pLoc.getX() - (anvilBlock.getX() + 0.5);
+            double dy = pLoc.getY() - (anvilBlock.getY() + 0.5);
+            double dz = pLoc.getZ() - (anvilBlock.getZ() + 0.5);
+            tooFar = dx * dx + dy * dy + dz * dz > MAX_ANVIL_REACH * MAX_ANVIL_REACH;
+        }
+        if (tooFar) {
+            player.sendMessage(
+                    Component.text(
+                            "[鍛造] 金床から離れすぎています。金床の前で Shift+右クリックしてください",
+                            NamedTextColor.RED));
+            return false;
+        }
+        ForgeWorldStage.BlockPosKey anvilKey = ForgeWorldStage.BlockPosKey.of(anvilBlock);
+        if (worldStage.isAnvilBusy(anvilKey, player.getUniqueId())
+                || isAnvilChargingOrActive(anvilBlock)) {
+            player.sendMessage(Component.text("この金床は現在鍛造中です", NamedTextColor.RED));
+            return false;
+        }
+        boolean useClassic = prefersClassic(player.getUniqueId()) || !companionSupported;
+        if (!useClassic) {
+            // Close the server-side AnvilInventory first so its slot contents return to the
+            // player inventory before the first forge snapshot is built from them.
+            player.closeInventory();
+            openAtAnvil(player, anvilBlock, false);
+        } else {
+            openAtAnvil(player, anvilBlock, true);
+        }
+        return true;
     }
 
     public void handleSelectBase(Player player, int slot) {

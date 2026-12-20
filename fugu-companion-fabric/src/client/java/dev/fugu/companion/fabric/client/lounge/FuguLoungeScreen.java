@@ -9,8 +9,11 @@ import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.LoungeSnapshot;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.LauncherView;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.StatRow;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.client.lounge.LoungeCardRenderer.FeltPalette;
 import java.util.ArrayList;
 import java.util.List;
@@ -188,7 +191,60 @@ public final class FuguLoungeScreen extends Screen {
                 McUiPalette.DARK_GOLD,
                 true);
 
+        // B-237 back-to-menu: panel top band, or header left of the right element group.
+        Rect panel = layout.panel();
+        int rightReserved = h.right() - balR.x() + 4;
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        panel.x(),
+                        panel.y(),
+                        panel.w(),
+                        18,
+                        h.x(),
+                        h.y(),
+                        h.w(),
+                        h.h(),
+                        rightReserved);
+        boolean backInHeader = false;
+        if (!backRect.isEmpty()) {
+            boolean raidLocked = HubMenuReturnGuard.isRaidLocked();
+            boolean hovered = backRect.contains(mouseX, mouseY);
+            HubBackButtons.drawStoneBackButton(
+                    g,
+                    font,
+                    backRect.x(),
+                    backRect.y(),
+                    backRect.width(),
+                    backRect.height(),
+                    hovered,
+                    !raidLocked);
+            hitZones.add(
+                    new HitZone(
+                            new Rect(
+                                    backRect.x(),
+                                    backRect.y(),
+                                    backRect.width(),
+                                    backRect.height()),
+                            () ->
+                                    HubBackButtons.triggerReturn(
+                                            this, "lounge", () -> true, this::notifyCloseOnce),
+                            true));
+            if (hovered && raidLocked) {
+                g.setComponentTooltipForNextFrame(
+                        font,
+                        List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                        mouseX,
+                        mouseY);
+            }
+            backInHeader = backRect.y() >= h.y() && backRect.y() < h.bottom();
+        }
+
         int titleMaxW = Math.max(24, balR.x() - 6 - titleX);
+        if (backInHeader) {
+            titleMaxW = Math.max(24, Math.min(titleMaxW, backRect.x() - 6 - titleX));
+        }
         String title =
                 snapshot.title().isBlank()
                         ? LoungeCardRenderer.furnitureTitleJp(snapshot.furnitureType())

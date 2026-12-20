@@ -14,9 +14,12 @@ import dev.fugu.companion.client.lounge.RouletteSpotCatalog;
 import dev.fugu.companion.client.lounge.RouletteSpotCatalog.SpotInfo;
 import dev.fugu.companion.client.lounge.RouletteWheelAnimator;
 import dev.fugu.companion.client.lounge.RouletteWheelAnimator.FrameState;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.client.lounge.LoungeCardRenderer.FeltPalette;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -39,7 +42,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Flagship 60fps European Roulette Table Screen ({@code MINECRAFT-UI-DESIGN-SYSTEM.md} v2).
  */
-public final class FuguRouletteScreen extends Screen {
+public final class FuguRouletteScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     public static final long[] CHIP_VALUES = {100L, 500L, 1_000L, 5_000L, 10_000L};
     public static final String[] CHIP_LABELS = {"100", "500", "1k", "5k", "10k"};
@@ -105,6 +109,21 @@ public final class FuguRouletteScreen extends Screen {
 
     public RouletteSnapshot currentSnapshot() {
         return snapshot == null ? RouletteSnapshot.EMPTY : snapshot;
+    }
+
+    public static boolean isBackToMenuAllowed(RouletteSnapshot snap) {
+        return snap == null
+                || (!"SPINNING".equalsIgnoreCase(snap.phase()) && snap.viewerTotalBetUnits() <= 0L);
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return isBackToMenuAllowed(currentSnapshot());
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "ベット確定・回転中はメニューへ戻れません";
     }
 
     public long selectedChipCoins() {
@@ -302,14 +321,71 @@ public final class FuguRouletteScreen extends Screen {
                 balCol,
                 true);
 
+        // B-237 back-to-menu: panel top band, or header left of the right element group.
+        Rect panel = layout.panel();
+        int rightReserved = h.right() - balR.x() + 4;
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        panel.x(),
+                        panel.y(),
+                        panel.w(),
+                        18,
+                        h.x(),
+                        h.y(),
+                        h.w(),
+                        h.h(),
+                        rightReserved);
+        boolean backInHeader = false;
+        if (!backRect.isEmpty()) {
+            boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+            boolean hovered = backRect.contains(mouseX, mouseY);
+            HubBackButtons.drawStoneBackButton(
+                    g,
+                    font,
+                    backRect.x(),
+                    backRect.y(),
+                    backRect.width(),
+                    backRect.height(),
+                    hovered,
+                    !locked);
+            hitZones.add(
+                    new HitZone(
+                            new Rect(
+                                    backRect.x(),
+                                    backRect.y(),
+                                    backRect.width(),
+                                    backRect.height()),
+                            () ->
+                                    HubBackButtons.triggerReturn(
+                                            this,
+                                            "lounge",
+                                            () -> isBackToMenuAllowed(currentSnapshot()),
+                                            this::notifyCloseOnce),
+                            true));
+            if (hovered && locked) {
+                g.setComponentTooltipForNextFrame(
+                        font,
+                        List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                        mouseX,
+                        mouseY);
+            }
+            backInHeader = backRect.y() >= h.y() && backRect.y() < h.bottom();
+        }
+
         int maxTitleW = Math.max(20, balR.x() - 4 - modeW - 4 - titleX);
+        if (backInHeader) {
+            maxTitleW = Math.max(20, Math.min(maxTitleW, backRect.x() - 4 - modeW - 4 - titleX));
+        }
         String rawTitle = snap.title().isBlank() ? "ヨーロピアン・ルーレット" : snap.title();
         String shownTitle = LoungeCardRenderer.trim(font, rawTitle, maxTitleW);
         int ty = h.y() + Math.max(2, (h.h() - 8) / 2);
         g.text(font, shownTitle, titleX, ty, LoungeCardRenderer.IVORY_TEXT, true);
 
         int modeX = titleX + font.width(shownTitle) + 4;
-        if (modeX + modeW <= balR.x() - 3) {
+        int modeRightLimit = backInHeader ? Math.min(balR.x() - 3, backRect.x() - 3) : balR.x() - 3;
+        if (modeX + modeW <= modeRightLimit) {
             Rect mr = new Rect(modeX, h.y() + 2, modeW, Math.max(10, h.h() - 4));
             g.fill(mr.x(), mr.y(), mr.right(), mr.bottom(), prac ? MODE_PRAC_BG : MODE_REAL_BG);
             g.outline(
@@ -1425,6 +1501,9 @@ public final class FuguRouletteScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (!fuguCanReturnToMenu()) {
+                return true;
+            }
             onClose();
             return true;
         }

@@ -108,9 +108,15 @@ public final class CookingNetworking {
                                                             client.gui.setScreen(
                                                                     new FuguCookingScreen(null));
                                                         } else if (active
-                                                                        instanceof AbstractContainerScreen<?>
-                                                                || active instanceof HubMenuScreen) {
-                                                            active.onClose();
+                                                                instanceof AbstractContainerScreen<?> containerScreen) {
+                                                            if (client.player != null
+                                                                    && client.player.containerMenu
+                                                                            == containerScreen.getMenu()) {
+                                                                client.player.closeContainer();
+                                                                client.gui.setScreen(
+                                                                        new FuguCookingScreen(null));
+                                                            }
+                                                        } else if (active instanceof HubMenuScreen) {
                                                             client.gui.setScreen(
                                                                     new FuguCookingScreen(null));
                                                         }

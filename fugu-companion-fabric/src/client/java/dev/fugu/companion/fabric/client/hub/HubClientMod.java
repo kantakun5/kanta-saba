@@ -1,15 +1,19 @@
 package dev.fugu.companion.fabric.client.hub;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.fugu.companion.client.navigation.MenuReturnCoordinator;
+import dev.fugu.companion.fabric.client.FuguCompanionClient;
 import dev.fugu.companion.fabric.hub.HubMenuModel;
 import dev.fugu.companion.fabric.hub.HubMenuState;
 import dev.fugu.companion.fabric.hub.HubPinStore;
 import dev.fugu.companion.fabric.hub.HubProtocolClient;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,8 +24,7 @@ public final class HubClientMod {
     public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_H;
     private static final int HELLO_MAX_RETRIES = 12;
     private static final int HELLO_RETRY_INTERVAL_TICKS = 10;
-    private static final long OPEN_DEBOUNCE_MS = 250L;
-    private static final long PENDING_SELECT_TTL_MS = 5_000L;
+    private static final MenuReturnCoordinator RETURN_COORDINATOR = new MenuReturnCoordinator();
 
     private static final HubMenuState STATE = new HubMenuState();
     private static volatile boolean initialized;
@@ -29,9 +32,6 @@ public final class HubClientMod {
     private static Path pinFile;
     private static int helloRetriesRemaining;
     private static int helloRetryTicks;
-    private static long lastOpenRequestMs;
-    private static String pendingSelectEntryId;
-    private static long pendingSelectExpiresAtMs;
 
     private HubClientMod() {}
 
@@ -60,6 +60,11 @@ public final class HubClientMod {
 
     public static HubMenuState state() {
         return STATE;
+    }
+
+    /** Shared display-success-confirmed return coordinator (B-237). */
+    public static MenuReturnCoordinator returnCoordinator() {
+        return RETURN_COORDINATOR;
     }
 
     /** The registered hub-menu key mapping, or {@code null} before {@link #init()}. */
@@ -92,7 +97,7 @@ public final class HubClientMod {
         if (!initialized) {
             return;
         }
-        clearPendingSelect();
+        RETURN_COORDINATOR.clearPending();
         STATE.resetOnDisconnect();
         helloRetriesRemaining = HELLO_MAX_RETRIES;
         helloRetryTicks = 0;
@@ -109,7 +114,7 @@ public final class HubClientMod {
         }
         helloRetriesRemaining = 0;
         helloRetryTicks = 0;
-        clearPendingSelect();
+        RETURN_COORDINATOR.clearPending();
         STATE.resetOnDisconnect();
         if (client != null && client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
             client.gui.setScreen(null);
@@ -120,7 +125,7 @@ public final class HubClientMod {
         if (!initialized || client == null) {
             return;
         }
-        clearPendingSelect();
+        RETURN_COORDINATOR.clearPending();
         if (client.gui != null && client.gui.screen() instanceof HubMenuScreen) {
             client.gui.setScreen(null);
         }
@@ -166,39 +171,63 @@ public final class HubClientMod {
     /**
      * Requests opening {@code /menu}, optionally focusing {@code entryId} directly once the server
      * snapshot arrives. Runs {@code beforeSend} (for example, closing an open container) only after
-     * connection and debounce checks pass. Falls back to the legacy command when the Hub channel is
-     * unavailable or cannot send.
+     * connection, raid-lock and debounce checks pass, so the {@code H} key cannot bypass a locked
+     * screen. Falls back to the legacy command when the Hub channel is unavailable or cannot send.
      */
     public static boolean requestOpenMenuEntry(
             Minecraft client, String entryId, Runnable beforeSend) {
-        if (client == null || client.player == null || client.player.connection == null) {
-            return false;
-        }
-        long now = System.currentTimeMillis();
-        if (now - lastOpenRequestMs < OPEN_DEBOUNCE_MS) {
-            return false;
-        }
-        lastOpenRequestMs = now;
-        if (beforeSend != null) {
-            beforeSend.run();
-        }
-        String target = (entryId == null || entryId.isBlank()) ? null : entryId.trim();
-        if (STATE.isServerSupported()) {
-            if (target != null) {
-                pendingSelectEntryId = target;
-                pendingSelectExpiresAtMs = now + PENDING_SELECT_TTL_MS;
-            } else {
-                clearPendingSelect();
-            }
-            if (!HubNetworking.sendOpenRequest()) {
-                clearPendingSelect();
-                sendFallbackCommand(client, target);
-            }
-        } else {
-            clearPendingSelect();
-            sendFallbackCommand(client, target);
-        }
-        return true;
+        boolean connected = client != null && client.player != null && client.player.connection != null;
+        boolean activeScreenCanLeave =
+                HubMenuReturnGuard.canLeaveForMenu(client != null && client.gui != null ? client.gui.screen() : null);
+        return RETURN_COORDINATOR.tryDirectMenuOpen(
+                System.currentTimeMillis(),
+                connected,
+                STATE.isServerSupported(),
+                HubMenuReturnGuard.isRaidLocked(),
+                activeScreenCanLeave,
+                entryId,
+                beforeSend,
+                HubNetworking::sendOpenRequest,
+                target -> sendFallbackCommand(client, target));
+    }
+
+    /**
+     * Starts a display-success-confirmed return from {@code sourceScreen}: nothing is closed yet;
+     * the source screen's confirmed-exit hook runs only when the matching {@code OPEN_MENU}
+     * success arrives on the same connection/world generation and the screen can still leave.
+     */
+    public static MenuReturnCoordinator.BeginOutcome requestConfirmedMenuReturn(
+            Minecraft client,
+            Screen sourceScreen,
+            String targetEntryId,
+            BooleanSupplier canLeave,
+            Runnable onConfirmedExit) {
+        boolean connected = client != null && client.player != null && client.player.connection != null;
+        boolean serverSupported = STATE.isServerSupported();
+        boolean raidActive = HubMenuReturnGuard.isRaidLocked();
+        long connGen = FuguCompanionClient.connectionGeneration();
+        long worldGen = FuguCompanionClient.worldGeneration();
+        BooleanSupplier combinedCanLeave =
+                () -> HubMenuReturnGuard.canLeaveForMenu(sourceScreen) && (canLeave == null || canLeave.getAsBoolean());
+        return RETURN_COORDINATOR.tryBeginReturn(
+                System.currentTimeMillis(),
+                connected,
+                serverSupported,
+                raidActive,
+                connGen,
+                worldGen,
+                sourceScreen,
+                targetEntryId,
+                combinedCanLeave,
+                onConfirmedExit,
+                HubNetworking::sendOpenRequest);
+    }
+
+    /** Confirmed-return variant returning {@code true} only when the open request was sent. */
+    public static boolean requestOpenMenuEntry(
+            Minecraft client, Screen sourceScreen, String entryId, BooleanSupplier canLeave, Runnable onConfirmedExit) {
+        return requestConfirmedMenuReturn(client, sourceScreen, entryId, canLeave, onConfirmedExit)
+                == MenuReturnCoordinator.BeginOutcome.SENT;
     }
 
     private static void sendFallbackCommand(Minecraft client, String target) {
@@ -210,11 +239,6 @@ public final class HubClientMod {
         } else {
             client.player.connection.sendCommand("menu");
         }
-    }
-
-    private static void clearPendingSelect() {
-        pendingSelectEntryId = null;
-        pendingSelectExpiresAtMs = 0L;
     }
 
     public static void onS2cBytes(Minecraft client, byte[] bytes) {
@@ -233,14 +257,25 @@ public final class HubClientMod {
                 LOG.debug("hub HELLO_ACK serverVersion={}", ack.serverVersion());
             }
             case HubMenuModel.OpenMenu open -> {
+                Screen activeScreen = (client != null && client.gui != null) ? client.gui.screen() : null;
+                MenuReturnCoordinator.OpenMenuDecision decision =
+                        RETURN_COORDINATOR.onOpenMenuArrived(
+                                System.currentTimeMillis(),
+                                HubMenuReturnGuard.isRaidLocked(),
+                                FuguCompanionClient.connectionGeneration(),
+                                FuguCompanionClient.worldGeneration(),
+                                activeScreen,
+                                HubMenuReturnGuard.canLeaveForMenu(activeScreen));
+                if (decision.kind() == MenuReturnCoordinator.OpenMenuDecisionKind.IGNORE_STALE_OR_MISMATCH
+                        || decision.kind() == MenuReturnCoordinator.OpenMenuDecisionKind.REJECT_ACTIVE_SCREEN_LOCKED) {
+                    return;
+                }
+                if (decision.confirmedExitHook() != null) {
+                    decision.confirmedExitHook().run();
+                }
                 STATE.applyOpenMenu(open.snapshot());
-                String focusId = pendingSelectEntryId;
-                long expiresAt = pendingSelectExpiresAtMs;
-                clearPendingSelect();
-                boolean focused =
-                        focusId != null
-                                && System.currentTimeMillis() <= expiresAt
-                                && STATE.focusEntry(focusId);
+                String focusId = decision.focusEntryId();
+                boolean focused = focusId != null && STATE.focusEntry(focusId);
                 helloRetriesRemaining = 0;
                 if (client != null && client.gui != null) {
                     if (client.gui.screen() instanceof HubMenuScreen screen) {

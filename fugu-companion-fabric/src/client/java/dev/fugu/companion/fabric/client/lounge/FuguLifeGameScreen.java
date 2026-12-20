@@ -14,7 +14,8 @@ import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
-import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,7 +26,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -46,7 +46,8 @@ import org.slf4j.LoggerFactory;
  * Compact Mode (bottom 320x68 stone bar keeping 75%+ center world view open) without emitting
  * {@code CLOSE_UI}.
  */
-public final class FuguLifeGameScreen extends Screen {
+public final class FuguLifeGameScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final long ACTION_DEBOUNCE_MS = 90L;
     private static final long FORFEIT_ARM_WINDOW_MS = 4_000L;
@@ -186,29 +187,29 @@ public final class FuguLifeGameScreen extends Screen {
     }
 
     public void triggerBackToMenu() {
-        LifeGameSnapshot snap = currentSnapshot();
-        if (!isBackToMenuAllowed(snap)) {
-            return;
-        }
-        Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
-        HubClientMod.requestOpenMenuEntry(
-                mc,
-                null,
+        HubBackButtons.triggerReturn(
+                this,
+                "lounge",
+                () -> isBackToMenuAllowed(currentSnapshot()),
                 () -> {
                     playClick();
-                    // Wait for server menu transition to fire removed(); fall back only if Hub is unsupported.
-                    if (!HubClientMod.state().isServerSupported()) {
-                        notifyCloseOnce();
-                        if (mc != null && mc.gui != null) {
-                            mc.gui.setScreen(parent);
-                        }
-                    }
+                    notifyCloseOnce();
                 });
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return isBackToMenuAllowed(currentSnapshot());
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "人生ゲーム対局中はメニューへ戻れません";
     }
 
     // ---- Headless-testable pure contract helpers ----
 
-    static boolean isBackToMenuAllowed(LifeGameSnapshot snap) {
+    public static boolean isBackToMenuAllowed(LifeGameSnapshot snap) {
         return snap == null || !snap.viewerInConfirmedMatch();
     }
 
@@ -542,7 +543,7 @@ public final class FuguLifeGameScreen extends Screen {
                     Component.literal("ロビー・観戦中は席を保持したまま /menu を開きます").withStyle(ChatFormatting.GRAY))));
         } else {
             hoverTips.add(new HoverTip(backR, List.of(
-                    Component.literal("メニュー帰還ロック中").withStyle(ChatFormatting.RED),
+                    Component.literal("人生ゲーム対局中はメニューへ戻れません").withStyle(ChatFormatting.RED),
                     Component.literal("確定対局中は離脱できません（棄権または終局後に有効）").withStyle(ChatFormatting.GRAY))));
         }
 
@@ -2072,6 +2073,9 @@ public final class FuguLifeGameScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (!fuguCanReturnToMenu()) {
+                return true;
+            }
             onClose();
             return true;
         }

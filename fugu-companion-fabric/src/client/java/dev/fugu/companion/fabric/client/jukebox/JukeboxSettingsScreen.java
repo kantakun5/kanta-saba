@@ -16,7 +16,8 @@ import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
-import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionClient;
 import dev.fugu.companion.fabric.jukebox.JukeboxSubscriptionStore;
@@ -291,15 +292,9 @@ public final class JukeboxSettingsScreen extends Screen {
                         JukeboxUiLabels.BTN_BACK_TO_MENU,
                         McUiPalette.TEXT_PRIMARY,
                         McUiPalette.ACCENT_NONE,
-                        b -> {
-                            Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
-                            if (HubClientMod.state().isServerSupported()) {
-                                HubClientMod.requestOpenMenu(mc);
-                            } else {
-                                onClose();
-                                HubClientMod.requestOpenMenu(mc);
-                            }
-                        }));
+                        b ->
+                                HubBackButtons.triggerReturn(
+                                        this, "jukebox_ui", () -> true, () -> setFocused(null))));
 
         // 5 Top-attached Creative Tabs
         Rect t0 = layout.tabRect(0);
@@ -753,7 +748,9 @@ public final class JukeboxSettingsScreen extends Screen {
         LeftDockLayout left = layout.left();
         List<Rect> tb = left.transportButtons();
         if (backToMenuBtn != null && backToMenuBtn.visible && layout.backToMenuButton().contains(mouseX, mouseY)) {
-            tooltip.add(Component.literal("ふぐメニュー (/menu) へ戻る"));
+            String lockReason = HubMenuReturnGuard.lockReason(this);
+            tooltip.add(Component.literal(
+                    lockReason.isBlank() ? "ふぐメニュー (/menu) へ戻る" : lockReason));
         } else if (tb.get(0).contains(mouseX, mouseY)) {
             tooltip.add(Component.literal("前の曲へ"));
         } else if (tb.get(1).contains(mouseX, mouseY)) {
@@ -2942,6 +2939,17 @@ public final class JukeboxSettingsScreen extends Screen {
             return ell;
         }
         return font.plainSubstrByWidth(text, limit, false) + ell;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (backToMenuBtn != null) {
+            boolean ok = HubMenuReturnGuard.canLeaveForMenu(this);
+            backToMenuBtn.active = ok;
+            backToMenuBtn.setTooltip(
+                    ok ? null : HubBackButtons.buildTooltip(this, null));
+        }
     }
 
     @Override

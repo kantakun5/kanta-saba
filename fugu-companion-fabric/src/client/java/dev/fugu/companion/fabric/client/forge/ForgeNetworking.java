@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AnvilScreen;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -60,6 +61,13 @@ public final class ForgeNetworking {
                                             if (active instanceof EnchantForgeScreen screen) {
                                                 screen.onSnapshotUpdated(snap);
                                             } else if (!ForgeSnapshot.PHASE_RESULT.equals(snap.phase())
+                                                    && active instanceof AnvilScreen anvilScreen) {
+                                                if (client.player != null
+                                                        && client.player.containerMenu == anvilScreen.getMenu()) {
+                                                    client.player.closeContainer();
+                                                    client.gui.setScreen(new EnchantForgeScreen(snap));
+                                                }
+                                            } else if (!ForgeSnapshot.PHASE_RESULT.equals(snap.phase())
                                                     && active == null) {
                                                 client.gui.setScreen(new EnchantForgeScreen(snap));
                                             }
@@ -83,12 +91,15 @@ public final class ForgeNetworking {
         LOG.info("Forge channels: {}, {}, {}", CHANNEL_S2C, CHANNEL_C2S, CHANNEL_MOTION_S2C);
     }
 
-    public static boolean sendAction(ForgeAction action) {
+    public static boolean canSend() {
         Minecraft client = Minecraft.getInstance();
-        if (action == null
-                || client == null
-                || client.getConnection() == null
-                || !ClientPlayNetworking.canSend(ForgeActionPayload.TYPE)) {
+        return client != null
+                && client.getConnection() != null
+                && ClientPlayNetworking.canSend(ForgeActionPayload.TYPE);
+    }
+
+    public static boolean sendAction(ForgeAction action) {
+        if (action == null || !canSend()) {
             return false;
         }
         try {

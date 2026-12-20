@@ -34,6 +34,7 @@ $PeerScenarioMap = @{
   "lounge-lifegame-ui" = "lounge-lifegame-peer"
   "b245c-life-ui" = "b245c-life-peer"
   "navigation-wave-d" = "navigation-wave-d-peer"
+  "navigation-wave-b" = "navigation-wave-b-peer"
 }
 $PeerBotScenario = if ($PeerScenarioMap.ContainsKey($Scenario)) { $PeerScenarioMap[$Scenario] } else { "" }
 $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
@@ -79,6 +80,7 @@ if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
   $TimeoutSec = 600
 }
+if ($Scenario -eq "navigation-wave-b" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) { $TimeoutSec = 420 }
 if ($Scenario -eq "adventure-guide-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # B-287: single real client (default BotUser fugubot1) via the generic launcher
   # (-PfuguBotScenario=$Scenario); AdventureGuideUiBotScenario captures several
