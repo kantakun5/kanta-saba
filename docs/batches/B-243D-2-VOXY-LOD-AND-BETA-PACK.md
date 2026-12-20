@@ -1,6 +1,6 @@
 # Batch B-243d-2: 超遠景 Voxy（Fabric 0.2.19-beta × Paper 0.24.0）実機検証 ＆ β環境横断統合仕上げ
 
-- **状態**: `Phase 1 完了・Phase 2 待機中`（2026-12-20 前半 Voxy ペア `slot-2` 実クライアント 2連続 PASS・LOD 実測・Visual QA PASS・自己テスト 92/92 PASS 完了。`B-243d-1` / `B-243c-e4` の `main` 統合・採否確定後に Phase 2 `stage-beta-26.2.ps1` 横断統合を `B-307` Stage 2〔Temp 一時出力＆2連続スモーク・実 `Desktop\26.2 beta` 未接触〕で実施予定）
+- **状態**: `CLOSED PASS`（2026-12-20 全工程完了: Phase 1 Voxy ペア `slot-2` 実クライアント2連続 PASS・LOD実測・Visual QA `P0=0/P1=0` ／ Phase 2 `B-307` Stage 2 ベータ統合パック一時出力＆2連続ヘッドレス起動スモーク PASS（e1〜e3＋承認済み e4＋d1/d2 統合・100 JAR＋クライアント12 JAR・LP 71権限H2永続）／独立パトロール4体＋差分再監査 `P0=0/P1=0` ／ 監査記録 [2026-12-20-B-243d-2-verification](../audits/2026-12-20-B-243d-2-verification.md)）
 - **作成日**: 2026-12-20
 - **対象 split ID**: `B-243d-2`
 - **親計画 / 関連分割**:
@@ -69,9 +69,9 @@
   - **Lane 1**: `distribution/configs/b243c-extra/B-243d-2/VoxyServerSide/vss-server-config.yaml`、`distribution/configs/b243c-extra/B-243d-2/README.md`、`distribution/configs/b243d-beta-client/fabric_loader_dependencies.json`、`distribution/configs/b243d-beta-client/voxy-config.json`、`distribution/scripts/export-beta-client-mods.ps1`（純粋 ASCII・PS 5.1）
   - **Lane 2**: `distribution/scripts/probes/B243d2VoxyClientProbe.java`（オンザフライ一時 Mod JAR 化、既存 `fugu-companion-fabric` 非編集）、`distribution/scripts/verify-b243d2-voxy-lod.ps1`（純粋 ASCII・PS 5.1、`slot-2`＋`gui-client` 予約キュー連携、2連続 OpenGL 実機検証＋MSPT/LOD DB容量/ポート待受0実測＋`world*` 含む完全 SHA-256 復元）
   - **Lane 3**: `distribution/scripts/test-b243d2-voxy-and-beta.ps1`（純粋 ASCII・PS 5.1、実 JAR `YamlSettingsCodec` 検証・`fabric-loader-0.19.3` `DependencyOverrides` 検証・βクライアントModパック出力陰性/陽性テスト・ステージ復元テスト）
-- **Phase 2（後半：他 Split `main` 統合完了確認後 — 2026-12-20 `B-307` Stage 2 合意反映）**:
-  - `B-243d-1` の `main` 統合および `B-243c-e4` の採否確定を待って最新 `main` を取り込み、合格済み `B-243c-e1`〜`e3`（＋承認分 `e4`）＋`B-243d-1/2` Paper 5 JAR・設定シード・LP 権限シードを `distribution/scripts/stage-beta-26.2.ps1` へ一括統合する。
-  - `B-307`（[ENVIRONMENTS-AND-RELEASE-FLOW.md](../ops/ENVIRONMENTS-AND-RELEASE-FLOW.md)）の **Stage 2 規律**に従い、`%LOCALAPPDATA%\Temp\opencode\` 配下の新規一時出力先へサーバー統合束（`stage-beta-26.2.ps1`）と非本番βクライアント Mod パック（`export-beta-client-mods.ps1`・12 JAR）を出力し、一時コピーで **2回連続ヘッドレス起動スモーク PASS** を確認する（**実 `C:\Users\12100f\Desktop\26.2 beta` は Stage 3 のユーザー反映合図まで一切未接触**）。
+- **Phase 2 実施結果（2026-12-20 — `B-307` Stage 2 完了、実 `Desktop\26.2 beta` 未接触）**:
+  - 最新 `main`（`B-243d-1` `a28f8c6c`・`B-243c-e4` Gate 1 承認 `e704cf83`・`B-308` 等）を取り込み、`distribution/scripts/stage-beta-26.2.ps1` へ合格済み `B-243c-e1`〜`e3`・承認済み `e4`（No Build Limit / AdvancedReplay / ProtocolLib）・`B-243d-1/2` を一括統合（既存70＋新規30＝**100 プラグイン JAR**、シード配置・優先DP 308件→`datapacks-seed`・LP 権限シード **71 コマンド**化・`server.properties` 2行・ランチャー自動コピー）。
+  - 新設 `distribution/scripts/verify-b243d2-beta-stage2.ps1` で `%LOCALAPPDATA%\Temp\opencode\b243d2-stage2-cc88bf18\` へサーバー統合束（543 ファイル・manifest 542 エントリ）＋非本番βクライアント Mod パック（`client-mods-beta` 16 ファイル・12 JAR）を一時出力し、**2 回連続ヘッドレス起動スモーク PASS**（`overallOk=true / errors=[]`、`FuguCore state=ACTIVE`、`Enabling` 100/100 両 Boot、有効化エラー 0、LP 71 コマンド RCON 適用＋H2 DB 71 行永続一致、データパックロード、台帳 1306→2042 B 増加、新規外部待受 0、`pins.json` SHA 不変、実ベータ 173 ファイル未接触）。自己テスト **8 スイート全 PASS**（`test-b243d2-beta-stage2.ps1` 17/17、`test-b243d2-voxy-and-beta.ps1` 92/92 ほか）。失敗試行 `...-stage2-evidence-attempt1/` と e4 統合前 PASS `...-stage2-evidence-pree4/` は NOTE 付きで未改変保存。
 
 ---
 
@@ -102,10 +102,10 @@
 
 - [x] Gate 0（G0-1〜G0-3）および `B-307` Stage 2 運用合意を本計画書へ記録済み
 - [x] ピン検証 PASS（サイズ・SHA-256・SHA-512 全件一致、`B-243c-e0` 完了済みピン2ファイルへの `-VerifyOnly` のみ・未編集＋対向クライアント `b243d2-vss-client.json` ピン固定）
-- [x] 実クライアント2回連続 PASS（`Sodium 0.9.4`＋`B-243d-1` 全 Mod＋`Voxy 0.2.19-beta`＋`fugu-voxy-sodium094-compat`＋`Voxy Server Side (Fabric) 0.24.0`＋`FuguCompanion` 計12 Mod 同時ロード・遠景含む6画面×2 run スクリーンショット・`fuguErrors=0`）＆Visual QA（[2026-12-20-B-243d-2-visual-qa.md](../audits/2026-12-20-B-243d-2-visual-qa.md)、`P0=0 / P1=0`）PASS
-- [x] サーバー側 LOD コスト実測記録（TPS `19.8〜20.0`・MSPT `6.3〜9.6 ms`・SQLite `world/vss-lod` `28.8〜28.9 MiB` / 約4,040 sections・追加外部ポート公開 `0`）＋`slot-2` 全573ワールドファイル＆`plugins/`＆設定3ファイル SHA-256 復元・リース解放
-- [ ] `B-307` Stage 2 ベータ統合パック一時出力＆一時コピー2連続起動スモーク PASS（`B-243c-e1`〜`e3`・承認済み `e4`・`B-243d-1/2` Paper 5 JAR 統合済み、実 `Desktop\26.2 beta` 未接触 — `B-243d-1` / `e4` 完了待ち）
+- [x] 実クライアント2回連続 PASS（`Sodium 0.9.4`＋`B-243d-1` 全 Mod＋`Voxy 0.2.19-beta`＋`fugu-voxy-sodium094-compat`＋`Voxy Server Side (Fabric) 0.24.0`＋`FuguCompanion` 計12 Mod 同時ロード・遠景含む6画面×2 run スクリーンショット・`fuguErrors=0`）＆Visual QA（[2026-12-20-B-243d-2-visual-qa.md](../audits/2026-12-20-B-243d-2-visual-qa.md)、`P0=0 / P1=0`。※`gemini-4-neon` は画像 read 権限拒否／実行失敗で完遂できず、代替として `opencode-go/muse-ember-1.1#max` が 12 枚を目視監査した旨を正直に記録）PASS
+- [x] サーバー側 LOD コスト実測記録（TPS `19.8〜20.0`・MSPT 5秒平均 通常 `6.3〜12.5 ms`〔参加直後 28.4 ms、1m 平均 `8.6〜9.6 ms`〕/ `5.9〜6.8 ms`〔参加直後 19.0 ms、1m 平均 `6.3〜8.1 ms`〕・SQLite `world/vss-lod` `28.8〜28.9 MiB` / 約4,040 sections・追加外部ポート公開 `0`）＋`slot-2` 全573ワールドファイル＆`plugins/`＆設定3ファイル SHA-256 復元・リース解放
+- [x] `B-307` Stage 2 ベータ統合パック一時出力＆一時コピー2連続起動スモーク PASS（`B-243c-e1`〜`e3`・承認済み `e4`・`B-243d-1/2` 統合済み **100 プラグイン JAR**・`client-mods-beta` 12 JAR、`FuguCore ACTIVE`・有効化エラー 0・LP 71 権限 H2 永続一致・新規外部待受 0、実 `Desktop\26.2 beta` 未接触）
 - [x] 友達βテスト用 非本番クライアント Mod パック出力スクリプト（`export-beta-client-mods.ps1`・12 JAR・自己テスト `92/92 PASS`）整備済み（**本番 `pins.json` / `client-installer/` は不変更**）
-- [ ] 独立パトロール4体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1（Read-Only・新規セッション））`P0=0 / P1=0` 合格
-- [ ] 監査記録作成・本計画書 `CLOSED PASS` 化・`main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 反映（作業枝では編集せず、`main` 統合時に更新する）
+- [x] 独立パトロール4体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1（Read-Only・新規セッション））`P0=0 / P1=0` 合格＋e4 承認統合後の差分再監査 4 体 `P0=0 / P1=0` 合格
+- [x] 監査記録作成（[2026-12-20-B-243d-2-verification](../audits/2026-12-20-B-243d-2-verification.md)）・本計画書 `CLOSED PASS` 化・`main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 反映（作業枝では編集せず、`main` 統合時に更新する）
 - **未検証明記**: 実クライアントでの最終目視確認・手触り確認（ユーザー担当）、本番配布 `distribution/client-installer/pins.json` への反映（`B-092` 別承認，本 split では未実施）、本番サーバー（`Desktop\26.2 - コピー`）への配備

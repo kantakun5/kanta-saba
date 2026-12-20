@@ -1,0 +1,18 @@
+{
+    "ok":  true,
+    "clientPackExists":  true,
+    "modJarCount":  12,
+    "expectedModJarCount":  12,
+    "missingMods":  [
+
+                    ],
+    "extraFiles":  [
+
+                   ],
+    "missingFiles":  [
+
+                     ],
+    "manifestModJarCount":  12,
+    "manifestIntegrityOk":  true,
+    "voxySectionRenderDistance":  12
+}

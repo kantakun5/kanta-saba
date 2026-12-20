@@ -1,0 +1,120 @@
+{
+    "ok":  true,
+    "serverPackExists":  true,
+    "manifestFileCount":  542,
+    "manifestMissingOnDisk":  [
+
+                              ],
+    "manifestBytesMismatch":  [
+
+                              ],
+    "manifestSha256Mismatch":  [
+
+                               ],
+    "manifestExtraFiles":  [
+
+                           ],
+    "pluginJarCount":  100,
+    "expectedPluginJarCount":  100,
+    "missingNewJars":  [
+
+                       ],
+    "forbiddenJarsPresent":  [
+
+                             ],
+    "missingSeeds":  [
+
+                     ],
+    "e4SeedContentMissing":  [
+
+                             ],
+    "betterStructuresTreasuresFileCount":  5,
+    "datapackSeedFileCount":  308,
+    "datapackSeedMissing":  [
+
+                            ],
+    "lpSeedNonCommentLineCount":  71,
+    "lpSeedParsedCommandCount":  71,
+    "lpSeedMissingTokens":  [
+
+                            ],
+    "lpSeedCommands":  [
+                           "axminions.place.miner=true",
+                           "axminions.place.farmer=true",
+                           "axminions.place.lumber=true",
+                           "axminions.place.collector=true",
+                           "axminions.place.fisher=true",
+                           "axminions.place.slayer=true",
+                           "axminions.place.crafter=true",
+                           "axminions.place.seller=false",
+                           "gsit.sit=true",
+                           "gsit.sitclick=true",
+                           "gsit.sittoggle=true",
+                           "gsit.playersit=true",
+                           "gsit.playersittoggle=true",
+                           "gsit.lay=true",
+                           "gsit.legsup=true",
+                           "gsit.bellyflop=true",
+                           "gsit.spin=true",
+                           "gsit.crawl=true",
+                           "gsit.crawltoggle=true",
+                           "gsit.crawlsneak=false",
+                           "gsit.update=false",
+                           "vault.update=false",
+                           "imageframe.create=true",
+                           "imageframe.create.animated=true",
+                           "imageframe.select=true",
+                           "imageframe.overlay=true",
+                           "imageframe.clone=true",
+                           "imageframe.playback=true",
+                           "imageframe.marker=true",
+                           "imageframe.refresh=true",
+                           "imageframe.rename=true",
+                           "imageframe.delete=true",
+                           "imageframe.get=true",
+                           "imageframe.setaccess=true",
+                           "imageframe.info=true",
+                           "imageframe.list=true",
+                           "imageframe.preference=true",
+                           "bigdoors.user.*=true",
+                           "bigdoors.user.gui=true",
+                           "bigdoors.user.createdoor.*=true",
+                           "bigdoors.user.deletedoor=true",
+                           "bigdoors.user.toggledoor=true",
+                           "bigdoors.user.doorinfo=true",
+                           "bigdoors.user.setclosetime=true",
+                           "simplecarryon.use=true",
+                           "simplecarryon.pickup.blocks=true",
+                           "simplecarryon.pickup.entities=true",
+                           "simplecarryon.pickup.players=true",
+                           "simplecarryon.pickup.spawners=false",
+                           "simplecarryon.toggle=true",
+                           "simplecarryon.drop=true",
+                           "chestsorter.sort.container=true",
+                           "chestsorter.sort.player.self=true",
+                           "chestsorter.sneak.sort=false",
+                           "chestsorter.middleclick.sort=true",
+                           "enderchest.use=true",
+                           "worldeditdisplay.use=false",
+                           "worldeditdisplay.use.settings=false",
+                           "worldeditdisplay.use.share=false",
+                           "worldeditdisplay.use.share.invite=false",
+                           "worldeditdisplay.use.share.accept=false",
+                           "worldeditdisplay.use.share.revoke=false",
+                           "worldeditdisplay.use.share.unwatch=false",
+                           "worldeditdisplay.use.share.list=false",
+                           "worldeditdisplay.use.view.list=false",
+                           "worldeditdisplay.use.view.label=false",
+                           "worldeditdisplay.use.view.label.defaultenable=false",
+                           "worldeditdisplay.render.auto-enable=false",
+                           "signmanager.command.sign=false",
+                           "openinv.self=false",
+                           "openinv.usen=false"
+                       ],
+    "serverPropertiesOk":  true,
+    "startBatTokensOk":  true,
+    "startPs1TokensOk":  true,
+    "forbiddenFilesPresent":  [
+
+                              ]
+}

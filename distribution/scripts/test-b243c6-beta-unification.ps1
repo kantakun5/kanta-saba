@@ -10,7 +10,7 @@
 #   (a2) stage-beta Split1-4 functions, switches, conflict/production REFUSAL
 #   (b) b243c manifest: 31 artifacts (8+6+6+5+6), bridge pin, all pin hashes
 #   (c) B-243c-2 seven seed files strict UTF-8/no BOM, ImageFrame UploadService
-#   (d) LuckPerms default seed: 37 commands, ImageFrame 15 in order, dry-run
+#   (d) LuckPerms default seed: 71 commands, ImageFrame 15 in order, dry-run
 #   (e) Japanese-named subfolder MiniMOTD ConfigLoader probe (relative ASCII)
 # Exit 0 when every check passes, exit 1 when any check fails. This file is
 # pure ASCII; Japanese text is built from char codes (PowerShell 5.1 safe).
@@ -418,14 +418,14 @@ try {
   }
   Add-Result 'ImageFrame UploadService Enabled false + Host 127.0.0.1' ($uploadProblems.Count -eq 0) (($uploadProblems.ToArray() -join "; "))
 
-  # ---- (d) LuckPerms default seed: 37, ImageFrame 15 in order, dry-run ----
-  $lpSyntaxPattern = '^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-]+)\s+(true|false)$'
+  # ---- (d) LuckPerms default seed: 71, ImageFrame 15 in order, dry-run ----
+  $lpSyntaxPattern = '^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-*]+)\s+(true|false)$'
   $lpProblems = New-Object System.Collections.ArrayList
   $lpText = Read-SeedStrict $script:DefaultSeedPath $lpProblems
   $seedLines = @()
   if ($null -ne $lpText) {
     $seedLines = @(@($lpText -split "`r`n|`n|`r") | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_.Length -gt 0 -and -not $_.StartsWith("#") })
-    if ($seedLines.Count -ne 37) { [void]$lpProblems.Add("command lines=$($seedLines.Count) expected 37") }
+    if ($seedLines.Count -ne 71) { [void]$lpProblems.Add("command lines=$($seedLines.Count) expected 71") }
     $seenLines = @{}
     foreach ($seedLine in $seedLines) {
       if ($seenLines.ContainsKey($seedLine)) {
@@ -438,7 +438,7 @@ try {
       }
     }
   }
-  Add-Result 'LP seed: 37 commands no duplicates syntax ok' ($lpProblems.Count -eq 0) (($lpProblems.ToArray() -join "; "))
+  Add-Result 'LP seed: 71 commands no duplicates syntax ok' ($lpProblems.Count -eq 0) (($lpProblems.ToArray() -join "; "))
 
   $imagePermProblems = New-Object System.Collections.ArrayList
   $imagePermText = Read-SeedStrict $script:ImageFramePermsPath $imagePermProblems
@@ -509,8 +509,8 @@ try {
     try { $dryCommandCount = [int]$dryObj.commandCount } catch { $dryCommandCount = 0 }
     if ($null -ne $dryObj.commands) { $dryListedCount = @($dryObj.commands).Count }
   }
-  $dryPass = ($r.ExitCode -eq 0) -and ($null -ne $dryObj) -and ($dryObj.ok -eq $true) -and ([string]$dryObj.mode -eq 'dry-run') -and ($dryCommandCount -eq 37) -and ($dryListedCount -eq 37)
-  Add-Result 'apply-luckperms-default-seed: -DryRun default seed commandCount=37' $dryPass ("exit=$($r.ExitCode) commandCount=$dryCommandCount listed=$dryListedCount")
+  $dryPass = ($r.ExitCode -eq 0) -and ($null -ne $dryObj) -and ($dryObj.ok -eq $true) -and ([string]$dryObj.mode -eq 'dry-run') -and ($dryCommandCount -eq 71) -and ($dryListedCount -eq 71)
+  Add-Result 'apply-luckperms-default-seed: -DryRun default seed commandCount=71' $dryPass ("exit=$($r.ExitCode) commandCount=$dryCommandCount listed=$dryListedCount")
 
   # ---- (e) Japanese-named path MiniMOTD ConfigLoader probe ----
   # Pseudo RepoRoot under the work root (Japanese folder name). The jar and

@@ -624,6 +624,182 @@ function Get-BetaB243cSplit3Artifacts {
   return @($verified.ToArray())
 }
 
+function Assert-BetaExtraPinFile {
+  param([string]$SplitName, [string]$Id, [string]$PinPath, [long]$ExpectedSize, [string]$ExpectedSha256, [string]$ExpectedSha512)
+  if ([string]::IsNullOrWhiteSpace($PinPath)) { throw "$SplitName artifact $Id has empty localPath" }
+  if (-not (Test-Path -LiteralPath $PinPath -PathType Leaf)) { throw "$SplitName artifact missing $Id : $PinPath" }
+  if ($ExpectedSha256 -notmatch '^[0-9a-fA-F]{64}$') { throw "$SplitName sha256 is not canonical hex for $Id" }
+  if ($ExpectedSha512 -notmatch '^[0-9a-fA-F]{128}$') { throw "$SplitName sha512 is not canonical hex for $Id" }
+  $actualSize = [long](Get-Item -LiteralPath $PinPath).Length
+  if ($actualSize -ne $ExpectedSize) { throw "$SplitName size mismatch $Id got=$actualSize expected=$ExpectedSize" }
+  $actualSha256 = (Get-FileHash -LiteralPath $PinPath -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actualSha256 -ne $ExpectedSha256.ToLowerInvariant()) { throw "$SplitName sha256 mismatch $Id got=$actualSha256 expected=$($ExpectedSha256.ToLowerInvariant())" }
+  $actualSha512 = (Get-FileHash -LiteralPath $PinPath -Algorithm SHA512).Hash.ToLowerInvariant()
+  if ($actualSha512 -ne $ExpectedSha512.ToLowerInvariant()) { throw "$SplitName sha512 mismatch $Id got=$actualSha512 expected=$($ExpectedSha512.ToLowerInvariant())" }
+}
+
+function Get-BetaB243cExtraSplitArtifacts {
+  param([string]$SplitName, [int]$ExpectedCount, [string[]]$ExpectedFilenames)
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-extra-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+  if ($null -eq $manifest.artifacts) { throw "$SplitName manifest has no artifacts array" }
+  $selected = @($manifest.artifacts | Where-Object { [string]$_.split -eq $SplitName })
+  if ($selected.Count -ne $ExpectedCount) { throw "$SplitName artifact count expected $ExpectedCount, got $($selected.Count)" }
+  $result = New-Object System.Collections.Generic.List[object]
+  $seenNames = @{}
+  foreach ($art in $selected) {
+    $id = [string]$art.id
+    $pluginName = [string]$art.pluginName
+    $filename = [string]$art.filename
+    $localPath = [string]$art.localPath
+    if ($ExpectedFilenames -notcontains $filename) { throw "$SplitName unexpected filename $filename ($id)" }
+    if ($seenNames.ContainsKey($filename)) { throw "$SplitName duplicate filename $filename" }
+    $seenNames[$filename] = $true
+    if ([string]::IsNullOrWhiteSpace($localPath)) { throw "$SplitName artifact $id has empty localPath" }
+    $pinPath = Join-Path $Root ($localPath.Replace('/', '\'))
+    Assert-BetaExtraPinFile -SplitName $SplitName -Id $id -PinPath $pinPath -ExpectedSize ([long]$art.size) -ExpectedSha256 ([string]$art.sha256) -ExpectedSha512 ([string]$art.sha512)
+    $conditional = $false
+    if ($null -ne $art.conditional) { $conditional = [bool]$art.conditional }
+    $stageDisabled = $false
+    if ($null -ne $art.stageDisabled) { $stageDisabled = [bool]$art.stageDisabled }
+    $result.Add([pscustomobject][ordered]@{
+      Id = $id
+      PluginName = $pluginName
+      Filename = $filename
+      PinPath = $pinPath
+      LocalPath = $localPath
+      Size = [long]$art.size
+      Sha256 = ([string]$art.sha256).ToLowerInvariant()
+      Sha512 = ([string]$art.sha512).ToLowerInvariant()
+      Conditional = $conditional
+      StageDisabled = $stageDisabled
+      Split = $SplitName
+    })
+  }
+  if ($seenNames.Count -ne $ExpectedCount) { throw "$SplitName distinct filename count expected $ExpectedCount, got $($seenNames.Count)" }
+  Write-Host "$SplitName verified $ExpectedCount pinned artifacts (b243c-extra-plugins.json)"
+  return @($result.ToArray())
+}
+
+function Get-BetaB243cE1Artifacts {
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243c-e1' -ExpectedCount 8 -ExpectedFilenames @(
+    'lib-5555ff-v1.4.1-paper.jar',
+    'sleep-v4.5.1-paper.jar',
+    'FarmAssistReboot-1.5.2.jar',
+    'cutter-v3.2.0-paper.jar',
+    'leash-fences-v1.2.2-paper.jar',
+    'custom-breed-cooldown-v2.7.2-paper.jar',
+    'bigger-stack-size-v2.8.0-paper.jar',
+    'NoLocatorBar-v2.jar'
+  ))
+  return $items
+}
+
+function Get-BetaB243cE2Artifacts {
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243c-e2' -ExpectedCount 7 -ExpectedFilenames @(
+    'BigDoors.jar',
+    'WorldEditDisplay-2.8.1-paper.jar',
+    'SignManager-1.0.1.jar',
+    'SimpleCarryOn-1.0.2.jar',
+    'ChestSorter-2.1.0-MC26.2.jar',
+    'Enderchest-1.0.0.jar',
+    'Open-inv-1.5.1.jar'
+  ))
+  return $items
+}
+
+function Get-BetaB243cE3Artifacts {
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243c-e3' -ExpectedCount 8 -ExpectedFilenames @(
+    'SCore-5.26.12.8.jar',
+    'MyFurniture-1.26.12.8.jar',
+    'BetterStructures.jar',
+    'Slumber-2.0.0.jar',
+    'AntiRedstoneClock-Remastered-2.10.1.jar',
+    'StackMob-5.10.9.jar',
+    'UltraChunkCollector-3.0.0-Free.jar',
+    'ClearLaggEnhanced-26.12.0.jar'
+  ))
+  return $items
+}
+
+function Get-BetaB243cE3SupportArtifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-extra-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+  $candidates = @()
+  if ($null -ne $manifest.runtimeSupportArtifacts) {
+    $candidates = @($manifest.runtimeSupportArtifacts | Where-Object { [string]$_.id -eq 'executableitems' })
+  }
+  if ($candidates.Count -ne 1) {
+    throw "B-243c-e3 support artifact executableitems count expected 1, got $($candidates.Count)"
+  }
+  $def = $candidates[0]
+  $fixedLocalPath = 'distribution/artifacts/b243c-extra/runtime-support/ExecutableItems-7.26.12.8.jar'
+  if ([string]$def.filename -ne 'ExecutableItems-7.26.12.8.jar') {
+    throw "B-243c-e3 support artifact executableitems filename mismatch got=$([string]$def.filename)"
+  }
+  if (([string]$def.localPath).Replace('\', '/') -ne $fixedLocalPath) {
+    throw "B-243c-e3 support artifact executableitems localPath mismatch got=$([string]$def.localPath) expected=$fixedLocalPath"
+  }
+  if ([string]$def.pluginName -ne 'ExecutableItems') {
+    throw "B-243c-e3 support artifact executableitems pluginName mismatch got=$([string]$def.pluginName)"
+  }
+  if ([string]$def.requiredForPlugin -ne 'MyFurniture') {
+    throw "B-243c-e3 support artifact executableitems requiredForPlugin mismatch got=$([string]$def.requiredForPlugin)"
+  }
+  if ([string]$def.split -ne 'B-243c-e3') {
+    throw "B-243c-e3 support artifact executableitems split mismatch got=$([string]$def.split)"
+  }
+  $pinPath = Join-Path $Root $fixedLocalPath
+  Assert-BetaExtraPinFile -SplitName 'B-243c-e3-support' -Id 'executableitems' -PinPath $pinPath -ExpectedSize ([long]$def.size) -ExpectedSha256 ([string]$def.sha256) -ExpectedSha512 ([string]$def.sha512)
+  Write-Host "B-243c-e3 support verified 1 pinned artifact (ExecutableItems)"
+  return @([pscustomobject][ordered]@{
+    Id = 'executableitems'
+    PluginName = 'ExecutableItems'
+    Filename = 'ExecutableItems-7.26.12.8.jar'
+    PinPath = $pinPath
+    LocalPath = $fixedLocalPath
+    Size = [long]$def.size
+    Sha256 = ([string]$def.sha256).ToLowerInvariant()
+    Sha512 = ([string]$def.sha512).ToLowerInvariant()
+    Conditional = $false
+    StageDisabled = $false
+    Split = 'B-243c-e3'
+  })
+}
+
+function Get-BetaB243cE4Artifacts {
+  # B-243c-e4 Gate 1 approved for beta (main world included). The manifest
+  # flags requiresIsolatedCopy:true, but these artifacts are neither
+  # conditional nor stageDisabled, so all 3 are verified and staged.
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243c-e4' -ExpectedCount 3 -ExpectedFilenames @(
+    'no-build-limit-v3.1.3-paper.jar',
+    'Replay.jar',
+    'ProtocolLib.jar'
+  ))
+  return $items
+}
+
+function Get-BetaB243d1Artifacts {
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243d-1' -ExpectedCount 4 -ExpectedFilenames @(
+    'swinginglanterns-paper-1.0.1.jar',
+    'better-boat-movement-3.2.0-26.1+paper.jar',
+    'legacyfreecam-paper-2.0.0.jar',
+    'NotEnoughGlints-1.5.51-mc26.2-Paper.jar'
+  ))
+  return $items
+}
+
+function Get-BetaB243d2Artifacts {
+  $items = @(Get-BetaB243cExtraSplitArtifacts -SplitName 'B-243d-2' -ExpectedCount 1 -ExpectedFilenames @(
+    'voxy-server-side-paper.jar'
+  ))
+  return $items
+}
+
 function Get-BetaSha256Hex {
   param([string]$Path)
   return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -884,6 +1060,15 @@ function Assert-BetaStagedTree {
       throw "STAGE forbidden replaced old jar in plugins/: $($pluginJar.Name)"
     }
   }
+  $b243cExtraForbiddenJars = @(
+    'NoLocatorBar-v2.jar',
+    'Slumber-2.0.0.jar'
+  )
+  foreach ($pluginJar in $pluginJars) {
+    if ($b243cExtraForbiddenJars -contains $pluginJar.Name) {
+      throw "STAGE forbidden not-staged jar in plugins/ (verify-only): $($pluginJar.Name)"
+    }
+  }
   $manifestPath = Join-Path $script:StageDir 'fugu-beta-stage.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "STAGE missing manifest: fugu-beta-stage.json"
@@ -998,6 +1183,15 @@ try {
     $b243c4Artifacts = @(Get-BetaB243cSplit4Artifacts)
     $b243c4SupportArtifacts = @(Get-BetaB243cSplit4SupportArtifacts)
   }
+  # B-243c-extra / B-243d stage-2 pins (b243c-extra-plugins.json, read-only).
+  # B-243c-e4 is Gate 1 approved for beta: verified and staged like the others.
+  $b243cE1Artifacts = @(Get-BetaB243cE1Artifacts)
+  $b243cE2Artifacts = @(Get-BetaB243cE2Artifacts)
+  $b243cE3ExtraArtifacts = @(Get-BetaB243cE3Artifacts)
+  $b243cE3SupportArtifacts = @(Get-BetaB243cE3SupportArtifacts)
+  $b243cE4Artifacts = @(Get-BetaB243cE4Artifacts)
+  $b243d1Artifacts = @(Get-BetaB243d1Artifacts)
+  $b243d2Artifacts = @(Get-BetaB243d2Artifacts)
 
   $JavaHome = Get-FuguJavaHome $Root
   $env:JAVA_HOME = $JavaHome
@@ -1101,6 +1295,35 @@ try {
         }
       }
     }
+  }
+  # B-243c-e1 jars. NoLocatorBar-v2.jar is conditional:true (verify-only, not staged).
+  foreach ($art in @($b243cE1Artifacts)) {
+    if ($art.Conditional) { Write-Host "B-243c-e1 conditional jar verify-only, not staged: $($art.Filename)"; continue }
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243c-e2 jars (all 7 staged).
+  foreach ($art in @($b243cE2Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243c-e3 jars. Slumber-2.0.0.jar is stageDisabled:true (verify-only, not staged).
+  foreach ($art in @($b243cE3ExtraArtifacts)) {
+    if ($art.StageDisabled) { Write-Host "B-243c-e3 stageDisabled jar verify-only, not staged: $($art.Filename)"; continue }
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243c-e3 runtime support: ExecutableItems (required for MyFurniture).
+  foreach ($art in @($b243cE3SupportArtifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243d-1 jars (all 4 staged) and B-243d-2 VoxyServerSide jar.
+  foreach ($art in @($b243d1Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  foreach ($art in @($b243d2Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243c-e4 jars (all 3 staged; Gate 1 approved for beta).
+  foreach ($art in @($b243cE4Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
   }
   $betterModelArtifacts = Join-Path $Root 'distribution\artifacts\bettermodel-3.4.1-paper.jar'
   $betterModelThirdParty = Join-Path $Root 'distribution\third-party\bettermodel-3.4.1-paper.jar'
@@ -1310,6 +1533,130 @@ try {
     $packetEventsText = [System.IO.File]::ReadAllText($packetEventsStaged, [System.Text.Encoding]::UTF8)
     if ($packetEventsText -notmatch '(?m)^\s*Debug:\s*false\s*$') { throw "B-243c-4 InteractiveChat-PacketEvents staged config must have Debug false" }
   }
+  # B-243c-e1 config seed: FarmAssistReboot only. The other e1 templates
+  # (sleep / custom-breed-cooldown / bigger-stack-size / cutter config-spec.json,
+  # *.seed.commands, README) are RCON-verification templates and are not copied.
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243c-e1\FarmAssistReboot\config.yml') -DestRel 'plugins/FarmAssistReboot/config.yml'
+
+  # B-243c-e1 priority datapack seed (cutter/dp, 308 files) -> datapacks-seed.
+  $e1DpSrcDir = Join-Path $Root 'distribution\configs\b243c-extra\B-243c-e1\cutter\dp'
+  if (-not (Test-Path -LiteralPath $e1DpSrcDir -PathType Container)) {
+    throw "Missing B-243c-e1 priority datapack seed dir: $e1DpSrcDir"
+  }
+  $e1DpSrcFiles = @(Get-ChildItem -LiteralPath $e1DpSrcDir -Recurse -File -Force)
+  if ($e1DpSrcFiles.Count -ne 308) {
+    throw "B-243c-e1 priority datapack seed file count expected 308, got $($e1DpSrcFiles.Count): $e1DpSrcDir"
+  }
+  foreach ($e1DpFile in $e1DpSrcFiles) {
+    $e1DpRel = Get-BetaRelativePath -BaseDir $e1DpSrcDir -FullPath $e1DpFile.FullName
+    $null = Copy-BetaFile -Src $e1DpFile.FullName -DestRel ('datapacks-seed/fugu_b243c_e1_overrides/' + $e1DpRel)
+  }
+  $e1DpStagedDir = Join-Path $script:StageDir 'datapacks-seed\fugu_b243c_e1_overrides'
+  $e1DpStagedFiles = @(Get-ChildItem -LiteralPath $e1DpStagedDir -Recurse -File -Force)
+  if ($e1DpStagedFiles.Count -ne 308) {
+    throw "B-243c-e1 priority datapack staged file count expected 308, got $($e1DpStagedFiles.Count)"
+  }
+  foreach ($e1DpKeyRel in @(
+    'datapacks-seed/fugu_b243c_e1_overrides/pack.mcmeta',
+    'datapacks-seed/fugu_b243c_e1_overrides/data/fugu_e1/function/apply_gate0.mcfunction',
+    'datapacks-seed/fugu_b243c_e1_overrides/data/minecraft/tags/function/load.json'
+  )) {
+    $e1DpKeyAbs = Join-Path $script:StageDir ($e1DpKeyRel.Replace('/', '\'))
+    if (-not (Test-Path -LiteralPath $e1DpKeyAbs -PathType Leaf)) {
+      throw "B-243c-e1 priority datapack staged key file missing: $e1DpKeyRel"
+    }
+  }
+
+  # B-243c-e2 config seeds: 6 plugin dirs present on disk (SignManager has none).
+  # Root README.md and luckperms-default-permissions.txt are not copied.
+  foreach ($pluginName in @('BigDoors', 'ChestSorter', 'Enderchest', 'OpenInv', 'SimpleCarryOn', 'WorldEditDisplay')) {
+    $e2SeedDir = Join-Path $Root ('distribution\configs\b243c-extra\B-243c-e2\' + $pluginName)
+    if (-not (Test-Path -LiteralPath $e2SeedDir -PathType Container)) {
+      throw "Missing B-243c-e2 seed dir: $e2SeedDir"
+    }
+    $e2SeedFiles = @(Get-ChildItem -LiteralPath $e2SeedDir -Recurse -File -Force)
+    if ($e2SeedFiles.Count -lt 1) {
+      throw "Missing B-243c-e2 seed files: $e2SeedDir"
+    }
+    foreach ($e2SeedFile in $e2SeedFiles) {
+      $e2SeedRel = Get-BetaRelativePath -BaseDir $e2SeedDir -FullPath $e2SeedFile.FullName
+      Copy-BetaConfigSeed -Src $e2SeedFile.FullName -DestRel ('plugins/' + $pluginName + '/' + $e2SeedRel)
+    }
+  }
+
+  # B-243c-e3 config seeds: 8 dirs, 17 files total. Root README.md and
+  # server.properties.pause-when-empty.seed are not copied.
+  $e3CopiedCount = 0
+  foreach ($pluginName in @('AntiRedstoneClock-Remastered', 'BetterStructures', 'ClearLaggEnhanced', 'ExecutableItems', 'MyFurniture', 'SCore', 'StackMob', 'UltraChunkCollector')) {
+    $e3SeedDir = Join-Path $Root ('distribution\configs\b243c-extra\B-243c-e3\' + $pluginName)
+    if (-not (Test-Path -LiteralPath $e3SeedDir -PathType Container)) {
+      throw "Missing B-243c-e3 seed dir: $e3SeedDir"
+    }
+    $e3SeedFiles = @(Get-ChildItem -LiteralPath $e3SeedDir -Recurse -File -Force)
+    if ($e3SeedFiles.Count -lt 1) {
+      throw "Missing B-243c-e3 seed files: $e3SeedDir"
+    }
+    foreach ($e3SeedFile in $e3SeedFiles) {
+      $e3SeedRel = Get-BetaRelativePath -BaseDir $e3SeedDir -FullPath $e3SeedFile.FullName
+      Copy-BetaConfigSeed -Src $e3SeedFile.FullName -DestRel ('plugins/' + $pluginName + '/' + $e3SeedRel)
+      $e3CopiedCount++
+    }
+  }
+  if ($e3CopiedCount -ne 17) {
+    throw "B-243c-e3 copied seed file count expected 17, got $e3CopiedCount"
+  }
+
+  # B-243d-1 config seeds. Destination folder for BetterBoatMovement is the
+  # lowercase hyphenated real path plugins/better-boat-movement/.
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-1\SwingingLanterns\config.yml') -DestRel 'plugins/SwingingLanterns/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-1\LegacyFreecam\policy.properties') -DestRel 'plugins/LegacyFreecam/policy.properties'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-1\NotEnoughGlints\config.yml') -DestRel 'plugins/NotEnoughGlints/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-1\NotEnoughGlints\not_enough_glints_datapack-custom.zip') -DestRel 'plugins/NotEnoughGlints/not_enough_glints_datapack-custom.zip'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-1\BetterBoatMovement\better-boat-movement.json') -DestRel 'plugins/better-boat-movement/better-boat-movement.json'
+
+  # B-243d-2 VoxyServerSide config seed + staged content checks.
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243d-2\VoxyServerSide\vss-server-config.yaml') -DestRel 'plugins/VoxyServerSide/vss-server-config.yaml'
+  $voxyStagedPath = Join-Path $script:StageDir 'plugins\VoxyServerSide\vss-server-config.yaml'
+  if (-not (Test-Path -LiteralPath $voxyStagedPath -PathType Leaf)) {
+    throw "B-243d-2 VoxyServerSide staged config missing: $voxyStagedPath"
+  }
+  $voxyStagedText = [System.IO.File]::ReadAllText($voxyStagedPath, [System.Text.Encoding]::UTF8)
+  if ($voxyStagedText -notmatch '(?m)^\s*default_chunks:\s*256\s*$') {
+    throw "B-243d-2 VoxyServerSide staged config must have default_chunks: 256"
+  }
+  if ($voxyStagedText -notmatch '(?m)^\s*mode:\s*"opt_in"\s*$') {
+    throw "B-243d-2 VoxyServerSide staged config must have far_players mode opt_in"
+  }
+  if ($voxyStagedText -notmatch '(?m)^\s*max_blocks:\s*2048\s*$') {
+    throw "B-243d-2 VoxyServerSide staged config must have max_blocks: 2048"
+  }
+
+  # B-243c-e4 config seeds (Gate 1 approved for beta) + staged content checks.
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243c-e4\ProtocolLib\config.yml') -DestRel 'plugins/ProtocolLib/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\b243c-extra\B-243c-e4\AdvancedReplay\config.yml') -DestRel 'plugins/AdvancedReplay/config.yml'
+  $protocolLibStagedPath = Join-Path $script:StageDir 'plugins\ProtocolLib\config.yml'
+  if (-not (Test-Path -LiteralPath $protocolLibStagedPath -PathType Leaf)) {
+    throw "B-243c-e4 ProtocolLib staged config missing: $protocolLibStagedPath"
+  }
+  $protocolLibStagedText = [System.IO.File]::ReadAllText($protocolLibStagedPath, [System.Text.Encoding]::UTF8)
+  if ($protocolLibStagedText -notmatch '(?m)^\s*metrics:\s*false\s*$') {
+    throw "B-243c-e4 ProtocolLib staged config must have metrics: false"
+  }
+  if ($protocolLibStagedText -notmatch '(?m)^\s*notify:\s*false\s*$') {
+    throw "B-243c-e4 ProtocolLib staged config must have notify: false"
+  }
+  $advancedReplayStagedPath = Join-Path $script:StageDir 'plugins\AdvancedReplay\config.yml'
+  if (-not (Test-Path -LiteralPath $advancedReplayStagedPath -PathType Leaf)) {
+    throw "B-243c-e4 AdvancedReplay staged config missing: $advancedReplayStagedPath"
+  }
+  $advancedReplayStagedText = [System.IO.File]::ReadAllText($advancedReplayStagedPath, [System.Text.Encoding]::UTF8)
+  if ($advancedReplayStagedText -notmatch '(?m)^\s*record_on_startup:\s*false\s*$') {
+    throw "B-243c-e4 AdvancedReplay staged config must have record_on_startup: false"
+  }
+  if ($advancedReplayStagedText -notmatch '(?m)^\s*update_notifications:\s*false\s*$') {
+    throw "B-243c-e4 AdvancedReplay staged config must have update_notifications: false"
+  }
+
   Write-Host "Seeded config files"
 
   # Launchers and base files.
@@ -1319,6 +1666,7 @@ try {
 setlocal
 cd /d "%~dp0"
 __JAVA_BLOCK__
+if exist "datapacks-seed\fugu_b243c_e1_overrides" if not exist "world\datapacks\fugu_b243c_e1_overrides" xcopy /E /I /Q /Y "datapacks-seed\fugu_b243c_e1_overrides" "world\datapacks\fugu_b243c_e1_overrides"
 echo Starting Fugu Paper 26.2 beta ...
 "%JAVA_EXE%" __JVM_LINE__ -jar paper.jar --nogui
 echo Server stopped.
@@ -1345,6 +1693,10 @@ if (-not $JavaExe) {
 }
 if (-not $JavaExe) { throw 'Java 25 not found (checked JAVA_HOME, C:\fugu-work\tools\jdk-25, PATH java)' }
 Set-Location $PSScriptRoot
+if ((Test-Path -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -PathType Container) -and -not (Test-Path -LiteralPath 'world\datapacks\fugu_b243c_e1_overrides')) {
+  New-Item -ItemType Directory -Force -Path 'world\datapacks' | Out-Null
+  Copy-Item -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -Destination 'world\datapacks\fugu_b243c_e1_overrides' -Recurse -Force
+}
 $FuguPaperJvmArgs = @(__JVM_LITERAL__)
 & $JavaExe @FuguPaperJvmArgs -jar paper.jar --nogui
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -1361,6 +1713,8 @@ motd=Fugu 26.2
 server-port=25565
 view-distance=10
 simulation-distance=8
+function-permission-level=3
+pause-when-empty-seconds=60
 '@
   $null = Write-BetaAsciiFile -DestRel 'server.properties' -Text $serverPropsText
 
@@ -1436,6 +1790,27 @@ simulation-distance=8
       'To restage, empty this folder first; staging refuses non-empty targets.'
     )
   }
+  $readmeLines = @($readmeLines | Select-Object -First ($readmeLines.Count - 1))
+  $readmeLines += @(
+    '',
+    'B-243c-extra / B-243d stage-2 integration:',
+    'External plugins staged: B-243c-e1 (7 jars; NoLocatorBar-v2.jar is verify-only),',
+    'B-243c-e2 (7 jars), B-243c-e3 (7 jars + ExecutableItems runtime support;',
+    'Slumber-2.0.0.jar is verify-only), B-243d-1 (4 jars), B-243d-2 VoxyServerSide (1 jar).',
+    'B-243c-e4 (3 jars: No Build Limit, AdvancedReplay, ProtocolLib; Gate 1 approved for beta).',
+    'Config seeds: plugins\ProtocolLib\config.yml and plugins\AdvancedReplay\config.yml are staged.',
+    'Note: No Build Limit height changes are irreversible; review before raising limits.',
+    'Non-production beta client pack: client-mods-beta (separate beta client pack;',
+    'production client installer pins are not touched by this server package).',
+    'datapacks-seed\fugu_b243c_e1_overrides is copied to',
+    'world\datapacks\fugu_b243c_e1_overrides on first start by start.bat / start.ps1',
+    'only when the destination does not exist yet (existing copy is kept).',
+    'LuckPerms default-group seed: 71 commands',
+    '(plugins\LuckPerms\fugu-default-group-seed.commands).',
+    'server.properties: function-permission-level=3 and pause-when-empty-seconds=60.',
+    '',
+    'To restage, empty this folder first; staging refuses non-empty targets.'
+  )
   $null = Write-BetaAsciiFile -DestRel 'README.txt' -Text (($readmeLines -join "`n") + "`n")
   Write-Host "Wrote launchers, server.properties, eula.txt, README.txt"
 
@@ -1547,9 +1922,28 @@ exit /b %ERRORLEVEL%
   foreach ($art in @($b243c2Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($art in $b243c4Artifacts) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($extraJar in $b243c4StagedExtraJars) { $required.Add('plugins/' + [string]$extraJar) }
+  foreach ($art in @($b243cE1Artifacts)) {
+    if (-not $art.Conditional) { $required.Add('plugins/' + [string]$art.Filename) }
+  }
+  foreach ($art in @($b243cE2Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in @($b243cE3ExtraArtifacts)) {
+    if (-not $art.StageDisabled) { $required.Add('plugins/' + [string]$art.Filename) }
+  }
+  foreach ($art in @($b243cE3SupportArtifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in @($b243d1Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in @($b243d2Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in @($b243cE4Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($e1DpKeyRel in @(
+    'datapacks-seed/fugu_b243c_e1_overrides/pack.mcmeta',
+    'datapacks-seed/fugu_b243c_e1_overrides/data/fugu_e1/function/apply_gate0.mcfunction',
+    'datapacks-seed/fugu_b243c_e1_overrides/data/minecraft/tags/function/load.json'
+  )) { $required.Add([string]$e1DpKeyRel) }
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count + $b243c2Artifacts.Count
+  $b243cE1StagedCount = @($b243cE1Artifacts | Where-Object { -not $_.Conditional }).Count
+  $b243cE3StagedCount = @($b243cE3ExtraArtifacts | Where-Object { -not $_.StageDisabled }).Count
+  # Default (all splits enabled): 70 existing jars + 27 stage-2 jars + 3 B-243c-e4 jars = 100 plugins/*.jar.
+  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count + $b243c2Artifacts.Count + $b243cE1StagedCount + $b243cE2Artifacts.Count + $b243cE3StagedCount + $b243cE3SupportArtifacts.Count + $b243d1Artifacts.Count + $b243d2Artifacts.Count + $b243cE4Artifacts.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 

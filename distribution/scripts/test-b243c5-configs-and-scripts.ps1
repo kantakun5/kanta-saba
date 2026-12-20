@@ -465,7 +465,12 @@ try {
   $text = Read-SeedStrict (Join-Path $script:RepoRoot 'distribution\configs\luckperms\default-group-seed.commands') $problems
   if ($null -ne $text) {
     $seedLines = @(@($text -split "`r`n|`n|`r") | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_.Length -gt 0 -and -not $_.StartsWith("#") })
-    if ($seedLines.Count -ne 37) { [void]$problems.Add("command lines=$($seedLines.Count) expected 37") }
+    if ($seedLines.Count -ne 71) { [void]$problems.Add("command lines=$($seedLines.Count) expected 71") }
+    foreach ($seedLine in $seedLines) {
+      if ($seedLine -cnotmatch '^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-*]+)\s+(true|false)$') {
+        [void]$problems.Add("invalid seed command syntax: $seedLine")
+      }
+    }
     foreach ($need in @(
       'lp group default permission set axminions.place.seller false',
       'lp group default permission set gsit.playersit true',
@@ -473,7 +478,9 @@ try {
       'lp group default permission set vault.update false',
       'lp group default permission set imageframe.create true',
       'lp group default permission set imageframe.create.animated true',
-      'lp group default permission set imageframe.preference true'
+      'lp group default permission set imageframe.preference true',
+      'lp group default permission set bigdoors.user.* true',
+      'lp group default permission set bigdoors.user.createdoor.* true'
     )) {
       if ($seedLines -cnotcontains $need) { [void]$problems.Add("missing line: $need") }
     }

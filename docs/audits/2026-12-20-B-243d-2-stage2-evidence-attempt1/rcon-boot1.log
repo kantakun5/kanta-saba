@@ -1,0 +1,19 @@
+>>> datapack list
+There are 13 data pack(s) enabled: [vanilla (built-in)], [NotEnoughGlints/not_enough_glints (plugin)], [Veinminer/provided-c-tags (plugin)], [Veinminer_Enchantment/enchantment (plugin)], [bigger-stack-size/pack...There are no more data packs available
+>>> gamerule locator_bar
+Gamerule locator_bar is currently set to: false
+>>> plugins
+§x§3§4§9§f§d§aℹ §fServer Plugins (97):
+§x§0§2§8§8§d§1Paper Plugins (17):
+ §8- §aAntiRedstoneClock-Remastered§r, §aBetterBoatMovement§r, §aBetterModel§r, §abigger-stack-size§r, §aChunky§r, §aChunkyBorder§r, §acustom-breed-cooldown§r, §acutter§r, §aFuguSoundboard§r, §aleash-fences
+ §alib-5555ff§r, §amagnetic§r, §aMiniMOTD§r, §aNotEnoughGlints§r, §asleep§r, §aVeinminer§r, §aVeinminer_Enchantment
+§x§e§d§8§1§0§6Bukkit Plugins (80):
+ §8- §aAxInventoryRestore§r, §aAxMinions§r, §aBetterStructures§r, §aBigDoors§r, §aBookshelf§r, §aChestSorter§r, §aClearLaggEnhanced§r, §aCMILib§r, §aCoreProtect§r, §cDiscordSRV
+ §x§f§f§d§4§2§a*§aEnderchest§r, §aExecutableItems§r, §aFarmAssistReboot§r, §aFreedomChat§r, §aFuguAuction§r, §aFuguBags§r, §aFuguCombat§r, §aFuguCommandHub§r, §aFuguCooking§r, §aFuguCore
+ §aFuguCrafting§r, §aFuguDiscordHub§r, §aFuguEnchantBridge§r, §aFuguFishing§r, §aFuguGacha§r, §aFuguHoldings§r, §aFuguJobsBridge§r, §aFuguJukebox§r, §aFuguLife§r, §aFuguLounge
+ §aFuguMap§r, §aFuguMarket§r, §cFuguMediaBridge§r, §aFuguMinionBridge§r, §aFuguMobBridge§r, §aFuguPlayerUx§r, §aFuguPotions§r, §cFuguProposalBridge§r, §aFuguQoL§r, §aFuguRaid
+ §aFuguRpg§r, §aFuguSignShop§r, §aFuguTrade§r, §aFuguTv§r, §aFuguVillagerBridge§r, §aGSit§r, §aHopplet§r, §aImageFrame§r, §aInteractionVisualizer§r, §aInteractiveChat
+ §aInteractiveChat-PacketEvents§r, §aInteractiveChatDiscordSrvAddon§r, §aJobs§r, §aLegacyFreecam§r, §aLevelledMobs§r, §aLuckPerms§r, §aMaintenance§r, §aMinecartTrains§r, §aMyFurniture§r, §aOpenInv
+ §apacketevents§r, §aPlaceholderAPI§r, §aPlan§r, §aPuddingAPI§r, §aSCore§r, §aSignManager§r, §aSilkSpawners_v2§r, §aSimpleCarryOn§r, §aStackMob§r, §aSwingingLanterns
+ §aTAB§r, §aTreeRecovery§r, §aUltraChunkCollector§r, §aVault§r, §aViewDistanceTweaks§r, §aVillagerInABukkit§r, §aVoxyServerSide§r, §aWorldEdit§r, §aWorldEditDisplay§r, §aWorldGuard
+
