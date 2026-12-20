@@ -1,0 +1,275 @@
+TIMESTAMP_UTC=2026-12-20T22:58:44Z
+BASE_HEAD=7a8ad6ebf6ff06139ad92f1eef90df67f93ca5e0
+GRADLE_EXIT=0
+JUNIT_fugu-core-api: suites=46 tests=354 failures=0 errors=0 skipped=0
+JUNIT_fugu-player-ux: suites=48 tests=608 failures=0 errors=0 skipped=8
+JUNIT_fugu-qol: suites=60 tests=594 failures=0 errors=0 skipped=1
+JUNIT_TOTAL: suites=154 tests=1556 failures=0 errors=0 skipped=9
+=== RUN test-configure-beta-runtime.ps1 ===
+[PASS] T01 -- configure-beta-runtime.ps1 badBytes=0 parseErrors=0; test-configure-beta-runtime.ps1 badBytes=0 parseErrors=0
+[PASS] T02 -- checks=21 failures=0
+[PASS] T03 -- exit=1 status=INCOMPLETE filesBefore=15 filesAfter=15 sameList=True
+[PASS] T04 -- exit=0 failures=0
+[PASS] T05 -- exit=0 ok=True status=READY proposalSecretSynced=True axMinionsMigrated=True paperHeap=16G paperJvmAligned=True gatewayHeapAligned=True viewDistanceTuned=True adventurePlazaEnabled=True adventurePlazaAligned=True voxyDedicatedWorldsExcluded=True betterStructuresDedicatedWorldsExcluded=True
+[PASS] T06 -- exit=0 failures=0
+[PASS] T07 -- aExit=0 aStatus=CONFIGURED bExit=2 bStatus=SECRET_PAIR_MISMATCH cExit=2 cStatus=SECRET_PAIR_MISMATCH failures=0
+[PASS] T08 -- java=C:\fugu-work\tools\jdk-25\bin\java.exe initExit=0 switchExit=0 restoreExit=0 xx16=18 java16Exit=0 java16RealExit=0 xx4=18 java4Exit=0 checkDefault=1/INCOMPLETE/False checkMatch=0/READY/True/True failures=0
+[PASS] T09 -- pre=1/INCOMPLETE offFirstExit=0 firstExit=0 secondExit=0 falseExit=0 failures=0
+B311 self-test total=9 passed=9 failed=0
+PASS: 9/9
+EXIT_test-configure-beta-runtime.ps1=0
+=== RUN test-b243d2-voxy-and-beta.ps1 ===
+B-243d-2 self-test work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a
+[PASS] workroot delete guard accepts test area -- guard accepted a path under the test area
+[PASS] workroot delete guard refuses external temp path -- refused=True sentinelKept=True REFUSAL: refusing to delete WorkRoot outside test area (C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests): C:\Users\12100f\AppData\Local\Temp\b243d2-external-guard-a9a05fccda934d708639e625987bde4c
+[PASS] ascii+bom+syntax: export-beta-client-mods.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: verify-b243d2-voxy-lod.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: build-voxy-sodium094-compat.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: test-b243d2-voxy-and-beta.ps1 (self) -- nonascii=0 bom=False syntax=ok
+[PASS] probe java ascii+bom: B243d2VoxyClientProbe.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/java/dev/fugu/voxycompat/mixin/MixinSodium094DefaultChunkRenderer.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/java/dev/fugu/voxycompat/VoxySodium094MixinPlugin.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/resources/fabric.mod.json -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/resources/fugu-voxy-sodium094-compat.mixins.json -- nonascii=0 bom=False
+[PASS] config no-BOM: vss-server-config.yaml -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\distribution\configs\b243c-extra\B-243d-2\VoxyServerSide\vss-server-config.yaml
+[PASS] config no-BOM: fabric_loader_dependencies.json -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\distribution\configs\b243d-beta-client\fabric_loader_dependencies.json
+[PASS] config no-BOM: voxy-config.json -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\distribution\configs\b243d-beta-client\voxy-config.json
+[PASS] VoxyServerSide dir holds only vss-server-config.yaml -- count=1 files=vss-server-config.yaml
+[PASS] vss-server-config.yaml has zero tab bytes -- tabs=0
+[PASS] protected files unchanged (git diff HEAD) -- exit=0 changed=0 
+[PASS] pin VerifyOnly B-243d-2 -- exit=0
+[PASS] pin VerifyOnly B-243d-1 -- exit=0
+[PASS] vss client manifest ascii+bom: b243d2-vss-client.json -- nonascii=0 bom=False
+[PASS] vss client manifest fields (lss 0.24.0 pin) -- parsed
+[PASS] vss client jar exists size=9487845 -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar sha256 matches pin -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar sha512 matches pin -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar fabric.mod.json id=lss version=0.24.0 -- id=lss version=0.24.0
+[PASS] voxy yaml probe prerequisites -- 
+[PASS] voxy yaml probe compile (relative ASCII classpath) -- exit=0
+[PASS] voxy yaml probe run (YamlSettingsCodec parse) -- exit=0
+[PASS] voxy yaml problems=0 -- problems=0
+[PASS] gate defaultChunks=256 -- defaultChunks=256
+[PASS] gate overworld=256 -- dim.overworld=256
+[PASS] gate the_nether=48 -- dim.the_nether=48
+[PASS] gate the_end=256 -- dim.the_end=256
+[PASS] gate byWorld fugu_raid=0 -- world.fugu_raid=0
+[PASS] gate byWorld fugu_hunt_arena=0 -- world.fugu_hunt_arena=0
+[PASS] gate byWorld fugu_lounge=0 -- world.fugu_lounge=0
+[PASS] gate byWorld fugu_hub=0 -- world.fugu_hub=0
+[PASS] gate generation.enabled=true -- generation.enabled=true
+[PASS] gate concurrency.global=8 -- generation.global=8
+[PASS] gate concurrency.perPlayer=4 -- generation.perPlayer=4
+[PASS] gate outsideWorldBorder=false -- generation.outsideWorldBorder=false
+[PASS] gate perPlayerMibPerSecond=8.0 -- bandwidth.perPlayerMibPerSecond=8.0
+[PASS] gate globalMibPerSecond=24.0 -- bandwidth.globalMibPerSecond=24.0
+[PASS] gate lodStore.enabled=true -- lodStore.enabled=true
+[PASS] gate lodStore.maxSizeMib=4096 -- lodStore.maxSizeMib=4096
+[PASS] gate farPlayers.mode=opt_in -- farPlayers.mode=opt_in
+[PASS] gate privacy.xray.mode=auto -- privacy.xray.mode=auto
+[PASS] fabric_loader_dependencies first key version=1 -- regex first-key check
+[PASS] fabric dep probe prerequisites -- 
+[PASS] fabric dep probe compile -- exit=0
+[PASS] fabric dep probe run exceptions=0 -- exit=0
+[PASS] fabric dep probe affected includes voxy -- affected=fabric-language-kotlin,voxy
+[PASS] fabric dep probe affected includes fabric-language-kotlin -- affected=fabric-language-kotlin,voxy
+[PASS] voxy-config enabled=true -- parsed
+[PASS] voxy-config enable_rendering=true -- parsed
+[PASS] voxy-config ingest_enabled=true -- parsed
+[PASS] voxy-config section_render_distance=12.0 -- actual=12.0
+[PASS] export refuse production simulated -- exit=1 path=C:\fake\26.2 - 繧ｳ繝斐・
+[PASS] export refuse slot-1 Desktop 26.2 -- exit=1 path=C:\Users\12100f\Desktop\26.2
+[PASS] export refuse slot-2 -- exit=1 path=C:\Users\12100f\AppData\Local\fugu-verify\slot-2
+[PASS] export refuse distribution client-installer sub -- exit=1 path=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\distribution\client-installer\sub
+[PASS] export refuse secrets path -- exit=1 path=C:\fake\secrets\out
+[PASS] export refuse real beta root -- exit=1 path=C:\Users\12100f\Desktop\26.2 beta
+[PASS] export refuse non-empty dir without CleanTarget -- exit=1 sentinelIntact=True
+[PASS] export positive run exit=0 -- exit=0 skipBuild=False companionExists=True outParam=Target
+[PASS] export mods holds 12 JARs -- count=12 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\mods
+[PASS] export compat shim jar exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+[PASS] export voxy-server-side-fabric-0.24.0.jar exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\mods\voxy-server-side-fabric-0.24.0.jar
+[PASS] export compat shim ZIP entries use forward slashes (backslash=0) -- entries=10 backslash=0 pluginClass=True mixinClass=True
+[PASS] export compat shim ZIP holds required compat classes -- entries=10 backslash=0 pluginClass=True mixinClass=True
+[PASS] export config/fabric_loader_dependencies.json exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\config\fabric_loader_dependencies.json
+[PASS] export config/voxy-config.json exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\config\voxy-config.json
+[PASS] export README-BETA-CLIENT.txt exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\README-BETA-CLIENT.txt
+[PASS] export fugu-beta-client-mods.json exists no-BOM -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\client-mods-beta\fugu-beta-client-mods.json
+[PASS] export manifest records sha256 for all 12 mods JARs -- jars=12 missingHash=0  manifestJars=12 modJarCount=12 manifestMissing=0
+[PASS] export fabric_loader_dependencies matches source -- source=8bfa623e8c02c08b4b6b9774c9af12db1e8d6efea4ca591e8566b3f648f80e78 output=8bfa623e8c02c08b4b6b9774c9af12db1e8d6efea4ca591e8566b3f648f80e78
+[PASS] export voxy-config matches source -- source=4ae11ddb3684793d054e7538e317fb8b5da6396f1ec119b19e301ea64a38cc9b output=4ae11ddb3684793d054e7538e317fb8b5da6396f1ec119b19e301ea64a38cc9b
+[PASS] export leaves pins.json sha256 unchanged -- before=2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63 after=2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63
+[PASS] mock stage B-243d-2 exit=0 -- exit=0
+[PASS] mock staged voxy-server-side-paper.jar present -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\mock-slot\plugins\voxy-server-side-paper.jar
+[PASS] mock staged VoxyServerSide yaml present matches source -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-3a61d7a31078492daceab90b49b4735a\mock-slot\plugins\VoxyServerSide\vss-server-config.yaml
+[PASS] mock stage verify PASS -- exit=0
+[PASS] mock stage restore exit=0 -- exit=0
+[PASS] mock restore exact (original 1 file sha256) -- beforeFiles=1 afterFiles=1
+[PASS] verify refuse production simulated exit2 -- exit=2 target=C:\fake\26.2 - 繧ｳ繝斐・
+[PASS] verify refuse slot-1 exit2 -- exit=2 target=slot-1
+[PASS] verify refuse non-empty EvidenceDir exit2 keeps dummy -- exit=2 sentinelIntact=True
+[PASS] no literal human OP names in verify-b243d2-voxy-lod.ps1 -- hits=0
+[PASS] no literal human OP names in test-b243d2-voxy-and-beta.ps1 (self) -- hits=0
+[PASS] verify AST defines Protect-EvidenceText + Protect-EvidenceLogFiles and invokes log masking -- hasTextFn=True hasLogsFn=True calls=2
+[PASS] Protect-EvidenceText masks Jobs DB log lines for all 5 OP names (plain + ANSI) -- checked=5 failures=0
+[PASS] Protect-EvidenceText preserves bot names and non-OP words -- word-boundary preservation
+[PASS] Protect-EvidenceLogFiles masks *.log in-place UTF-8 no-BOM without touching JSON -- bom=False hits=0 redacted=2 jsonUnchanged=True
+PASS 93/93
+EXIT_test-b243d2-voxy-and-beta.ps1=0
+=== RUN test-b243c-e3-configs.ps1 ===
+PASS: workroot-guard
+PASS: a-self-ascii
+PASS: a-self-nobom
+PASS: a-self-parse
+PASS: b-configs-nobom-lf
+PASS: b-configs-strict-utf8
+PASS: g0-1-s-flex-1
+PASS: g0-1-s-flex-2
+PASS: g0-1-s-flex-3
+PASS: g0-1-myfurniture-1
+PASS: g0-1-myfurniture-2
+PASS: g0-1-myfurniture-3
+PASS: g0-1-myfurniture-4
+PASS: g0-1-myfurniture-5
+PASS: g0-1-ei-1
+PASS: g0-1-ei-2
+PASS: g0-1-ei-3
+PASS: g0-1-ei-4
+PASS: g0-1-ei-5
+PASS: g0-1-ei-6
+PASS: g0-2-valid-1
+PASS: g0-2-valid-2
+PASS: g0-2-valid-3
+PASS: g0-2-valid-4
+PASS: g0-2-valid-5
+PASS: g0-2-valid-6
+PASS: g0-2-valid-7
+PASS: g0-2-valid-8
+PASS: g0-2-bs-1
+PASS: g0-2-bs-2
+PASS: g0-2-bs-3
+PASS: g0-2-treasures-count
+PASS: g0-2-treasures-tokens
+PASS: g0-3-seed
+PASS: g0-4-stack-1
+PASS: g0-4-stack-2
+PASS: g0-4-stack-3
+PASS: g0-4-stack-4
+PASS: g0-4-stack-5
+PASS: g0-4-stack-6
+PASS: g0-4-stack-7
+PASS: g0-4-stack-8
+PASS: g0-4-stack-9
+PASS: g0-4-stack-10
+PASS: g0-5-cle-1
+PASS: g0-5-cle-2
+PASS: g0-5-cle-3
+PASS: g0-5-cle-4
+PASS: g0-5-cle-5
+PASS: g0-5-cle-6
+PASS: g0-5-misc-1
+PASS: g0-5-misc-2
+PASS: g0-5-misc-3
+PASS: g0-5-ec-1
+PASS: g0-5-ec-2
+PASS: g0-5-ec-3
+PASS: g0-5-ml-1
+PASS: g0-5-ml-2
+PASS: g0-6-arc-1
+PASS: g0-6-arc-2
+PASS: g0-6-arc-3
+PASS: g0-6-arc-4
+PASS: g0-6-arc-5
+PASS: g0-6-arc-6
+PASS: g0-6-arc-7
+PASS: g0-6-arc-8
+PASS: g0-6-ucc-1
+PASS: g0-6-ucc-2
+PASS: g0-6-ucc-3
+PASS: g0-6-ucc-4
+PASS: g0-6-ucc-5
+PASS: i-manifest
+PASS: i-active-count
+PASS: i-slumber-disabled
+PASS: i-runtime-count
+PASS: i-runtime-ei
+PASS: i-pinned-jars-present
+PASS: i-stage-exit
+PASS: i-stage-ledger
+PASS: i-ledger-jars
+PASS: i-ledger-runtime
+PASS: i-ledger-configs
+PASS: i-placed-files
+PASS: i-verify-staged
+PASS: i-restore-exit
+PASS: i-verify-restored
+PASS: i-restore-sha256
+{"passed":87,"failed":0,"overallOk":true}
+EXIT_test-b243c-e3-configs.ps1=0
+=== RUN test-b243c6-beta-unification.ps1 ===
+[PASS] syntax/ascii: stage-beta-26.2.ps1 -- 
+[PASS] syntax/ascii: test-b243c4-admin-chat-configs.ps1 -- 
+[PASS] syntax/ascii: test-b243c5-configs-and-scripts.ps1 -- 
+[PASS] syntax/ascii: test-b243c6-beta-unification.ps1 -- 
+[PASS] stage-beta: Split1/2/3/4 + Split4Support + AssertB243c5Pins functions -- 
+[PASS] stage-beta: -IncludeB243c4/-SkipB243c2/-SkipB243c4 switches -- 
+[PASS] stage-beta: -IncludeB243c4 -SkipB243c4 REFUSAL -- exit=1 targetCreated=False
+[PASS] stage-beta: production path REFUSAL (dummy target under WorkRoot) -- exit=1 targetCreated=False
+[PASS] manifest: 31 artifacts splits 8+6+6+5+6 -- 
+[PASS] manifest: all 31 pins exist size/sha256/sha512 -- 
+[PASS] manifest: InteractiveChat-PacketEvents-1.3.2.jar bridge pin -- 
+[PASS] B-243c-2 seeds: 7 files strict UTF-8 no BOM -- 
+[PASS] ImageFrame UploadService Enabled false + Host 127.0.0.1 -- 
+[PASS] LP seed: 71 commands no duplicates syntax ok -- 
+[PASS] LP seed: ImageFrame 15 lines contained in order -- 
+[PASS] LP seed: no OP-only imageframe.* permissions -- 
+[PASS] apply-luckperms-default-seed: -DryRun default seed commandCount=71 -- exit=0 commandCount=71 listed=71
+[PASS] Japanese path probe prerequisites -- 
+[PASS] Japanese path probe compile (relative ASCII argfile) -- exit=0 probeDirHasJapaneseName=True
+[PASS] Japanese path probe run (ConfigLoader load) -- exit=0
+[PASS] Japanese path MiniMOTD motds.size=3 (+6 flags) -- motds.size=3 motdEnabled=true iconEnabled=true maxPlayersEnabled=false fakePlayersEnabled=false justXMoreEnabled=false updateChecker=false
+[PASS] test-b243c5: outside -WorkRoot REFUSAL preserves existing folder -- exit=1 refusal=True sentinelExists=True
+[PASS] WorkRoot guard: strictly-under + pre-existing/finally guards in c5/c6 -- baseExit=1
+B-243c-6 self-test: 23 passed, 0 failed
+EXIT_test-b243c6-beta-unification.ps1=0
+=== RUN test-b315-console-autostart.ps1 ===
+[PASS] T01 -- start-server-console.ps1 badBytes=0 parseErrors=0; start-server-console-detached.ps1 badBytes=0 parseErrors=0; configure-console-target.ps1 badBytes=0 parseErrors=0; stage-beta-26.2.ps1 badBytes=0 parseErrors=0; test-b315-console-autostart.ps1 badBytes=0 parseErrors=0
+[PASS] T02 -- prodExit=2 evilExit=2 winExit=2 failures=0
+[PASS] T03 -- run1Exit=0 run2Exit=0 failures=0
+[PASS] T04 -- rcon1Exit=0 rcon2Exit=0 checkExit=0 pwLen=64 failures=0
+[PASS] T05 -- d1Exit=0 d2Exit=0 openExit=0 skipDirExit=0 skipEnvExit=0 port=55903 pid=7384 failures=0
+B315 self-test total=5 passed=5 failed=0
+PASS: 5/5
+EXIT_test-b315-console-autostart.ps1=0
+=== RUN test-fugu-paper-jvm.ps1 ===
+[RUN ] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+[PASS] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+[RUN ] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+[PASS] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+[RUN ] 3. Invalid heap env values throw
+[PASS] 3. Invalid heap env values throw
+[RUN ] 4. Get-FuguPaperJvmArgsLine contains every argument
+[PASS] 4. Get-FuguPaperJvmArgsLine contains every argument
+[RUN ] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+[PASS] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+[RUN ] 6. Five launchers have no old heap literals and reference the helper
+[PASS] 6. Five launchers have no old heap literals and reference the helper
+[RUN ] 7. New scripts start with UTF-8 BOM (EF BB BF)
+[PASS] 7. New scripts start with UTF-8 BOM (EF BB BF)
+[RUN ] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+[PASS] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+[RUN ] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+[PASS] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+
+=== PAPER-JVM TEST SUMMARY ===
+  [PASS] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+  [PASS] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+  [PASS] 3. Invalid heap env values throw
+  [PASS] 4. Get-FuguPaperJvmArgsLine contains every argument
+  [PASS] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+  [PASS] 6. Five launchers have no old heap literals and reference the helper
+  [PASS] 7. New scripts start with UTF-8 BOM (EF BB BF)
+  [PASS] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+  [PASS] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+PASS=9 / SKIP=0 / FAIL=0
+ALL PAPER-JVM TESTS PASSED
+EXIT_test-fugu-paper-jvm.ps1=0

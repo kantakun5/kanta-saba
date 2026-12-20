@@ -48,16 +48,44 @@ public final class B243c3ProtectionLookup {
         UNOWNED
     }
 
+    /** Plaza ownership resolution state for one world UID (UNKNOWN is fail-closed). */
+    public enum PlazaOwnershipState {
+        /** Ownership-verified adventure plaza world. */
+        OWNED,
+        /** Proven not an owned plaza world. */
+        UNOWNED,
+        /** Ownership could not be proven (SPI failure/conflict): fail closed. */
+        UNKNOWN
+    }
+
     /** SPI backend seam (live implementation delegates to {@link B243c3SpiBridgeHelper}). */
     interface SpiBackend {
         boolean actionRestricted(UUID playerId, UUID worldId);
 
         Verdict blockVerdict(
                 UUID worldId, int x, int y, int z, Block block, UUID actorId, boolean signShopAdmin);
+
+        default boolean isOwnedPlazaWorld(UUID worldId) {
+            return false;
+        }
+
+        default PlazaOwnershipState queryPlazaWorld(UUID worldId) {
+            if (worldId == null) {
+                return PlazaOwnershipState.UNOWNED;
+            }
+            try {
+                return isOwnedPlazaWorld(worldId)
+                        ? PlazaOwnershipState.OWNED
+                        : PlazaOwnershipState.UNOWNED;
+            } catch (LinkageError | RuntimeException ex) {
+                return PlazaOwnershipState.UNKNOWN;
+            }
+        }
     }
 
     private final SpiBackend backend;
     private final Supplier<PluginManager> pluginManagers;
+    private final Set<UUID> knownOwnedPlazaWorlds = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** Live lookup backed by the Bukkit {@code ServicesManager} SPI registrations. */
     public B243c3ProtectionLookup() {
@@ -82,6 +110,20 @@ public final class B243c3ProtectionLookup {
                 return B243c3SpiBridgeHelper.liveBlockVerdict(
                         currentPluginManager(), worldId, x, y, z, block, actorId, signShopAdmin);
             }
+
+            @Override
+            public PlazaOwnershipState queryPlazaWorld(UUID worldId) {
+                try {
+                    return B243c3SpiBridgeHelper.liveQueryPlazaWorld(worldId);
+                } catch (LinkageError | RuntimeException ex) {
+                    return PlazaOwnershipState.UNKNOWN;
+                }
+            }
+
+            @Override
+            public boolean isOwnedPlazaWorld(UUID worldId) {
+                return queryPlazaWorld(worldId) == PlazaOwnershipState.OWNED;
+            }
         };
     }
 
@@ -103,6 +145,64 @@ public final class B243c3ProtectionLookup {
         }
         String normalized = worldName.strip().toLowerCase(Locale.ROOT);
         return normalized.equals("fugu_raid") || normalized.equals("fugu_hunt_arena");
+    }
+
+    /**
+     * Resolves plaza ownership for one world UID. A UID once proven OWNED is latched for this
+     * lookup generation: it stays protected even if the SPI later stops, unregisters or throws
+     * while the world remains loaded. A backend failure/null answer is UNKNOWN (fail-closed),
+     * never silently UNOWNED.
+     */
+    public PlazaOwnershipState resolvePlazaOwnership(UUID worldId) {
+        if (worldId == null) {
+            return PlazaOwnershipState.UNOWNED;
+        }
+        PlazaOwnershipState state;
+        try {
+            state = backend.queryPlazaWorld(worldId);
+        } catch (LinkageError | RuntimeException ex) {
+            state = null;
+        }
+        if (state == null) {
+            state = PlazaOwnershipState.UNKNOWN;
+        }
+        if (state == PlazaOwnershipState.OWNED) {
+            knownOwnedPlazaWorlds.add(worldId);
+            return PlazaOwnershipState.OWNED;
+        }
+        if (knownOwnedPlazaWorlds.contains(worldId)) {
+            return PlazaOwnershipState.OWNED;
+        }
+        return state;
+    }
+
+    /**
+     * True for an unconditionally protected dedicated world: a named arena world, or a world
+     * whose UID is ownership-verified as the adventure plaza. A merely name-matched
+     * {@code fugu_hub} without ownership proof is never protected by name alone.
+     */
+    public boolean isProtectedDedicatedWorld(String worldName, UUID worldId) {
+        return isArenaWorldName(worldName) || resolvePlazaOwnership(worldId) == PlazaOwnershipState.OWNED;
+    }
+
+    /** World-object form of {@link #isProtectedDedicatedWorld(String, UUID)}. */
+    public boolean isProtectedDedicatedWorld(World world) {
+        if (world == null) {
+            return false;
+        }
+        String worldName = null;
+        UUID worldId = null;
+        try {
+            worldName = world.getName();
+        } catch (RuntimeException | LinkageError ignored) {
+            worldName = null;
+        }
+        try {
+            worldId = world.getUID();
+        } catch (RuntimeException | LinkageError ignored) {
+            worldId = null;
+        }
+        return isProtectedDedicatedWorld(worldName, worldId);
     }
 
     /** Arena and action-restriction verdicts block every actor, OP included. */
@@ -142,9 +242,16 @@ public final class B243c3ProtectionLookup {
         if (isArenaWorldName(worldName)) {
             return Verdict.PROTECTED_ARENA_WORLD;
         }
+        PlazaOwnershipState plazaState = resolvePlazaOwnership(worldId);
+        if (plazaState == PlazaOwnershipState.OWNED) {
+            return Verdict.PROTECTED_ARENA_WORLD;
+        }
         UUID actorId = actor == null ? null : safeUniqueId(actor);
         if (actorId != null && isActionRestrictedSafe(actorId, worldId)) {
             return Verdict.ACTION_RESTRICTED;
+        }
+        if (plazaState == PlazaOwnershipState.UNKNOWN) {
+            return Verdict.UNKNOWN;
         }
         if (worldId == null) {
             return Verdict.UNKNOWN;

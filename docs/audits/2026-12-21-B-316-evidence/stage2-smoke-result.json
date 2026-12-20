@@ -1,0 +1,257 @@
+{
+    "batch":  "B-316",
+    "stage":  "Stage 2 pack build and isolated two-boot adventure plaza smoke",
+    "date":  "2026-12-21",
+    "sourceCommit":  "7a8ad6ebf6ff06139ad92f1eef90df67f93ca5e0",
+    "ok":  true,
+    "snapshotBefore":  {
+                           "pinsJsonSha256":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                           "realBetaFileCountMeasured":  596,
+                           "desktopFuguCoreLedgerBetaExists":  false
+                       },
+    "stage2Pack":  {
+                       "targetTempPath":  "%LOCALAPPDATA%\\Temp\\opencode\\b316-stage2-pack",
+                       "buildExitCode":  0,
+                       "manifestFileCount":  542,
+                       "manifestSha256MismatchCount":  0,
+                       "manifestBytesMismatchCount":  0,
+                       "totalFilesInPackIncludingManifest":  543,
+                       "pluginJarCount":  100,
+                       "realSecretFileCount":  0,
+                       "keyArtifacts":  {
+                                            "plugins/FuguCore.jar":  {
+                                                                         "bytes":  18566895,
+                                                                         "sha256":  "0acd968b6df3605f2b7e3afb215b6448dde8e5c3c213e21d5b172d6bb2a29f54"
+                                                                     },
+                                            "plugins/FuguPlayerUx.jar":  {
+                                                                             "bytes":  1043251,
+                                                                             "sha256":  "3d3428d9b9170661dddef8072aa29064ef511f7e68cc298995f9e02e746bdf78"
+                                                                         },
+                                            "plugins/FuguQoL.jar":  {
+                                                                        "bytes":  985803,
+                                                                        "sha256":  "2a4acf30afa21b2ef12fd6fde69bdd6ac34b6fbaaaa30cd6c69610ea6d422131"
+                                                                    },
+                                            "plugins/FuguCommandHub.jar":  {
+                                                                               "bytes":  180676,
+                                                                               "sha256":  "165950859259d32c5d9cdfc5483c676f76bb7c0863c8a8cbf92a81224c22b702"
+                                                                           },
+                                            "plugins/FuguVillagerBridge.jar":  {
+                                                                                   "bytes":  657939,
+                                                                                   "sha256":  "b197852741943ddadb65c16180ac33a019684511f4bcb2b4a5bf68c27072cb95"
+                                                                               },
+                                            "client-mods/FuguCompanion.jar":  {
+                                                                                  "bytes":  17891734,
+                                                                                  "sha256":  "c652646491543c864f11245725d025b789e6d64d9eb705c0847b4d01e3a4518a"
+                                                                              },
+                                            "media-gateway/packs/FuguUnifiedPack.zip":  {
+                                                                                            "bytes":  15549167,
+                                                                                            "sha256":  "c73a24c7af4e0ac5736f9521f81ac23cd39767bb1fa5fb43d42ec0f1a06e1d07"
+                                                                                        },
+                                            "plugins/ViewDistanceTweaks/config.yml":  {
+                                                                                          "bytes":  43661,
+                                                                                          "sha256":  "ddf482ae7d0c0360f523bd31eaebe1cfaa2b0fd40107e27a06883a87ecc323c9"
+                                                                                      },
+                                            "plugins/VoxyServerSide/vss-server-config.yaml":  {
+                                                                                                  "bytes":  3071,
+                                                                                                  "sha256":  "0955de65f60b2aa127444ace013e4320cc257051f383da21ccecd7d9b861cb9a"
+                                                                                              },
+                                            "plugins/BetterStructures/ValidWorlds.yml":  {
+                                                                                             "bytes":  192,
+                                                                                             "sha256":  "5d58a91314d4f550b61a8bab0908b500718bde69ced014b391fa9f26998575b2"
+                                                                                         },
+                                            "fugu-beta-stage.json":  {
+                                                                         "bytes":  162255,
+                                                                         "sha256":  "cbfbb94a5db74db2a1033296a748a218d92da77b50f08dd53fa861750ed0b16f"
+                                                                     }
+                                        }
+                   },
+    "stage2ClientPack":  {
+                             "targetTempPath":  "%LOCALAPPDATA%\\Temp\\opencode\\b316-stage2-client-mods",
+                             "buildExitCode":  0,
+                             "manifestFileCount":  15,
+                             "manifestSha256MismatchCount":  0,
+                             "totalFilesIncludingManifest":  16,
+                             "modJarCount":  12,
+                             "companionJarName":  "FuguCompanion-0.1.6-S9.jar",
+                             "companionSha256":  "c652646491543c864f11245725d025b789e6d64d9eb705c0847b4d01e3a4518a",
+                             "companionMatchesServerPack":  true,
+                             "botHits":  0,
+                             "jijBotHits":  0
+                         },
+    "configure16G":  {
+                         "configureExitCode":  0,
+                         "checkOnlyExitCode":  0,
+                         "checkStatus":  "READY",
+                         "paperHeap":  "16G",
+                         "paperJvmAligned":  true,
+                         "gatewayHeapAligned":  true,
+                         "viewDistanceTuned":  true,
+                         "adventurePlazaEnabled":  true,
+                         "adventurePlazaAligned":  true,
+                         "voxyDedicatedWorldsExcluded":  true,
+                         "betterStructuresDedicatedWorldsExcluded":  true,
+                         "jdk25FlagAcceptanceExitCode":  0
+                     },
+    "gateways":  {
+                     "mediaGatewayPid":  67296,
+                     "mediaGatewayHealthHttp":  200,
+                     "workerPid":  5168,
+                     "workerHealthHttp":  200,
+                     "unifiedPackHttp":  200,
+                     "unifiedPackBytes":  15549167,
+                     "unifiedPackSha256":  "c73a24c7af4e0ac5736f9521f81ac23cd39767bb1fa5fb43d42ec0f1a06e1d07",
+                     "unifiedPackSha256Match":  true
+                 },
+    "boots":  {
+                  "boot1":  {
+                                "doneSeconds":  246.396,
+                                "exitCode":  0,
+                                "pid":  6740,
+                                "logFile":  "stage2-smoke-boot1.log",
+                                "logBytes":  390415,
+                                "totalLines":  3056,
+                                "enablingCount":  100,
+                                "enablingDistinctCount":  100,
+                                "fuguCoreActive":  true,
+                                "plazaWorldReadyLogged":  true,
+                                "plazaHubDirectories":  [
+                                                            "world\\dimensions\\minecraft\\fugu_hub"
+                                                        ],
+                                "vssLodDirectories":  [
+                                                          "world\\vss-lod"
+                                                      ],
+                                "fuguHubVssLodCount":  0,
+                                "ownership":  {
+                                                  "exists":  true,
+                                                  "worldName":  "fugu_hub",
+                                                  "worldUid":  "6786e16a-a994-41bd-94ff-59eabe4f8d1a",
+                                                  "blueprintGeneration":  "1",
+                                                  "configGeneration":  "1",
+                                                  "writeSeq":  "5",
+                                                  "allay1":  "ab1dd081-6034-4226-8d4d-c2e36a3e8309",
+                                                  "allay2":  "1a7a4e01-4ed7-456b-89ba-5ad7ac5d10ea",
+                                                  "axolotl1":  "ffe7c16d-6351-441c-890f-902c4e44bc51",
+                                                  "tropical1":  "de803450-3e8f-4f01-9621-82bdb66c0fdc"
+                                              },
+                                "plazaYmlExists":  false,
+                                "plazaHaltedExists":  false,
+                                "purchaseOrdersDbBytes":  28672,
+                                "smokeExternalLedgerBytes":  1306,
+                                "severeCount":  0,
+                                "errorLineCount":  5,
+                                "errorLines":  [
+                                                   "[08:14:23] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.",
+                                                   "[08:14:34] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.",
+                                                   "[08:15:47] [Server thread/ERROR]: Error occurred while disabling InteractiveChatDiscordSrvAddon v2026.1.3.0",
+                                                   "[08:15:47] [Server thread/ERROR]: Error occurred while disabling InteractiveChat v2026.1.3.0",
+                                                   "[08:15:54] [Server thread/ERROR]: Nag author(s): \u0027[loohp]\u0027 of \u0027InteractiveChatDiscordSrvAddon v2026.1.3.0\u0027 about the following: This plugin is not properly shutting down its async tasks when it is being shut down. This task may throw errors during the final shutdown logs and might not complete before process dies."
+                                               ],
+                                "viewDistanceTweaksLineCount":  9,
+                                "voxyServerSideLineCount":  22,
+                                "plazaLogSample":  [
+                                                       "[08:14:27] [Server thread/INFO]: Loading 0 persistent chunks for level \u0027minecraft:fugu_hub\u0027...",
+                                                       "[08:14:27] [Server thread/INFO]: [WorldGuard] (fugu_hub) TNT ignition is PERMITTED.",
+                                                       "[08:14:27] [Server thread/INFO]: [WorldGuard] (fugu_hub) Lighters are PERMITTED.",
+                                                       "[08:14:27] [Server thread/INFO]: [WorldGuard] (fugu_hub) Lava fire is PERMITTED.",
+                                                       "[08:14:27] [Server thread/INFO]: [WorldGuard] (fugu_hub) Fire spread is UNRESTRICTED.",
+                                                       "[08:14:27] [Server thread/INFO]: [WorldGuard] Loaded configuration for world \u0027fugu_hub\u0027",
+                                                       "[08:14:32] [Server thread/INFO]: [FuguPlayerUx] B-304 adventure plaza world ready: name=fugu_hub, uid=6786e16a-a994-41bd-94ff-59eabe4f8d1a",
+                                                       "[08:14:32] [Server thread/INFO]: [FuguPlayerUx] B-304 adventure plaza enabled",
+                                                       "[08:15:29] [Bookshelf World Processing Thread #3/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in fugu_hub: 0%",
+                                                       "[08:15:29] [Server thread/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in fugu_hub: 100%",
+                                                       "[08:15:34] [Server thread/INFO]: Saving chunks for level \u0027ServerLevel[world]\u0027/minecraft:fugu_hub",
+                                                       "[08:15:34] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_hub): All chunks are saved",
+                                                       "[08:15:34] [Server thread/INFO]: [VSS] LOD service is off (distance 0) in: world fugu_hub (minecraft:fugu_hub), world fugu_hunt_arena (minecraft:fugu_hunt_arena)",
+                                                       "[08:15:45] [Server thread/INFO]: [Bookshelf] Saving bookshelves for world fugu_hub",
+                                                       "[08:15:45] [Server thread/INFO]: [Bookshelf] (fugu_hub): All bookshelves are saved",
+                                                       "[08:15:54] [Server thread/INFO]: Saving chunks for level \u0027ServerLevel[world]\u0027/minecraft:fugu_hub",
+                                                       "[08:15:54] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:15:54] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:15:54] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:15:55] [Server thread/INFO]: [ChunkHolderManager] Saved 1193 block chunks, 46 entity chunks, 0 poi chunks in world \u0027minecraft:fugu_hub\u0027 in 0.25s",
+                                                       "[08:15:55] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:15:55] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:15:55] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_hub): All chunks are saved"
+                                                   ]
+                            },
+                  "boot2":  {
+                                "doneSeconds":  44.725,
+                                "exitCode":  0,
+                                "pid":  52620,
+                                "logFile":  "stage2-smoke-boot2.log",
+                                "logBytes":  238104,
+                                "totalLines":  2069,
+                                "enablingCount":  100,
+                                "enablingDistinctCount":  100,
+                                "fuguCoreActive":  true,
+                                "plazaWorldReadyLogged":  true,
+                                "plazaHubDirectories":  [
+                                                            "world\\dimensions\\minecraft\\fugu_hub"
+                                                        ],
+                                "vssLodDirectories":  [
+                                                          "world\\vss-lod"
+                                                      ],
+                                "fuguHubVssLodCount":  0,
+                                "ownership":  {
+                                                  "exists":  true,
+                                                  "worldName":  "fugu_hub",
+                                                  "worldUid":  "6786e16a-a994-41bd-94ff-59eabe4f8d1a",
+                                                  "blueprintGeneration":  "1",
+                                                  "configGeneration":  "1",
+                                                  "writeSeq":  "5",
+                                                  "allay1":  "ab1dd081-6034-4226-8d4d-c2e36a3e8309",
+                                                  "allay2":  "1a7a4e01-4ed7-456b-89ba-5ad7ac5d10ea",
+                                                  "axolotl1":  "ffe7c16d-6351-441c-890f-902c4e44bc51",
+                                                  "tropical1":  "de803450-3e8f-4f01-9621-82bdb66c0fdc"
+                                              },
+                                "plazaYmlExists":  false,
+                                "plazaHaltedExists":  false,
+                                "purchaseOrdersDbBytes":  28672,
+                                "smokeExternalLedgerBytes":  2042,
+                                "severeCount":  0,
+                                "errorLineCount":  5,
+                                "errorLines":  [
+                                                   "[08:16:09] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.",
+                                                   "[08:16:16] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.",
+                                                   "[08:16:53] [Server thread/ERROR]: Error occurred while disabling InteractiveChatDiscordSrvAddon v2026.1.3.0",
+                                                   "[08:16:53] [Server thread/ERROR]: Error occurred while disabling InteractiveChat v2026.1.3.0",
+                                                   "[08:17:01] [Server thread/ERROR]: Nag author(s): \u0027[loohp]\u0027 of \u0027InteractiveChatDiscordSrvAddon v2026.1.3.0\u0027 about the following: This plugin is not properly shutting down its async tasks when it is being shut down. This task may throw errors during the final shutdown logs and might not complete before process dies."
+                                               ],
+                                "viewDistanceTweaksLineCount":  9,
+                                "voxyServerSideLineCount":  22,
+                                "plazaLogSample":  [
+                                                       "[08:16:13] [Server thread/INFO]: Loading 169 persistent chunks for level \u0027minecraft:fugu_hub\u0027...",
+                                                       "[08:16:14] [Server thread/INFO]: [WorldGuard] (fugu_hub) TNT ignition is PERMITTED.",
+                                                       "[08:16:14] [Server thread/INFO]: [WorldGuard] (fugu_hub) Lighters are PERMITTED.",
+                                                       "[08:16:14] [Server thread/INFO]: [WorldGuard] (fugu_hub) Lava fire is PERMITTED.",
+                                                       "[08:16:14] [Server thread/INFO]: [WorldGuard] (fugu_hub) Fire spread is UNRESTRICTED.",
+                                                       "[08:16:14] [Server thread/INFO]: [WorldGuard] Loaded configuration for world \u0027fugu_hub\u0027",
+                                                       "[08:16:14] [Server thread/INFO]: [FuguPlayerUx] B-304 adventure plaza world ready: name=fugu_hub, uid=6786e16a-a994-41bd-94ff-59eabe4f8d1a",
+                                                       "[08:16:14] [Server thread/INFO]: [FuguPlayerUx] B-304 adventure plaza enabled",
+                                                       "[08:16:37] [Bookshelf World Processing Thread #3/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in fugu_hub: 0%",
+                                                       "[08:16:37] [Server thread/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in fugu_hub: 100%",
+                                                       "[08:16:40] [Server thread/INFO]: Saving chunks for level \u0027ServerLevel[world]\u0027/minecraft:fugu_hub",
+                                                       "[08:16:40] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_hub): All chunks are saved",
+                                                       "[08:16:40] [Server thread/INFO]: [VSS] LOD service is off (distance 0) in: world fugu_hub (minecraft:fugu_hub)",
+                                                       "[08:16:51] [Server thread/INFO]: [Bookshelf] Saving bookshelves for world fugu_hub",
+                                                       "[08:16:51] [Server thread/INFO]: [Bookshelf] (fugu_hub): All bookshelves are saved",
+                                                       "[08:17:01] [Server thread/INFO]: Saving chunks for level \u0027ServerLevel[world]\u0027/minecraft:fugu_hub",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Saved 7 block chunks, 9 entity chunks, 0 poi chunks in world \u0027minecraft:fugu_hub\u0027 in 0.00s",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:17:01] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world \u0027minecraft:fugu_hub\u0027",
+                                                       "[08:17:01] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_hub): All chunks are saved"
+                                                   ]
+                            },
+                  "worldUidPreservedAcrossRestart":  true
+              },
+    "postSafety":  {
+                       "pinsJsonSha256After":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                       "pinsJsonUnchanged":  true,
+                       "desktopFuguCoreLedgerBetaExists":  false,
+                       "smokeTempRemoved":  true,
+                       "unbootedPromotionCandidatePreserved":  true
+                   }
+}

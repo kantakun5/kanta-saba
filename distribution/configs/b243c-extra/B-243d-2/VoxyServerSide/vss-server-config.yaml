@@ -16,6 +16,7 @@ lod:
       "fugu_raid": 0
       "fugu_hunt_arena": 0
       "fugu_lounge": 0
+      "fugu_hub": 0
 
 generation:
   enabled: true

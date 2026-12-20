@@ -62,6 +62,10 @@ public final class B243ce2FacilityProbe {
         boolean isPlayerActionRestricted(Player player);
 
         boolean isWorldGuardBuildDenied(Player player, Location location);
+
+        default boolean isProtectedDedicatedWorld(World world) {
+            return world != null && B243c3ProtectionLookup.isArenaWorldName(safeWorldName(world));
+        }
     }
 
     private static final Set<Material> ABSOLUTE_BLOCKED_MATERIALS = Set.of(
@@ -104,7 +108,7 @@ public final class B243ce2FacilityProbe {
         this(liveClassifier(lookup), B243ce2FacilityProbe::currentPluginManager);
     }
 
-    /** Live probe with an explicit plugin-manager supplier (tests / late binding). */
+    /** Live probe with an explicit plugin-manager supplier (package-private test seam). */
     public B243ce2FacilityProbe(B243c3ProtectionLookup lookup, Supplier<PluginManager> pluginManagers) {
         this(liveClassifier(lookup), pluginManagers);
     }
@@ -132,6 +136,11 @@ public final class B243ce2FacilityProbe {
             public boolean isWorldGuardBuildDenied(Player player, Location location) {
                 return effective.isWorldGuardBuildDenied(player, location);
             }
+
+            @Override
+            public boolean isProtectedDedicatedWorld(World world) {
+                return effective.isProtectedDedicatedWorld(world);
+            }
         };
     }
 
@@ -156,6 +165,29 @@ public final class B243ce2FacilityProbe {
         }
     }
 
+    private boolean safeClassifierDedicatedWorld(World world) {
+        if (world == null) {
+            return false;
+        }
+        try {
+            return classifier.isProtectedDedicatedWorld(world);
+        } catch (LinkageError | RuntimeException ex) {
+            // Fail-closed: an unreadable dedicated-world check blocks carrying/dooring.
+            return true;
+        }
+    }
+
+    /**
+     * True inside a protected dedicated world: a named arena world, or a world the classifier
+     * proves protected via ownership (e.g. the verified adventure plaza UID).
+     */
+    public boolean isArenaWorld(World world) {
+        if (world == null) {
+            return false;
+        }
+        return isArenaWorldName(safeWorldName(world)) || safeClassifierDedicatedWorld(world);
+    }
+
     /** True inside {@code fugu_raid} / {@code fugu_hunt_arena} (case-insensitive). */
     public boolean isArenaWorld(Location location) {
         if (location == null) {
@@ -167,7 +199,7 @@ public final class B243ce2FacilityProbe {
         } catch (Throwable ex) {
             return false;
         }
-        return world != null && isArenaWorldName(safeWorldName(world));
+        return world != null && isArenaWorld(world);
     }
 
     /** Arena check by world name (delegates to the B-243c-3 public rule). */
@@ -696,7 +728,7 @@ public final class B243ce2FacilityProbe {
         } catch (Throwable ex) {
             return true;
         }
-        if (world != null && isArenaWorldName(safeWorldName(world))) {
+        if (world != null && isArenaWorld(world)) {
             return true;
         }
         EntityType type = null;

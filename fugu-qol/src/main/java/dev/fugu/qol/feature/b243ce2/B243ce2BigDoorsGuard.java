@@ -241,7 +241,9 @@ public final class B243ce2BigDoorsGuard implements Listener {
                 Object nameObj = invokeGetter(worldObj, "getName");
                 worldName = nameObj instanceof String name ? name : null;
             }
-            if (worldName == null || B243ce2FacilityProbe.isArenaWorldName(worldName)) {
+            if (worldName == null
+                    || B243ce2FacilityProbe.isArenaWorldName(worldName)
+                    || (world != null && probe.isArenaWorld(world))) {
                 return true;
             }
             Object countObj = invokeGetter(door, "getBlockCount");
@@ -262,6 +264,9 @@ public final class B243ce2BigDoorsGuard implements Listener {
                 world = worldOf(maxObj);
             }
             if (world == null) {
+                return true;
+            }
+            if (probe.isArenaWorld(world)) {
                 return true;
             }
             int minX = Math.min(min[0], max[0]);
@@ -475,7 +480,8 @@ public final class B243ce2BigDoorsGuard implements Listener {
             world = null;
         }
         String worldName = world == null ? null : safeName(world);
-        if (worldName != null && B243ce2FacilityProbe.isArenaWorldName(worldName)) {
+        if ((world != null && probe.isArenaWorld(world))
+                || (worldName != null && B243ce2FacilityProbe.isArenaWorldName(worldName))) {
             event.setCancelled(true);
             B243ce2FacilityProbe.sendSafely(player, MSG_ARENA_DOOR);
         }

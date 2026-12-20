@@ -1,0 +1,386 @@
+LOCK verified 14 pinned artifacts
+B-243c-5 pins verified 6 artifacts
+B-243c-1 verified 8 pinned artifacts
+LOCK verified 6 B-243c-3 pinned artifacts
+B-243c-2 verified 6 pinned artifacts
+B-243c-4 verified 5 pinned artifacts
+B-243c-4 support verified 2 pinned artifacts
+B-243c-e1 verified 8 pinned artifacts (b243c-extra-plugins.json)
+B-243c-e2 verified 7 pinned artifacts (b243c-extra-plugins.json)
+B-243c-e3 verified 8 pinned artifacts (b243c-extra-plugins.json)
+B-243c-e3 support verified 1 pinned artifact (ExecutableItems)
+B-243c-e4 verified 3 pinned artifacts (b243c-extra-plugins.json)
+B-243d-1 verified 4 pinned artifacts (b243c-extra-plugins.json)
+B-243d-2 verified 1 pinned artifacts (b243c-extra-plugins.json)
+JavaHome=C:\fugu-work\tools\jdk-25
+BuildRoot=C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b316-adventure-plaza--2661a7e9
+Target=C:\Users\12100f\AppData\Local\Temp\opencode\b316-stage2-pack
+Building :fugu-core-plugin:jar :fugu-auction:jar :fugu-bags:jar :fugu-combat:jar :fugu-command-hub:jar :fugu-cooking:jar :fugu-crafting:jar :fugu-discord-hub:jar :fugu-enchant-bridge:jar :fugu-fishing:jar :fugu-gacha:jar :fugu-holdings:jar :fugu-jobs-bridge:jar :fugu-jukebox:jar :fugu-life:jar :fugu-lounge:jar :fugu-map:jar :fugu-market:jar :fugu-media-bridge:jar :fugu-minion-bridge:jar :fugu-mob-bridge:jar :fugu-player-ux:jar :fugu-potions:jar :fugu-proposal-bridge:jar :fugu-qol:jar :fugu-raid:jar :fugu-rpg:jar :fugu-sign-shop:jar :fugu-soundboard:jar :fugu-trade:jar :fugu-tv:jar :fugu-villager-bridge:jar :fugu-companion-fabric:jar :fugu-map-gateway:jar :fugu-media-gateway:jar :fugu-economy-proposal-worker:jar ...
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-map-core:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-controller:compileJava
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes
+> Task :fugu-controller:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\ExternalMiningVisualCompatListener.java:1202: 隴ｦ蜻・ [removal] BlockCanBuildEvent縺ｮBlockCanBuildEvent(@org.jetbrains.annotations.NotNull Block,@org.jetbrains.annotations.Nullable Player,@org.jetbrains.annotations.NotNull BlockData,boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new BlockCanBuildEvent(target, player, saplingData, true);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 隴ｦ蜻・ [removal] Material縺ｮLEGACY_AIR縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                || m == Material.LEGACY_AIR;
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:276: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 隴ｦ蜻・ [removal] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:433: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\LootingNativeLootPolicy.java:282: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_LOOT縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-mob-bridge:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-mob-bridge\src\main\java\dev\fugu\mob\b243ce3\B243ce3EntityProtectionRules.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-rpg:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:196: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:197: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:198: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:199: 隴ｦ蜻・ [removal] GameRule縺ｮDO_FIRE_TICK縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:200: 隴ｦ蜻・ [removal] GameRule縺ｮMOB_GRIEFING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-vault-bridge:compileJava
+
+> Task :fugu-core-plugin:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-core-plugin\src\main\java\dev\fugu\paper\claim\MailboxClaimRunner.java縺ｮ謫堺ｽ懊・縲∵悴繝√ぉ繝・け縺ｾ縺溘・螳牙・縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:unchecked繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+> Task :fugu-map-core:processResources NO-SOURCE
+> Task :fugu-map-core:classes UP-TO-DATE
+> Task :fugu-map-core:jar UP-TO-DATE
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes
+> Task :fugu-vault-bridge:jar
+> Task :fugu-core-plugin:jar
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:jar
+> Task :fugu-bags:processResources
+> Task :fugu-bags:classes
+> Task :fugu-bags:jar
+
+> Task :fugu-combat:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-combat\src\main\java\dev\fugu\combat\CombatMotionBroadcaster.java:634: 隴ｦ蜻・ [removal] java.lang縺ｮThreadDeath縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        if (ex instanceof ThreadDeath td) {
+                          ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+> Task :fugu-combat:jar
+
+> Task :fugu-command-hub:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-command-hub\src\main\java\dev\fugu\hub\MailboxIcons.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-command-hub:processResources
+> Task :fugu-command-hub:classes
+> Task :fugu-command-hub:jar
+> Task :fugu-fishing-core:compileJava
+> Task :fugu-cooking:compileJava
+> Task :fugu-cooking:processResources
+> Task :fugu-cooking:classes
+> Task :fugu-fishing-core:processResources NO-SOURCE
+> Task :fugu-fishing-core:classes
+> Task :fugu-fishing-core:jar
+> Task :fugu-cooking:jar
+
+> Task :fugu-crafting:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-crafting\src\main\java\dev\fugu\crafting\WorkbenchLevelDisplay.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:jar
+> Task :fugu-identity-registry:compileJava
+
+> Task :fugu-discord-hub:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-discord-hub\src\main\java\dev\fugu\discord\hub\chat\MinecraftChatListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-discord-hub:processResources
+> Task :fugu-discord-hub:classes
+> Task :fugu-identity-registry:processResources NO-SOURCE
+> Task :fugu-identity-registry:classes
+> Task :fugu-identity-registry:jar
+> Task :fugu-discord-hub:jar
+> Task :fugu-enchant-bridge:processResources
+> Task :fugu-enchant-bridge:classes
+> Task :fugu-enchant-bridge:jar
+> Task :fugu-fishing:compileJava
+> Task :fugu-fishing:processResources
+> Task :fugu-fishing:classes
+> Task :fugu-fishing:jar
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:jar
+> Task :fugu-holdings:compileJava
+> Task :fugu-holdings:processResources
+> Task :fugu-holdings:classes
+> Task :fugu-holdings:jar
+> Task :fugu-jobs-bridge:compileJava
+> Task :fugu-jobs-bridge:processResources
+> Task :fugu-jobs-bridge:classes
+> Task :fugu-jobs-bridge:jar
+> Task :fugu-jukebox-core:compileJava UP-TO-DATE
+
+> Task :fugu-jukebox:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-jukebox\src\main\java\dev\fugu\jukebox\service\BackpackProtectionListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-jukebox:processResources
+> Task :fugu-jukebox:classes
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes UP-TO-DATE
+> Task :fugu-jukebox-core:jar UP-TO-DATE
+> Task :fugu-jukebox:jar
+> Task :fugu-life-core:compileJava UP-TO-DATE
+
+> Task :fugu-life:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-life\src\main\java\dev\fugu\life\plugin\LifePlacedBlockListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-life:processResources
+> Task :fugu-life:classes
+> Task :fugu-life-core:processResources NO-SOURCE
+> Task :fugu-life-core:classes UP-TO-DATE
+> Task :fugu-life-core:jar UP-TO-DATE
+> Task :fugu-life:jar
+> Task :fugu-lounge:compileJava
+> Task :fugu-lounge:processResources
+> Task :fugu-lounge:classes
+> Task :fugu-lounge:jar
+
+> Task :fugu-map:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-map:processResources
+> Task :fugu-map:classes
+> Task :fugu-map:jar
+> Task :fugu-market:compileJava
+> Task :fugu-market:processResources
+> Task :fugu-market:classes
+> Task :fugu-market:jar
+> Task :fugu-media-bridge:compileJava
+> Task :fugu-media-bridge:processResources
+> Task :fugu-media-bridge:classes
+> Task :fugu-media-bridge:jar
+> Task :fugu-minion-bridge:compileJava
+> Task :fugu-minion-bridge:processResources
+> Task :fugu-minion-bridge:classes
+> Task :fugu-minion-bridge:jar
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:jar
+> Task :fugu-player-ux:compileJava UP-TO-DATE
+> Task :fugu-player-ux:processResources UP-TO-DATE
+> Task :fugu-player-ux:classes UP-TO-DATE
+> Task :fugu-player-ux:jar
+
+> Task :fugu-potions:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:451: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                meta.hasLocalizedName(),
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:475: 隴ｦ蜻・ [removal] PotionMeta縺ｮhasCustomName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return !meta.hasCustomName()
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:477: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasLocalizedName()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2344: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        && !meta.hasLocalizedName()
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2393: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    || meta.hasLocalizedName()
+                           ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:jar
+> Task :fugu-proposal-contract:compileJava
+> Task :fugu-proposal-bridge:compileJava
+> Task :fugu-proposal-bridge:processResources
+> Task :fugu-proposal-bridge:classes
+> Task :fugu-proposal-contract:processResources NO-SOURCE
+> Task :fugu-proposal-contract:classes
+> Task :fugu-proposal-bridge:jar
+> Task :fugu-qol:compileJava UP-TO-DATE
+> Task :fugu-qol:processResources UP-TO-DATE
+> Task :fugu-qol:classes UP-TO-DATE
+> Task :fugu-qol:jar
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:200: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:201: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:202: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:203: 隴ｦ蜻・ [removal] GameRule縺ｮKEEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:214: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasPlaceableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasPlaceableKeys()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:215: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasDestroyableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasDestroyableKeys();
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+> Task :fugu-raid:jar
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+
+> Task :fugu-sign-shop:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:78: 隴ｦ蜻・ [removal] Material縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            String legacy = type.getTranslationKey();
+                                ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processResources
+> Task :fugu-sign-shop:classes
+> Task :fugu-sign-shop:jar
+
+> Task :fugu-soundboard:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b316-adventure-plaza-beta\fugu-soundboard\src\main\java\dev\fugu\soundboard\SoundboardListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-soundboard:processResources
+> Task :fugu-soundboard:classes
+> Task :fugu-soundboard:jar
+> Task :fugu-trade:compileJava
+> Task :fugu-trade:processResources
+> Task :fugu-trade:classes
+> Task :fugu-trade:jar
+> Task :fugu-tv-core:compileJava UP-TO-DATE
+> Task :fugu-tv:compileJava
+> Task :fugu-tv:processResources
+> Task :fugu-tv:classes
+> Task :fugu-tv:writeGeneralBuildProperties
+> Task :fugu-tv-core:processResources NO-SOURCE
+> Task :fugu-tv-core:classes UP-TO-DATE
+> Task :fugu-tv-core:jar UP-TO-DATE
+> Task :fugu-tv:jar
+
+> Task :fugu-villager-bridge:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-villager-bridge:processResources
+> Task :fugu-villager-bridge:classes
+> Task :fugu-villager-bridge:jar
+> Task :fugu-companion-client:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:processResources UP-TO-DATE
+> Task :fugu-companion-fabric:classes UP-TO-DATE
+> Task :fugu-companion-fabric:compileClientJava UP-TO-DATE
+> Task :fugu-companion-fabric:processClientResources UP-TO-DATE
+> Task :fugu-companion-client:processResources UP-TO-DATE
+> Task :fugu-companion-client:classes UP-TO-DATE
+> Task :fugu-companion-client:jar UP-TO-DATE
+> Task :fugu-companion-fabric:processIncludeJars UP-TO-DATE
+> Task :fugu-companion-fabric:jar UP-TO-DATE
+> Task :fugu-map-gateway:compileJava
+> Task :fugu-map-gateway:processResources
+> Task :fugu-map-gateway:classes
+> Task :fugu-map-gateway:jar
+> Task :fugu-media-gateway:compileJava
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes
+> Task :fugu-media-gateway:jar
+> Task :fugu-economy-proposal-worker:compileJava
+> Task :fugu-economy-proposal-worker:processResources NO-SOURCE
+> Task :fugu-economy-proposal-worker:classes
+> Task :fugu-economy-proposal-worker:jar
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b316-adventure-plaza-beta/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 1m
+141 actionable tasks: 113 executed, 28 up-to-date
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\pack-iso\distribution\resourcepack\FuguGachaTickets.zip (SHA1=e0bec8431ed2b66beb4f4c5429aa28148840fa48)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\pack-iso\distribution\resourcepack\FuguLounge3D.zip (SHA1=62c28a8a5d740e7876a295c89d62bfa2e9bd2e35)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\pack-iso\distribution\resourcepack\FuguCooking3D.zip (Entries=571, Models=190, Backslashes=0, SHA1=fc6db51970d8ea4ce7571c952e3f6f106f3e8a39)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\pack-iso\distribution\resourcepack\FuguPotions3D.zip (Entries=17, SHA1=536ecdbd38f1ebdb9406b4b5903ce22c54a5c07c)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\pack-iso\unified\FuguUnifiedPack.zip (entries=1259, bytes=15549167, SHA1=d39619b9f093ba5cb477ac6e5ae9bdbafc3a6122, SHA256=c73a24c7af4e0ac5736f9521f81ac23cd39767bb1fa5fb43d42ec0f1a06e1d07, buildId=unified-c73a24c7af4e0ac5)
+Source packs: fugu-cooking, fugu-fishing, fugu-gacha, fugu-lounge, fugu-potions, fugu-tv
+Staged resource packs
+B-243c-4 packetevents already staged; skipping duplicate packetevents-spigot-2.15.1.jar
+B-243c-e1 conditional jar verify-only, not staged: NoLocatorBar-v2.jar
+B-243c-e3 stageDisabled jar verify-only, not staged: Slumber-2.0.0.jar
+Staged paper, external jars, BetterModel
+Staged Fugu plugin jars
+Staged client-mods/FuguCompanion.jar
+Wrote C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-d4b49e8cce0a410a908bce37e00790ae\stage\plugins\LevelledMobs\rules.yml bytes=16979 presetLine=265
+Seeded config files
+Wrote launchers, server.properties, eula.txt, README.txt
+Staged media-gateway
+Staged map-gateway
+Staged ai-worker
+Staged tree verified
+Beta stage complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b316-stage2-pack files=543

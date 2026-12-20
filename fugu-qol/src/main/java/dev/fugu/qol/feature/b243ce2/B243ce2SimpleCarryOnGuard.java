@@ -178,6 +178,9 @@ public final class B243ce2SimpleCarryOnGuard implements Listener {
     }
 
     private boolean isArenaOrRestricted(Player actor, Player target) {
+        if (target == null) {
+            return true;
+        }
         Location targetLocation = null;
         try {
             targetLocation = target.getLocation();
@@ -193,7 +196,13 @@ public final class B243ce2SimpleCarryOnGuard implements Listener {
         } catch (Throwable ignored) {
             targetWorld = null;
         }
-        if (targetWorld != null && B243ce2FacilityProbe.isArenaWorldName(safeWorldName(targetWorld))) {
+        if (targetWorld != null
+                && (probe.isArenaWorld(targetWorld)
+                        || B243ce2FacilityProbe.isArenaWorldName(safeWorldName(targetWorld)))) {
+            return true;
+        }
+        if (targetLocation == null && targetWorld == null) {
+            // 対象の座標・ワールドが両方取得不能: restriction 判定へフォールバックせず Fail-Closed。
             return true;
         }
         return probe.isPlayerActionRestricted(actor) || probe.isPlayerActionRestricted(target);
@@ -214,7 +223,7 @@ public final class B243ce2SimpleCarryOnGuard implements Listener {
         } catch (Throwable ignored) {
             // Fall through with nulls: the probe fails closed below.
         }
-        if (block != null && probe.isCarryOrDoorBlockedBlock(block, player)) {
+        if (block == null || probe.isCarryOrDoorBlockedBlock(block, player)) {
             event.setCancelled(true);
         }
     }
@@ -232,7 +241,7 @@ public final class B243ce2SimpleCarryOnGuard implements Listener {
         } catch (Throwable ignored) {
             // Fall through with nulls: the probe fails closed below.
         }
-        if (placed != null && probe.isCarryOrDoorBlockedBlock(placed, player)) {
+        if (placed == null || probe.isCarryOrDoorBlockedBlock(placed, player)) {
             event.setCancelled(true);
         }
     }

@@ -133,6 +133,22 @@ function Test-StatusCode {
   return $true
 }
 
+function Get-JsonBoolFromText {
+  param([string]$Text, [string]$PropertyName)
+  $obj = Get-JsonObjectFromText $Text
+  if ($null -eq $obj) { return $false }
+  $prop = $obj.PSObject.Properties[$PropertyName]
+  if ($null -eq $prop) { return $false }
+  return ($prop.Value -eq $true)
+}
+
+function Get-OccurrenceCount {
+  param([string]$Text, [string]$Needle)
+  if ([string]::IsNullOrEmpty($Text)) { return 0 }
+  if ([string]::IsNullOrEmpty($Needle)) { return 0 }
+  return @([regex]::Matches($Text, [regex]::Escape($Needle))).Count
+}
+
 function Invoke-RefusalCheck {
   param([string]$Name, [string[]]$ArgList, [string]$ExpectedCode, [System.Collections.ArrayList]$Fails)
   $res = Invoke-Configure $ArgList
@@ -304,6 +320,37 @@ function Get-ViewDistanceSectionValues {
   return $map
 }
 
+function Get-PlazaSectionValues {
+  param([string]$Text)
+  $map = @{}
+  if ([string]::IsNullOrEmpty($Text)) { return $map }
+  $inPlaza = $false
+  foreach ($rawLine in ([regex]::Split($Text, "\r?\n"))) {
+    $lineText = [string]$rawLine
+    $trimmedLeft = $lineText.TrimStart()
+    if ($trimmedLeft -eq "") { continue }
+    if ($trimmedLeft.StartsWith("#")) { continue }
+    $indent = $lineText.Length - $trimmedLeft.Length
+    $trimmed = $trimmedLeft.Trim()
+    if ($indent -eq 0) {
+      $inPlaza = ($trimmed -eq "plaza:")
+      continue
+    }
+    if (-not $inPlaza) { continue }
+    if ($trimmed -match '^([A-Za-z0-9_\-]+):\s*(.*)$') {
+      $plazaKey = $Matches[1]
+      $plazaVal = ([string]$Matches[2]).Trim()
+      $hashIdx = $plazaVal.IndexOf(" #")
+      if ($hashIdx -ge 0) { $plazaVal = $plazaVal.Substring(0, $hashIdx).Trim() }
+      if (($plazaVal.Length -ge 2) -and $plazaVal.StartsWith('"') -and $plazaVal.EndsWith('"')) {
+        $plazaVal = $plazaVal.Substring(1, $plazaVal.Length - 2)
+      }
+      if (-not $map.ContainsKey($plazaKey)) { $map[$plazaKey] = $plazaVal }
+    }
+  }
+  return $map
+}
+
 function Get-XxFlagsFromText {
   param([string]$Text)
   if ([string]::IsNullOrEmpty($Text)) { return @() }
@@ -398,6 +445,7 @@ $fixturePath = ""
 $lockedFixturePath = ""
 $emptyTargetPath = ""
 $t08FixturePath = ""
+$t09FixturePath = ""
 $setupError = ""
 $secretSnapshotAfterFirst = @{}
 
@@ -446,6 +494,8 @@ try {
     Write-Utf8File (Join-Path $lockedFixturePath "world\session.lock") "locked`n"
     $t08FixturePath = Join-Path $workRoot "t08-fixture"
     New-MinimalFixture $t08FixturePath
+    $t09FixturePath = Join-Path $workRoot "t09-fixture"
+    New-MinimalFixture $t09FixturePath
     [void](New-Item -ItemType Directory -Force -Path $emptyTargetPath)
   } catch {
     $setupError = $_.Exception.Message
@@ -495,6 +545,18 @@ try {
       [void]$fails02.Add("locked setup failed: $setupError")
     } else {
       [void](Invoke-RefusalCheck "locked" @("-Target", $lockedFixturePath, "-Json") "TARGET_LOCKED_OR_RUNNING" $fails02)
+    }
+    $checks02++
+    if ($setupError -ne "") {
+      [void]$fails02.Add("invalid-bool setup failed: $setupError")
+    } else {
+      [void](Invoke-RefusalCheck "enable-adventure-plaza-notabool" @("-Target", $fixturePath, "-EnableAdventurePlaza", "notabool", "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788", "-Json") "INVALID_BOOL" $fails02)
+    }
+    $checks02++
+    if ($setupError -ne "") {
+      [void]$fails02.Add("invalid-bool-checkonly setup failed: $setupError")
+    } else {
+      [void](Invoke-RefusalCheck "enable-adventure-plaza-notabool-checkonly" @("-Target", $fixturePath, "-CheckOnly", "-EnableAdventurePlaza", "notabool", "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788", "-Json") "INVALID_BOOL" $fails02)
     }
     if ($setupError -ne "") {
       [void]$fails02.Add("invalid-memory/distance setup failed: $setupError")
@@ -574,7 +636,8 @@ try {
         "plugins\FuguProposalBridge\config.yml",
         "plugins\FuguMinionBridge\config.yml",
         "plugins\FuguDiscordHub\config.yml",
-        "plugins\FuguVillagerBridge\config.yml"
+        "plugins\FuguVillagerBridge\config.yml",
+        "plugins\FuguPlayerUx\config.yml"
       )
       foreach ($rel in $configRelPaths) {
         $full = Join-Path $fixturePath $rel
@@ -648,6 +711,24 @@ try {
 
       $villagerText = Get-FixtureText $fixturePath "plugins\FuguVillagerBridge\config.yml"
       Add-YamlCheck $fails04 "FuguVillagerBridge" $villagerText "purchases-enabled" "true"
+
+      $playerUxText = Get-FixtureText $fixturePath "plugins\FuguPlayerUx\config.yml"
+      $plazaVals04 = Get-PlazaSectionValues $playerUxText
+      $plazaExpected04 = @(
+        @{ Key = "enabled"; Value = "true" },
+        @{ Key = "world-name"; Value = "fugu_hub" },
+        @{ Key = "cast-ticks"; Value = "60" },
+        @{ Key = "cooldown-ms"; Value = "10000" }
+      )
+      foreach ($plazaItem04 in $plazaExpected04) {
+        $plazaKey04 = [string]$plazaItem04.Key
+        $plazaWant04 = [string]$plazaItem04.Value
+        if (-not $plazaVals04.ContainsKey($plazaKey04)) {
+          [void]$fails04.Add("FuguPlayerUx plaza.$plazaKey04 missing")
+        } elseif ([string]$plazaVals04[$plazaKey04] -cne $plazaWant04) {
+          [void]$fails04.Add("FuguPlayerUx plaza.$plazaKey04 expected $plazaWant04 got $($plazaVals04[$plazaKey04])")
+        }
+      }
 
       if (-not (Test-Path -LiteralPath (Join-Path $fixturePath "plugins\FuguVillagerBridge\purchase-orders.init-approval"))) {
         [void]$fails04.Add("missing purchase-orders.init-approval")
@@ -858,7 +939,11 @@ try {
           @{ Key = "fugu_lounge.simulation-distance.exclude"; Value = "true" },
           @{ Key = "fugu_lounge.view-distance.exclude"; Value = "true" },
           @{ Key = "fugu_lounge.chunk-weight"; Value = "0.0" },
-          @{ Key = "fugu_lounge.priority-world"; Value = "false" }
+          @{ Key = "fugu_lounge.priority-world"; Value = "false" },
+          @{ Key = "fugu_hub.simulation-distance.exclude"; Value = "true" },
+          @{ Key = "fugu_hub.view-distance.exclude"; Value = "true" },
+          @{ Key = "fugu_hub.chunk-weight"; Value = "0.0" },
+          @{ Key = "fugu_hub.priority-world"; Value = "false" }
         )
         foreach ($vdItem04 in $vdExpected04) {
           $vdKey04 = [string]$vdItem04.Key
@@ -880,6 +965,18 @@ try {
       }
       if ((-not $guideText04.Contains("4GB-6GB")) -and (-not $guideText04.Contains("-Xmx4G"))) {
         [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing 4GB-6GB or -Xmx4G")
+      }
+      if (-not $readyText04.Contains('plugins\FuguPlayerUx\config.yml')) {
+        [void]$fails04.Add("check-beta-ready.bat missing plugins\FuguPlayerUx\config.yml")
+      }
+      if (-not $guideText04.Contains("FuguPlayerUx")) {
+        [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing FuguPlayerUx mention")
+      }
+      if (-not $guideText04.Contains("plaza.enabled")) {
+        [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing plaza.enabled mention")
+      }
+      if (-not $guideText04.Contains("/hub")) {
+        [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing /hub mention")
       }
     }
     $t04Pass = ($fails04.Count -eq 0)
@@ -907,6 +1004,10 @@ try {
       $paperAligned05 = $false
       $gatewayAligned05 = $false
       $viewTuned05 = $false
+      $adventurePlazaEnabled05 = $false
+      $adventurePlazaAligned05 = $false
+      $voxyExcluded05 = $false
+      $betterStructuresExcluded05 = $false
       if ($null -ne $obj05) {
         $okProp05 = $obj05.PSObject.Properties["ok"]
         if ($null -ne $okProp05) { $ok05 = ($okProp05.Value -eq $true) }
@@ -922,10 +1023,14 @@ try {
         if ($null -ne $gatewayAlignedProp05) { $gatewayAligned05 = ($gatewayAlignedProp05.Value -eq $true) }
         $viewTunedProp05 = $obj05.PSObject.Properties["viewDistanceTuned"]
         if ($null -ne $viewTunedProp05) { $viewTuned05 = ($viewTunedProp05.Value -eq $true) }
+        $adventurePlazaEnabled05 = (Get-JsonBoolFromText $res05.Text "adventurePlazaEnabled")
+        $adventurePlazaAligned05 = (Get-JsonBoolFromText $res05.Text "adventurePlazaAligned")
+        $voxyExcluded05 = (Get-JsonBoolFromText $res05.Text "voxyDedicatedWorldsExcluded")
+        $betterStructuresExcluded05 = (Get-JsonBoolFromText $res05.Text "betterStructuresDedicatedWorldsExcluded")
         $status05 = Get-StatusFromText $res05.Text
       }
-      $t05Pass = ($res05.ExitCode -eq 0) -and $ok05 -and ($status05 -eq "READY") -and $proposalSynced05 -and $axMigrated05 -and ($paperHeap05 -ceq "16G") -and $paperAligned05 -and $gatewayAligned05 -and $viewTuned05
-      $t05Detail = "exit=$($res05.ExitCode) ok=$ok05 status=$status05 proposalSecretSynced=$proposalSynced05 axMinionsMigrated=$axMigrated05 paperHeap=$paperHeap05 paperJvmAligned=$paperAligned05 gatewayHeapAligned=$gatewayAligned05 viewDistanceTuned=$viewTuned05"
+      $t05Pass = ($res05.ExitCode -eq 0) -and $ok05 -and ($status05 -eq "READY") -and $proposalSynced05 -and $axMigrated05 -and ($paperHeap05 -ceq "16G") -and $paperAligned05 -and $gatewayAligned05 -and $viewTuned05 -and $adventurePlazaEnabled05 -and $adventurePlazaAligned05 -and $voxyExcluded05 -and $betterStructuresExcluded05
+      $t05Detail = "exit=$($res05.ExitCode) ok=$ok05 status=$status05 proposalSecretSynced=$proposalSynced05 axMinionsMigrated=$axMigrated05 paperHeap=$paperHeap05 paperJvmAligned=$paperAligned05 gatewayHeapAligned=$gatewayAligned05 viewDistanceTuned=$viewTuned05 adventurePlazaEnabled=$adventurePlazaEnabled05 adventurePlazaAligned=$adventurePlazaAligned05 voxyDedicatedWorldsExcluded=$voxyExcluded05 betterStructuresDedicatedWorldsExcluded=$betterStructuresExcluded05"
     }
   } catch {
     $t05Detail = "exception: " + $_.Exception.Message
@@ -969,6 +1074,10 @@ try {
       $loungeCount06 = @([regex]::Matches($vdText06, '(?m)^[ \t]*fugu_lounge:[ \t]*$')).Count
       if ($loungeCount06 -ne 1) {
         [void]$fails06.Add("fugu_lounge block count=$loungeCount06 expected 1")
+      }
+      $hubCount06 = @([regex]::Matches($vdText06, '(?m)^[ \t]*fugu_hub:[ \t]*$')).Count
+      if ($hubCount06 -ne 1) {
+        [void]$fails06.Add("fugu_hub block count=$hubCount06 expected 1")
       }
       foreach ($gwRel06 in @("media-gateway\start-gateway.bat", "map-gateway\start-map-gateway.bat", "ai-worker\start-worker.bat")) {
         $gwText06 = Get-FixtureText $fixturePath $gwRel06
@@ -1280,6 +1389,349 @@ try {
     $t08Detail = "exception: " + $_.Exception.Message
   }
   Add-Result "T08" $t08Pass $t08Detail
+
+  # T09: old VoxyServerSide / BetterStructures fixtures gain the fugu_hub
+  # exclusions idempotently, CheckOnly detects a removed hub line, and
+  # adventure plaza disable alignment is honored. Also covers off-first
+  # apply (no hub injection), wrong-value normalization, duplicate/anchor
+  # fail-closed rejection, and dummy-JAR missing-config detection.
+  $t09Pass = $false
+  $t09Detail = "not run"
+  try {
+    $fails09 = New-Object System.Collections.ArrayList
+    $offFirstExit09 = -1
+    $firstExit09 = -1
+    $secondExit09 = -1
+    $falseExit09 = -1
+    $preExit09 = -1
+    $preStatus09 = ""
+    if ($setupError -ne "") {
+      [void]$fails09.Add("setup failed: $setupError")
+    } elseif ([string]::IsNullOrWhiteSpace($t09FixturePath) -or (-not (Test-Path -LiteralPath $t09FixturePath))) {
+      [void]$fails09.Add("t09 fixture missing")
+    } else {
+      $voxyRel09 = "plugins\VoxyServerSide\vss-server-config.yaml"
+      $bsRel09 = "plugins\BetterStructures\ValidWorlds.yml"
+      $voxyTextOld09 = @'
+lod:
+  distance:
+    default_chunks: 256
+    by_world:
+      "fugu_raid": 0
+      "fugu_hunt_arena": 0
+      "fugu_lounge": 0
+'@
+      $bsTextOld09 = @'
+New worlds spawn structures: false
+Valid worlds v2:
+  world: true
+  world_nether: true
+  world_the_end: true
+  fugu_raid: false
+  fugu_hunt_arena: false
+  fugu_lounge: false
+'@
+      Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) ($voxyTextOld09 + "`n")
+      Write-Utf8File (Join-Path $t09FixturePath $bsRel09) ($bsTextOld09 + "`n")
+      $baseArgs09 = @("-Target", $t09FixturePath, "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788")
+      $preRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $preExit09 = $preRes09.ExitCode
+      $preStatus09 = Get-StatusFromText $preRes09.Text
+      $preVoxy09 = (Get-JsonBoolFromText $preRes09.Text "voxyDedicatedWorldsExcluded")
+      $preBs09 = (Get-JsonBoolFromText $preRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($preExit09 -eq 1) -and ($preStatus09 -eq "INCOMPLETE") -and (-not $preVoxy09) -and (-not $preBs09))) {
+        [void]$fails09.Add("t09 pre-check exit=$preExit09 status=$preStatus09 voxyDedicatedWorldsExcluded=$preVoxy09 betterStructuresDedicatedWorldsExcluded=$preBs09 expected 1/INCOMPLETE/false/false")
+      }
+      $offFirstRes09 = Invoke-Configure ($baseArgs09 + @('-EnableAdventurePlaza:$false', "-Json"))
+      $offFirstExit09 = $offFirstRes09.ExitCode
+      if ($offFirstExit09 -ne 0) {
+        [void]$fails09.Add("t09 off-first apply exit=$offFirstExit09 status=$(Get-StatusFromText $offFirstRes09.Text) expected 0")
+      }
+      $plazaOffText09 = Get-FixtureText $t09FixturePath "plugins\FuguPlayerUx\config.yml"
+      $plazaOffVals09 = Get-PlazaSectionValues $plazaOffText09
+      if ((-not $plazaOffVals09.ContainsKey("enabled")) -or ([string]$plazaOffVals09["enabled"] -cne "false")) {
+        [void]$fails09.Add("t09 plaza.enabled expected false after off-first apply")
+      }
+      $voxyOffHubCount09 = Get-OccurrenceCount (Get-FixtureText $t09FixturePath $voxyRel09) 'fugu_hub'
+      if ($voxyOffHubCount09 -ne 0) {
+        [void]$fails09.Add("t09 voxy fugu_hub count=$voxyOffHubCount09 expected 0 after off-first apply")
+      }
+      $bsOffHubCount09 = Get-OccurrenceCount (Get-FixtureText $t09FixturePath $bsRel09) 'fugu_hub'
+      if ($bsOffHubCount09 -ne 0) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub count=$bsOffHubCount09 expected 0 after off-first apply")
+      }
+      $offCheckRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", '-EnableAdventurePlaza:$false', "-Json"))
+      $offCheckExit09 = $offCheckRes09.ExitCode
+      $offCheckStatus09 = Get-StatusFromText $offCheckRes09.Text
+      $offCheckEnabled09 = (Get-JsonBoolFromText $offCheckRes09.Text "adventurePlazaEnabled")
+      $offCheckAligned09 = (Get-JsonBoolFromText $offCheckRes09.Text "adventurePlazaAligned")
+      $offCheckVoxy09 = (Get-JsonBoolFromText $offCheckRes09.Text "voxyDedicatedWorldsExcluded")
+      $offCheckBs09 = (Get-JsonBoolFromText $offCheckRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($offCheckExit09 -eq 0) -and ($offCheckStatus09 -eq "READY") -and (-not $offCheckEnabled09) -and $offCheckAligned09 -and $offCheckVoxy09 -and $offCheckBs09)) {
+        [void]$fails09.Add("t09 off-first CheckOnly exit=$offCheckExit09 status=$offCheckStatus09 adventurePlazaEnabled=$offCheckEnabled09 adventurePlazaAligned=$offCheckAligned09 voxyDedicatedWorldsExcluded=$offCheckVoxy09 betterStructuresDedicatedWorldsExcluded=$offCheckBs09 expected 0/READY/false/true/true/true")
+      }
+      $offDefaultRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $offDefaultExit09 = $offDefaultRes09.ExitCode
+      $offDefaultStatus09 = Get-StatusFromText $offDefaultRes09.Text
+      $offDefaultAligned09 = (Get-JsonBoolFromText $offDefaultRes09.Text "adventurePlazaAligned")
+      $offDefaultVoxy09 = (Get-JsonBoolFromText $offDefaultRes09.Text "voxyDedicatedWorldsExcluded")
+      $offDefaultBs09 = (Get-JsonBoolFromText $offDefaultRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($offDefaultExit09 -eq 1) -and ($offDefaultStatus09 -eq "INCOMPLETE") -and (-not $offDefaultAligned09) -and (-not $offDefaultVoxy09) -and (-not $offDefaultBs09))) {
+        [void]$fails09.Add("t09 off-first default CheckOnly exit=$offDefaultExit09 status=$offDefaultStatus09 adventurePlazaAligned=$offDefaultAligned09 voxyDedicatedWorldsExcluded=$offDefaultVoxy09 betterStructuresDedicatedWorldsExcluded=$offDefaultBs09 expected 1/INCOMPLETE/false/false/false")
+      }
+      $firstRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      $firstExit09 = $firstRes09.ExitCode
+      if ($firstExit09 -ne 0) {
+        [void]$fails09.Add("t09 first apply exit=$firstExit09 status=$(Get-StatusFromText $firstRes09.Text) expected 0")
+      }
+      $voxyText09 = Get-FixtureText $t09FixturePath $voxyRel09
+      $voxyCount09 = Get-OccurrenceCount $voxyText09 '"fugu_hub": 0'
+      if ($voxyCount09 -ne 1) {
+        [void]$fails09.Add('t09 voxy "fugu_hub": 0 count=' + $voxyCount09 + ' expected 1 after first apply')
+      }
+      $bsText09 = Get-FixtureText $t09FixturePath $bsRel09
+      $bsCount09 = Get-OccurrenceCount $bsText09 'fugu_hub: false'
+      if ($bsCount09 -ne 1) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub: false count=$bsCount09 expected 1 after first apply")
+      }
+      $checkRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $checkExit09 = $checkRes09.ExitCode
+      $checkStatus09 = Get-StatusFromText $checkRes09.Text
+      $checkPlazaEnabled09 = (Get-JsonBoolFromText $checkRes09.Text "adventurePlazaEnabled")
+      $checkPlazaAligned09 = (Get-JsonBoolFromText $checkRes09.Text "adventurePlazaAligned")
+      $checkVoxy09 = (Get-JsonBoolFromText $checkRes09.Text "voxyDedicatedWorldsExcluded")
+      $checkBs09 = (Get-JsonBoolFromText $checkRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($checkExit09 -eq 0) -and ($checkStatus09 -eq "READY") -and $checkPlazaEnabled09 -and $checkPlazaAligned09 -and $checkVoxy09 -and $checkBs09)) {
+        [void]$fails09.Add("t09 CheckOnly exit=$checkExit09 status=$checkStatus09 adventurePlazaEnabled=$checkPlazaEnabled09 adventurePlazaAligned=$checkPlazaAligned09 voxyDedicatedWorldsExcluded=$checkVoxy09 betterStructuresDedicatedWorldsExcluded=$checkBs09 expected 0/READY/true/true/true/true")
+      }
+      $secondRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      $secondExit09 = $secondRes09.ExitCode
+      if ($secondExit09 -ne 0) {
+        [void]$fails09.Add("t09 second apply exit=$secondExit09 status=$(Get-StatusFromText $secondRes09.Text) expected 0")
+      }
+      $voxyText09 = Get-FixtureText $t09FixturePath $voxyRel09
+      $voxyCount09 = Get-OccurrenceCount $voxyText09 '"fugu_hub": 0'
+      if ($voxyCount09 -ne 1) {
+        [void]$fails09.Add('t09 voxy "fugu_hub": 0 count=' + $voxyCount09 + ' expected 1 after second apply')
+      }
+      $bsText09 = Get-FixtureText $t09FixturePath $bsRel09
+      $bsCount09 = Get-OccurrenceCount $bsText09 'fugu_hub: false'
+      if ($bsCount09 -ne 1) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub: false count=$bsCount09 expected 1 after second apply")
+      }
+      $voxyTextRemoved09 = [regex]::Replace($voxyText09, '(?m)^[ \t]*"fugu_hub"[ \t]*:[ \t]*0[ \t]*(?:\r?\n|$)', '')
+      $voxyCountRemoved09 = Get-OccurrenceCount $voxyTextRemoved09 '"fugu_hub": 0'
+      if ($voxyCountRemoved09 -ne 0) {
+        [void]$fails09.Add('t09 voxy hub line removal failed count=' + $voxyCountRemoved09)
+      }
+      Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyTextRemoved09
+      $voxyMissRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $voxyMissExit09 = $voxyMissRes09.ExitCode
+      $voxyMissStatus09 = Get-StatusFromText $voxyMissRes09.Text
+      $voxyMissFlag09 = (Get-JsonBoolFromText $voxyMissRes09.Text "voxyDedicatedWorldsExcluded")
+      if (-not (($voxyMissExit09 -eq 1) -and ($voxyMissStatus09 -eq "INCOMPLETE") -and (-not $voxyMissFlag09))) {
+        [void]$fails09.Add("t09 voxy-missing CheckOnly exit=$voxyMissExit09 status=$voxyMissStatus09 voxyDedicatedWorldsExcluded=$voxyMissFlag09 expected 1/INCOMPLETE/false")
+      }
+      $voxyRestoreRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if ($voxyRestoreRes09.ExitCode -ne 0) {
+        [void]$fails09.Add("t09 voxy restore apply exit=$($voxyRestoreRes09.ExitCode) status=$(Get-StatusFromText $voxyRestoreRes09.Text) expected 0")
+      }
+      $voxyReadyRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $voxyReadyExit09 = $voxyReadyRes09.ExitCode
+      $voxyReadyStatus09 = Get-StatusFromText $voxyReadyRes09.Text
+      $voxyReadyFlag09 = (Get-JsonBoolFromText $voxyReadyRes09.Text "voxyDedicatedWorldsExcluded")
+      if (-not (($voxyReadyExit09 -eq 0) -and ($voxyReadyStatus09 -eq "READY") -and $voxyReadyFlag09)) {
+        [void]$fails09.Add("t09 voxy restored CheckOnly exit=$voxyReadyExit09 status=$voxyReadyStatus09 voxyDedicatedWorldsExcluded=$voxyReadyFlag09 expected 0/READY/true")
+      }
+      $bsText09 = Get-FixtureText $t09FixturePath $bsRel09
+      $bsTextRemoved09 = [regex]::Replace($bsText09, '(?m)^[ \t]*fugu_hub[ \t]*:[ \t]*false[ \t]*(?:\r?\n|$)', '')
+      $bsCountRemoved09 = Get-OccurrenceCount $bsTextRemoved09 'fugu_hub: false'
+      if ($bsCountRemoved09 -ne 0) {
+        [void]$fails09.Add("t09 BetterStructures hub line removal failed count=$bsCountRemoved09")
+      }
+      Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsTextRemoved09
+      $bsMissRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $bsMissExit09 = $bsMissRes09.ExitCode
+      $bsMissStatus09 = Get-StatusFromText $bsMissRes09.Text
+      $bsMissFlag09 = (Get-JsonBoolFromText $bsMissRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($bsMissExit09 -eq 1) -and ($bsMissStatus09 -eq "INCOMPLETE") -and (-not $bsMissFlag09))) {
+        [void]$fails09.Add("t09 BetterStructures-missing CheckOnly exit=$bsMissExit09 status=$bsMissStatus09 betterStructuresDedicatedWorldsExcluded=$bsMissFlag09 expected 1/INCOMPLETE/false")
+      }
+      $bsRestoreRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if ($bsRestoreRes09.ExitCode -ne 0) {
+        [void]$fails09.Add("t09 BetterStructures restore apply exit=$($bsRestoreRes09.ExitCode) status=$(Get-StatusFromText $bsRestoreRes09.Text) expected 0")
+      }
+      $bsReadyRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $bsReadyExit09 = $bsReadyRes09.ExitCode
+      $bsReadyStatus09 = Get-StatusFromText $bsReadyRes09.Text
+      $bsReadyFlag09 = (Get-JsonBoolFromText $bsReadyRes09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($bsReadyExit09 -eq 0) -and ($bsReadyStatus09 -eq "READY") -and $bsReadyFlag09)) {
+        [void]$fails09.Add("t09 BetterStructures restored CheckOnly exit=$bsReadyExit09 status=$bsReadyStatus09 betterStructuresDedicatedWorldsExcluded=$bsReadyFlag09 expected 0/READY/true")
+      }
+      $voxyText09 = Get-FixtureText $t09FixturePath $voxyRel09
+      $voxyWrong09 = $voxyText09.Replace('"fugu_hub": 0', '"fugu_hub": 64')
+      if ($voxyWrong09 -eq $voxyText09) {
+        [void]$fails09.Add("t09 voxy wrong-value setup replace failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyWrong09
+      }
+      $bsText09 = Get-FixtureText $t09FixturePath $bsRel09
+      $bsWrong09 = $bsText09.Replace('fugu_hub: false', 'fugu_hub: true')
+      if ($bsWrong09 -eq $bsText09) {
+        [void]$fails09.Add("t09 BetterStructures wrong-value setup replace failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsWrong09
+      }
+      $wrongRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if ($wrongRes09.ExitCode -ne 0) {
+        [void]$fails09.Add("t09 wrong-value normalize apply exit=$($wrongRes09.ExitCode) status=$(Get-StatusFromText $wrongRes09.Text) expected 0")
+      }
+      $voxyNormal09 = Get-FixtureText $t09FixturePath $voxyRel09
+      if ((Get-OccurrenceCount $voxyNormal09 '"fugu_hub": 0') -ne 1) {
+        [void]$fails09.Add("t09 voxy hub 0 count after wrong-value normalize expected 1")
+      }
+      if ((Get-OccurrenceCount $voxyNormal09 '"fugu_hub": 64') -ne 0) {
+        [void]$fails09.Add("t09 voxy hub 64 remains after wrong-value normalize")
+      }
+      $bsNormal09 = Get-FixtureText $t09FixturePath $bsRel09
+      if ((Get-OccurrenceCount $bsNormal09 'fugu_hub: false') -ne 1) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub: false count after wrong-value normalize expected 1")
+      }
+      if ((Get-OccurrenceCount $bsNormal09 'fugu_hub: true') -ne 0) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub: true remains after wrong-value normalize")
+      }
+      $voxyDupText09 = [regex]::Replace($voxyNormal09, '(?m)^([ \t]*)"fugu_hub"[ \t]*:[ \t]*0[ \t]*$', '$1"fugu_hub": 0' + "`n" + '$1"fugu_hub": 0')
+      if ((Get-OccurrenceCount $voxyDupText09 '"fugu_hub": 0') -ne 2) {
+        [void]$fails09.Add("t09 voxy duplicate setup failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyDupText09
+        $voxyDupRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+        if (-not (($voxyDupRes09.ExitCode -eq 1) -and ((Get-StatusFromText $voxyDupRes09.Text) -eq "CONFIG_REPLACE_FAILED"))) {
+          [void]$fails09.Add("t09 voxy duplicate apply exit=$($voxyDupRes09.ExitCode) status=$(Get-StatusFromText $voxyDupRes09.Text) expected 1/CONFIG_REPLACE_FAILED")
+        }
+        Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyNormal09
+      }
+      $bsDupText09 = [regex]::Replace($bsNormal09, '(?m)^([ \t]*)fugu_hub[ \t]*:[ \t]*false[ \t]*$', '$1fugu_hub: false' + "`n" + '$1fugu_hub: false')
+      if ((Get-OccurrenceCount $bsDupText09 'fugu_hub: false') -ne 2) {
+        [void]$fails09.Add("t09 BetterStructures duplicate setup failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsDupText09
+        $bsDupRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+        if (-not (($bsDupRes09.ExitCode -eq 1) -and ((Get-StatusFromText $bsDupRes09.Text) -eq "CONFIG_REPLACE_FAILED"))) {
+          [void]$fails09.Add("t09 BetterStructures duplicate apply exit=$($bsDupRes09.ExitCode) status=$(Get-StatusFromText $bsDupRes09.Text) expected 1/CONFIG_REPLACE_FAILED")
+        }
+        Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsNormal09
+      }
+      $voxyNoAnchor09 = [regex]::Replace($voxyNormal09, '(?m)^[ \t]*"fugu_lounge"[ \t]*:[ \t]*0[ \t]*(?:\r?\n|$)', '')
+      $voxyNoAnchor09 = [regex]::Replace($voxyNoAnchor09, '(?m)^[ \t]*"fugu_hub"[ \t]*:[ \t]*0[ \t]*(?:\r?\n|$)', '')
+      if (((Get-OccurrenceCount $voxyNoAnchor09 'fugu_lounge') -ne 0) -or ((Get-OccurrenceCount $voxyNoAnchor09 'fugu_hub') -ne 0)) {
+        [void]$fails09.Add("t09 voxy anchor-missing setup failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyNoAnchor09
+        $voxyAnchorRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+        if (-not (($voxyAnchorRes09.ExitCode -eq 1) -and ((Get-StatusFromText $voxyAnchorRes09.Text) -eq "CONFIG_REPLACE_FAILED"))) {
+          [void]$fails09.Add("t09 voxy anchor-missing apply exit=$($voxyAnchorRes09.ExitCode) status=$(Get-StatusFromText $voxyAnchorRes09.Text) expected 1/CONFIG_REPLACE_FAILED")
+        }
+        Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyNormal09
+      }
+      $bsNoAnchor09 = [regex]::Replace($bsNormal09, '(?m)^[ \t]*fugu_lounge[ \t]*:[ \t]*false[ \t]*(?:\r?\n|$)', '')
+      $bsNoAnchor09 = [regex]::Replace($bsNoAnchor09, '(?m)^[ \t]*fugu_hub[ \t]*:[ \t]*false[ \t]*(?:\r?\n|$)', '')
+      if (((Get-OccurrenceCount $bsNoAnchor09 'fugu_lounge') -ne 0) -or ((Get-OccurrenceCount $bsNoAnchor09 'fugu_hub') -ne 0)) {
+        [void]$fails09.Add("t09 BetterStructures anchor-missing setup failed")
+      } else {
+        Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsNoAnchor09
+        $bsAnchorRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+        if (-not (($bsAnchorRes09.ExitCode -eq 1) -and ((Get-StatusFromText $bsAnchorRes09.Text) -eq "CONFIG_REPLACE_FAILED"))) {
+          [void]$fails09.Add("t09 BetterStructures anchor-missing apply exit=$($bsAnchorRes09.ExitCode) status=$(Get-StatusFromText $bsAnchorRes09.Text) expected 1/CONFIG_REPLACE_FAILED")
+        }
+        Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsNormal09
+      }
+      $restoreRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if ($restoreRes09.ExitCode -ne 0) {
+        [void]$fails09.Add("t09 restore-after-reject apply exit=$($restoreRes09.ExitCode) status=$(Get-StatusFromText $restoreRes09.Text) expected 0")
+      }
+      $restoreCheckRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      if (-not (($restoreCheckRes09.ExitCode -eq 0) -and ((Get-StatusFromText $restoreCheckRes09.Text) -eq "READY"))) {
+        [void]$fails09.Add("t09 restore-after-reject CheckOnly exit=$($restoreCheckRes09.ExitCode) status=$(Get-StatusFromText $restoreCheckRes09.Text) expected 0/READY")
+      }
+      $voxyNormal09 = Get-FixtureText $t09FixturePath $voxyRel09
+      $bsNormal09 = Get-FixtureText $t09FixturePath $bsRel09
+      $voxyDummyJar09 = Join-Path $t09FixturePath "plugins\VoxyServerSide-dummy.jar"
+      Write-Utf8File $voxyDummyJar09 ""
+      Remove-Item -LiteralPath (Join-Path $t09FixturePath $voxyRel09) -Force
+      $voxyMissingCfgCheck09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $voxyMissingCfgFlag09 = (Get-JsonBoolFromText $voxyMissingCfgCheck09.Text "voxyDedicatedWorldsExcluded")
+      if (-not (($voxyMissingCfgCheck09.ExitCode -eq 1) -and ((Get-StatusFromText $voxyMissingCfgCheck09.Text) -eq "INCOMPLETE") -and (-not $voxyMissingCfgFlag09))) {
+        [void]$fails09.Add("t09 voxy dummy-jar missing-config CheckOnly exit=$($voxyMissingCfgCheck09.ExitCode) status=$(Get-StatusFromText $voxyMissingCfgCheck09.Text) voxyDedicatedWorldsExcluded=$voxyMissingCfgFlag09 expected 1/INCOMPLETE/false")
+      }
+      $voxyMissingCfgApply09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if (-not (($voxyMissingCfgApply09.ExitCode -eq 1) -and ((Get-StatusFromText $voxyMissingCfgApply09.Text) -eq "CONFIG_MISSING"))) {
+        [void]$fails09.Add("t09 voxy dummy-jar missing-config apply exit=$($voxyMissingCfgApply09.ExitCode) status=$(Get-StatusFromText $voxyMissingCfgApply09.Text) expected 1/CONFIG_MISSING")
+      }
+      Write-Utf8File (Join-Path $t09FixturePath $voxyRel09) $voxyNormal09
+      Remove-Item -LiteralPath $voxyDummyJar09 -Force
+      $bsDummyJar09 = Join-Path $t09FixturePath "plugins\BetterStructures-dummy.jar"
+      Write-Utf8File $bsDummyJar09 ""
+      Remove-Item -LiteralPath (Join-Path $t09FixturePath $bsRel09) -Force
+      $bsMissingCfgCheck09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $bsMissingCfgFlag09 = (Get-JsonBoolFromText $bsMissingCfgCheck09.Text "betterStructuresDedicatedWorldsExcluded")
+      if (-not (($bsMissingCfgCheck09.ExitCode -eq 1) -and ((Get-StatusFromText $bsMissingCfgCheck09.Text) -eq "INCOMPLETE") -and (-not $bsMissingCfgFlag09))) {
+        [void]$fails09.Add("t09 BetterStructures dummy-jar missing-config CheckOnly exit=$($bsMissingCfgCheck09.ExitCode) status=$(Get-StatusFromText $bsMissingCfgCheck09.Text) betterStructuresDedicatedWorldsExcluded=$bsMissingCfgFlag09 expected 1/INCOMPLETE/false")
+      }
+      $bsMissingCfgApply09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if (-not (($bsMissingCfgApply09.ExitCode -eq 1) -and ((Get-StatusFromText $bsMissingCfgApply09.Text) -eq "CONFIG_MISSING"))) {
+        [void]$fails09.Add("t09 BetterStructures dummy-jar missing-config apply exit=$($bsMissingCfgApply09.ExitCode) status=$(Get-StatusFromText $bsMissingCfgApply09.Text) expected 1/CONFIG_MISSING")
+      }
+      Write-Utf8File (Join-Path $t09FixturePath $bsRel09) $bsNormal09
+      Remove-Item -LiteralPath $bsDummyJar09 -Force
+      $dummyRestoreRes09 = Invoke-Configure ($baseArgs09 + @("-Json"))
+      if ($dummyRestoreRes09.ExitCode -ne 0) {
+        [void]$fails09.Add("t09 dummy-jar restore apply exit=$($dummyRestoreRes09.ExitCode) status=$(Get-StatusFromText $dummyRestoreRes09.Text) expected 0")
+      }
+      $dummyCheckRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      if (-not (($dummyCheckRes09.ExitCode -eq 0) -and ((Get-StatusFromText $dummyCheckRes09.Text) -eq "READY"))) {
+        [void]$fails09.Add("t09 dummy-jar restore CheckOnly exit=$($dummyCheckRes09.ExitCode) status=$(Get-StatusFromText $dummyCheckRes09.Text) expected 0/READY")
+      }
+      $falseRes09 = Invoke-Configure ($baseArgs09 + @('-EnableAdventurePlaza:$false', "-Json"))
+      $falseExit09 = $falseRes09.ExitCode
+      if ($falseExit09 -ne 0) {
+        [void]$fails09.Add("t09 disable apply exit=$falseExit09 status=$(Get-StatusFromText $falseRes09.Text) expected 0")
+      }
+      $plazaText09 = Get-FixtureText $t09FixturePath "plugins\FuguPlayerUx\config.yml"
+      $plazaVals09 = Get-PlazaSectionValues $plazaText09
+      if ((-not $plazaVals09.ContainsKey("enabled")) -or ([string]$plazaVals09["enabled"] -cne "false")) {
+        [void]$fails09.Add('t09 plaza.enabled expected false after disable apply')
+      }
+      if ((Get-OccurrenceCount (Get-FixtureText $t09FixturePath $voxyRel09) '"fugu_hub": 0') -ne 1) {
+        [void]$fails09.Add("t09 voxy fugu_hub line must be preserved after disable apply")
+      }
+      if ((Get-OccurrenceCount (Get-FixtureText $t09FixturePath $bsRel09) 'fugu_hub: false') -ne 1) {
+        [void]$fails09.Add("t09 BetterStructures fugu_hub line must be preserved after disable apply")
+      }
+      $defaultRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", "-Json"))
+      $defaultExit09 = $defaultRes09.ExitCode
+      $defaultStatus09 = Get-StatusFromText $defaultRes09.Text
+      $defaultEnabled09 = (Get-JsonBoolFromText $defaultRes09.Text "adventurePlazaEnabled")
+      $defaultAligned09 = (Get-JsonBoolFromText $defaultRes09.Text "adventurePlazaAligned")
+      if (-not (($defaultExit09 -eq 1) -and ($defaultStatus09 -eq "INCOMPLETE") -and (-not $defaultEnabled09) -and (-not $defaultAligned09))) {
+        [void]$fails09.Add("t09 default CheckOnly after disable exit=$defaultExit09 status=$defaultStatus09 adventurePlazaEnabled=$defaultEnabled09 adventurePlazaAligned=$defaultAligned09 expected 1/INCOMPLETE/false/false")
+      }
+      $matchRes09 = Invoke-Configure ($baseArgs09 + @("-CheckOnly", '-EnableAdventurePlaza:$false', "-Json"))
+      $matchExit09 = $matchRes09.ExitCode
+      $matchStatus09 = Get-StatusFromText $matchRes09.Text
+      $matchEnabled09 = (Get-JsonBoolFromText $matchRes09.Text "adventurePlazaEnabled")
+      $matchAligned09 = (Get-JsonBoolFromText $matchRes09.Text "adventurePlazaAligned")
+      if (-not (($matchExit09 -eq 0) -and ($matchStatus09 -eq "READY") -and (-not $matchEnabled09) -and $matchAligned09)) {
+        [void]$fails09.Add("t09 matching disable CheckOnly exit=$matchExit09 status=$matchStatus09 adventurePlazaEnabled=$matchEnabled09 adventurePlazaAligned=$matchAligned09 expected 0/READY/false/true")
+      }
+    }
+    $t09Pass = ($fails09.Count -eq 0)
+    $t09Detail = "pre=$preExit09/$preStatus09 offFirstExit=$offFirstExit09 firstExit=$firstExit09 secondExit=$secondExit09 falseExit=$falseExit09 failures=$($fails09.Count)"
+    if ($fails09.Count -gt 0) { $t09Detail += " :: " + ($fails09.ToArray() -join "; ") }
+  } catch {
+    $t09Detail = "exception: " + $_.Exception.Message
+  }
+  Add-Result "T09" $t09Pass $t09Detail
 } finally {
   if (-not [string]::IsNullOrWhiteSpace($workRoot)) {
     try {

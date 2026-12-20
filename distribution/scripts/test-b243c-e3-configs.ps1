@@ -348,6 +348,7 @@ try {
     Assert-Check ((Get-KeyValue $bsValidText 'fugu_raid') -eq 'false') 'g0-2-valid-5' 'fugu_raid must be false'
     Assert-Check ((Get-KeyValue $bsValidText 'fugu_hunt_arena') -eq 'false') 'g0-2-valid-6' 'fugu_hunt_arena must be false'
     Assert-Check ((Get-KeyValue $bsValidText 'fugu_lounge') -eq 'false') 'g0-2-valid-7' 'fugu_lounge must be false'
+    Assert-Check ((Get-KeyValue $bsValidText 'fugu_hub') -eq 'false') 'g0-2-valid-8' 'fugu_hub must be false'
   }
   $bsText = Load-ConfigText (Join-Path $configRoot 'BetterStructures\config.yml') 'bs-fit'
   if ($null -ne $bsText) {

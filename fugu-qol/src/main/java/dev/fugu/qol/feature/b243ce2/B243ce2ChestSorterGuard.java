@@ -416,7 +416,7 @@ public final class B243ce2ChestSorterGuard implements Listener {
         } catch (Throwable ex) {
             return new SortCommandDecision(true, MSG_COORD_BLOCKED);
         }
-        if (B243ce2FacilityProbe.isArenaWorldName(worldName)) {
+        if (probe.isArenaWorld(world) || B243ce2FacilityProbe.isArenaWorldName(worldName)) {
             return new SortCommandDecision(true, MSG_COORD_BLOCKED);
         }
         boolean chunkLoaded;

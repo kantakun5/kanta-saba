@@ -356,7 +356,7 @@ public final class PlazaWorldService implements PlazaAvailabilitySpi {
     }
 
     private void registerAvailabilityService() {
-        if (serviceRegistered || !plugin.isEnabled()) {
+        if (serviceRegistered || plugin == null || !plugin.isEnabled() || Bukkit.getServer() == null) {
             return;
         }
         try {
@@ -369,22 +369,22 @@ public final class PlazaWorldService implements PlazaAvailabilitySpi {
         }
     }
 
-    /** 稼働中にランタイムが利用不可になった際、SPI を解除し全員へコマンド再送を通知する。 */
+    /**
+     * 稼働中にランタイムが利用不可になった際、SPI登録（所有UID保護照会）は維持したまま
+     * 全員へコマンド再送を通知する（isPlazaAvailable は false に縮退）。
+     */
     public synchronized void onRuntimeUnavailable(String reason) {
-        plugin.getLogger().warning("B-304 plaza runtime unavailable: " + reason);
-        if (serviceRegistered) {
-            try {
-                Bukkit.getServicesManager().unregister(PlazaAvailabilitySpi.class, this);
-            } catch (RuntimeException ignored) {
-                // 停止時の解除失敗は致命的でない。
-            }
-            serviceRegistered = false;
+        if (plugin != null) {
+            plugin.getLogger().warning("B-304 plaza runtime unavailable: " + reason);
         }
         notifyAvailabilityChanged();
     }
 
     /** 状態変化時にオンライン全員へコマンド再送を通知する（Companion 可用性連動）。 */
     public void notifyAvailabilityChanged() {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             try {
                 player.updateCommands();
@@ -414,6 +414,11 @@ public final class PlazaWorldService implements PlazaAvailabilitySpi {
         Player player = Bukkit.getPlayer(playerId);
         return player != null && player.isOnline()
                 && player.hasPermission(AdventurePlazaConstants.PERM_USE);
+    }
+
+    @Override
+    public boolean isOwnedPlazaWorld(UUID worldUid) {
+        return isOwnedPlazaUid(worldUid);
     }
 
     // ------------------------------------------------------------------ accessors
@@ -448,13 +453,23 @@ public final class PlazaWorldService implements PlazaAvailabilitySpi {
 
     /** 所有確認済み広場ワールド自身かどうか（名前だけの同名ワールドは対象外）。 */
     public boolean isOwnedPlazaWorld(World world) {
-        return world != null && activeWorldUid != null
-                && activeWorldUid.equals(world.getUID())
+        return world != null && isOwnedPlazaUid(world.getUID())
                 && config.worldName().equals(world.getName());
     }
 
     boolean isOwnedPlazaUid(UUID worldUid) {
         return worldUid != null && activeWorldUid != null && activeWorldUid.equals(worldUid);
+    }
+
+    void attachVerifiedWorldForTest(World world, UUID worldUid, boolean registered) {
+        this.activeWorld = world;
+        this.activeWorldUid = worldUid;
+        this.started = true;
+        this.serviceRegistered = registered;
+    }
+
+    boolean isServiceRegisteredForTest() {
+        return serviceRegistered;
     }
 
     /** 名前が広場設定名と一致するワールド（無効化時の残留検出用。所有は保証しない）。 */
@@ -475,16 +490,18 @@ public final class PlazaWorldService implements PlazaAvailabilitySpi {
     public synchronized void shutdown() {
         started = false;
         if (serviceRegistered) {
-            try {
-                Bukkit.getServicesManager().unregister(PlazaAvailabilitySpi.class, this);
-            } catch (RuntimeException ignored) {
-                // 停止時の解除失敗は致命的でない。
+            if (Bukkit.getServer() != null) {
+                try {
+                    Bukkit.getServicesManager().unregister(PlazaAvailabilitySpi.class, this);
+                } catch (RuntimeException ignored) {
+                    // 停止時の解除失敗は致命的でない。
+                }
             }
             serviceRegistered = false;
         }
         activeWorld = null;
         activeWorldUid = null;
-        if (plugin.isEnabled()) {
+        if (plugin != null && plugin.isEnabled()) {
             notifyAvailabilityChanged();
         }
     }

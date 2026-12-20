@@ -19,4 +19,12 @@ public interface PlazaAvailabilitySpi {
      * オンラインを含む）。{@code playerId} が {@code null} の場合は {@code false}。
      */
     boolean isPlazaAvailableFor(UUID playerId);
+
+    /**
+     * 指定ワールド UID が所有確認済み（PlazaOwnershipStore 検証通過済み）の冒険者広場ワールドかどうか。
+     * 既定OFF・未登録・未所有同名ワールド・null の場合は常に {@code false} を返す。
+     */
+    default boolean isOwnedPlazaWorld(UUID worldUid) {
+        return false;
+    }
 }

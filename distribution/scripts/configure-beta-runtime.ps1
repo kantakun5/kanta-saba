@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 # Configure a staged Fugu 26.2 beta folder for the friend beta test (B-311).
-# Applies server.properties, nine plugin config.yml files, internal shared
+# Applies server.properties, ten plugin config.yml files, internal shared
 # secrets, the B-309 purchase init approval, optional human OP pre-registration
 # for the real beta folder only, and small launch/check helper files.
 # This file is intentionally pure 7-bit ASCII for Windows PowerShell 5.1, which
@@ -25,6 +25,7 @@ param(
   [int]$WorkerPort = 8788,
   [object]$LinkRequired = $true,
   [object]$EnableMinionOverhaul = $true,
+  [object]$EnableAdventurePlaza = $true,
   [int]$HuntMinPlayers = 1,
   [string]$PaperHeap = "16G",
   [string]$MediaGatewayXmx = "1G",
@@ -70,6 +71,34 @@ function Test-RegularFile {
   if ($null -eq $item) { return $false }
   if ($item.PSIsContainer) { return $false }
   return $true
+}
+
+function Test-TargetHasStagedPluginJar {
+  param(
+    [Parameter(Mandatory=$true)][string]$TargetRoot,
+    [Parameter(Mandatory=$true)][string]$FilterPattern
+  )
+  $pluginsDir = Join-Path $TargetRoot "plugins"
+  if (-not [System.IO.Directory]::Exists($pluginsDir)) { return $false }
+  $stagedJars = @(Get-ChildItem -LiteralPath $pluginsDir -Filter $FilterPattern -File -ErrorAction SilentlyContinue)
+  return ($stagedJars.Count -ge 1)
+}
+
+function Test-TargetHasBetaStageManifest {
+  param([Parameter(Mandatory=$true)][string]$TargetRoot)
+  $manifestPath = Join-Path $TargetRoot "fugu-beta-stage.json"
+  if (-not (Test-RegularFile $manifestPath)) { return $false }
+  try {
+    $manifestParsed = (Read-Utf8Text $manifestPath) | ConvertFrom-Json
+  } catch {
+    return $false
+  }
+  if ($null -eq $manifestParsed) { return $false }
+  $manifestFilesProp = $manifestParsed.PSObject.Properties["files"]
+  if ($null -ne $manifestFilesProp -and $null -ne $manifestFilesProp.Value -and @($manifestFilesProp.Value).Count -ge 1) { return $true }
+  $manifestCountProp = $manifestParsed.PSObject.Properties["fileCount"]
+  if ($null -ne $manifestCountProp -and $null -ne $manifestCountProp.Value -and [long]$manifestCountProp.Value -ge 1) { return $true }
+  return $false
 }
 
 function Test-PathPresentAny {
@@ -390,6 +419,130 @@ function ConvertFrom-YamlScalar {
   return $value
 }
 
+function Test-VoxyDedicatedWorldsExcluded {
+  param(
+    [Parameter(Mandatory=$true)][string]$PathText,
+    [bool]$Required = $false,
+    [bool]$RequireHub = $true
+  )
+  if (-not (Test-RegularFile $PathText)) { return (-not $Required) }
+  [string[]]$voxyTestLines = ConvertTo-Lines (Read-Utf8Text $PathText)
+  $voxyByWorldIndex = -1
+  $voxyByWorldIndentLen = 0
+  for ($voxyHeaderIndex = 0; $voxyHeaderIndex -lt $voxyTestLines.Count; $voxyHeaderIndex++) {
+    $voxyHeaderLine = [string]$voxyTestLines[$voxyHeaderIndex]
+    if ($voxyHeaderLine -match '^([ \t]*)by_world[ \t]*:') {
+      $voxyByWorldIndex = $voxyHeaderIndex
+      $voxyByWorldIndentLen = ([string]$Matches[1]).Length
+      break
+    }
+  }
+  if ($voxyByWorldIndex -lt 0) { return $false }
+  $voxyCounts = @{ "fugu_raid" = 0; "fugu_hunt_arena" = 0; "fugu_lounge" = 0; "fugu_hub" = 0 }
+  $voxyValuesOk = $true
+  for ($voxyScanIndex = $voxyByWorldIndex + 1; $voxyScanIndex -lt $voxyTestLines.Count; $voxyScanIndex++) {
+    $voxyScanLine = [string]$voxyTestLines[$voxyScanIndex]
+    if ($voxyScanLine -match '^[ \t]*$') { continue }
+    if ($voxyScanLine -match '^[ \t]*#') { continue }
+    $voxyScanTrimmed = $voxyScanLine -replace '^[ \t]+', ''
+    $voxyScanIndentLen = $voxyScanLine.Length - $voxyScanTrimmed.Length
+    if ($voxyScanIndentLen -le $voxyByWorldIndentLen) { break }
+    if ($voxyScanLine -match '^([ \t]*)(.+?)[ \t]*:[ \t]*(.*)$') {
+      $voxyKeyRaw = ([string]$Matches[2]).Trim()
+      $voxyValueRaw = ([string]$Matches[3]).Trim()
+      $voxyKeyScalar = ConvertFrom-YamlScalar $voxyKeyRaw
+      $voxyKeyText = ([string]$voxyKeyScalar).ToLowerInvariant()
+      $voxyValueNoComment = ($voxyValueRaw -replace '\s+#.*$', '').Trim()
+      $voxyScalarValue = ConvertFrom-YamlScalar $voxyValueNoComment
+      if ($voxyCounts.ContainsKey($voxyKeyText)) {
+        $voxyCounts[$voxyKeyText] = [int]$voxyCounts[$voxyKeyText] + 1
+        if ($voxyScalarValue -cne "0") { $voxyValuesOk = $false }
+      }
+    }
+  }
+  if (-not $voxyValuesOk) { return $false }
+  foreach ($voxyWorldName in @("fugu_raid", "fugu_hunt_arena", "fugu_lounge")) {
+    if ([int]$voxyCounts[$voxyWorldName] -ne 1) { return $false }
+  }
+  $voxyHubTotalCount = [int]$voxyCounts["fugu_hub"]
+  if ($RequireHub) {
+    if ($voxyHubTotalCount -ne 1) { return $false }
+  } else {
+    if ($voxyHubTotalCount -gt 1) { return $false }
+  }
+  return $true
+}
+
+function Test-BetterStructuresDedicatedWorldsExcluded {
+  param(
+    [Parameter(Mandatory=$true)][string]$PathText,
+    [bool]$Required = $false,
+    [bool]$RequireHub = $true
+  )
+  if (-not (Test-RegularFile $PathText)) { return (-not $Required) }
+  [string[]]$bsTestLines = ConvertTo-Lines (Read-Utf8Text $PathText)
+  $bsNewWorldsCount = 0
+  $bsNewWorldsValue = ""
+  for ($bsTopIndex = 0; $bsTopIndex -lt $bsTestLines.Count; $bsTopIndex++) {
+    $bsTopLine = [string]$bsTestLines[$bsTopIndex]
+    if ($bsTopLine -match '^([ \t]*)New worlds spawn structures[ \t]*:[ \t]*(.*)$') {
+      $bsTopIndentLen = ([string]$Matches[1]).Length
+      $bsTopValueRaw = ([string]$Matches[2]).Trim()
+      if ($bsTopIndentLen -eq 0) {
+        $bsNewWorldsCount++
+        $bsTopValueNoComment = ($bsTopValueRaw -replace '\s+#.*$', '').Trim()
+        $bsNewWorldsValue = ConvertFrom-YamlScalar $bsTopValueNoComment
+      }
+    }
+  }
+  if ($bsNewWorldsCount -ne 1) { return $false }
+  if ($bsNewWorldsValue -ine "false") { return $false }
+  $bsValidIndex = -1
+  $bsValidIndentLen = 0
+  for ($bsHeaderIndex = 0; $bsHeaderIndex -lt $bsTestLines.Count; $bsHeaderIndex++) {
+    $bsHeaderLine = [string]$bsTestLines[$bsHeaderIndex]
+    if ($bsHeaderLine -match '^([ \t]*)Valid worlds v2[ \t]*:') {
+      $bsValidIndex = $bsHeaderIndex
+      $bsValidIndentLen = ([string]$Matches[1]).Length
+      break
+    }
+  }
+  if ($bsValidIndex -lt 0) { return $false }
+  $bsCounts = @{ "fugu_raid" = 0; "fugu_hunt_arena" = 0; "fugu_lounge" = 0; "fugu_hub" = 0 }
+  $bsValuesOk = $true
+  for ($bsScanIndex = $bsValidIndex + 1; $bsScanIndex -lt $bsTestLines.Count; $bsScanIndex++) {
+    $bsScanLine = [string]$bsTestLines[$bsScanIndex]
+    if ($bsScanLine -match '^[ \t]*$') { continue }
+    if ($bsScanLine -match '^[ \t]*#') { continue }
+    $bsScanTrimmed = $bsScanLine -replace '^[ \t]+', ''
+    $bsScanIndentLen = $bsScanLine.Length - $bsScanTrimmed.Length
+    if ($bsScanIndentLen -le $bsValidIndentLen) { break }
+    if ($bsScanLine -match '^([ \t]*)(.+?)[ \t]*:[ \t]*(.*)$') {
+      $bsKeyRaw = ([string]$Matches[2]).Trim()
+      $bsValueRaw = ([string]$Matches[3]).Trim()
+      $bsKeyScalar = ConvertFrom-YamlScalar $bsKeyRaw
+      $bsKeyText = ([string]$bsKeyScalar).ToLowerInvariant()
+      $bsValueNoComment = ($bsValueRaw -replace '\s+#.*$', '').Trim()
+      $bsScalarValue = ConvertFrom-YamlScalar $bsValueNoComment
+      if ($bsCounts.ContainsKey($bsKeyText)) {
+        $bsCounts[$bsKeyText] = [int]$bsCounts[$bsKeyText] + 1
+        if ($bsScalarValue -ine "false") { $bsValuesOk = $false }
+      }
+    }
+  }
+  if (-not $bsValuesOk) { return $false }
+  foreach ($bsWorldName in @("fugu_raid", "fugu_hunt_arena", "fugu_lounge")) {
+    if ([int]$bsCounts[$bsWorldName] -ne 1) { return $false }
+  }
+  $bsHubTotalCount = [int]$bsCounts["fugu_hub"]
+  if ($RequireHub) {
+    if ($bsHubTotalCount -ne 1) { return $false }
+  } else {
+    if ($bsHubTotalCount -gt 1) { return $false }
+  }
+  return $true
+}
+
 function New-SecretHex {
   $bytes = New-Object byte[] 32
   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
@@ -487,6 +640,8 @@ try {
   $WhiteList = ConvertTo-StrictBool $WhiteList "WhiteList"
   $LinkRequired = ConvertTo-StrictBool $LinkRequired "LinkRequired"
   $EnableMinionOverhaul = ConvertTo-StrictBool $EnableMinionOverhaul "EnableMinionOverhaul"
+  $EnableAdventurePlaza = ConvertTo-StrictBool $EnableAdventurePlaza "EnableAdventurePlaza"
+  $plazaText = ConvertTo-BoolText $EnableAdventurePlaza
   $paperHeapSpec = ConvertTo-MemorySpecMb $PaperHeap
   if ($null -eq $paperHeapSpec -or $paperHeapSpec.Mb -lt 512 -or $paperHeapSpec.Mb -gt 65536) {
     Write-FailureAndExit -Code 2 -StatusCode "INVALID_MEMORY_SPEC" -MessageText "invalid memory specification for PaperHeap"
@@ -617,7 +772,8 @@ try {
     @{ Dir = "FuguProposalBridge"; Module = "fugu-proposal-bridge"; RelPath = "plugins\FuguProposalBridge\config.yml" },
     @{ Dir = "FuguMinionBridge"; Module = "fugu-minion-bridge"; RelPath = "plugins\FuguMinionBridge\config.yml" },
     @{ Dir = "FuguDiscordHub"; Module = "fugu-discord-hub"; RelPath = "plugins\FuguDiscordHub\config.yml" },
-    @{ Dir = "FuguVillagerBridge"; Module = "fugu-villager-bridge"; RelPath = "plugins\FuguVillagerBridge\config.yml" }
+    @{ Dir = "FuguVillagerBridge"; Module = "fugu-villager-bridge"; RelPath = "plugins\FuguVillagerBridge\config.yml" },
+    @{ Dir = "FuguPlayerUx"; Module = "fugu-player-ux"; RelPath = "plugins\FuguPlayerUx\config.yml" }
   )
 
   $mediaGatewaySecretPath = Join-Path $script:targetFull "media-gateway\media-gateway.secret"
@@ -715,22 +871,52 @@ try {
       }
     }
     $viewDistanceTuned = $false
+    $requireHubExclusion = [bool]$EnableAdventurePlaza
     $viewDistanceCheckPath = Join-Path $script:targetFull "plugins\ViewDistanceTweaks\config.yml"
     if (Test-RegularFile $viewDistanceCheckPath) {
       [string[]]$viewDistanceCheckLines = ConvertTo-Lines (Read-Utf8Text $viewDistanceCheckPath)
       $vdCheckEntries = Get-NestedYamlEntries $viewDistanceCheckLines
       $loungeCheckCount = 0
+      $hubCheckCount = 0
       foreach ($vdCheckEntry in $vdCheckEntries) {
         if (([string]$vdCheckEntry.Path).Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase)) { $loungeCheckCount++ }
+        if (([string]$vdCheckEntry.Path).Equals("world-settings.fugu_hub", [System.StringComparison]::OrdinalIgnoreCase)) { $hubCheckCount++ }
       }
       $vdWorldMaxSim = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.world.simulation-distance.max-simulation-distance")
       $vdWorldMaxView = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.world.view-distance.max-view-distance")
       $vdLoungeSimExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.simulation-distance.exclude")
       $vdLoungeViewExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.view-distance.exclude")
       $vdLoungeChunkWeight = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.chunk-weight")
-      if ($loungeCheckCount -eq 1 -and $vdWorldMaxSim -ceq [string]$OverworldMaxSimulationDistance -and $vdWorldMaxView -ceq [string]$OverworldMaxViewDistance -and $vdLoungeSimExclude -ceq "true" -and $vdLoungeViewExclude -ceq "true" -and $vdLoungeChunkWeight -ceq "0.0") { $viewDistanceTuned = $true }
+      $vdHubSimExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_hub.simulation-distance.exclude")
+      $vdHubViewExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_hub.view-distance.exclude")
+      $vdHubChunkWeight = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_hub.chunk-weight")
+      $vdHubCheckOk = $false
+      if ($requireHubExclusion) {
+        $vdHubCheckOk = ($hubCheckCount -eq 1 -and $vdHubSimExclude -ceq "true" -and $vdHubViewExclude -ceq "true" -and $vdHubChunkWeight -ceq "0.0")
+      } else {
+        $vdHubCheckOk = ($hubCheckCount -eq 0 -or ($hubCheckCount -eq 1 -and $vdHubSimExclude -ceq "true" -and $vdHubViewExclude -ceq "true" -and $vdHubChunkWeight -ceq "0.0"))
+      }
+      if ($loungeCheckCount -eq 1 -and $vdWorldMaxSim -ceq [string]$OverworldMaxSimulationDistance -and $vdWorldMaxView -ceq [string]$OverworldMaxViewDistance -and $vdLoungeSimExclude -ceq "true" -and $vdLoungeViewExclude -ceq "true" -and $vdLoungeChunkWeight -ceq "0.0" -and $vdHubCheckOk) { $viewDistanceTuned = $true }
     }
-    $isReady = ($missingRelPaths.Count -eq 0) -and $mediaSynced -and $mapSynced -and $cookiePresent -and $proposalSynced -and ($initState -ne "missing") -and $opsReady -and $axMigrated -and $paperJvmAligned -and $gatewayHeapAligned -and $viewDistanceTuned
+    $fuguPlayerUxCheckPath = Join-Path $script:targetFull "plugins\FuguPlayerUx\config.yml"
+    $adventurePlazaEnabled = $false
+    $adventurePlazaAligned = $false
+    if (Test-RegularFile $fuguPlayerUxCheckPath) {
+      [string[]]$fuguPlayerUxCheckLines = ConvertTo-Lines (Read-Utf8Text $fuguPlayerUxCheckPath)
+      $adventurePlazaRaw = Get-YamlRawValue -Lines $fuguPlayerUxCheckLines -Section "plaza" -Key "enabled"
+      $adventurePlazaValue = ConvertFrom-YamlScalar $adventurePlazaRaw
+      if ($adventurePlazaValue -ieq "true") { $adventurePlazaEnabled = $true }
+      if ($adventurePlazaValue -ieq "true" -or $adventurePlazaValue -ieq "false") {
+        $adventurePlazaAligned = ($adventurePlazaEnabled -eq [bool]$EnableAdventurePlaza)
+      }
+    }
+    $voxyCheckPath = Join-Path $script:targetFull "plugins\VoxyServerSide\vss-server-config.yaml"
+    $betterStructuresCheckPath = Join-Path $script:targetFull "plugins\BetterStructures\ValidWorlds.yml"
+    $voxyCheckRequired = (Test-RegularFile $voxyCheckPath) -or (Test-TargetHasBetaStageManifest $script:targetFull) -or (Test-TargetHasStagedPluginJar -TargetRoot $script:targetFull -FilterPattern "VoxyServerSide*.jar")
+    $bsCheckRequired = (Test-RegularFile $betterStructuresCheckPath) -or (Test-TargetHasBetaStageManifest $script:targetFull) -or (Test-TargetHasStagedPluginJar -TargetRoot $script:targetFull -FilterPattern "BetterStructures*.jar")
+    $voxyDedicatedWorldsExcluded = Test-VoxyDedicatedWorldsExcluded -PathText $voxyCheckPath -Required $voxyCheckRequired -RequireHub $requireHubExclusion
+    $betterStructuresDedicatedWorldsExcluded = Test-BetterStructuresDedicatedWorldsExcluded -PathText $betterStructuresCheckPath -Required $bsCheckRequired -RequireHub $requireHubExclusion
+    $isReady = ($missingRelPaths.Count -eq 0) -and $mediaSynced -and $mapSynced -and $cookiePresent -and $proposalSynced -and ($initState -ne "missing") -and $opsReady -and $axMigrated -and $paperJvmAligned -and $gatewayHeapAligned -and $viewDistanceTuned -and $adventurePlazaAligned -and $voxyDedicatedWorldsExcluded -and $betterStructuresDedicatedWorldsExcluded
     $readyStatus = "INCOMPLETE"
     if ($isReady) { $readyStatus = "READY" }
     $checkPayload = [PSCustomObject][ordered]@{
@@ -751,6 +937,10 @@ try {
       paperJvmAligned = $paperJvmAligned
       gatewayHeapAligned = $gatewayHeapAligned
       viewDistanceTuned = $viewDistanceTuned
+      adventurePlazaEnabled = $adventurePlazaEnabled
+      adventurePlazaAligned = $adventurePlazaAligned
+      voxyDedicatedWorldsExcluded = $voxyDedicatedWorldsExcluded
+      betterStructuresDedicatedWorldsExcluded = $betterStructuresDedicatedWorldsExcluded
     }
     if ($Json) {
       [Console]::Out.WriteLine(($checkPayload | ConvertTo-Json -Compress))
@@ -770,6 +960,10 @@ try {
       [Console]::Out.WriteLine("paperJvmAligned=" + (ConvertTo-BoolText $paperJvmAligned))
       [Console]::Out.WriteLine("gatewayHeapAligned=" + (ConvertTo-BoolText $gatewayHeapAligned))
       [Console]::Out.WriteLine("viewDistanceTuned=" + (ConvertTo-BoolText $viewDistanceTuned))
+      [Console]::Out.WriteLine("adventurePlazaEnabled=" + (ConvertTo-BoolText $adventurePlazaEnabled))
+      [Console]::Out.WriteLine("adventurePlazaAligned=" + (ConvertTo-BoolText $adventurePlazaAligned))
+      [Console]::Out.WriteLine("voxyDedicatedWorldsExcluded=" + (ConvertTo-BoolText $voxyDedicatedWorldsExcluded))
+      [Console]::Out.WriteLine("betterStructuresDedicatedWorldsExcluded=" + (ConvertTo-BoolText $betterStructuresDedicatedWorldsExcluded))
     }
     if ($isReady) { exit 0 }
     exit 1
@@ -910,6 +1104,9 @@ try {
   )
   $updatesByDir["FuguVillagerBridge"] = @(
     @{ Section = ""; Key = "purchases-enabled"; RawValue = "true" }
+  )
+  $updatesByDir["FuguPlayerUx"] = @(
+    @{ Section = "plaza"; Key = "enabled"; RawValue = $plazaText }
   )
 
   foreach ($spec in $pluginSpecs) {
@@ -1429,12 +1626,83 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     [string[]]$viewDistanceLines = [string[]]$appliedLounge.Lines
   }
+  $vdHubEntries = Get-NestedYamlEntries $viewDistanceLines
+  $hubExistingCount = 0
+  $loungeHubAnchorEntry = $null
+  $lastHubAnchorEntry = $null
+  foreach ($vdHubExistingEntry in $vdHubEntries) {
+    $vdHubExistingPath = [string]$vdHubExistingEntry.Path
+    if ($vdHubExistingPath.Equals("world-settings.fugu_hub", [System.StringComparison]::OrdinalIgnoreCase)) { $hubExistingCount++ }
+    if ($vdHubExistingPath.Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase) -and $null -eq $loungeHubAnchorEntry) { $loungeHubAnchorEntry = $vdHubExistingEntry }
+    if ($vdHubExistingPath -match '^world-settings\.[^.]+$') { $lastHubAnchorEntry = $vdHubExistingEntry }
+  }
+  if ($hubExistingCount -ge 2) {
+    Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "duplicate world-settings.fugu_hub blocks in ViewDistanceTweaks config"
+  }
+  $vdHubManage = ([bool]$EnableAdventurePlaza) -or ($hubExistingCount -eq 1)
+  if ($vdHubManage -and $hubExistingCount -eq 0) {
+    $hubAnchorEntry = $loungeHubAnchorEntry
+    if ($null -eq $hubAnchorEntry) { $hubAnchorEntry = $lastHubAnchorEntry }
+    if ($null -eq $hubAnchorEntry) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "world-settings world block not found in ViewDistanceTweaks config"
+    }
+    $hubAnchorIndentText = [string]$hubAnchorEntry.IndentText
+    $hubAnchorIndentLen = $hubAnchorIndentText.Length
+    $hubBlockEndIndex = [int]$hubAnchorEntry.Index
+    for ($hubScanIndex = [int]$hubAnchorEntry.Index + 1; $hubScanIndex -lt $viewDistanceLines.Count; $hubScanIndex++) {
+      $hubScanLine = [string]$viewDistanceLines[$hubScanIndex]
+      if ($hubScanLine -match '^[ \t]*$') { continue }
+      if ($hubScanLine -match '^[ \t]*#') { continue }
+      $hubScanTrimmed = $hubScanLine -replace '^[ \t]+', ''
+      $hubScanIndentLen = $hubScanLine.Length - $hubScanTrimmed.Length
+      if ($hubScanIndentLen -gt $hubAnchorIndentLen) {
+        $hubBlockEndIndex = $hubScanIndex
+      } else {
+        break
+      }
+    }
+    $hubBlockLines = @(
+      ($hubAnchorIndentText + "fugu_hub:"),
+      ($hubAnchorIndentText + "  simulation-distance:"),
+      ($hubAnchorIndentText + "    exclude: true"),
+      ($hubAnchorIndentText + "    min-simulation-distance: 6"),
+      ($hubAnchorIndentText + "    max-simulation-distance: 10"),
+      ($hubAnchorIndentText + "  view-distance:"),
+      ($hubAnchorIndentText + "    exclude: true"),
+      ($hubAnchorIndentText + "    min-view-distance: 8"),
+      ($hubAnchorIndentText + "    max-view-distance: 16"),
+      ($hubAnchorIndentText + "  chunk-weight: 0.0"),
+      ($hubAnchorIndentText + "  priority-world: false")
+    )
+    $hubLineList = New-Object System.Collections.Generic.List[string]
+    for ($hubCopyIndex = 0; $hubCopyIndex -le $hubBlockEndIndex; $hubCopyIndex++) { [void]$hubLineList.Add([string]$viewDistanceLines[$hubCopyIndex]) }
+    foreach ($hubBlockLine in $hubBlockLines) { [void]$hubLineList.Add([string]$hubBlockLine) }
+    for ($hubCopyIndex = $hubBlockEndIndex + 1; $hubCopyIndex -lt $viewDistanceLines.Count; $hubCopyIndex++) { [void]$hubLineList.Add([string]$viewDistanceLines[$hubCopyIndex]) }
+    [string[]]$viewDistanceLines = $hubLineList.ToArray()
+  }
+  if ($vdHubManage) {
+    $viewDistanceHubUpdates = @(
+      @{ Path = "world-settings.fugu_hub.simulation-distance.exclude"; RawValue = "true" },
+      @{ Path = "world-settings.fugu_hub.view-distance.exclude"; RawValue = "true" },
+      @{ Path = "world-settings.fugu_hub.chunk-weight"; RawValue = "0.0" },
+      @{ Path = "world-settings.fugu_hub.priority-world"; RawValue = "false" }
+    )
+    foreach ($hubUpdate in $viewDistanceHubUpdates) {
+      $appliedHub = Set-NestedYamlValue -Lines $viewDistanceLines -Path ([string]$hubUpdate.Path) -RawValue ([string]$hubUpdate.RawValue)
+      if ($appliedHub.Count -ne 1) {
+        Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText ("expected exactly one " + [string]$hubUpdate.Path + " in ViewDistanceTweaks config (matched " + $appliedHub.Count + ")")
+      }
+      [string[]]$viewDistanceLines = [string[]]$appliedHub.Lines
+    }
+  }
   Write-Utf8LfFile $viewDistancePath (Join-Lines $viewDistanceLines)
   [string[]]$vdReadBackLines = ConvertTo-Lines (Read-Utf8Text $viewDistancePath)
   $vdReadBackEntries = Get-NestedYamlEntries $vdReadBackLines
   $loungeReadBackCount = 0
+  $hubReadBackCount = 0
   foreach ($vdReadBackEntry in $vdReadBackEntries) {
     if (([string]$vdReadBackEntry.Path).Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase)) { $loungeReadBackCount++ }
+    if (([string]$vdReadBackEntry.Path).Equals("world-settings.fugu_hub", [System.StringComparison]::OrdinalIgnoreCase)) { $hubReadBackCount++ }
   }
   $vdReadBackOk = ($loungeReadBackCount -eq 1)
   $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.world.simulation-distance.min-simulation-distance")) -ceq "6")
@@ -1445,8 +1713,157 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.view-distance.exclude")) -ceq "true")
   $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.chunk-weight")) -ceq "0.0")
   $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.priority-world")) -ceq "false")
+  if ($vdHubManage) {
+    $vdReadBackOk = $vdReadBackOk -and ($hubReadBackCount -eq 1)
+    $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_hub.simulation-distance.exclude")) -ceq "true")
+    $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_hub.view-distance.exclude")) -ceq "true")
+    $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_hub.chunk-weight")) -ceq "0.0")
+    $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_hub.priority-world")) -ceq "false")
+  } else {
+    $vdReadBackOk = $vdReadBackOk -and ($hubReadBackCount -eq 0)
+  }
   if (-not $vdReadBackOk) {
     Write-FailureAndExit -Code 1 -StatusCode "READBACK_MISMATCH" -MessageText "ViewDistanceTweaks config read-back mismatch"
+  }
+
+  $voxyDedicatedPath = Join-Path $script:targetFull "plugins\VoxyServerSide\vss-server-config.yaml"
+  $voxyRequired = (Test-RegularFile $voxyDedicatedPath) -or (Test-TargetHasBetaStageManifest $script:targetFull) -or (Test-TargetHasStagedPluginJar -TargetRoot $script:targetFull -FilterPattern "VoxyServerSide*.jar")
+  if ($voxyRequired -and -not (Test-RegularFile $voxyDedicatedPath)) {
+    Write-FailureAndExit -Code 1 -StatusCode "CONFIG_MISSING" -MessageText "VoxyServerSide config not found: plugins\VoxyServerSide\vss-server-config.yaml"
+  }
+  if (Test-RegularFile $voxyDedicatedPath) {
+    [string[]]$voxyDedicatedLines = ConvertTo-Lines (Read-Utf8Text $voxyDedicatedPath)
+    $voxyDedicatedByWorldIndex = -1
+    $voxyDedicatedByWorldIndentLen = 0
+    for ($voxyDedicatedHeaderIndex = 0; $voxyDedicatedHeaderIndex -lt $voxyDedicatedLines.Count; $voxyDedicatedHeaderIndex++) {
+      $voxyDedicatedHeaderLine = [string]$voxyDedicatedLines[$voxyDedicatedHeaderIndex]
+      if ($voxyDedicatedHeaderLine -match '^([ \t]*)by_world[ \t]*:') {
+        $voxyDedicatedByWorldIndex = $voxyDedicatedHeaderIndex
+        $voxyDedicatedByWorldIndentLen = ([string]$Matches[1]).Length
+        break
+      }
+    }
+    if ($voxyDedicatedByWorldIndex -lt 0) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "by_world section not found in VoxyServerSide config"
+    }
+    $voxyDedicatedHubCount = 0
+    $voxyDedicatedHubIndex = -1
+    $voxyDedicatedHubIndentText = ""
+    $voxyDedicatedLoungeIndex = -1
+    $voxyDedicatedLoungeIndentText = ""
+    for ($voxyDedicatedScanIndex = $voxyDedicatedByWorldIndex + 1; $voxyDedicatedScanIndex -lt $voxyDedicatedLines.Count; $voxyDedicatedScanIndex++) {
+      $voxyDedicatedScanLine = [string]$voxyDedicatedLines[$voxyDedicatedScanIndex]
+      if ($voxyDedicatedScanLine -match '^[ \t]*$') { continue }
+      if ($voxyDedicatedScanLine -match '^[ \t]*#') { continue }
+      $voxyDedicatedScanTrimmed = $voxyDedicatedScanLine -replace '^[ \t]+', ''
+      $voxyDedicatedScanIndentLen = $voxyDedicatedScanLine.Length - $voxyDedicatedScanTrimmed.Length
+      if ($voxyDedicatedScanIndentLen -le $voxyDedicatedByWorldIndentLen) { break }
+      if ($voxyDedicatedScanLine -match '^([ \t]*)(.+?)[ \t]*:[ \t]*(.*)$') {
+        $voxyDedicatedKeyRaw = ([string]$Matches[2]).Trim()
+        $voxyDedicatedIndentText = [string]$Matches[1]
+        $voxyDedicatedKeyScalar = ConvertFrom-YamlScalar $voxyDedicatedKeyRaw
+        $voxyDedicatedKeyText = ([string]$voxyDedicatedKeyScalar).ToLowerInvariant()
+        if ($voxyDedicatedKeyText -ceq "fugu_hub") {
+          $voxyDedicatedHubCount++
+          if ($voxyDedicatedHubIndex -lt 0) {
+            $voxyDedicatedHubIndex = $voxyDedicatedScanIndex
+            $voxyDedicatedHubIndentText = $voxyDedicatedIndentText
+          }
+        } elseif ($voxyDedicatedKeyText -ceq "fugu_lounge" -and $voxyDedicatedLoungeIndex -lt 0) {
+          $voxyDedicatedLoungeIndex = $voxyDedicatedScanIndex
+          $voxyDedicatedLoungeIndentText = $voxyDedicatedIndentText
+        }
+      }
+    }
+    if ($voxyDedicatedHubCount -ge 2) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "duplicate fugu_hub entries in VoxyServerSide by_world section"
+    }
+    $voxyHubManage = ([bool]$EnableAdventurePlaza) -or ($voxyDedicatedHubCount -eq 1)
+    $voxyDedicatedLineList = New-Object System.Collections.Generic.List[string]
+    foreach ($voxyDedicatedExistingLine in $voxyDedicatedLines) { [void]$voxyDedicatedLineList.Add([string]$voxyDedicatedExistingLine) }
+    if ($voxyDedicatedHubCount -eq 1) {
+      $voxyDedicatedLineList[$voxyDedicatedHubIndex] = $voxyDedicatedHubIndentText + '"fugu_hub": 0'
+    } elseif ($voxyHubManage) {
+      if ($voxyDedicatedLoungeIndex -lt 0) {
+        Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "fugu_lounge anchor not found in VoxyServerSide by_world section"
+      }
+      $voxyDedicatedLineList.Insert($voxyDedicatedLoungeIndex + 1, $voxyDedicatedLoungeIndentText + '"fugu_hub": 0')
+    }
+    Write-Utf8LfFile $voxyDedicatedPath (Join-Lines ([string[]]$voxyDedicatedLineList.ToArray()))
+    $voxyRequireHub = [bool]$EnableAdventurePlaza
+    if (-not (Test-VoxyDedicatedWorldsExcluded -PathText $voxyDedicatedPath -Required $true -RequireHub $voxyRequireHub)) {
+      Write-FailureAndExit -Code 1 -StatusCode "READBACK_MISMATCH" -MessageText "VoxyServerSide config read-back mismatch"
+    }
+  }
+
+  $betterStructuresDedicatedPath = Join-Path $script:targetFull "plugins\BetterStructures\ValidWorlds.yml"
+  $betterStructuresRequired = (Test-RegularFile $betterStructuresDedicatedPath) -or (Test-TargetHasBetaStageManifest $script:targetFull) -or (Test-TargetHasStagedPluginJar -TargetRoot $script:targetFull -FilterPattern "BetterStructures*.jar")
+  if ($betterStructuresRequired -and -not (Test-RegularFile $betterStructuresDedicatedPath)) {
+    Write-FailureAndExit -Code 1 -StatusCode "CONFIG_MISSING" -MessageText "BetterStructures config not found: plugins\BetterStructures\ValidWorlds.yml"
+  }
+  if (Test-RegularFile $betterStructuresDedicatedPath) {
+    [string[]]$betterStructuresDedicatedLines = ConvertTo-Lines (Read-Utf8Text $betterStructuresDedicatedPath)
+    $betterStructuresValidIndex = -1
+    $betterStructuresValidIndentLen = 0
+    for ($betterStructuresHeaderIndex = 0; $betterStructuresHeaderIndex -lt $betterStructuresDedicatedLines.Count; $betterStructuresHeaderIndex++) {
+      $betterStructuresHeaderLine = [string]$betterStructuresDedicatedLines[$betterStructuresHeaderIndex]
+      if ($betterStructuresHeaderLine -match '^([ \t]*)Valid worlds v2[ \t]*:') {
+        $betterStructuresValidIndex = $betterStructuresHeaderIndex
+        $betterStructuresValidIndentLen = ([string]$Matches[1]).Length
+        break
+      }
+    }
+    if ($betterStructuresValidIndex -lt 0) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "Valid worlds v2 section not found in BetterStructures config"
+    }
+    $betterStructuresHubCount = 0
+    $betterStructuresHubIndex = -1
+    $betterStructuresHubIndentText = ""
+    $betterStructuresLoungeIndex = -1
+    $betterStructuresLoungeIndentText = ""
+    for ($betterStructuresScanIndex = $betterStructuresValidIndex + 1; $betterStructuresScanIndex -lt $betterStructuresDedicatedLines.Count; $betterStructuresScanIndex++) {
+      $betterStructuresScanLine = [string]$betterStructuresDedicatedLines[$betterStructuresScanIndex]
+      if ($betterStructuresScanLine -match '^[ \t]*$') { continue }
+      if ($betterStructuresScanLine -match '^[ \t]*#') { continue }
+      $betterStructuresScanTrimmed = $betterStructuresScanLine -replace '^[ \t]+', ''
+      $betterStructuresScanIndentLen = $betterStructuresScanLine.Length - $betterStructuresScanTrimmed.Length
+      if ($betterStructuresScanIndentLen -le $betterStructuresValidIndentLen) { break }
+      if ($betterStructuresScanLine -match '^([ \t]*)(.+?)[ \t]*:[ \t]*(.*)$') {
+        $betterStructuresKeyRaw = ([string]$Matches[2]).Trim()
+        $betterStructuresIndentText = [string]$Matches[1]
+        $betterStructuresKeyScalar = ConvertFrom-YamlScalar $betterStructuresKeyRaw
+        $betterStructuresKeyText = ([string]$betterStructuresKeyScalar).ToLowerInvariant()
+        if ($betterStructuresKeyText -ceq "fugu_hub") {
+          $betterStructuresHubCount++
+          if ($betterStructuresHubIndex -lt 0) {
+            $betterStructuresHubIndex = $betterStructuresScanIndex
+            $betterStructuresHubIndentText = $betterStructuresIndentText
+          }
+        } elseif ($betterStructuresKeyText -ceq "fugu_lounge" -and $betterStructuresLoungeIndex -lt 0) {
+          $betterStructuresLoungeIndex = $betterStructuresScanIndex
+          $betterStructuresLoungeIndentText = $betterStructuresIndentText
+        }
+      }
+    }
+    if ($betterStructuresHubCount -ge 2) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "duplicate fugu_hub entries in BetterStructures Valid worlds v2 section"
+    }
+    $betterStructuresHubManage = ([bool]$EnableAdventurePlaza) -or ($betterStructuresHubCount -eq 1)
+    $betterStructuresLineList = New-Object System.Collections.Generic.List[string]
+    foreach ($betterStructuresExistingLine in $betterStructuresDedicatedLines) { [void]$betterStructuresLineList.Add([string]$betterStructuresExistingLine) }
+    if ($betterStructuresHubCount -eq 1) {
+      $betterStructuresLineList[$betterStructuresHubIndex] = $betterStructuresHubIndentText + "fugu_hub: false"
+    } elseif ($betterStructuresHubManage) {
+      if ($betterStructuresLoungeIndex -lt 0) {
+        Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "fugu_lounge anchor not found in BetterStructures Valid worlds v2 section"
+      }
+      $betterStructuresLineList.Insert($betterStructuresLoungeIndex + 1, $betterStructuresLoungeIndentText + "fugu_hub: false")
+    }
+    Write-Utf8LfFile $betterStructuresDedicatedPath (Join-Lines ([string[]]$betterStructuresLineList.ToArray()))
+    $betterStructuresRequireHub = [bool]$EnableAdventurePlaza
+    if (-not (Test-BetterStructuresDedicatedWorldsExcluded -PathText $betterStructuresDedicatedPath -Required $true -RequireHub $betterStructuresRequireHub)) {
+      Write-FailureAndExit -Code 1 -StatusCode "READBACK_MISMATCH" -MessageText "BetterStructures config read-back mismatch"
+    }
   }
 
   $copyLuckPermsLines = @(
@@ -1555,7 +1972,11 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     "Friend client launcher memory:",
     "Recommended launcher memory (RAM) for beta friends: 4GB-6GB (-Xmx4G to -Xmx6G).",
     "The Minecraft default 2GB is often not enough with Voxy distant view plus the unified 3D resource pack.",
-    "On a PC with 32GB or more RAM, 6GB to 8GB (-Xmx6G to -Xmx8G) is also fine."
+    "On a PC with 32GB or more RAM, 6GB to 8GB (-Xmx6G to -Xmx8G) is also fine.",
+    "",
+    "Adventure Plaza (fugu_hub):",
+    "Use /hub or the /guide button to open the Adventure Plaza when enabled.",
+    "Enabled by plaza.enabled in plugins\FuguPlayerUx\config.yml (default true in beta)."
   )
   Write-Utf8LfFile (Join-Path $script:targetFull "BETA-SETUP-GUIDE.txt") (Join-Lines $guideLines)
 

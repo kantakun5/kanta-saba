@@ -933,6 +933,18 @@ world-settings:
     chunk-weight: 0.0
     priority-world: false
 
+  fugu_hub:
+    simulation-distance:
+      exclude: true
+      min-simulation-distance: 6
+      max-simulation-distance: 10
+    view-distance:
+      exclude: true
+      min-view-distance: 8
+      max-view-distance: 16
+    chunk-weight: 0.0
+    priority-world: false
+
   # Example: Nether world
   # world_nether:
   #   simulation-distance:
