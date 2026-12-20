@@ -199,7 +199,8 @@ function Assert-BetaTargetEmpty {
 function Assert-BetaArtifactsLock {
   $lockPath = Join-Path $Root 'distribution\artifacts.lock.json'
   if (-not (Test-Path -LiteralPath $lockPath -PathType Leaf)) { throw "Missing $lockPath" }
-  $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+  $utf8StrictLock = New-Object System.Text.UTF8Encoding($false, $true)
+  $lock = [System.IO.File]::ReadAllText($lockPath, $utf8StrictLock) | ConvertFrom-Json
   $count = 0
   foreach ($artifact in @($lock.artifacts)) {
     $localPath = [string]$artifact.localPath
@@ -221,10 +222,69 @@ function Assert-BetaArtifactsLock {
   Write-Host "LOCK verified $count pinned artifacts"
 }
 
+function Assert-BetaB243c5Pins {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "B243C5_PIN_MANIFEST_MISSING: $manifestPath"
+  }
+  $utf8StrictManifest = New-Object System.Text.UTF8Encoding($false, $true)
+  $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8StrictManifest) | ConvertFrom-Json
+  if ($null -eq $manifest.artifacts) { throw "B243C5_PIN_MANIFEST_INVALID: no artifacts array in $manifestPath" }
+  $items = @($manifest.artifacts | Where-Object { [string]$_.split -eq 'B-243c-5' })
+  if ($items.Count -ne 6) {
+    throw "B243C5_PIN_COUNT: expected 6 B-243c-5 artifacts got $($items.Count)"
+  }
+  $expectedNames = @(
+    'GSit-3.9.0.jar',
+    'LuckPerms-Bukkit-5.5.95.jar',
+    'TAB v6.2.1.jar',
+    'VaultUnlocked-2.21.0.jar',
+    'AxMinions-1.0.21-all.jar',
+    'packetevents-spigot-2.15.1.jar'
+  )
+  $seenNames = @{}
+  foreach ($artifact in $items) {
+    $filename = [string]$artifact.filename
+    if ($expectedNames -notcontains $filename) {
+      throw "B243C5_PIN_UNEXPECTED_FILENAME: $filename"
+    }
+    if ($seenNames.ContainsKey($filename)) {
+      throw "B243C5_PIN_DUPLICATE_FILENAME: $filename"
+    }
+    $seenNames[$filename] = $true
+    $localPath = [string]$artifact.localPath
+    $jarPath = ""
+    if (-not [string]::IsNullOrWhiteSpace($localPath)) {
+      $jarPath = Join-Path $Root ($localPath.Replace('/', '\'))
+    } else {
+      $jarPath = Join-Path $Root ('distribution\artifacts\b243c\' + $filename)
+    }
+    if (-not (Test-Path -LiteralPath $jarPath -PathType Leaf)) {
+      throw "B243C5_PIN_MISSING: $filename ($jarPath)"
+    }
+    $actualSize = [long](Get-Item -LiteralPath $jarPath).Length
+    if ($actualSize -ne [long]$artifact.size) {
+      throw "B243C5_PIN_SIZE_MISMATCH: $filename got=$actualSize expected=$($artifact.size)"
+    }
+    $actualSha256 = (Get-FileHash -LiteralPath $jarPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne ([string]$artifact.sha256).ToLowerInvariant()) {
+      throw "B243C5_PIN_SHA256_MISMATCH: $filename got=$actualSha256 expected=$($artifact.sha256.ToLowerInvariant())"
+    }
+    $actualSha512 = (Get-FileHash -LiteralPath $jarPath -Algorithm SHA512).Hash.ToLowerInvariant()
+    if ($actualSha512 -ne ([string]$artifact.sha512).ToLowerInvariant()) {
+      throw "B243C5_PIN_SHA512_MISMATCH: $filename got=$actualSha512 expected=$($artifact.sha512.ToLowerInvariant())"
+    }
+  }
+  if ($seenNames.Count -ne 6) {
+    throw "B243C5_PIN_COUNT: expected 6 distinct B-243c-5 filenames got $($seenNames.Count)"
+  }
+  Write-Host "B-243c-5 pins verified 6 artifacts"
+}
+
 function Get-BetaB243cSplit4Artifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
-  $manifestText = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8)
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
   $manifest = $manifestText | ConvertFrom-Json
   $selected = @($manifest.artifacts | Where-Object { [string]$_.split -eq 'B-243c-4' })
   if ($selected.Count -ne 5) { throw "B-243c-4 artifact count expected 5, got $($selected.Count)" }
@@ -274,7 +334,7 @@ function Get-BetaB243cSplit4Artifacts {
 function Get-BetaB243cSplit4SupportArtifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
-  $manifestText = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8)
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
   $manifest = $manifestText | ConvertFrom-Json
 
   $fixedBridgeLocalPath = 'distribution/artifacts/b243c/b243c-4-bridge/InteractiveChat-PacketEvents-1.3.2.jar'
@@ -419,7 +479,8 @@ function Get-BetaB243cSplit4SupportArtifacts {
 function Get-BetaB243cSplit1Artifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
-  $manifest = ([System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+  $utf8StrictManifest = New-Object System.Text.UTF8Encoding($false, $true)
+  $manifest = ([System.IO.File]::ReadAllText($manifestPath, $utf8StrictManifest) | ConvertFrom-Json)
   $selected = @($manifest.artifacts | Where-Object { ([string]$_.split) -eq 'B-243c-1' })
   if ($selected.Count -ne 8) {
     throw "B-243c-1 artifact count expected 8 got $($selected.Count): $manifestPath"
@@ -464,7 +525,7 @@ function Get-BetaB243cSplit1Artifacts {
 function Get-BetaB243cSplit3Artifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
-  $manifestText = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8)
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
   $manifest = $manifestText | ConvertFrom-Json
   $selected = @($manifest.artifacts | Where-Object { ([string]$_.split) -eq 'B-243c-3' })
   if ($selected.Count -ne 6) {
@@ -754,6 +815,19 @@ function Assert-BetaStagedTree {
   if ($pluginJars.Count -ne $ExpectedPluginJarCount) {
     throw "STAGE plugin jar count expected $ExpectedPluginJarCount got $($pluginJars.Count)"
   }
+  $b243c5OldJars = @(
+    'GSit-3.5.1.jar',
+    'LuckPerms-Bukkit-5.5.65.jar',
+    'TAB.v6.1.0.jar',
+    'VaultUnlocked-2.20.2.jar',
+    'AxMinions-1.0.20-all.jar',
+    'packetevents-spigot-2.13.0.jar'
+  )
+  foreach ($pluginJar in $pluginJars) {
+    if ($b243c5OldJars -contains $pluginJar.Name) {
+      throw "STAGE forbidden replaced old jar in plugins/: $($pluginJar.Name)"
+    }
+  }
   $manifestPath = Join-Path $script:StageDir 'fugu-beta-stage.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
     throw "STAGE missing manifest: fugu-beta-stage.json"
@@ -824,16 +898,21 @@ $PluginModules = @(
   @{ Module = 'fugu-villager-bridge'; Jar = 'FuguVillagerBridge.jar' }
 )
 
-$ExternalJars = @(
-  'VaultUnlocked-2.20.2.jar',
-  'LuckPerms-Bukkit-5.5.65.jar',
+$LegacyExternalJars = @(
   'PlaceholderAPI-2.12.3.jar',
-  'TAB.v6.1.0.jar',
   'DiscordSRV-Build-1.30.5.jar',
   'LevelledMobs-4.5.3.2-b159.jar',
   'CMILib1.5.9.6.jar',
-  'Jobs5.2.6.6.jar',
-  'AxMinions-1.0.20-all.jar'
+  'Jobs5.2.6.6.jar'
+)
+
+$B243c5ExternalJars = @(
+  'GSit-3.9.0.jar',
+  'LuckPerms-Bukkit-5.5.95.jar',
+  'TAB v6.2.1.jar',
+  'VaultUnlocked-2.21.0.jar',
+  'AxMinions-1.0.21-all.jar',
+  'packetevents-spigot-2.15.1.jar'
 )
 
 if ([string]::IsNullOrWhiteSpace($Target)) {
@@ -849,6 +928,7 @@ try {
   Assert-BetaTargetAllowed -TargetFull $TargetFull
   Assert-BetaTargetEmpty -TargetFull $TargetFull
   Assert-BetaArtifactsLock
+  Assert-BetaB243c5Pins
   $b243c1Artifacts = @(Get-BetaB243cSplit1Artifacts)
   $b243c3Artifacts = @(Get-BetaB243cSplit3Artifacts)
   $b243c4Artifacts = @()
@@ -920,8 +1000,11 @@ try {
 
   # Paper and external jars.
   $null = Copy-BetaFile -Src (Join-Path $Root 'distribution\artifacts\paper-26.2-87.jar') -DestRel 'paper.jar'
-  foreach ($externalJar in $ExternalJars) {
+  foreach ($externalJar in $LegacyExternalJars) {
     $null = Copy-BetaFile -Src (Join-Path $Root ('distribution\artifacts\' + $externalJar)) -DestRel ('plugins/' + $externalJar)
+  }
+  foreach ($b243c5Jar in $B243c5ExternalJars) {
+    $null = Copy-BetaFile -Src (Join-Path $Root ('distribution\artifacts\b243c\' + $b243c5Jar)) -DestRel ('plugins/' + $b243c5Jar)
   }
   foreach ($art in @($b243c1Artifacts)) {
     $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
@@ -1025,6 +1108,10 @@ try {
   Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-auction\src\main\resources\config.yml') -DestRel 'plugins/FuguAuction/config.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-villager-bridge\src\main\resources\traders.yml') -DestRel 'plugins/FuguVillagerBridge/traders.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\tab\groups.yml') -DestRel 'plugins/TAB/groups.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\gsit\config.yml') -DestRel 'plugins/GSit/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\tab\config.yml') -DestRel 'plugins/TAB/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\vault\config.yml') -DestRel 'plugins/Vault/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\luckperms\default-group-seed.commands') -DestRel 'plugins/LuckPerms/fugu-default-group-seed.commands'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\levelledmobs\rules-fugu-day.yml') -DestRel 'plugins/LevelledMobs/rules-fugu-day.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\axminions\config.yml') -DestRel 'plugins/AxMinions/config.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-life\src\main\resources\config.yml') -DestRel 'plugins/FuguLife/config.yml'
@@ -1344,7 +1431,8 @@ exit /b %ERRORLEVEL%
     'ai-worker/proposal-secret.txt.example', 'ai-worker/typesafe-api-key.txt.example'
   )) { $required.Add($baseRel) }
   foreach ($entry in $PluginModules) { $required.Add('plugins/' + [string]$entry.Jar) }
-  foreach ($externalJar in $ExternalJars) { $required.Add('plugins/' + $externalJar) }
+  foreach ($externalJar in $LegacyExternalJars) { $required.Add('plugins/' + $externalJar) }
+  foreach ($b243c5Jar in $B243c5ExternalJars) { $required.Add('plugins/' + $b243c5Jar) }
   foreach ($art in @($b243c3Artifacts)) { $required.Add('plugins/' + [string]$art.filename) }
   $required.Add('plugins/bettermodel-3.4.1-paper.jar')
   foreach ($art in @($b243c1Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
@@ -1352,7 +1440,7 @@ exit /b %ERRORLEVEL%
   foreach ($extraJar in $b243c4StagedExtraJars) { $required.Add('plugins/' + [string]$extraJar) }
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
+  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 
