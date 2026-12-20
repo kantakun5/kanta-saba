@@ -114,6 +114,7 @@ public final class EnchantActionGuardHelper implements Listener {
     private final Function<Class<?>, Collection<RegisteredServiceProvider<?>>> registrationsSupplier;
     private final Function<String, Plugin> pluginLookup;
     private final String ownPluginName;
+    private final WorldGuardProbe worldGuardProbe;
     private final AtomicLong spiDirectoryVersion = new AtomicLong(0L);
     private final ConcurrentHashMap<String, long[]> lastGenerations = new ConcurrentHashMap<>();
     private volatile DeployedPluginInventory inventory;
@@ -122,6 +123,7 @@ public final class EnchantActionGuardHelper implements Listener {
 
     public EnchantActionGuardHelper(JavaPlugin plugin) {
         this.plugin = plugin;
+        this.worldGuardProbe = WorldGuardProbe.reflective();
         this.ownPluginName = QolKnownProtectedPlugins.normalize(plugin.getName());
         this.inventorySupplier = EnchantActionGuardHelper::scanNow;
         this.registrationsSupplier =
@@ -161,11 +163,24 @@ public final class EnchantActionGuardHelper implements Listener {
             Function<Class<?>, Collection<RegisteredServiceProvider<?>>> registrationsSupplier,
             Function<String, Plugin> pluginLookup,
             String ownPluginName) {
+        this(inventorySupplier, registrationsSupplier, pluginLookup, ownPluginName,
+                WorldGuardProbe.reflective());
+    }
+
+    /** Test/offline variant with an injected WorldGuard probe (B-243c-1 Q4-3). */
+    EnchantActionGuardHelper(
+            Supplier<DeployedPluginInventory> inventorySupplier,
+            Function<Class<?>, Collection<RegisteredServiceProvider<?>>> registrationsSupplier,
+            Function<String, Plugin> pluginLookup,
+            String ownPluginName,
+            WorldGuardProbe worldGuardProbe) {
         this.plugin = null;
         this.inventorySupplier = inventorySupplier;
         this.registrationsSupplier = registrationsSupplier;
         this.pluginLookup = pluginLookup;
         this.ownPluginName = QolKnownProtectedPlugins.normalize(ownPluginName);
+        this.worldGuardProbe =
+                worldGuardProbe != null ? worldGuardProbe : WorldGuardProbe.reflective();
     }
 
     public void start() {
@@ -238,13 +253,26 @@ public final class EnchantActionGuardHelper implements Listener {
         return current;
     }
 
-    /** True when any of the 8 unintegrated fail-closed plugins is deployed or loaded. */
+    /**
+     * True when any of the 8 unintegrated fail-closed plugins is deployed or loaded, except
+     * healthy loaded WorldEdit/WorldGuard (B-243c-1 Q4-3): WorldEdit counts as integrated
+     * when loaded and enabled, WorldGuard only when also {@link WorldGuardProbe#isHealthy}.
+     * Deployed-only, disabled, or probe-unhealthy instances stay fail-closed.
+     */
     public boolean hasUnintegratedDeployed() {
         DeployedPluginInventory inv = inventory();
         for (String name : QolKnownProtectedPlugins.UNINTEGRATED_FAIL_CLOSED_PLUGINS) {
-            if (inv.isDeployed(name) || loaded(name)) {
-                return true;
+            boolean present = inv.isDeployed(name) || findPluginByAnyName(name) != null;
+            if (!present) {
+                continue;
             }
+            if ("worldedit".equals(name) && isWorldEditIntegrated()) {
+                continue;
+            }
+            if ("worldguard".equals(name) && isWorldGuardIntegrated()) {
+                continue;
+            }
+            return true;
         }
         return false;
     }
@@ -253,6 +281,51 @@ public final class EnchantActionGuardHelper implements Listener {
         try {
             return pluginLookup.apply(pluginName) != null;
         } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private Plugin lookupQuietly(String name) {
+        try {
+            return pluginLookup.apply(name);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /** Tries both {@code "worldguard"} and {@code "WorldGuard"} (likewise WorldEdit). */
+    private Plugin findPluginByAnyName(String normalizedName) {
+        Plugin found = lookupQuietly(normalizedName);
+        if (found == null) {
+            String display = DISPLAY_NAMES.getOrDefault(normalizedName, normalizedName);
+            if (!display.equals(normalizedName)) {
+                found = lookupQuietly(display);
+            }
+        }
+        return found;
+    }
+
+    private boolean isWorldEditIntegrated() {
+        Plugin we = findPluginByAnyName("worldedit");
+        return we != null && isPluginEnabledQuietly(we);
+    }
+
+    private boolean isWorldGuardIntegrated() {
+        Plugin wg = findPluginByAnyName("worldguard");
+        if (wg == null || !isPluginEnabledQuietly(wg)) {
+            return false;
+        }
+        try {
+            return worldGuardProbe != null && worldGuardProbe.isHealthy(wg);
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    private static boolean isPluginEnabledQuietly(Plugin plugin) {
+        try {
+            return plugin != null && plugin.isEnabled();
+        } catch (Throwable ex) {
             return false;
         }
     }
@@ -506,6 +579,31 @@ public final class EnchantActionGuardHelper implements Listener {
             }
             if (result.kind() == OwnershipKind.UNKNOWN) {
                 sawUnknown = true;
+            }
+        }
+        // WorldGuard cell query (B-243c-1 Q4-3): only when deployed or loaded. OWNED wins,
+        // UNKNOWN marks the aggregate unknown, UNOWNED passes through.
+        Plugin wg = findPluginByAnyName("worldguard");
+        boolean wgPresent = wg != null || inv.isDeployed("worldguard");
+        if (wgPresent) {
+            if (wg == null) {
+                sawUnknown = true;
+            } else {
+                WorldGuardProbe.CellResult cell = null;
+                try {
+                    cell = worldGuardProbe == null
+                            ? null
+                            : worldGuardProbe.queryCell(wg, worldId, x, y, z);
+                } catch (Throwable ex) {
+                    cell = null;
+                }
+                if (cell == null || cell.kind() == null) {
+                    sawUnknown = true;
+                } else if (cell.kind() == WorldGuardProbe.Kind.OWNED) {
+                    return BlockVerdict.OWNED;
+                } else if (cell.kind() == WorldGuardProbe.Kind.UNKNOWN) {
+                    sawUnknown = true;
+                }
             }
         }
         return sawUnknown ? BlockVerdict.UNKNOWN : BlockVerdict.UNOWNED;

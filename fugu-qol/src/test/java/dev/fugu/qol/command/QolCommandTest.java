@@ -464,6 +464,35 @@ class QolCommandTest {
     }
 
     @Test
+    void inspectStickTabCompletionHiddenForRegularPlayerShownForOpPermissionAndConsole() {
+        QolCommand cmd = command(null);
+        // Regular player (non-OP, no permission): inspectstick is not suggested (B-243c-1 Q1-3 案C).
+        var player = new FakeSenders.FakePlayer(playerUuid, false, Set.of()).asPlayer();
+        var regularRoot = cmd.onTabComplete(player, null, "qol", new String[] {""});
+        assertFalse(regularRoot.contains("inspectstick"), regularRoot.toString());
+        assertTrue(regularRoot.contains("list"), regularRoot.toString());
+        assertTrue(regularRoot.contains("toggle"), regularRoot.toString());
+        assertTrue(regularRoot.contains("help"), regularRoot.toString());
+
+        // OP player: suggested.
+        var op = new FakeSenders.FakePlayer(playerUuid, true, Set.of()).asPlayer();
+        assertTrue(
+                cmd.onTabComplete(op, null, "qol", new String[] {""}).contains("inspectstick"));
+
+        // Explicit fugu.qol.inspectstick permission holder (non-OP): suggested.
+        var permitted = new FakeSenders.FakePlayer(
+                        playerUuid, false, Set.of("fugu.qol.inspectstick"))
+                .asPlayer();
+        assertTrue(
+                cmd.onTabComplete(permitted, null, "qol", new String[] {""}).contains("inspectstick"));
+
+        // Console: suggested.
+        var console = new FakeSenders.FakeConsole().asConsole();
+        assertTrue(
+                cmd.onTabComplete(console, null, "qol", new String[] {""}).contains("inspectstick"));
+    }
+
+    @Test
     void tabCompletionFiltersAndHidesPrivilegedSubsFromNonOp() {
         var player = new FakeSenders.FakePlayer(playerUuid, false, Set.of()).asPlayer();
         QolCommand cmd = command(null);

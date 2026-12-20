@@ -416,6 +416,51 @@ function Get-BetaB243cSplit4SupportArtifacts {
   return @($result.ToArray())
 }
 
+function Get-BetaB243cSplit1Artifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifest = ([System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+  $selected = @($manifest.artifacts | Where-Object { ([string]$_.split) -eq 'B-243c-1' })
+  if ($selected.Count -ne 8) {
+    throw "B-243c-1 artifact count expected 8 got $($selected.Count): $manifestPath"
+  }
+  $result = New-Object System.Collections.Generic.List[object]
+  foreach ($artifact in $selected) {
+    $localPath = [string]$artifact.localPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) {
+      throw "B-243c-1 artifact $($artifact.id) missing localPath"
+    }
+    $pinPath = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pinPath -PathType Leaf)) {
+      throw "B-243c-1 artifact missing $($artifact.id): $pinPath"
+    }
+    $item = Get-Item -LiteralPath $pinPath
+    if (-not ([long]$item.Length -eq [long]$artifact.size)) {
+      throw "B-243c-1 size mismatch $($artifact.id): got=$($item.Length) expected=$($artifact.size)"
+    }
+    $sha256 = (Get-FileHash -LiteralPath $pinPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($sha256 -ne ([string]$artifact.sha256).ToLowerInvariant()) {
+      throw "B-243c-1 sha256 mismatch $($artifact.id): got=$sha256 expected=$(([string]$artifact.sha256).ToLowerInvariant())"
+    }
+    $sha512Hash = [System.Security.Cryptography.SHA512]::Create()
+    $stream = [System.IO.File]::OpenRead($pinPath)
+    try {
+      $bytes = $sha512Hash.ComputeHash($stream)
+    } finally {
+      $stream.Close()
+      $sha512Hash.Dispose()
+    }
+    $sha512 = ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+    if ($sha512 -ne ([string]$artifact.sha512).ToLowerInvariant()) {
+      throw "B-243c-1 sha512 mismatch $($artifact.id): got=$sha512 expected=$(([string]$artifact.sha512).ToLowerInvariant())"
+    }
+    $artifact | Add-Member -NotePropertyName PinPath -NotePropertyValue $pinPath -Force
+    $result.Add($artifact)
+  }
+  Write-Host "B-243c-1 verified $($result.Count) pinned artifacts"
+  return $result.ToArray()
+}
+
 function Get-BetaSha256Hex {
   param([string]$Path)
   return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -757,6 +802,7 @@ try {
   Assert-BetaTargetAllowed -TargetFull $TargetFull
   Assert-BetaTargetEmpty -TargetFull $TargetFull
   Assert-BetaArtifactsLock
+  $b243c1Artifacts = Get-BetaB243cSplit1Artifacts
   $b243c4Artifacts = @()
   $b243c4SupportArtifacts = @()
   $b243c4StagedExtraJars = New-Object System.Collections.Generic.List[string]
@@ -828,6 +874,9 @@ try {
   $null = Copy-BetaFile -Src (Join-Path $Root 'distribution\artifacts\paper-26.2-87.jar') -DestRel 'paper.jar'
   foreach ($externalJar in $ExternalJars) {
     $null = Copy-BetaFile -Src (Join-Path $Root ('distribution\artifacts\' + $externalJar)) -DestRel ('plugins/' + $externalJar)
+  }
+  foreach ($art in @($b243c1Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
   }
   foreach ($art in $b243c4Artifacts) { $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename) }
   if ($IncludeB243c4) {
@@ -957,6 +1006,20 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "LevelledMobs rules merge failed (exit=$LASTEXITCODE)" }
   if (-not $script:ConfigSeeds.Contains('plugins/LevelledMobs/rules.yml')) {
     $script:ConfigSeeds.Add('plugins/LevelledMobs/rules.yml')
+  }
+  foreach ($art in @($b243c1Artifacts)) {
+    $seedDir = Join-Path $Root ('distribution\configs\b243c\' + [string]$art.PluginName)
+    if (-not (Test-Path -LiteralPath $seedDir -PathType Container)) {
+      throw "Missing B-243c-1 config seed dir for $($art.PluginName): $seedDir"
+    }
+    $seedFiles = @(Get-ChildItem -LiteralPath $seedDir -Recurse -File -Force)
+    if ($seedFiles.Count -lt 1) {
+      throw "B-243c-1 config seed dir is empty for $($art.PluginName): $seedDir"
+    }
+    foreach ($seedFile in $seedFiles) {
+      $seedRel = Get-BetaRelativePath -BaseDir $seedDir -FullPath $seedFile.FullName
+      Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $art.PluginName + '/' + $seedRel)
+    }
   }
   if ($IncludeB243c4) {
     foreach ($art in $b243c4Artifacts) {
@@ -1214,11 +1277,12 @@ exit /b %ERRORLEVEL%
   foreach ($entry in $PluginModules) { $required.Add('plugins/' + [string]$entry.Jar) }
   foreach ($externalJar in $ExternalJars) { $required.Add('plugins/' + $externalJar) }
   $required.Add('plugins/bettermodel-3.4.1-paper.jar')
+  foreach ($art in @($b243c1Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($art in $b243c4Artifacts) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($extraJar in $b243c4StagedExtraJars) { $required.Add('plugins/' + [string]$extraJar) }
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $ExternalJars.Count + 1 + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
+  $expectedPluginJarCount = $PluginModules.Count + $ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 
