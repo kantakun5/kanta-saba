@@ -92,7 +92,19 @@ public final class CombatHudLayout {
         public boolean contains(double mx, double my) {
             return mx >= x && mx <= x + width && my >= y && my <= y + height;
         }
+
+        public int right() { return x + width; }
+
+        public int bottom() { return y + height; }
+
+        public boolean isEmpty() { return width <= 0 || height <= 0; }
+
+        public boolean intersects(ScreenRect other) {
+            return other != null && !isEmpty() && !other.isEmpty() && x < other.right() && right() > other.x() && y < other.bottom() && bottom() > other.y();
+        }
     }
+
+    public record ViewportFitRect(ScreenRect rect, float effectiveScale) {}
 
     public record DragResult(float xRatio, float yRatio, boolean snappedX, boolean snappedY) {}
 
@@ -110,6 +122,35 @@ public final class CombatHudLayout {
         int x = Math.max(0, Math.min(Math.max(0, safeScreenW - scaledW), rawX));
         int y = Math.max(0, Math.min(Math.max(0, safeScreenH - scaledH), rawY));
         return new ScreenRect(x, y, scaledW, scaledH);
+    }
+
+    public static float effectiveScaleForViewport(int screenW, int screenH, int baseW, int baseH, float desiredScale) {
+        float s = clampScale(desiredScale);
+        int maxW = Math.max(1, screenW - SAFE_MARGIN_PX * 2);
+        int maxH = Math.max(1, screenH - SAFE_MARGIN_PX * 2);
+        if (baseW > 0 && Math.round(baseW * s) > maxW) s = Math.min(s, maxW / (float) baseW);
+        if (baseH > 0 && Math.round(baseH * s) > maxH) s = Math.min(s, maxH / (float) baseH);
+        return Math.max(0.20f, s);
+    }
+
+    public static ViewportFitRect computeViewportFitRect(int screenW, int screenH, int baseW, int baseH, HudPartConfig cfg) {
+        HudPartConfig safeCfg = cfg != null ? cfg : HudPart.SKILL_BAR.defaultConfig();
+        int safeScreenW = Math.max(0, screenW);
+        int safeScreenH = Math.max(0, screenH);
+        float effectiveScale = effectiveScaleForViewport(screenW, screenH, baseW, baseH, safeCfg.scale());
+        int scaledW = Math.max(1, Math.round(Math.max(0, baseW) * effectiveScale));
+        int scaledH = Math.max(1, Math.round(Math.max(0, baseH) * effectiveScale));
+        int maxW = Math.max(1, safeScreenW - SAFE_MARGIN_PX * 2);
+        int maxH = Math.max(1, safeScreenH - SAFE_MARGIN_PX * 2);
+        if (baseW > 0 && screenW > SAFE_MARGIN_PX * 2) scaledW = Math.min(maxW, scaledW);
+        if (baseH > 0 && screenH > SAFE_MARGIN_PX * 2) scaledH = Math.min(maxH, scaledH);
+        int availW = Math.max(0, safeScreenW - SAFE_MARGIN_PX * 2 - scaledW);
+        int availH = Math.max(0, safeScreenH - SAFE_MARGIN_PX * 2 - scaledH);
+        int rawX = SAFE_MARGIN_PX + Math.round(availW * safeCfg.xRatio());
+        int rawY = SAFE_MARGIN_PX + Math.round(availH * safeCfg.yRatio());
+        int x = Math.max(0, Math.min(Math.max(0, safeScreenW - scaledW), rawX));
+        int y = Math.max(0, Math.min(Math.max(0, safeScreenH - scaledH), rawY));
+        return new ViewportFitRect(new ScreenRect(x, y, scaledW, scaledH), effectiveScale);
     }
 
     public static DragResult positionFromTopLeft(

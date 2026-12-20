@@ -20,6 +20,36 @@ public final class PetPettingHudOverlay {
 
     private PetPettingHudOverlay() {}
 
+    /**
+     * B-297: true when this gauge would actually draw right now (same conditions as
+     * {@link #render}: live gate, controller gauge visible, or an active first-person
+     * emote sample). Uses the non-probe gate overload so coordinator reads never inflate
+     * the B-296 per-HUD probe counts. Never throws.
+     */
+    public static boolean isGaugeCurrentlyVisible(Minecraft client) {
+        try {
+            if (client == null || client.player == null) {
+                return false;
+            }
+            if (!FuguHudGate.allowLiveHud(
+                    client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
+                return false;
+            }
+            if (PetPettingInputController.get().isGaugeVisible()) {
+                return true;
+            }
+            if (client.options != null
+                    && client.options.getCameraType() == CameraType.FIRST_PERSON) {
+                ActiveEmoteSample sample =
+                        PetEmoteState.get().forPlayer(client.player.getUUID().toString());
+                return sample != null && sample.isActive();
+            }
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     public static void register() {
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.CROSSHAIR, LAYER_ID, PetPettingHudOverlay::render);
