@@ -1,6 +1,6 @@
 # B-314 検証・独立パトロール記録（経済提案既定 `jev-1.16.0` ＆ チャット要約既定 `kimi-k2.6` 更新）
 
-- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`）
+- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`・`main` 統合 `acd04a9f`）
 - **検証日**: 2026-12-20
 - **計画書**: [B-314-JEV-1-16-AND-KIMI-K2-6-DEFAULTS.md](../batches/B-314-JEV-1-16-AND-KIMI-K2-6-DEFAULTS.md)
 - **作業ブランチ**: `feat/b314-jev116-kimi-k26-defaults`

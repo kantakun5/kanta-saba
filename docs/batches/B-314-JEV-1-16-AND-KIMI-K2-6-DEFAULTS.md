@@ -1,7 +1,7 @@
 # B-314: 経済提案 Jev 既定モデル `jev-1.16.0` ＆ Discord チャット要約既定モデル `kimi-k2.6` 更新
 
 - **作成日**: 2026-12-20
-- **状態**: **CLOSED PASS（2026-12-20）**
+- **状態**: **CLOSED PASS（2026-12-20・`main` 統合 `acd04a9f`）**
 - **作業ブランチ / worktree**: `feat/b314-jev116-kimi-k26-defaults`（`C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b314-jev116-kimi-k26`）
 - **担当モジュール**: `fugu-economy-proposal-worker`, `fugu-discord-hub`, `distribution`（`live-test` Jev ハーネス 4 ファイルのみ）, `docs`
 - **検証記録**: [2026-12-20-B-314-verification.md](../audits/2026-12-20-B-314-verification.md) / [証跡フォルダ](../audits/2026-12-20-B-314-evidence/)
