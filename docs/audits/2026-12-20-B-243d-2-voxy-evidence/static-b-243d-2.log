@@ -1,0 +1,5 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=1 paperActive=1 runtimeSupport=0 fabricTarget=1 baselineAvailable=True priorAvailable=True failures=0 warnings=3 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=B-243d-2
+WARN Fabric version range note: voxy declares sodium '=0.9.1;>=0.9.2- <=0.9.2' but pinned sodium descriptorVersion is '0.9.4+mc26.2'; verify compatibility at runtime (static check only)
+WARN Softdepend not present (not a failure): plugin=VoxyServerSide softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=VoxyServerSide softdepend=LibsDisguises
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243d-2-voxy-lod-and-beta-pack\docs\audits\2026-12-20-B-243d-2-voxy-evidence\static-b-243d-2.json

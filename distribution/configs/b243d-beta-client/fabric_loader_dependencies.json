@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "overrides": {
+    "voxy": {
+      "-depends": {
+        "sodium": "*"
+      },
+      "+depends": {
+        "sodium": ">=0.9.1 <0.10.0"
+      }
+    },
+    "fabric-language-kotlin": {
+      "-depends": {
+        "fabricloader": "*"
+      },
+      "+depends": {
+        "fabricloader": ">=0.19.3"
+      }
+    }
+  }
+}

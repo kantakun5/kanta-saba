@@ -1,0 +1,98 @@
+{
+    "run":  1,
+    "pass":  true,
+    "clientExitCode":  0,
+    "clientPid":  56156,
+    "probeReportPass":  true,
+    "probeReportPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\docs\\audits\\2026-12-20-B-243d-2-voxy-evidence\\run-1\\report.json",
+    "screenshots":  [
+                        {
+                            "name":  "01-voxy-lod-vista-hud.png",
+                            "exists":  true,
+                            "bytes":  855669,
+                            "ok":  true
+                        },
+                        {
+                            "name":  "02-voxy-3d-models-and-glint.png",
+                            "exists":  true,
+                            "bytes":  1004934,
+                            "ok":  true
+                        },
+                        {
+                            "name":  "03-menu-stone-gui-hud-gate.png",
+                            "exists":  true,
+                            "bytes":  174127,
+                            "ok":  true
+                        },
+                        {
+                            "name":  "04-companion-guide-screen.png",
+                            "exists":  true,
+                            "bytes":  150965,
+                            "ok":  true
+                        },
+                        {
+                            "name":  "05-sodium-voxy-video-settings.png",
+                            "exists":  true,
+                            "bytes":  581822,
+                            "ok":  true
+                        },
+                        {
+                            "name":  "06-chat-emoji-overlay.png",
+                            "exists":  true,
+                            "bytes":  774880,
+                            "ok":  true
+                        }
+                    ],
+    "screenshotsOk":  true,
+    "clientDoneFlag":  true,
+    "companionGateOk":  true,
+    "companionAcceptOk":  true,
+    "voxyServerSideEnabledOk":  true,
+    "serverFuguErrors":  0,
+    "serverExcludedDevSecretLines":  1,
+    "clientFuguErrors":  0,
+    "clientExcludedDevSecretLines":  0,
+    "mixinCrashLines":  0,
+    "pdcBeforeOk":  true,
+    "pdcAfterOk":  true,
+    "pdcOk":  true,
+    "pdcBeforeHasMaxDamage":  true,
+    "pdcAfterHasMaxDamage":  true,
+    "paperListeningPorts":  [
+                                "TCP|0.0.0.0:8265|60392",
+                                "TCP|127.0.0.1:1124|60392",
+                                "TCP|127.0.0.1:8890|60392",
+                                "TCP|127.0.0.1:25576|60392",
+                                "TCP|127.0.0.1:57667|60392"
+                            ],
+    "baselineKnownExternalBinds":  [
+                                       "0.0.0.0:8265",
+                                       "TCP|0.0.0.0:8265|60392"
+                                   ],
+    "extraExternalBinds":  [
+
+                           ],
+    "portsOk":  true,
+    "vssClientConnected":  true,
+    "systemListeningBeforeCount":  90,
+    "lodStore":  {
+                     "stores":  [
+                                    {
+                                        "world":  "world",
+                                        "relativePath":  "world/vss-lod",
+                                        "files":  2,
+                                        "bytes":  30179328,
+                                        "mib":  28.781
+                                    }
+                                ],
+                     "totalFiles":  2,
+                     "totalBytes":  30179328,
+                     "totalMiB":  28.781,
+                     "pluginVoxyServerSideBytes":  3051
+                 },
+    "slotFreeMiB":  12777.469,
+    "lssLowDiskHoldMiB":  null,
+    "errors":  [
+
+               ]
+}

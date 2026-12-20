@@ -1,0 +1,269 @@
+{
+    "batch":  "B-243d-2",
+    "timestamp":  "2026-12-20T09:27:46.2644733Z",
+    "finishedAt":  "2026-12-20T09:31:49.0359139Z",
+    "slot":  "slot-2",
+    "slotRequested":  "slot-2",
+    "targetPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "evidenceDir":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\docs\\audits\\2026-12-20-B-243d-2-voxy-evidence",
+    "owner":  "ses_d6da2066fffeh9CaRpp0ZizN95",
+    "leaseId":  "lease-6d01e017cdec",
+    "reservationId":  "",
+    "noCoord":  false,
+    "acquireOk":  true,
+    "releaseOk":  true,
+    "infraLockOk":  true,
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "pinOk":  true,
+    "staticOk":  true,
+    "staticSplitD1Ok":  true,
+    "staticSplitD2Ok":  true,
+    "stageOk":  true,
+    "probeBuildOk":  true,
+    "compatShimJar":  "fugu-voxy-sodium094-compat-1.0.0.jar",
+    "compatShimBuildOk":  true,
+    "compatShimJarPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-work-cfc00750\\mods\\fugu-voxy-sodium094-compat-1.0.0.jar",
+    "probeJarPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-work-cfc00750\\mods\\fugu-b243d2-voxy-probe.jar",
+    "unifiedPackPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-work-cfc00750\\unified-pack\\FuguUnifiedPack.zip",
+    "clientModsCopied":  [
+                             "sodium-fabric-0.9.4+mc26.2.jar",
+                             "yet_another_config_lib_v3-3.9.12+26.2-fabric.jar",
+                             "fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar",
+                             "swinginglanterns-fabric-26.2-2.1.3.jar",
+                             "better-boat-movement-3.2.0-26.1+fabric.jar",
+                             "legacyfreecam-fabric-2.0.0+mc26.2.jar",
+                             "NotEnoughGlints-1.5.5-mc26.2-Fabric.jar",
+                             "voxy-0.2.19-beta.jar",
+                             "voxy-server-side-fabric-0.24.0.jar"
+                         ],
+    "forcedPaperCopiesB243d1":  [
+                                    "swinginglanterns-paper-1.0.1.jar",
+                                    "better-boat-movement-3.2.0-26.1+paper.jar",
+                                    "legacyfreecam-paper-2.0.0.jar",
+                                    "NotEnoughGlints-1.5.51-mc26.2-Paper.jar"
+                                ],
+    "templateCopiesB243d1":  [
+
+                             ],
+    "runsPlanned":  2,
+    "runs":  [
+                 {
+                     "run":  1,
+                     "pass":  true,
+                     "clientExitCode":  0,
+                     "clientPid":  56156,
+                     "probeReportPass":  true,
+                     "probeReportPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\docs\\audits\\2026-12-20-B-243d-2-voxy-evidence\\run-1\\report.json",
+                     "screenshots":  [
+                                         {
+                                             "name":  "01-voxy-lod-vista-hud.png",
+                                             "exists":  true,
+                                             "bytes":  855669,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "02-voxy-3d-models-and-glint.png",
+                                             "exists":  true,
+                                             "bytes":  1004934,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "03-menu-stone-gui-hud-gate.png",
+                                             "exists":  true,
+                                             "bytes":  174127,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "04-companion-guide-screen.png",
+                                             "exists":  true,
+                                             "bytes":  150965,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "05-sodium-voxy-video-settings.png",
+                                             "exists":  true,
+                                             "bytes":  581822,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "06-chat-emoji-overlay.png",
+                                             "exists":  true,
+                                             "bytes":  774880,
+                                             "ok":  true
+                                         }
+                                     ],
+                     "screenshotsOk":  true,
+                     "clientDoneFlag":  true,
+                     "companionGateOk":  true,
+                     "companionAcceptOk":  true,
+                     "voxyServerSideEnabledOk":  true,
+                     "serverFuguErrors":  0,
+                     "serverExcludedDevSecretLines":  1,
+                     "clientFuguErrors":  0,
+                     "clientExcludedDevSecretLines":  0,
+                     "mixinCrashLines":  0,
+                     "pdcBeforeOk":  true,
+                     "pdcAfterOk":  true,
+                     "pdcOk":  true,
+                     "pdcBeforeHasMaxDamage":  true,
+                     "pdcAfterHasMaxDamage":  true,
+                     "paperListeningPorts":  [
+                                                 "TCP|0.0.0.0:8265|60392",
+                                                 "TCP|127.0.0.1:1124|60392",
+                                                 "TCP|127.0.0.1:8890|60392",
+                                                 "TCP|127.0.0.1:25576|60392",
+                                                 "TCP|127.0.0.1:57667|60392"
+                                             ],
+                     "baselineKnownExternalBinds":  [
+                                                        "0.0.0.0:8265",
+                                                        "TCP|0.0.0.0:8265|60392"
+                                                    ],
+                     "extraExternalBinds":  [
+
+                                            ],
+                     "portsOk":  true,
+                     "vssClientConnected":  true,
+                     "systemListeningBeforeCount":  90,
+                     "lodStore":  {
+                                      "stores":  [
+                                                     {
+                                                         "world":  "world",
+                                                         "relativePath":  "world/vss-lod",
+                                                         "files":  2,
+                                                         "bytes":  30179328,
+                                                         "mib":  28.781
+                                                     }
+                                                 ],
+                                      "totalFiles":  2,
+                                      "totalBytes":  30179328,
+                                      "totalMiB":  28.781,
+                                      "pluginVoxyServerSideBytes":  3051
+                                  },
+                     "slotFreeMiB":  12777.469,
+                     "lssLowDiskHoldMiB":  null,
+                     "errors":  [
+
+                                ]
+                 },
+                 {
+                     "run":  2,
+                     "pass":  true,
+                     "clientExitCode":  0,
+                     "clientPid":  36828,
+                     "probeReportPass":  true,
+                     "probeReportPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\docs\\audits\\2026-12-20-B-243d-2-voxy-evidence\\run-2\\report.json",
+                     "screenshots":  [
+                                         {
+                                             "name":  "01-voxy-lod-vista-hud.png",
+                                             "exists":  true,
+                                             "bytes":  820717,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "02-voxy-3d-models-and-glint.png",
+                                             "exists":  true,
+                                             "bytes":  978245,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "03-menu-stone-gui-hud-gate.png",
+                                             "exists":  true,
+                                             "bytes":  175754,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "04-companion-guide-screen.png",
+                                             "exists":  true,
+                                             "bytes":  148381,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "05-sodium-voxy-video-settings.png",
+                                             "exists":  true,
+                                             "bytes":  578796,
+                                             "ok":  true
+                                         },
+                                         {
+                                             "name":  "06-chat-emoji-overlay.png",
+                                             "exists":  true,
+                                             "bytes":  768605,
+                                             "ok":  true
+                                         }
+                                     ],
+                     "screenshotsOk":  true,
+                     "clientDoneFlag":  true,
+                     "companionGateOk":  true,
+                     "companionAcceptOk":  true,
+                     "voxyServerSideEnabledOk":  true,
+                     "serverFuguErrors":  0,
+                     "serverExcludedDevSecretLines":  1,
+                     "clientFuguErrors":  0,
+                     "clientExcludedDevSecretLines":  0,
+                     "mixinCrashLines":  0,
+                     "pdcBeforeOk":  true,
+                     "pdcAfterOk":  true,
+                     "pdcOk":  true,
+                     "pdcBeforeHasMaxDamage":  true,
+                     "pdcAfterHasMaxDamage":  true,
+                     "paperListeningPorts":  [
+                                                 "TCP|0.0.0.0:8265|50028",
+                                                 "TCP|127.0.0.1:1124|50028",
+                                                 "TCP|127.0.0.1:8890|50028",
+                                                 "TCP|127.0.0.1:25576|50028",
+                                                 "TCP|127.0.0.1:63867|50028"
+                                             ],
+                     "baselineKnownExternalBinds":  [
+                                                        "0.0.0.0:8265",
+                                                        "TCP|0.0.0.0:8265|50028"
+                                                    ],
+                     "extraExternalBinds":  [
+
+                                            ],
+                     "portsOk":  true,
+                     "vssClientConnected":  true,
+                     "systemListeningBeforeCount":  103,
+                     "lodStore":  {
+                                      "stores":  [
+                                                     {
+                                                         "world":  "world",
+                                                         "relativePath":  "world/vss-lod",
+                                                         "files":  2,
+                                                         "bytes":  30277632,
+                                                         "mib":  28.875
+                                                     }
+                                                 ],
+                                      "totalFiles":  2,
+                                      "totalBytes":  30277632,
+                                      "totalMiB":  28.875,
+                                      "pluginVoxyServerSideBytes":  3051
+                                  },
+                     "slotFreeMiB":  12291.777,
+                     "lssLowDiskHoldMiB":  null,
+                     "errors":  [
+
+                                ]
+                 }
+             ],
+    "pluginsRestoreOk":  true,
+    "pluginsVerifyOk":  true,
+    "worldRestore":  {
+                         "Missing":  0,
+                         "Extra":  0,
+                         "Mismatch":  0,
+                         "BeforeFiles":  573,
+                         "AfterFiles":  573,
+                         "Ok":  true
+                     },
+    "worldRestoreOk":  true,
+    "fileRestoreOk":  true,
+    "backupDir":  null,
+    "backupKeptAfterRun":  false,
+    "tempRoot":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-work-cfc00750",
+    "tempBase":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode",
+    "errors":  [
+
+               ],
+    "overallOk":  true
+}

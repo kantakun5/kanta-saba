@@ -1,13 +1,13 @@
 # Batch B-243d-2: 超遠景 Voxy（Fabric 0.2.19-beta × Paper 0.24.0）実機検証 ＆ β環境横断統合仕上げ
 
-- **状態**: `計画`（`B-243d-1` の `Sodium 0.9.4` 互換合格後に着手・Gate 0 数値確認必須）。着手時は対象 split の Gate 0 項目をユーザー確認してから実装に入る。
+- **状態**: `Phase 1 完了・Phase 2 待機中`（2026-12-20 前半 Voxy ペア `slot-2` 実クライアント 2連続 PASS・LOD 実測・Visual QA PASS・自己テスト 92/92 PASS 完了。`B-243d-1` / `B-243c-e4` の `main` 統合・採否確定後に Phase 2 `stage-beta-26.2.ps1` 横断統合を `B-307` Stage 2〔Temp 一時出力＆2連続スモーク・実 `Desktop\26.2 beta` 未接触〕で実施予定）
 - **作成日**: 2026-12-20
 - **対象 split ID**: `B-243d-2`
 - **親計画 / 関連分割**:
   - 親計画: [B-243C-EXTRA-OVERVIEW](./B-243C-EXTRA-OVERVIEW.md)
   - 前提分割: [B-243d-1](./B-243D-1-CLIENT-FABRIC-CORE-AND-PAIRS.md)（`Sodium 0.9.4` 互換合格が前提）
   - β統合の先例: [B-243c-6](./B-243C-6-BETA-UNIFICATION-AND-CLOSEOUT.md)、β配備基盤: `B-286`
-- **作業ブランチ / worktree**: 着手時に専用 worktree・ブランチへ隔離する（他稼働レーンの編集ファイルには触れない）。
+- **作業ブランチ / worktree / レーン**: `feat/b243d-2-voxy-lod-and-beta-pack` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243d-2-voxy-lod-and-beta-pack` / `ses_d6da2066fffeh9CaRpp0ZizN95`（`distribution,docs` / Batch `B-243d-2`）
 - **担当モジュール**: `distribution`（`stage-beta-26.2.ps1` への Paper 5 JAR 統合・βテスト用クライアント Mod パック出力スクリプト整備）／`fugu-companion-fabric`（Fabric Loader `0.19.3`／Fabric API `0.156.0+26.2` 基盤での隔離実クライアント検証のみ）／`docs`（本計画書・監査記録、および完了条件達成後の `STATUS.md` / `NEXT-CONTEXT.md` 反映）
 - **保護境界**: 本番 `Desktop\26.2 - コピー`・検証 `slot-1`・**本番配布 `distribution/client-installer/pins.json`**・`distribution/artifacts.lock.json`・`distribution/scripts/stage-prod-26.2.ps1`・先行確定済み `distribution/manifests/b243c-external-plugins.json` 未接触・秘密情報（`secrets/`・API キー・webhook URL・`ai-worker/` 実秘密）・人OP名5名には一切未接触・非出力とする。ボットは `fugubot1`〜`fugubot3` のみ使用し、人OP名5名はテストに使わない。作業ブランチ上では `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を編集しない（`main` 統合時にのみ更新する）。
 
@@ -52,15 +52,26 @@
 
 ---
 
-## 3. Gate 0: 着手時ユーザー確認必須項目（いまの値 / 推奨案 / 理由）
+## 3. Gate 0: 着手時ユーザー確認必須項目（いまの値 / 合意値 / 理由 — 2026-12-20 合意確定）
 
-数値・仕様は勝手に確定しない。着手前に下記を確認し、合意値を本計画書へ記録する。
+実 JAR（`voxy-server-side-paper.jar` `0.24.0` の `SettingsSchema.server(true)` / `vss-server-config.yaml` および `voxy-0.2.19-beta.jar` の `VoxyConfig`）の既定値を抽出したうえでユーザー確認を実施し、以下の合意値に確定した。
 
-| ID | 項目 | いまの値 | 推奨案 | 理由 |
+| ID | 項目 | いまの値（JAR実測既定） | ユーザー合意値（2026-12-20 確定） | 理由 |
 |---|---|---|---|---|
-| G0-1 | `Voxy Server Side` 対象ワールド＆最大 LOD 距離・送信レート上限 | 未定（プラグイン既定値の要確認） | 通常ワールドのみ有効とし、`fugu_raid` / `fugu_hunt_arena` / `fugu_lounge` は除外する。最大 LOD 距離と送信レート上限は playit トンネル帯域を圧迫しない合意値に固定する | レイド/ハント/ラウンジへ LOD を流すと演出・公平性・帯域の事故源になるため。LOD 配信は常時帯域を消費するため上限の事前合意が必須なため |
-| G0-2 | 遠距離フレンド位置ロケーター共有機能の ON/OFF | 未定（`Voxy` 既定に従う状態） | 先述の `No Locator Bar` 方針との整合のため、オフにして純粋な地形絶景 LOD のみにする案を推奨し、任意共有にするかどうかを確認する | 位置共有は隠密性・ゲームバランスに触れる友達に見える仕様変更のため。`No Locator Bar` 方針と二重基準にならないよう先に方針を揃える |
-| G0-3 | クライアント配布での `Voxy` 位置付け | 未定（**本番 `pins.json` 更新自体は `B-092` 別承認まで非実施**） | 低スペックノートPCの友達向けに「標準同梱（初期OFFトグル可）」か「高画質オプションMod枠」にするかを比較確認し、合意後に固定する | LOD は低スペック機ではむしろ軽量化に効く一方、高スペック機では絶景体験になるため、標準同梱か任意枠かで配布体験が大きく変わるため |
+| G0-1 | `Voxy Server Side`（`plugins/VoxyServerSide/vss-server-config.yaml`）対象ワールド＆最大 LOD 距離・送信帯域・未探索生成・キャッシュ上限 | 全ワールド有効（`by_world: {}`）／`default_chunks: 512`（8,192m）・Overworld `512`・Nether `64`・End `512`／帯域 個人 `25`・全体 `75` MiB/s（圧縮前換算）／`generation.enabled: true`（`global: 40` / `per_player: 40`、`outside_world_border: false`）／`lod_store.enabled: true`・`max_size_mib: 0`（無制限） | **256チャンク・低並列生成ON**: `by_world: { fugu_raid: 0, fugu_hunt_arena: 0, fugu_lounge: 0 }` で専用3ワールドを明示無効化、`default_chunks: 256`・Overworld `256`（4,096m）・Nether `48`（768m）・End `256`（4,096m）、圧縮前帯域 `per_player_mib_per_second: 8` / `global_mib_per_second: 24`（`ping_backstop: true` / `send_pacing: true` / `yield_to_vanilla: true` 維持）、`generation.enabled: true`（`concurrency.global: 8` / `per_player: 4`、ボーダー外生成なし）、`storage.lod_store.enabled: true`・`max_size_mib: 4096`（4 GiB上限） | レイド/ハント/ラウンジでの LOD 配信・負荷を遮断しつつ、4,096m の超遠景体験と playit トンネル帯域・CPU・ディスク容量保護を両立するため |
+| G0-2 | 遠距離フレンド位置ロケーター共有機能（`far_players.mode`） | `far_players.mode: "on"`（最大 `2,048`m 先まで Mod 未導入者を含む全員の位置を 10 tick 周期で配信）、`privacy.xray.mode: "auto"`、`request_no_map_ingestion: false` | **任意共有 `opt_in`**: `far_players.mode: "opt_in"`（自分のクライアント設定で `Share My Position` を ON にしたプレイヤー同士のみ最大 `2,048`m 表示、`send_spectators: false`、`hide_permission_holders: false`）、`privacy.xray.mode: "auto"` 維持 | 無断の常時位置露出を防ぎつつ、合意したフレンド同士では遠距離位置共有を活用できるようにするため |
+| G0-3 | 非本番β用クライアント Mod パックでの `Voxy` 位置付け・初期設定（**本番 `pins.json` は不変更**） | `VoxyConfig` 既定 `enabled: true`, `enable_rendering: true`, `ingest_enabled: true`, `section_render_distance: 16.0`（また `voxy` の `sodium` 範囲宣言 `=0.9.1 / >=0.9.2- <=0.9.2` と `fabric-language-kotlin` の `fabricloader >=0.19.5` 宣言あり） | **標準同梱・初期ON（距離12）＋軽量互換シム同梱（2026-12-20 追加合意）**: 実機検証で判明した `Voxy 0.2.19-beta`（MC 26.2最終版）と `Sodium 0.9.4+mc26.2` の唯一のバイナリ差分（`MixinDefaultChunkRenderer` が参照する `ShaderChunkRenderer.begin/end` 引数変更；残り8個の Sodium Mixin は完全一致）を純正 JAR・マニフェスト・本番 `pins.json` 無改変で吸収する極小シム `fugu-voxy-sodium094-compat-1.0.0.jar`（`distribution/voxy-sodium094-compat/`）を追加し、非本番βパック（`Desktop\26.2 beta\client-mods-beta\` 等）の `mods/` に `B-243d-1` 7 Mod＋`Voxy 0.2.19-beta`＋サーバー LOD 受信＆`far_players` 共有設定用クライアント対向 Mod `Voxy Server Side (Fabric) 0.24.0`（Mod ID `lss`, Modrinth `84zcagOb`/`HBhl7980`, `distribution/manifests/b243d2-vss-client.json` でピン固定）＋`FuguCompanion`＋`Fabric API 0.156.0+26.2`＋互換シム `fugu-voxy-sodium094-compat-1.0.0.jar`（計12 JAR）を標準同梱、初期 `config/voxy-config.json`（距離 `12.0`）と `config/fabric_loader_dependencies.json` を同梱 | 純正ピン固定 JAR・共通マニフェスト・本番 `pins.json` を 1 バイトも改変せずに `Sodium 0.9.4` と `Voxy 0.2.19-beta` の超遠景 LOD を両立させ、友達βテストの導入手順を一本化するため |
+| 進行 | 並列稼働中の他 Split（`B-243c-e1`〜`e4`・`B-243d-1`）との連携順序 | 別セッションで並列稼働中 | **前半先行→他Split統合後にβ統合**: 前半（Voxy設定・予約キュー経由 `slot-2`＋`gui-client` 2連続実機検証・負荷実測・Visual QA）を先行実施し、他 Split の `main` 統合＆採否確定を確認してから後半の `stage-beta-26.2.ps1` 横断統合＆`Desktop\26.2 beta` 再配備へ進む | 検証スロット待機・実機検証を無駄なく進めつつ、最終β統合では合格確定分のみを漏れなく取り込むため |
+
+### 3.1 ファイル非重複の実装レーン構成（`opencode-go/muse-ember-1.1#max` 並列委譲）
+
+- **Phase 1（前半：Voxy設定・βクライアントModパック出力・隔離実クライアント＆負荷実測・自己テスト）**:
+  - **Lane 1**: `distribution/configs/b243c-extra/B-243d-2/VoxyServerSide/vss-server-config.yaml`、`distribution/configs/b243c-extra/B-243d-2/README.md`、`distribution/configs/b243d-beta-client/fabric_loader_dependencies.json`、`distribution/configs/b243d-beta-client/voxy-config.json`、`distribution/scripts/export-beta-client-mods.ps1`（純粋 ASCII・PS 5.1）
+  - **Lane 2**: `distribution/scripts/probes/B243d2VoxyClientProbe.java`（オンザフライ一時 Mod JAR 化、既存 `fugu-companion-fabric` 非編集）、`distribution/scripts/verify-b243d2-voxy-lod.ps1`（純粋 ASCII・PS 5.1、`slot-2`＋`gui-client` 予約キュー連携、2連続 OpenGL 実機検証＋MSPT/LOD DB容量/ポート待受0実測＋`world*` 含む完全 SHA-256 復元）
+  - **Lane 3**: `distribution/scripts/test-b243d2-voxy-and-beta.ps1`（純粋 ASCII・PS 5.1、実 JAR `YamlSettingsCodec` 検証・`fabric-loader-0.19.3` `DependencyOverrides` 検証・βクライアントModパック出力陰性/陽性テスト・ステージ復元テスト）
+- **Phase 2（後半：他 Split `main` 統合完了確認後 — 2026-12-20 `B-307` Stage 2 合意反映）**:
+  - `B-243d-1` の `main` 統合および `B-243c-e4` の採否確定を待って最新 `main` を取り込み、合格済み `B-243c-e1`〜`e3`（＋承認分 `e4`）＋`B-243d-1/2` Paper 5 JAR・設定シード・LP 権限シードを `distribution/scripts/stage-beta-26.2.ps1` へ一括統合する。
+  - `B-307`（[ENVIRONMENTS-AND-RELEASE-FLOW.md](../ops/ENVIRONMENTS-AND-RELEASE-FLOW.md)）の **Stage 2 規律**に従い、`%LOCALAPPDATA%\Temp\opencode\` 配下の新規一時出力先へサーバー統合束（`stage-beta-26.2.ps1`）と非本番βクライアント Mod パック（`export-beta-client-mods.ps1`・12 JAR）を出力し、一時コピーで **2回連続ヘッドレス起動スモーク PASS** を確認する（**実 `C:\Users\12100f\Desktop\26.2 beta` は Stage 3 のユーザー反映合図まで一切未接触**）。
 
 ---
 
@@ -82,19 +93,19 @@
 ### 4.3 β環境横断統合仕上げ
 
 1. **`Desktop\26.2 beta` ＆ βテスト用クライアント Mod バンドル統合**: `B-243c-e1`〜`e3`（および `e4` で採用承認されたもの）＋`B-243d-1/2` Paper 5 JAR を `stage-beta-26.2.ps1` へ統合して一時コピー2回連続ヘッドレス起動スモーク PASS を確認し、あわせて友達βテスト用の非本番クライアント Mod パック出力スクリプト（`Desktop\26.2 beta\client-mods-beta\` 等、**本番 `distribution/client-installer/pins.json` は一切変更しない**）を整備する。
-2. 実 `Desktop\26.2 beta` の再ステージ時は必須手順として「他セッションの `stage-beta` 実行がないことの確認＋既存 `Desktop\26.2 beta` の `%LOCALAPPDATA%\Temp\opencode\` への SHA-256 台帳付き事前退避」を行い、ヘッドレス起動スモークは一時コピー先で実施して実フォルダにはワールド・DB・ログを生成させない（`B-243c-6` の運用を踏襲）。
+2. **2026-12-20 `B-307` Stage 2 合意**: 本バッチでは `%LOCALAPPDATA%\Temp\opencode\` 配下の一時出力先でのサーバー側ベータ統合束＆非本番βクライアント Mod パック（12 JAR）組み立てと **一時コピー2回連続ヘッドレス起動スモーク PASS** まで（Stage 2）を実施し、**実 `C:\Users\12100f\Desktop\26.2 beta` は未接触**で待機する（実ベータ反映は Stage 3 のユーザー指定タイミングのみ）。
 3. 検証終了後は `slot-2` の SHA-256 完全復元・リース解放を確認する。
 
 ---
 
 ## 5. 完了条件
 
-- [ ] Gate 0（G0-1〜G0-3）の合意値を本計画書へ記録済み
-- [ ] ピン2/2検証 PASS（サイズ・SHA-256・SHA-512 全件一致、`B-243c-e0` 完了済みピンへの `-VerifyOnly` のみ・マニフェスト未編集）
-- [ ] 実クライアント2回連続 PASS（`Sodium 0.9.4`＋`B-243d-1` 全 Mod＋`Voxy 0.2.19-beta`＋`FuguCompanion` 同時ロード・遠景スクリーンショット・`fuguErrors=0`）＆Visual QA（`gemini-4-neon`）PASS
-- [ ] サーバー側 LOD コスト実測記録（MSPT・ディスク MB/チャンク群・ポート待受ゼロ確認）＋`slot-2` SHA-256 復元・リース解放
-- [ ] `Desktop\26.2 beta` 再ステージ＆2連続起動スモーク PASS（`B-243c-e1`〜`e3`・承認済み `e4`・`B-243d-1/2` Paper 5 JAR 統合済み）
-- [ ] 友達βテスト用 非本番クライアント Mod パック出力スクリプト整備済み（**本番 `pins.json` は不変更**）
+- [x] Gate 0（G0-1〜G0-3）および `B-307` Stage 2 運用合意を本計画書へ記録済み
+- [x] ピン検証 PASS（サイズ・SHA-256・SHA-512 全件一致、`B-243c-e0` 完了済みピン2ファイルへの `-VerifyOnly` のみ・未編集＋対向クライアント `b243d2-vss-client.json` ピン固定）
+- [x] 実クライアント2回連続 PASS（`Sodium 0.9.4`＋`B-243d-1` 全 Mod＋`Voxy 0.2.19-beta`＋`fugu-voxy-sodium094-compat`＋`Voxy Server Side (Fabric) 0.24.0`＋`FuguCompanion` 計12 Mod 同時ロード・遠景含む6画面×2 run スクリーンショット・`fuguErrors=0`）＆Visual QA（[2026-12-20-B-243d-2-visual-qa.md](../audits/2026-12-20-B-243d-2-visual-qa.md)、`P0=0 / P1=0`）PASS
+- [x] サーバー側 LOD コスト実測記録（TPS `19.8〜20.0`・MSPT `6.3〜9.6 ms`・SQLite `world/vss-lod` `28.8〜28.9 MiB` / 約4,040 sections・追加外部ポート公開 `0`）＋`slot-2` 全573ワールドファイル＆`plugins/`＆設定3ファイル SHA-256 復元・リース解放
+- [ ] `B-307` Stage 2 ベータ統合パック一時出力＆一時コピー2連続起動スモーク PASS（`B-243c-e1`〜`e3`・承認済み `e4`・`B-243d-1/2` Paper 5 JAR 統合済み、実 `Desktop\26.2 beta` 未接触 — `B-243d-1` / `e4` 完了待ち）
+- [x] 友達βテスト用 非本番クライアント Mod パック出力スクリプト（`export-beta-client-mods.ps1`・12 JAR・自己テスト `92/92 PASS`）整備済み（**本番 `pins.json` / `client-installer/` は不変更**）
 - [ ] 独立パトロール4体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1（Read-Only・新規セッション））`P0=0 / P1=0` 合格
 - [ ] 監査記録作成・本計画書 `CLOSED PASS` 化・`main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 反映（作業枝では編集せず、`main` 統合時に更新する）
 - **未検証明記**: 実クライアントでの最終目視確認・手触り確認（ユーザー担当）、本番配布 `distribution/client-installer/pins.json` への反映（`B-092` 別承認，本 split では未実施）、本番サーバー（`Desktop\26.2 - コピー`）への配備

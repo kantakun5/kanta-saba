@@ -1,0 +1,3566 @@
+{
+    "schemaVersion":  1,
+    "batch":  "B-243c-extra",
+    "generatedAt":  "2026-12-20T09:27:49Z",
+    "paperManifest":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\manifests\\b243c-extra-plugins.json",
+    "fabricManifest":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\manifests\\b243d-client-mods.json",
+    "priorPaperManifest":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\manifests\\b243c-external-plugins.json",
+    "pinDir":  "distribution/artifacts/b243c-extra",
+    "fabricPinDir":  "distribution/artifacts/b243d",
+    "priorPinDir":  "distribution/artifacts/b243c",
+    "baselinePluginsDir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\plugins",
+    "baselineAvailable":  true,
+    "priorManifestAvailable":  true,
+    "split":  "B-243d-1",
+    "includeConditional":  false,
+    "paperTargetCount":  4,
+    "paperActiveStageCount":  4,
+    "runtimeSupportCount":  0,
+    "fabricTargetCount":  7,
+    "totalManifestPaperArtifacts":  31,
+    "totalManifestFabricArtifacts":  8,
+    "targetIds":  [
+                      "swinginglanterns",
+                      "better-boat-movement",
+                      "legacyfreecam",
+                      "notenoughglints"
+                  ],
+    "fabricTargetIds":  [
+                            "sodium",
+                            "yet-another-config-lib-v3",
+                            "fabric-language-kotlin",
+                            "swinginglanterns",
+                            "better-boat-movement",
+                            "legacyfreecam",
+                            "not-enough-glints"
+                        ],
+    "ok":  true,
+    "summary":  {
+                    "paperTargetCount":  4,
+                    "paperActiveStageCount":  4,
+                    "runtimeSupportCount":  0,
+                    "fabricTargetCount":  7,
+                    "failuresCount":  0,
+                    "warningsCount":  2,
+                    "baselineJarCount":  41,
+                    "baselineRemainingCount":  37,
+                    "priorPluginCount":  32,
+                    "externalPluginCount":  69,
+                    "missingHardDependsCount":  0,
+                    "hardDependsUnknownWithoutBaselineCount":  0,
+                    "missingSoftDependsCount":  0,
+                    "pluginNameCollisionsCount":  0,
+                    "commandCollisionsCount":  0,
+                    "allowedCommandCollisionsCount":  0
+                },
+    "failures":  [
+
+                 ],
+    "warnings":  [
+                     "Fabric version range note: fabric-language-kotlin declares fabricloader \u0027\u003e=0.19.5\u0027; verify the actual loader version satisfies it at runtime (static check only)",
+                     "Active paper plugins with no commands in descriptor (programmatic/Brigadier registration cannot be checked statically): BetterBoatMovement, LegacyFreecam, NotEnoughGlints"
+                 ],
+    "missingHardDepends":  [
+
+                           ],
+    "hardDependsUnknownWithoutBaseline":  [
+
+                                          ],
+    "missingSoftDepends":  [
+
+                           ],
+    "pluginNameCollisions":  [
+
+                             ],
+    "commandCollisions":  [
+
+                          ],
+    "allowedCommandCollisions":  [
+
+                                 ],
+    "pinnedPlugins":  [
+                          {
+                              "kind":  "paper",
+                              "id":  "swinginglanterns",
+                              "group":  "d1-client-pair-paper",
+                              "split":  "B-243d-1",
+                              "pluginName":  "SwingingLanterns",
+                              "filename":  "swinginglanterns-paper-1.0.1.jar",
+                              "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243c-extra\\swinginglanterns-paper-1.0.1.jar",
+                              "fileExists":  true,
+                              "sizeOk":  true,
+                              "sha512Ok":  true,
+                              "sha256Ok":  true,
+                              "conditional":  false,
+                              "stageDisabled":  false,
+                              "active":  true,
+                              "requiresIsolatedCopy":  false,
+                              "nonStandardLoader":  null,
+                              "stageDisabledReason":  null,
+                              "descriptorKind":  "plugin.yml",
+                              "descriptorName":  "SwingingLanterns",
+                              "descriptorVersion":  "1.0.1",
+                              "main":  "dev.rilith.swinginglanterns.paper.SwingingLanternsPaper",
+                              "apiVersion":  "1.20",
+                              "depend":  [
+
+                                         ],
+                              "softdepend":  [
+
+                                             ],
+                              "loadbefore":  [
+
+                                             ],
+                              "provides":  [
+
+                                           ],
+                              "paperDependencies":  [
+
+                                                    ],
+                              "commands":  [
+                                               {
+                                                   "name":  "swinginglanterns",
+                                                   "aliases":  [
+                                                                   "slanterns"
+                                                               ]
+                                               }
+                                           ],
+                              "manifestDepends":  [
+
+                                                  ],
+                              "crossManifestDepends":  [
+
+                                                       ],
+                              "requiresPlugin":  null,
+                              "requiredForPlugin":  null,
+                              "replacesFiles":  [
+
+                                                ],
+                              "upgradeOf":  null
+                          },
+                          {
+                              "kind":  "paper",
+                              "id":  "better-boat-movement",
+                              "group":  "d1-client-pair-paper",
+                              "split":  "B-243d-1",
+                              "pluginName":  "BetterBoatMovement",
+                              "filename":  "better-boat-movement-3.2.0-26.1+paper.jar",
+                              "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243c-extra\\better-boat-movement-3.2.0-26.1+paper.jar",
+                              "fileExists":  true,
+                              "sizeOk":  true,
+                              "sha512Ok":  true,
+                              "sha256Ok":  true,
+                              "conditional":  false,
+                              "stageDisabled":  false,
+                              "active":  true,
+                              "requiresIsolatedCopy":  false,
+                              "nonStandardLoader":  null,
+                              "stageDisabledReason":  null,
+                              "descriptorKind":  "paper-plugin.yml",
+                              "descriptorName":  "BetterBoatMovement",
+                              "descriptorVersion":  "3.2.0-26.1+paper",
+                              "main":  "dev.nyon.bbm.paper.PaperEntrypoint",
+                              "apiVersion":  "1.21",
+                              "depend":  [
+
+                                         ],
+                              "softdepend":  [
+
+                                             ],
+                              "loadbefore":  [
+
+                                             ],
+                              "provides":  [
+
+                                           ],
+                              "paperDependencies":  [
+
+                                                    ],
+                              "commands":  [
+
+                                           ],
+                              "manifestDepends":  [
+
+                                                  ],
+                              "crossManifestDepends":  [
+
+                                                       ],
+                              "requiresPlugin":  null,
+                              "requiredForPlugin":  null,
+                              "replacesFiles":  [
+
+                                                ],
+                              "upgradeOf":  null
+                          },
+                          {
+                              "kind":  "paper",
+                              "id":  "legacyfreecam",
+                              "group":  "d1-client-pair-paper",
+                              "split":  "B-243d-1",
+                              "pluginName":  "LegacyFreecam",
+                              "filename":  "legacyfreecam-paper-2.0.0.jar",
+                              "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243c-extra\\legacyfreecam-paper-2.0.0.jar",
+                              "fileExists":  true,
+                              "sizeOk":  true,
+                              "sha512Ok":  true,
+                              "sha256Ok":  true,
+                              "conditional":  false,
+                              "stageDisabled":  false,
+                              "active":  true,
+                              "requiresIsolatedCopy":  false,
+                              "nonStandardLoader":  null,
+                              "stageDisabledReason":  null,
+                              "descriptorKind":  "plugin.yml",
+                              "descriptorName":  "LegacyFreecam",
+                              "descriptorVersion":  "2.0.0",
+                              "main":  "com.pulse.legacyfreecam.bukkit.LegacyFreecamPlugin",
+                              "apiVersion":  "1.16",
+                              "depend":  [
+
+                                         ],
+                              "softdepend":  [
+
+                                             ],
+                              "loadbefore":  [
+
+                                             ],
+                              "provides":  [
+
+                                           ],
+                              "paperDependencies":  [
+
+                                                    ],
+                              "commands":  [
+
+                                           ],
+                              "manifestDepends":  [
+
+                                                  ],
+                              "crossManifestDepends":  [
+
+                                                       ],
+                              "requiresPlugin":  null,
+                              "requiredForPlugin":  null,
+                              "replacesFiles":  [
+
+                                                ],
+                              "upgradeOf":  null
+                          },
+                          {
+                              "kind":  "paper",
+                              "id":  "notenoughglints",
+                              "group":  "d1-client-pair-paper",
+                              "split":  "B-243d-1",
+                              "pluginName":  "NotEnoughGlints",
+                              "filename":  "NotEnoughGlints-1.5.51-mc26.2-Paper.jar",
+                              "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243c-extra\\NotEnoughGlints-1.5.51-mc26.2-Paper.jar",
+                              "fileExists":  true,
+                              "sizeOk":  true,
+                              "sha512Ok":  true,
+                              "sha256Ok":  true,
+                              "conditional":  false,
+                              "stageDisabled":  false,
+                              "active":  true,
+                              "requiresIsolatedCopy":  false,
+                              "nonStandardLoader":  null,
+                              "stageDisabledReason":  null,
+                              "descriptorKind":  "paper-plugin.yml",
+                              "descriptorName":  "NotEnoughGlints",
+                              "descriptorVersion":  "1.5.51",
+                              "main":  "com.example.notEnoughGlints.NotEnoughGlintsPlugin",
+                              "apiVersion":  "26.1",
+                              "depend":  [
+
+                                         ],
+                              "softdepend":  [
+
+                                             ],
+                              "loadbefore":  [
+
+                                             ],
+                              "provides":  [
+
+                                           ],
+                              "paperDependencies":  [
+
+                                                    ],
+                              "commands":  [
+
+                                           ],
+                              "manifestDepends":  [
+
+                                                  ],
+                              "crossManifestDepends":  [
+
+                                                       ],
+                              "requiresPlugin":  null,
+                              "requiredForPlugin":  null,
+                              "replacesFiles":  [
+
+                                                ],
+                              "upgradeOf":  null
+                          }
+                      ],
+    "runtimeSupportChecked":  [
+
+                              ],
+    "fabricMods":  [
+                       {
+                           "id":  "sodium",
+                           "modId":  "sodium",
+                           "modName":  "Sodium",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "mc26.2-0.9.4-fabric",
+                           "descriptorVersion":  "0.9.4+mc26.2",
+                           "descriptorId":  "sodium",
+                           "descriptorName":  "Sodium",
+                           "actualDescriptorVersion":  "0.9.4+mc26.2",
+                           "filename":  "sodium-fabric-0.9.4+mc26.2.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\sodium-fabric-0.9.4+mc26.2.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "minecraft":  "~26.2",
+                                           "fabricloader":  "\u003e=0.16.0",
+                                           "fabric-block-getter-api-v2":  "*",
+                                           "fabric-rendering-fluids-v1":  "\u003e=2.0.0",
+                                           "fabric-resource-loader-v0":  "*"
+                                       },
+                           "breaks":  {
+                                          "embeddium":  "*",
+                                          "optifabric":  "*",
+                                          "canvas":  "*",
+                                          "vulkanmod":  "*",
+                                          "optimalaim":  "\u003c2.0.0",
+                                          "sodium-blendingregistry":  "*",
+                                          "ocrenderfix_sodium":  "*",
+                                          "betterfpsdist":  "\u003c=26.2-6.2",
+                                          "bobby":  "\u003c5.2.4",
+                                          "chunksfadein":  "\u003c2.0.2-1.21.2",
+                                          "cull-less-leaves":  "\u003c=1.3.0",
+                                          "cullleaves":  "\u003c=3.4.0-fabric",
+                                          "custom_hud":  "\u003c3.4.2",
+                                          "farsight":  "\u003c=1.21-4.3",
+                                          "iceberg":  "\u003c1.2.7",
+                                          "iris":  "\u003c=1.11.4",
+                                          "movingelevators":  "\u003c=1.4.7",
+                                          "notenoughcrashes":  "\u003c4.4.8",
+                                          "noxesium":  "\u003c2.3.3",
+                                          "reeses-sodium-options":  "\u003c=2.2.0",
+                                          "fabric-api":  "\u003c0.145.1",
+                                          "sodium-extra":  "\u003c0.8.0",
+                                          "audio_engine_tweaks":  "\u003c1.2.12",
+                                          "sspb":  "\u003c6.0.0",
+                                          "moreculling":  "\u003c1.6.0-beta.2",
+                                          "simply-no-shading":  "\u003c7.6.2",
+                                          "betterend":  "\u003c=21.0.11",
+                                          "enchanteds_sodium_options":  "\u003c1.0.1",
+                                          "betterblockentities":  "\u003c=1.3.9",
+                                          "fusion":  "\u003c=1.3.16"
+                                      },
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "yet-another-config-lib-v3",
+                           "modId":  "yet_another_config_lib_v3",
+                           "modName":  "YetAnotherConfigLib",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "3.9.12+26.2-fabric",
+                           "descriptorVersion":  "3.9.12+26.2-fabric",
+                           "descriptorId":  "yet_another_config_lib_v3",
+                           "descriptorName":  "YetAnotherConfigLib",
+                           "actualDescriptorVersion":  "3.9.12+26.2-fabric",
+                           "filename":  "yet_another_config_lib_v3-3.9.12+26.2-fabric.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\yet_another_config_lib_v3-3.9.12+26.2-fabric.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "fabricloader":  "\u003e=0.18.0",
+                                           "minecraft":  "~26.2",
+                                           "fabric-resource-loader-v1":  "*"
+                                       },
+                           "breaks":  null,
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "fabric-language-kotlin",
+                           "modId":  "fabric-language-kotlin",
+                           "modName":  "Fabric Language Kotlin",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "1.14.4+kotlin.2.5.0",
+                           "descriptorVersion":  "1.14.4+kotlin.2.5.0",
+                           "descriptorId":  "fabric-language-kotlin",
+                           "descriptorName":  "Fabric Language Kotlin",
+                           "actualDescriptorVersion":  "1.14.4+kotlin.2.5.0",
+                           "filename":  "fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "fabricloader":  "\u003e=0.19.5"
+                                       },
+                           "breaks":  null,
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "swinginglanterns",
+                           "modId":  "swinginglanterns",
+                           "modName":  "Swinging Lanterns",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "26.2-2.1.3",
+                           "descriptorVersion":  "26.2-2.1.3",
+                           "descriptorId":  "swinginglanterns",
+                           "descriptorName":  "Swinging Lanterns",
+                           "actualDescriptorVersion":  "26.2-2.1.3",
+                           "filename":  "swinginglanterns-fabric-26.2-2.1.3.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\swinginglanterns-fabric-26.2-2.1.3.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "fabricloader":  "\u003e=0.18.0",
+                                           "minecraft":  "\u003e=26.2.0-0 \u003c26.3.0-0",
+                                           "java":  "\u003e=25",
+                                           "fabric-api":  "*"
+                                       },
+                           "breaks":  null,
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "better-boat-movement",
+                           "modId":  "bbm",
+                           "modName":  "BetterBoatMovement",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "3.2.0-26.1+fabric",
+                           "descriptorVersion":  "3.2.0-26.1+fabric",
+                           "descriptorId":  "bbm",
+                           "descriptorName":  "BetterBoatMovement",
+                           "actualDescriptorVersion":  "3.2.0-26.1+fabric",
+                           "filename":  "better-boat-movement-3.2.0-26.1+fabric.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\better-boat-movement-3.2.0-26.1+fabric.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "fabricloader":  "\u003e=0.19.3",
+                                           "fabric-language-kotlin":  "\u003e=1.13.11+kotlin.2.3.21",
+                                           "fabric-api":  "\u003e=0.144.3+26.1",
+                                           "yet_another_config_lib_v3":  "\u003e=3.9.1+26.1-fabric",
+                                           "minecraft":  "\u003e1.21.11"
+                                       },
+                           "breaks":  null,
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "legacyfreecam",
+                           "modId":  "legacyfreecam",
+                           "modName":  "LegacyFreecam",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "2.0.0",
+                           "descriptorVersion":  "2.0.0",
+                           "descriptorId":  "legacyfreecam",
+                           "descriptorName":  "LegacyFreecam",
+                           "actualDescriptorVersion":  "2.0.0",
+                           "filename":  "legacyfreecam-fabric-2.0.0+mc26.2.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\legacyfreecam-fabric-2.0.0+mc26.2.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "minecraft":  "\u003e=26.2.0 \u003c26.3.0-0",
+                                           "fabricloader":  "\u003e=0.18.0",
+                                           "fabric-api-base":  "*",
+                                           "fabric-key-mapping-api-v1":  "*",
+                                           "fabric-lifecycle-events-v1":  "*",
+                                           "fabric-networking-api-v1":  "*",
+                                           "fabric-resource-loader-v1":  "*"
+                                       },
+                           "breaks":  {
+                                          "freecam":  "*"
+                                      },
+                           "conflicts":  null
+                       },
+                       {
+                           "id":  "not-enough-glints",
+                           "modId":  "not_enough_glints",
+                           "modName":  "Not Enough Glints",
+                           "group":  "d1-client",
+                           "split":  "B-243d-1",
+                           "version":  "1.5.5+Fabric+mod",
+                           "descriptorVersion":  "1.5.5",
+                           "descriptorId":  "not_enough_glints",
+                           "descriptorName":  "Not Enough Glints",
+                           "actualDescriptorVersion":  "1.5.5",
+                           "filename":  "NotEnoughGlints-1.5.5-mc26.2-Fabric.jar",
+                           "localPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\distribution\\artifacts\\b243d\\NotEnoughGlints-1.5.5-mc26.2-Fabric.jar",
+                           "fileExists":  true,
+                           "sizeOk":  true,
+                           "sha512Ok":  true,
+                           "sha256Ok":  true,
+                           "depends":  {
+                                           "fabricloader":  "\u003e=0.19.3",
+                                           "minecraft":  "~26.2",
+                                           "java":  "\u003e=25",
+                                           "fabric-api":  "*"
+                                       },
+                           "breaks":  null,
+                           "conflicts":  null
+                       }
+                   ],
+    "baselinePlugins":  [
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "AxMinions",
+                                "manifestPluginName":  "",
+                                "filename":  "AxMinions-1.0.20-all.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "AxMinions",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "RoseStacker",
+                                                   "WildStacker",
+                                                   "CMI",
+                                                   "Vault",
+                                                   "EconomyShopGUI",
+                                                   "Essentials",
+                                                   "ShopGUIPlus",
+                                                   "BentoBox",
+                                                   "GriefPrevention",
+                                                   "IridiumSkyBlock",
+                                                   "KingdomsX",
+                                                   "Lands",
+                                                   "SuperiorSkyBlock2",
+                                                   "WorldGuard",
+                                                   "PlotSquared",
+                                                   "KGenerators",
+                                                   "Towny",
+                                                   "ItemsAdder",
+                                                   "zShop",
+                                                   "PlaceholderAPI"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+
+                                             ],
+                                "commandLabels":  [
+
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "CMILib",
+                                "manifestPluginName":  "",
+                                "filename":  "CMILib1.5.9.6.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "CMILib",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "PlaceholderAPI",
+                                                   "MVdWPlaceholderAPI"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "cmil",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "cmil"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "DiscordSRV",
+                                "manifestPluginName":  "",
+                                "filename":  "DiscordSRV-Build-1.30.5.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "DiscordSRV",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "discord",
+                                                     "aliases":  [
+                                                                     "discordsrv"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "discord",
+                                                      "discordsrv"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguAuction",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguAuction.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguAuction",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguBags"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "auction",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "auction"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguBags",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguBags.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguBags",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "bag",
+                                                     "aliases":  [
+                                                                     "backpack",
+                                                                     "bp"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "bag",
+                                                      "backpack",
+                                                      "bp"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguChatAi",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguChatAi.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguChatAi",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "FuguLife",
+                                                   "FuguCombat",
+                                                   "FuguRpg",
+                                                   "FuguRaid",
+                                                   "FuguFishing",
+                                                   "FuguCooking",
+                                                   "FuguPlayerUx",
+                                                   "FuguCommandHub",
+                                                   "Jobs"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "ai",
+                                                     "aliases":  [
+                                                                     "a"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "ai",
+                                                      "a"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguCombat",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguCombat.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguCombat",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "Jobs",
+                                                   "FuguEnchantBridge",
+                                                   "FuguMobBridge",
+                                                   "FuguCommandHub",
+                                                   "FuguRpg"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "combat",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "class",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "loadout",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "passives",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "elite",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "fuguskill",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "skillforge",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "combat",
+                                                      "class",
+                                                      "loadout",
+                                                      "passives",
+                                                      "elite",
+                                                      "fuguskill",
+                                                      "skillforge"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguCommandHub",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguCommandHub.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguCommandHub",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "FuguGacha",
+                                                   "FuguRpg",
+                                                   "FuguPlayerUx",
+                                                   "FuguBags",
+                                                   "FuguVillagerBridge",
+                                                   "FuguDiscordHub",
+                                                   "FuguSignShop",
+                                                   "FuguTrade",
+                                                   "FuguAuction",
+                                                   "FuguCrafting",
+                                                   "FuguSoundboard",
+                                                   "FuguJobsBridge",
+                                                   "FuguMarket",
+                                                   "FuguRaid",
+                                                   "FuguJukebox",
+                                                   "FuguFishing",
+                                                   "FuguCombat",
+                                                   "FuguMinionBridge",
+                                                   "FuguMediaBridge",
+                                                   "FuguHoldings",
+                                                   "FuguProposalBridge",
+                                                   "FuguPotions",
+                                                   "FuguEnchantBridge",
+                                                   "FuguMobBridge",
+                                                   "BottledExp",
+                                                   "GSit",
+                                                   "Jobs",
+                                                   "FuguCooking",
+                                                   "FuguMap",
+                                                   "FuguLife",
+                                                   "FuguTv"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "menu",
+                                                     "aliases":  [
+                                                                     "hub",
+                                                                     "fmenu",
+                                                                     "cmds",
+                                                                     "commandhub"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "kasegi",
+                                                     "aliases":  [
+                                                                     "guide",
+                                                                     "earn",
+                                                                     "moneyguide"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "bukka",
+                                                     "aliases":  [
+                                                                     "prices"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "menu",
+                                                      "hub",
+                                                      "fmenu",
+                                                      "cmds",
+                                                      "commandhub",
+                                                      "kasegi",
+                                                      "guide",
+                                                      "earn",
+                                                      "moneyguide",
+                                                      "bukka",
+                                                      "prices"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguCooking",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguCooking.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguCooking",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "cook",
+                                                     "aliases":  [
+                                                                     "cooking",
+                                                                     "ryori"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "cook",
+                                                      "cooking",
+                                                      "ryori"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguCore",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguCore.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguCore",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "Vault",
+                                                   "VaultUnlocked",
+                                                   "PlaceholderAPI",
+                                                   "FuguRpg"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fugu",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "loginreward",
+                                                     "aliases":  [
+                                                                     "rewards",
+                                                                     "logbo"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "onlinebonus",
+                                                     "aliases":  [
+                                                                     "obonus"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "daily",
+                                                     "aliases":  [
+                                                                     "dailies"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "achievements",
+                                                     "aliases":  [
+                                                                     "jisseki",
+                                                                     "jisseki-hoshu"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "hud",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "coords",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "difficulty",
+                                                     "aliases":  [
+                                                                     "fdifficulty",
+                                                                     "serverday"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "fuguprice",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fugu",
+                                                      "loginreward",
+                                                      "rewards",
+                                                      "logbo",
+                                                      "onlinebonus",
+                                                      "obonus",
+                                                      "daily",
+                                                      "dailies",
+                                                      "achievements",
+                                                      "jisseki",
+                                                      "jisseki-hoshu",
+                                                      "hud",
+                                                      "coords",
+                                                      "difficulty",
+                                                      "fdifficulty",
+                                                      "serverday",
+                                                      "fuguprice"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguCrafting",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguCrafting.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguCrafting",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "craftlevel",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "craftlevel"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguDiscordHub",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguDiscordHub.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguDiscordHub",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "DiscordSRV",
+                                                   "FuguCompanionBridge",
+                                                   "PlaceholderAPI",
+                                                   "TAB"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fugudiscord",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "chatsound",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "discordstatus",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "emoji",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "matome",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fugudiscord",
+                                                      "chatsound",
+                                                      "discordstatus",
+                                                      "emoji",
+                                                      "matome"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguEnchantBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguEnchantBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguEnchantBridge",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguGacha"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fuguenchant",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "forge",
+                                                     "aliases":  [
+                                                                     "enchantforge",
+                                                                     "kaji"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "enchantbridge",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fuguenchant",
+                                                      "forge",
+                                                      "enchantforge",
+                                                      "kaji",
+                                                      "enchantbridge"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguFishing",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguFishing.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguFishing",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguLife"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fish",
+                                                     "aliases":  [
+                                                                     "fishing",
+                                                                     "tsuri",
+                                                                     "zukan"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fish",
+                                                      "fishing",
+                                                      "tsuri",
+                                                      "zukan"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguGacha",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguGacha.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguGacha",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "GSit",
+                                                   "DiscordSRV"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "gacha",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "casino",
+                                                     "aliases":  [
+                                                                     "c",
+                                                                     "kajino",
+                                                                     "gamble"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "coinflip",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "blackjack",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "slot",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "gacha",
+                                                      "casino",
+                                                      "c",
+                                                      "kajino",
+                                                      "gamble",
+                                                      "coinflip",
+                                                      "blackjack",
+                                                      "slot"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguHoldings",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguHoldings.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguHoldings",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fuguholdings",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fuguholdings"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguJobsBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguJobsBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguJobsBridge",
+                                "depend":  [
+                                               "Jobs",
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "Vault",
+                                                   "AxMinions"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fugujobs",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "tax",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "treasury",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fugujobs",
+                                                      "tax",
+                                                      "treasury"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguJukebox",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguJukebox.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguJukebox",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "PlaceholderAPI",
+                                                   "TAB",
+                                                   "FuguMediaBridge"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "jukebox",
+                                                     "aliases":  [
+                                                                     "jb"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "jukebox",
+                                                      "jb"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguLounge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguLounge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguLounge",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "lounge",
+                                                     "aliases":  [
+                                                                     "billiards",
+                                                                     "pool",
+                                                                     "darts",
+                                                                     "cards",
+                                                                     "uno",
+                                                                     "poker",
+                                                                     "daifugo",
+                                                                     "roulette",
+                                                                     "bj3d"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "cointoss",
+                                                     "aliases":  [
+                                                                     "ct",
+                                                                     "toss"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "chinchiro",
+                                                     "aliases":  [
+                                                                     "chin",
+                                                                     "ccr"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "lounge",
+                                                      "billiards",
+                                                      "pool",
+                                                      "darts",
+                                                      "cards",
+                                                      "uno",
+                                                      "poker",
+                                                      "daifugo",
+                                                      "roulette",
+                                                      "bj3d",
+                                                      "cointoss",
+                                                      "ct",
+                                                      "toss",
+                                                      "chinchiro",
+                                                      "chin",
+                                                      "ccr"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguMap",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguMap.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguMap",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguPlayerUx",
+                                                   "FuguDiscordHub",
+                                                   "FuguCombat",
+                                                   "FuguJukebox",
+                                                   "FuguFishing",
+                                                   "FuguRpg",
+                                                   "FuguRaid",
+                                                   "FuguMobBridge",
+                                                   "FuguVillagerBridge",
+                                                   "FuguBlocks"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "party",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "map",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "party",
+                                                      "map"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguMarket",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguMarket.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguMarket",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "kabu",
+                                                     "aliases":  [
+                                                                     "market"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "kabu",
+                                                      "market"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguMediaBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguMediaBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguMediaBridge",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "DiscordSRV"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "media",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "media"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguMinionBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguMinionBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguMinionBridge",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "AxMinions"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "minionsell",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "minionsell"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguMobBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguMobBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguMobBridge",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "FuguGacha",
+                                                   "FuguEnchantBridge",
+                                                   "FuguPotions",
+                                                   "MythicMobs",
+                                                   "LevelledMobs",
+                                                   "PlaceholderAPI"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "rgbmob",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "loot",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "rgbmob",
+                                                      "loot"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguPlayerUx",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguPlayerUx.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguPlayerUx",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguEnchantBridge",
+                                                   "FuguBags"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "rtp",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "mirror",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "pet",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "deathcoords",
+                                                     "aliases":  [
+                                                                     "deaths",
+                                                                     "deathloc"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "deathkeep",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "baltop",
+                                                     "aliases":  [
+                                                                     "okanemochi"
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "onboarding",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "rtp",
+                                                      "mirror",
+                                                      "pet",
+                                                      "deathcoords",
+                                                      "deaths",
+                                                      "deathloc",
+                                                      "deathkeep",
+                                                      "baltop",
+                                                      "okanemochi",
+                                                      "onboarding"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguPotions",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguPotions.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguPotions",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fugupotion",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "alchemy",
+                                                     "aliases":  [
+                                                                     "renkin"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fugupotion",
+                                                      "alchemy",
+                                                      "renkin"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguProposalBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguProposalBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguProposalBridge",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fuguai",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fuguai"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguQoL",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguQoL.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguQoL",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "FuguEnchantBridge",
+                                                   "FuguPotions",
+                                                   "FuguSignShop",
+                                                   "FuguMarket",
+                                                   "FuguGacha",
+                                                   "FuguCombat",
+                                                   "FuguRaid",
+                                                   "FuguFishing",
+                                                   "FuguJukebox",
+                                                   "FuguLounge",
+                                                   "FuguCooking",
+                                                   "FuguRpg",
+                                                   "FuguBags",
+                                                   "FuguPlayerUx",
+                                                   "FuguVillagerBridge",
+                                                   "CoreProtect"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "qol",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "chunkloader",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "beds",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "qol",
+                                                      "chunkloader",
+                                                      "beds"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguRaid",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguRaid.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguRaid",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "FuguCore",
+                                                   "FuguBags",
+                                                   "FuguAuction",
+                                                   "FuguPlayerUx",
+                                                   "FuguCombat",
+                                                   "FuguPotions",
+                                                   "FuguGacha",
+                                                   "FuguCrafting",
+                                                   "FuguVillagerBridge",
+                                                   "BetterModel"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "raid",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "raid"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguRpg",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguRpg.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguRpg",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "Jobs",
+                                                   "PlaceholderAPI",
+                                                   "FuguGacha",
+                                                   "BetterModel",
+                                                   "FuguMobBridge",
+                                                   "FuguPotions"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "runes",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "progress",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "jobskill",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "js1",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "js2",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "hunt",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "runes",
+                                                      "progress",
+                                                      "jobskill",
+                                                      "js1",
+                                                      "js2",
+                                                      "hunt"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguSignShop",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguSignShop.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguSignShop",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fugushop",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fugushop"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguSoundboard",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguSoundboard.jar",
+                                "descriptorKind":  "paper-plugin.yml",
+                                "descriptorName":  "FuguSoundboard",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+
+                                             ],
+                                "commandLabels":  [
+
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguTrade",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguTrade.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguTrade",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguBags"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "trade",
+                                                     "aliases":  [
+                                                                     "ftrade",
+                                                                     "ptrade"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "trade",
+                                                      "ftrade",
+                                                      "ptrade"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguTv",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguTv.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguTv",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguVillagerBridge",
+                                                   "FuguCommandHub"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "tv",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "tv"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "FuguVillagerBridge",
+                                "manifestPluginName":  "",
+                                "filename":  "FuguVillagerBridge.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "FuguVillagerBridge",
+                                "depend":  [
+                                               "FuguCore"
+                                           ],
+                                "softdepend":  [
+                                                   "FuguBags",
+                                                   "FuguPotions",
+                                                   "FuguCooking"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "fuguvillager",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "shop",
+                                                     "aliases":  [
+                                                                     "servershop",
+                                                                     "ssho"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "fuguvillager",
+                                                      "shop",
+                                                      "servershop",
+                                                      "ssho"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "Jobs",
+                                "manifestPluginName":  "",
+                                "filename":  "Jobs5.2.6.6.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "Jobs",
+                                "depend":  [
+                                               "CMILib"
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "jobs",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "jobs"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "LevelledMobs",
+                                "manifestPluginName":  "",
+                                "filename":  "LevelledMobs-4.5.3.2-b159.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "LevelledMobs",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "WorldEdit",
+                                                   "WorldGuard",
+                                                   "MythicMobs",
+                                                   "PlaceholderAPI",
+                                                   "NBTAPI",
+                                                   "SimplePets",
+                                                   "Essentials",
+                                                   "LM_Items"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+
+                                             ],
+                                "commandLabels":  [
+
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "LuckPerms",
+                                "manifestPluginName":  "",
+                                "filename":  "LuckPerms-Bukkit-5.5.65.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "LuckPerms",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "LilyPad-Connect",
+                                                   "ViaVersion"
+                                               ],
+                                "loadbefore":  [
+                                                   "Vault"
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "luckperms",
+                                                     "aliases":  [
+                                                                     "lp",
+                                                                     "perm",
+                                                                     "perms",
+                                                                     "permission",
+                                                                     "permissions"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "luckperms",
+                                                      "lp",
+                                                      "perm",
+                                                      "perms",
+                                                      "permission",
+                                                      "permissions"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "PlaceholderAPI",
+                                "manifestPluginName":  "",
+                                "filename":  "PlaceholderAPI-2.12.3.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "PlaceholderAPI",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "placeholderapi",
+                                                     "aliases":  [
+                                                                     "papi"
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "placeholderapi",
+                                                      "papi"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "TAB",
+                                "manifestPluginName":  "",
+                                "filename":  "TAB.v6.1.0.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "TAB",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "PlaceholderAPI",
+                                                   "LuckPerms",
+                                                   "LibsDisguises",
+                                                   "ViaVersion",
+                                                   "ViaRewind",
+                                                   "floodgate",
+                                                   "Vault"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "tab",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "tab"
+                                                  ]
+                            },
+                            {
+                                "source":  "baseline",
+                                "id":  "",
+                                "pluginName":  "Vault",
+                                "manifestPluginName":  "",
+                                "filename":  "VaultUnlocked-2.20.2.jar",
+                                "descriptorKind":  "plugin.yml",
+                                "descriptorName":  "Vault",
+                                "depend":  [
+
+                                           ],
+                                "softdepend":  [
+                                                   "PlaceholderAPI"
+                                               ],
+                                "loadbefore":  [
+
+                                               ],
+                                "provides":  [
+
+                                             ],
+                                "commands":  [
+                                                 {
+                                                     "name":  "vault-info",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 },
+                                                 {
+                                                     "name":  "vault-convert",
+                                                     "aliases":  [
+
+                                                                 ]
+                                                 }
+                                             ],
+                                "commandLabels":  [
+                                                      "vault-info",
+                                                      "vault-convert"
+                                                  ]
+                            }
+                        ],
+    "priorPlugins":  [
+                         {
+                             "source":  "prior",
+                             "id":  "coreprotect",
+                             "pluginName":  "CoreProtect",
+                             "manifestPluginName":  "CoreProtect",
+                             "filename":  "CoreProtect-CE-25.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "CoreProtect",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "WorldEdit"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "co",
+                                                  "aliases":  [
+
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "core",
+                                                  "aliases":  [
+
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "coreprotect",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "co",
+                                                   "core",
+                                                   "coreprotect"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "chunky",
+                             "pluginName":  "Chunky",
+                             "manifestPluginName":  "Chunky",
+                             "filename":  "Chunky-Paper-1.5.120.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "Chunky",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "dynmap",
+                                                "BlueMap",
+                                                "squaremap",
+                                                "WorldBorder"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "chunkyborder",
+                             "pluginName":  "ChunkyBorder",
+                             "manifestPluginName":  "ChunkyBorder",
+                             "filename":  "ChunkyBorder-Paper-1.2.87.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "ChunkyBorder",
+                             "depend":  [
+                                            "Chunky"
+                                        ],
+                             "softdepend":  [
+                                                "dynmap",
+                                                "BlueMap",
+                                                "Pl3xMap",
+                                                "squaremap"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "axinventoryrestore",
+                             "pluginName":  "AxInventoryRestore",
+                             "manifestPluginName":  "AxInventoryRestore",
+                             "filename":  "AxInventoryRestore-3.19.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "AxInventoryRestore",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "LuckPerms",
+                                                "AxShulkers"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "worldedit",
+                             "pluginName":  "WorldEdit",
+                             "manifestPluginName":  "WorldEdit",
+                             "filename":  "worldedit-bukkit-7.4.6.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "WorldEdit",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "Vault"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "worldguard",
+                             "pluginName":  "WorldGuard",
+                             "manifestPluginName":  "WorldGuard",
+                             "filename":  "worldguard-bukkit-7.0.19.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "WorldGuard",
+                             "depend":  [
+                                            "WorldEdit"
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "viewdistancetweaks",
+                             "pluginName":  "ViewDistanceTweaks",
+                             "manifestPluginName":  "ViewDistanceTweaks",
+                             "filename":  "view-distance-tweaks-2.19.1-RELEASE.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "ViewDistanceTweaks",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "PlaceholderAPI",
+                                                "Essentials"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "vdt",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "vdt"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "freedomchat",
+                             "pluginName":  "FreedomChat",
+                             "manifestPluginName":  "FreedomChat",
+                             "filename":  "FreedomChat-Paper-1.7.9.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "FreedomChat",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "imageframe",
+                             "pluginName":  "ImageFrame",
+                             "manifestPluginName":  "ImageFrame",
+                             "filename":  "ImageFrame-2026.1.6.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "ImageFrame",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "ViaVersion",
+                                                "floodgate",
+                                                "Geyser-Spigot",
+                                                "PlaceholderAPI"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "imageframe",
+                                                  "aliases":  [
+                                                                  "iframe",
+                                                                  "if",
+                                                                  "frame"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "imageframe",
+                                                   "iframe",
+                                                   "if",
+                                                   "frame"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "interactionvisualizer",
+                             "pluginName":  "InteractionVisualizer",
+                             "manifestPluginName":  "InteractionVisualizer",
+                             "filename":  "InteractionVisualizer-2026.1.5.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "InteractionVisualizer",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "LightAPI",
+                                                "OpenInv",
+                                                "SuperVanish",
+                                                "PremiumVanish",
+                                                "CMI",
+                                                "Essentials",
+                                                "PlaceholderAPI"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "interactionvisualizer",
+                                                  "aliases":  [
+                                                                  "iv"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "interactionvisualizer",
+                                                   "iv"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "veinminer",
+                             "pluginName":  "Veinminer",
+                             "manifestPluginName":  "Veinminer",
+                             "filename":  "veinminer-paper-2.14.1.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "Veinminer",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "veinminer-enchantment",
+                             "pluginName":  "Veinminer_Enchantment",
+                             "manifestPluginName":  "Veinminer_Enchantment",
+                             "filename":  "veinminer-enchant-2.14.1.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "Veinminer_Enchantment",
+                             "depend":  [
+                                            "Veinminer"
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "villager-in-a-bucket",
+                             "pluginName":  "VillagerInABukkit",
+                             "manifestPluginName":  "VillagerInABukkit",
+                             "filename":  "VillagerInABukkit-paper-1.6.4.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "VillagerInABukkit",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "silkspawners",
+                             "pluginName":  "SilkSpawners_v2",
+                             "manifestPluginName":  "SilkSpawners_v2",
+                             "filename":  "SilkSpawners_v2.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "SilkSpawners_v2",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "ShopGUIPlus"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "silkspawners",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "silkspawners"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "treerecovery",
+                             "pluginName":  "TreeRecovery",
+                             "manifestPluginName":  "TreeRecovery",
+                             "filename":  "treerecovery-3.3.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "TreeRecovery",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "hopplet",
+                             "pluginName":  "Hopplet",
+                             "manifestPluginName":  "Hopplet",
+                             "filename":  "Hopplet-0.1.22.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "Hopplet",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "Bottlet",
+                                                "Towny"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "hopplet",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "hopplet"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "bookshelf",
+                             "pluginName":  "Bookshelf",
+                             "manifestPluginName":  "Bookshelf",
+                             "filename":  "Bookshelf-2026.1.4.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "Bookshelf",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "LWC",
+                                                "WorldGuard",
+                                                "WorldEdit",
+                                                "GriefPrevention",
+                                                "BlockLocker",
+                                                "RedProtect",
+                                                "BentoBox",
+                                                "ASkyBlock",
+                                                "Residence",
+                                                "Towny",
+                                                "SuperiorSkyblock2",
+                                                "Lands",
+                                                "PlotSquared",
+                                                "OpenInv",
+                                                "InteractionVisualizer",
+                                                "SuperVanish",
+                                                "PremiumVanish",
+                                                "CMI",
+                                                "Essentials"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "bookshelf",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "bookshelf"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "magnetic",
+                             "pluginName":  "magnetic",
+                             "manifestPluginName":  "magnetic",
+                             "filename":  "magnetic-3.17.0-26.1+paper.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "magnetic",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "AuraSkills",
+                                                "TimberZ",
+                                                "TreeFeller",
+                                                "Veinminer",
+                                                "mcMMO"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "minecarttrains",
+                             "pluginName":  "MinecartTrains",
+                             "manifestPluginName":  "MinecartTrains",
+                             "filename":  "MinecartTrains-1.4.3.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "MinecartTrains",
+                             "depend":  [
+                                            "PuddingAPI"
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "puddingapi",
+                             "pluginName":  "PuddingAPI",
+                             "manifestPluginName":  "PuddingAPI",
+                             "filename":  "PuddingAPI-2611162255.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "PuddingAPI",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "puddingapi",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "puddingapi"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "interactivechat",
+                             "pluginName":  "InteractiveChat",
+                             "manifestPluginName":  "InteractiveChat",
+                             "filename":  "InteractiveChat-2026.1.3.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "InteractiveChat",
+                             "depend":  [
+                                            "PlaceholderAPI",
+                                            "Vault"
+                                        ],
+                             "softdepend":  [
+                                                "Essentials",
+                                                "EssentialsDiscord",
+                                                "EssentialsChat",
+                                                "DeluxeChat",
+                                                "CMI",
+                                                "SuperVanish",
+                                                "PremiumVanish",
+                                                "VentureChat",
+                                                "DiscordSRV",
+                                                "dynmap",
+                                                "eco",
+                                                "ViaVersion",
+                                                "ProtocolSupport",
+                                                "LuckPerms",
+                                                "MysqlPlayerDataBridge",
+                                                "ChatControlRed",
+                                                "floodgate",
+                                                "Geyser-Spigot",
+                                                "ExcellentEnchants",
+                                                "ProtocolLib",
+                                                "CraftEngine"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "interactivechat",
+                                                  "aliases":  [
+                                                                  "ic"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "interactivechat",
+                                                   "ic"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "interactivechat-discordsrv-addon",
+                             "pluginName":  "InteractiveChatDiscordSrvAddon",
+                             "manifestPluginName":  "InteractiveChatDiscordSrvAddon",
+                             "filename":  "InteractiveChatDiscordSrvAddon-2026.1.3.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "InteractiveChatDiscordSrvAddon",
+                             "depend":  [
+                                            "InteractiveChat",
+                                            "DiscordSRV"
+                                        ],
+                             "softdepend":  [
+                                                "ItemsAdder",
+                                                "ImageFrame",
+                                                "CraftEngine"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "interactivechatdiscordsrv",
+                                                  "aliases":  [
+                                                                  "icd"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "interactivechatdiscordsrv",
+                                                   "icd"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "maintenance",
+                             "pluginName":  "Maintenance",
+                             "manifestPluginName":  "Maintenance",
+                             "filename":  "Maintenance-Paper-5.1.1.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "Maintenance",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "ServerListPlus",
+                                                "ProtocolSupport",
+                                                "LuckPerms"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "maintenance",
+                                                  "aliases":  [
+                                                                  "mt"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "maintenance",
+                                                   "mt"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "minimotd",
+                             "pluginName":  "MiniMOTD",
+                             "manifestPluginName":  "MiniMOTD",
+                             "filename":  "minimotd-paper-2.2.5.jar",
+                             "descriptorKind":  "paper-plugin.yml",
+                             "descriptorName":  "MiniMOTD",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "MiniPlaceholders"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "plan",
+                             "pluginName":  "Plan",
+                             "manifestPluginName":  "Plan",
+                             "filename":  "Plan-5.9-dev-build-3945.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "Plan",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "AAC",
+                                                "ASkyBlock",
+                                                "AdvancedAchievements",
+                                                "AdvancedBan",
+                                                "AuthMe",
+                                                "BanManager",
+                                                "BentoBox",
+                                                "CoreProtect",
+                                                "DiscordSRV",
+                                                "DKCoins",
+                                                "DKBans",
+                                                "Essentials",
+                                                "CMI",
+                                                "Factions",
+                                                "FastLogin",
+                                                "GriefPrevention",
+                                                "GriefPreventionPlus",
+                                                "Jobs",
+                                                "Kingdoms",
+                                                "LiteBans",
+                                                "LogBlock",
+                                                "LuckPerms",
+                                                "MarriageMaster",
+                                                "mcMMO",
+                                                "MinigamesLib",
+                                                "MyPet",
+                                                "nuVotifier",
+                                                "PlaceholderAPI",
+                                                "ProtectionStones",
+                                                "ProtocolSupport",
+                                                "Quests",
+                                                "React",
+                                                "RedProtect",
+                                                "SuperbVote",
+                                                "Towny",
+                                                "Vault",
+                                                "ViaVersion",
+                                                "Votifier"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "plan",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "plan"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "gsit",
+                             "pluginName":  "GSit",
+                             "manifestPluginName":  "GSit",
+                             "filename":  "GSit-3.9.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "GSit",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "GriefPrevention",
+                                                "PlaceholderAPI",
+                                                "PlotSquared",
+                                                "WorldGuard"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "gsit",
+                                                  "aliases":  [
+                                                                  "sit"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "glay",
+                                                  "aliases":  [
+                                                                  "lay",
+                                                                  "glayback",
+                                                                  "layback"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "glegsup",
+                                                  "aliases":  [
+                                                                  "legsup"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "gbellyflop",
+                                                  "aliases":  [
+                                                                  "bellyflop"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "gspin",
+                                                  "aliases":  [
+                                                                  "spin"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "gcrawl",
+                                                  "aliases":  [
+                                                                  "crawl"
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "gsitreload",
+                                                  "aliases":  [
+                                                                  "gsitrl"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "gsit",
+                                                   "sit",
+                                                   "glay",
+                                                   "lay",
+                                                   "glayback",
+                                                   "layback",
+                                                   "glegsup",
+                                                   "legsup",
+                                                   "gbellyflop",
+                                                   "bellyflop",
+                                                   "gspin",
+                                                   "spin",
+                                                   "gcrawl",
+                                                   "crawl",
+                                                   "gsitreload",
+                                                   "gsitrl"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "luckperms",
+                             "pluginName":  "LuckPerms",
+                             "manifestPluginName":  "LuckPerms",
+                             "filename":  "LuckPerms-Bukkit-5.5.95.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "LuckPerms",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "LilyPad-Connect",
+                                                "ViaVersion"
+                                            ],
+                             "loadbefore":  [
+                                                "Vault"
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "luckperms",
+                                                  "aliases":  [
+                                                                  "lp",
+                                                                  "perm",
+                                                                  "perms",
+                                                                  "permission",
+                                                                  "permissions"
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "luckperms",
+                                                   "lp",
+                                                   "perm",
+                                                   "perms",
+                                                   "permission",
+                                                   "permissions"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "tab",
+                             "pluginName":  "TAB",
+                             "manifestPluginName":  "TAB",
+                             "filename":  "TAB v6.2.1.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "TAB",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "PlaceholderAPI",
+                                                "LuckPerms",
+                                                "LibsDisguises",
+                                                "ViaVersion",
+                                                "ViaRewind",
+                                                "floodgate",
+                                                "Vault"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "tab",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "tab"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "vaultunlocked",
+                             "pluginName":  "Vault",
+                             "manifestPluginName":  "Vault",
+                             "filename":  "VaultUnlocked-2.21.0.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "Vault",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "PlaceholderAPI"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+                                              {
+                                                  "name":  "vault-info",
+                                                  "aliases":  [
+
+                                                              ]
+                                              },
+                                              {
+                                                  "name":  "vault-convert",
+                                                  "aliases":  [
+
+                                                              ]
+                                              }
+                                          ],
+                             "commandLabels":  [
+                                                   "vault-info",
+                                                   "vault-convert"
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "axminions",
+                             "pluginName":  "AxMinions",
+                             "manifestPluginName":  "AxMinions",
+                             "filename":  "AxMinions-1.0.21-all.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "AxMinions",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "RoseStacker",
+                                                "WildStacker",
+                                                "CMI",
+                                                "Vault",
+                                                "EconomyShopGUI",
+                                                "Essentials",
+                                                "ShopGUIPlus",
+                                                "BentoBox",
+                                                "GriefPrevention",
+                                                "IridiumSkyBlock",
+                                                "KingdomsX",
+                                                "Lands",
+                                                "SuperiorSkyBlock2",
+                                                "WorldGuard",
+                                                "PlotSquared",
+                                                "KGenerators",
+                                                "Towny",
+                                                "ItemsAdder",
+                                                "zShop",
+                                                "PlaceholderAPI"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior",
+                             "id":  "packetevents",
+                             "pluginName":  "packetevents",
+                             "manifestPluginName":  "packetevents",
+                             "filename":  "packetevents-spigot-2.15.1.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "packetevents",
+                             "depend":  [
+
+                                        ],
+                             "softdepend":  [
+                                                "ProtocolLib",
+                                                "ProtocolSupport",
+                                                "ViaVersion",
+                                                "ViaBackwards",
+                                                "ViaRewind",
+                                                "Geyser-Spigot"
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         },
+                         {
+                             "source":  "prior-runtime",
+                             "id":  "interactivechat-packetevents",
+                             "pluginName":  "InteractiveChat-PacketEvents",
+                             "manifestPluginName":  "InteractiveChat-PacketEvents",
+                             "filename":  "InteractiveChat-PacketEvents-1.3.2.jar",
+                             "descriptorKind":  "plugin.yml",
+                             "descriptorName":  "InteractiveChat-PacketEvents",
+                             "depend":  [
+                                            "InteractiveChat",
+                                            "packetevents"
+                                        ],
+                             "softdepend":  [
+
+                                            ],
+                             "loadbefore":  [
+
+                                            ],
+                             "provides":  [
+
+                                          ],
+                             "commands":  [
+
+                                          ],
+                             "commandLabels":  [
+
+                                               ]
+                         }
+                     ]
+}

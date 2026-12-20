@@ -1,0 +1,34 @@
+>>> op fugubot1
+Made fugubot1 a server operator
+>>> forceload add -16 -16 16 16
+Marked 9 chunks in minecraft:overworld from [-1, -1] to [1, 1] to be force loaded
+>>> fill -2 139 -2 2 139 2 minecraft:barrier
+No blocks were filled
+>>> fill -2 140 -2 5 145 6 minecraft:air
+No blocks were filled
+>>> time set noon
+Set minecraft:overworld to time marker minecraft:noon
+>>> weather clear
+Set the weather to clear
+>>> gamemode survival fugubot1
+
+>>> clear fugubot1
+Removed 2 item(s) from player fugubot1
+>>> effect give fugubot1 resistance 600 4 true
+Applied effect Resistance to fugubot1
+>>> effect give fugubot1 regeneration 600 2 true
+Applied effect Regeneration to fugubot1
+>>> tp fugubot1 0.5 140.0 0.5 0 7
+Teleported fugubot1 to 0.500000, 140.000000, 0.500000
+>>> summon minecraft:item_display 2.2 141.2 3.8 {Tags:["fugu_b243d2_3d"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_small_1x1_stand"}}}
+Summoned new Item Display
+>>> fuguenchant give diamond_sword sharpness 2048 fugubot1
+§adiamond_sword + sharpness Lv2048 → fugubot1
+
+>>> fuguenchant give diamond_pickaxe unbreaking 2048 fugubot1
+§adiamond_pickaxe + unbreaking Lv2048 → fugubot1
+
+>>> pdcBefore (4 targeted data get commands)
+>>> sword_true_sharpness: fugubot1 has the following entity data: 2048
+>>> pickaxe_true_unbreaking: fugubot1 has the following entity data: 2048
+>>> pickaxe_max_damage: fugubot1 has the following entity data: 3198489
