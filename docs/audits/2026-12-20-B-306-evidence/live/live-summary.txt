@@ -1,0 +1,13 @@
+﻿B-306 live evidence (candidate 907344f8, slot-2 verify)
+run1_scenario=b306-webhook-chat-avatar pass=true steps=5 errors=1 fuguVia=0
+run1_evidence=20261220-171012-slot-2-p54620-b306-webhook-chat-avatar.json
+run1_verify ok=true messageFound=true hasWebhookId=true authorIsActor=true contentHasPrefix=true noD068Prefix=true mentionsSafeContent=true mentionsEmpty=true avatarFieldObservable=true avatarPresent=true avatarLooksCrafthead=false
+run1_delete deleted=1 deleteFailed=0
+run2_scenario=b306-webhook-chat-avatar pass=true steps=5 errors=1 fuguVia=0
+run2_evidence=20261220-171120-slot-2-p62400-b306-webhook-chat-avatar.json
+run2_verify ok=true messageFound=true hasWebhookId=true authorIsActor=true contentHasPrefix=true noD068Prefix=true mentionsSafeContent=true mentionsEmpty=true avatarFieldObservable=true avatarPresent=true avatarLooksCrafthead=false
+run2_delete deleted=1 deleteFailed=0
+gate_fail_closed_real_run=GUILD_MISMATCH denied, no Discord post
+external_cleanup_final webhookCount=2 snapshotCount=2 newWebhooks=0 remainingTestMessages=0
+webhook_cleanup_note=first cleanup script DELETE channel-scoped returned 404; manual DELETE /webhooks/{id} returned 204; script fixed to /webhooks/{id} in 907344f8
+iconVisuallyVerified=false (visual confirmation by user / production test pending)
