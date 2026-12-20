@@ -1,6 +1,6 @@
 # B-312 検証・独立パトロール記録（導線再編 Wave A 残務 — `/menu` 9 カテゴリ最終整理）
 
-- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`。`main` 統合ハッシュは統合後に追記）
+- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`・`main` 統合 `f35abfb1`）
 - **検証日**: 2026-12-20
 - **計画書**: [B-312-NAVIGATION-WAVE-A-FINISH.md](../batches/B-312-NAVIGATION-WAVE-A-FINISH.md)
 - **設計メモ**: [2026-12-20-B-312-navigation-wave-a-finish-design.md](2026-12-20-B-312-navigation-wave-a-finish-design.md)
