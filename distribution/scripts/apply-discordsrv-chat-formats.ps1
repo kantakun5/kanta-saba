@@ -11,6 +11,22 @@
 # file is still the exact applied candidate generation; later/manual changes
 # are refused, never overwritten. This script performs no Discord/external
 # operations and never prints tokens, channel IDs, or raw Discord IDs.
+# B-306: opt-in -EnableWebhookChatAvatar (synthetic-isolated targets only) and
+# -EnableLiveWebhookChatAvatar (verify slot-2/3 only, with live preflight)
+# additionally set the six DiscordSRV Webhook chat keys in one candidate
+# (schemaVersion=2 manifest). No-switch runs keep the exact B-285 behaviour
+# above, including existing webhook key values. Enabling runs preserve both
+# config.yml and messages.yml originals plus a prepare record before any
+# replace, recheck each generation immediately before its replace, hold the
+# op.lock until each readback, and stop as NONSUCCESS/PARTIAL on any partial
+# or unknown outcome (no auto-restore, no re-apply). The v1/v2 -Restore is
+# config.yml only and is not a whole-transaction rollback: it never restores
+# messages.yml. This script performs no network or Discord operations and
+# launches no external commands. Enabling runs are value-based idempotent:
+# when every target value already equals the approved value, formatting-only
+# differences (spacing, comments, bool casing) cause no config write, backup,
+# or manifest. Live preflight computation lives in lib/b306-preflight.ps1
+# (pure functions); DiscordChatChannelBlockWebhooks must be exact true.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads a BOM-less .ps1 as ANSI.
 # B-221c: -Target is mandatory (slot-1 default abolished). The target is
 # classified with Resolve-FuguTargetIdentity; slot-1 and unknown targets are
@@ -24,13 +40,18 @@ param(
   [Parameter(Mandatory = $true)][string]$Target,
   [switch]$AllowProduction,
   [switch]$Restore,
-  [string]$RestoreManifest = ""
+  [string]$RestoreManifest = "",
+  [switch]$EnableWebhookChatAvatar,
+  [switch]$EnableLiveWebhookChatAvatar
 )
 
 $ErrorActionPreference = "Stop"
 $InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
 if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
 . $InfraCommon
+$B306PreflightLib = Join-Path $PSScriptRoot "lib\b306-preflight.ps1"
+if (-not (Test-Path -LiteralPath $B306PreflightLib)) { throw "REFUSAL: B306_PREFLIGHT_LIB_MISSING lib/b306-preflight.ps1" }
+. $B306PreflightLib
 
 # B-285 helpers (config.yml only). All refusals use fixed codes only: values
 # from config.yml are never included in messages or output.
@@ -172,7 +193,241 @@ function Get-B285NormalizedPathKey {
   return $full.Replace('/', '\').TrimEnd('\').ToLowerInvariant()
 }
 
+# B-306 helpers (enabling modes only). Refusals carry fixed codes plus at most
+# a key name; raw config values are never included in messages or output.
+$script:B306AvatarUrlApproved = @(
+  "",
+  "https://crafthead.net/helm/{username}/{size}",
+  "https://crafthead.net/helm/{username}/{size}#{texture}",
+  "https://crafthead.net/helm/{uuid-nodashes}/{size}#{texture}"
+)
+$script:B306AvatarUrlDesired = "https://crafthead.net/helm/{username}/{size}"
+$script:B306TargetKeys = @(
+  "DiscordChatChannelBlockBots",
+  "Experiment_WebhookChatMessageDelivery",
+  "Experiment_WebhookChatMessageFormat",
+  "Experiment_WebhookChatMessageUsernameFormat",
+  "Experiment_WebhookChatMessageUsernameFromDiscord",
+  "Experiment_WebhookChatMessageAvatarFromDiscord",
+  "AvatarUrl"
+)
+$script:B306OriginalStateLabels = @("absent", "true", "false", "empty", "quoted-string", "approved-crafthead")
+
+function Get-B306Definitions {
+  return @(
+    [pscustomobject][ordered]@{ Key = "DiscordChatChannelBlockBots"; Kind = "bool"; DesiredBool = $true; DesiredString = "" },
+    [pscustomobject][ordered]@{ Key = "Experiment_WebhookChatMessageDelivery"; Kind = "bool"; DesiredBool = $true; DesiredString = "" },
+    [pscustomobject][ordered]@{ Key = "Experiment_WebhookChatMessageFormat"; Kind = "string"; DesiredBool = $false; DesiredString = "%message%" },
+    [pscustomobject][ordered]@{ Key = "Experiment_WebhookChatMessageUsernameFormat"; Kind = "string"; DesiredBool = $false; DesiredString = "%username%" },
+    [pscustomobject][ordered]@{ Key = "Experiment_WebhookChatMessageUsernameFromDiscord"; Kind = "bool"; DesiredBool = $false; DesiredString = "" },
+    [pscustomobject][ordered]@{ Key = "Experiment_WebhookChatMessageAvatarFromDiscord"; Kind = "bool"; DesiredBool = $false; DesiredString = "" },
+    [pscustomobject][ordered]@{ Key = "AvatarUrl"; Kind = "string"; DesiredBool = $false; DesiredString = $script:B306AvatarUrlDesired }
+  )
+}
+
+function Throw-B306TypeAnomaly {
+  param([Parameter(Mandatory = $true)][string]$Key)
+  if ($Key -ceq "DiscordChatChannelBlockBots") {
+    throw "REFUSAL: B285_CONFIG_TYPE_ANOMALY DiscordChatChannelBlockBots"
+  }
+  throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key"
+}
+
+function Split-B306BoolValue {
+  param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$RawValue, [Parameter(Mandatory = $true)][string]$Key)
+  $rawTrim = $RawValue.Trim()
+  if ($rawTrim.Length -eq 0) { Throw-B306TypeAnomaly -Key $Key }
+  if ($rawTrim.StartsWith('"') -or $rawTrim.StartsWith("'")) { Throw-B306TypeAnomaly -Key $Key }
+  $tok = [regex]::Match($rawTrim, '^([^\s#]+)(?:[ \t]+#.*)?$')
+  if (-not $tok.Success) { Throw-B306TypeAnomaly -Key $Key }
+  $lower = $tok.Groups[1].Value.ToLowerInvariant()
+  if ($lower -ne "true" -and $lower -ne "false") { Throw-B306TypeAnomaly -Key $Key }
+  return [pscustomobject][ordered]@{
+    TokenLower = $lower
+    TrailingComment = (Get-B285TrailingComment -RawValue $RawValue)
+  }
+}
+
+function Split-B306QuotedStringValue {
+  param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$RawValue, [Parameter(Mandatory = $true)][string]$Key)
+  $rawTrim = $RawValue.Trim()
+  if ($rawTrim.Length -lt 2 -or $rawTrim[0] -ne '"') { throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key" }
+  $closeIdx = -1
+  for ($i = 1; $i -lt $rawTrim.Length; $i++) {
+    $ch = $rawTrim[$i]
+    if ($ch -eq '\') { throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key" }
+    $code = [int]$ch
+    if ($code -lt 32 -or $code -eq 127) { throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key" }
+    if ($ch -eq '"') { $closeIdx = $i; break }
+  }
+  if ($closeIdx -lt 0) { throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key" }
+  $inner = $rawTrim.Substring(1, $closeIdx - 1)
+  $rest = $rawTrim.Substring($closeIdx + 1)
+  $comment = ""
+  if ($rest.Trim().Length -gt 0) {
+    $cm = [regex]::Match($rest, '^[ \t]+(#.*)$')
+    if (-not $cm.Success) { throw "REFUSAL: B306_CONFIG_TYPE_ANOMALY $Key" }
+    $comment = $cm.Groups[1].Value.TrimEnd()
+  }
+  return [pscustomobject][ordered]@{ Inner = $inner; TrailingComment = $comment }
+}
+
+function Get-B306TargetInfos {
+  param($Entries, $Definitions)
+  $infos = New-Object System.Collections.Generic.List[object]
+  foreach ($def in @($Definitions)) {
+    $defKey = [string]$def.Key
+    $defLower = $defKey.ToLowerInvariant()
+    $exact = @()
+    $variant = @()
+    foreach ($entry in @($Entries)) {
+      $k = [string]$entry.Key
+      if ($k -ceq $defKey) { $exact += $entry }
+      elseif ($k.ToLowerInvariant() -eq $defLower) { $variant += $entry }
+    }
+    if ($variant.Count -gt 0) { throw "REFUSAL: B285_CONFIG_DUPLICATE_KEY $defKey" }
+    if ($exact.Count -gt 1) { throw "REFUSAL: B285_CONFIG_DUPLICATE_KEY $defKey" }
+    if ($exact.Count -eq 0) {
+      $infos.Add([pscustomobject][ordered]@{ Key = $defKey; Kind = [string]$def.Kind; Present = $false; LineIndex = -1; StateLabel = "absent"; BoolLower = ""; Inner = ""; TrailingComment = "" })
+      continue
+    }
+    $entry0 = $exact[0]
+    $raw = [string]$entry0.RawValue
+    if ([string]$def.Kind -eq "bool") {
+      $parsed = Split-B306BoolValue -RawValue $raw -Key $defKey
+      $infos.Add([pscustomobject][ordered]@{ Key = $defKey; Kind = "bool"; Present = $true; LineIndex = [int]$entry0.LineIndex; StateLabel = [string]$parsed.TokenLower; BoolLower = [string]$parsed.TokenLower; Inner = ""; TrailingComment = [string]$parsed.TrailingComment })
+    } else {
+      $parsed = Split-B306QuotedStringValue -RawValue $raw -Key $defKey
+      $inner = [string]$parsed.Inner
+      if ($defKey -ceq "AvatarUrl") {
+        $approved = $false
+        foreach ($cand in $script:B306AvatarUrlApproved) {
+          if ($inner -ceq [string]$cand) { $approved = $true }
+        }
+        if (-not $approved) { throw "REFUSAL: B306_CONFIG_AVATAR_URL_UNEXPECTED" }
+      }
+      $label = "quoted-string"
+      if ($inner.Length -eq 0) { $label = "empty" }
+      elseif ($defKey -ceq "AvatarUrl") { $label = "approved-crafthead" }
+      $infos.Add([pscustomobject][ordered]@{ Key = $defKey; Kind = "string"; Present = $true; LineIndex = [int]$entry0.LineIndex; StateLabel = $label; BoolLower = ""; Inner = $inner; TrailingComment = [string]$parsed.TrailingComment })
+    }
+  }
+  return @($infos.ToArray())
+}
+
+function Get-B306DesiredLine {
+  param($Definition, $Info)
+  $suffix = ""
+  if (-not [string]::IsNullOrWhiteSpace([string]$Info.TrailingComment)) { $suffix = " " + [string]$Info.TrailingComment }
+  if ([string]$Definition.Kind -eq "bool") {
+    $word = "false"
+    if ([bool]$Definition.DesiredBool) { $word = "true" }
+    return ([string]$Definition.Key + ": " + $word + $suffix)
+  }
+  return ([string]$Definition.Key + ": " + '"' + [string]$Definition.DesiredString + '"' + $suffix)
+}
+
+function Test-B306CandidateInfosMatch {
+  param($Infos, $Definitions)
+  foreach ($def in @($Definitions)) {
+    $found = $null
+    foreach ($info in @($Infos)) {
+      if ([string]$info.Key -ceq [string]$def.Key) { $found = $info }
+    }
+    if ($null -eq $found -or -not ([bool]$found.Present)) { return $false }
+    if ([string]$def.Kind -eq "bool") {
+      $word = "false"
+      if ([bool]$def.DesiredBool) { $word = "true" }
+      if ([string]$found.BoolLower -cne $word) { return $false }
+    } elseif ([string]$found.Inner -cne [string]$def.DesiredString) {
+      return $false
+    }
+  }
+  return $true
+}
+
+function Test-B306NonTargetEntriesEqual {
+  param($Original, $Candidate, $Definitions)
+  $targetLower = @{}
+  foreach ($def in @($Definitions)) { $targetLower[([string]$def.Key).ToLowerInvariant()] = $true }
+  $origMap = @{}
+  foreach ($entry in @($Original)) {
+    $k = ([string]$entry.Key).ToLowerInvariant()
+    if (-not $targetLower.ContainsKey($k)) { $origMap[$k] = [string]$entry.RawValue }
+  }
+  $candMap = @{}
+  foreach ($entry in @($Candidate)) {
+    $k = ([string]$entry.Key).ToLowerInvariant()
+    if (-not $targetLower.ContainsKey($k)) { $candMap[$k] = [string]$entry.RawValue }
+  }
+  if ($origMap.Count -ne $candMap.Count) { return $false }
+  foreach ($k in @($origMap.Keys)) {
+    if (-not $candMap.ContainsKey($k)) { return $false }
+    if ([string]$origMap[$k] -cne [string]$candMap[$k]) { return $false }
+  }
+  return $true
+}
+
+function Invoke-B306LivePreflight {
+  param([Parameter(Mandatory = $true)][string]$Target, [Parameter(Mandatory = $true)][string]$Text)
+  # Thin wrapper: reparse assertions and gate-config reading stay here; all
+  # preflight computation lives in lib/b306-preflight.ps1 pure functions.
+  # DiscordChatChannelBlockWebhooks must be exact true (lib enforces -ceq).
+  $targetJar = Join-Path $Target "plugins\DiscordSRV-Build-1.30.5.jar"
+  $repoJar = Join-Path $PSScriptRoot "..\artifacts\DiscordSRV-Build-1.30.5.jar"
+  $pluginsDir = Join-Path $Target "plugins"
+  if (Test-Path -LiteralPath $targetJar -PathType Leaf) {
+    Assert-FuguNoReparsePoint -Path $targetJar -StopPath $Target
+  }
+  if (Test-Path -LiteralPath $pluginsDir -PathType Container) {
+    try {
+      $hubJarCandidates = @(Get-ChildItem -LiteralPath $pluginsDir -Filter "FuguDiscordHub*.jar" -ErrorAction Stop)
+      foreach ($cand in $hubJarCandidates) {
+        if ($cand.PSIsContainer) { continue }
+        if (Test-Path -LiteralPath ([string]$cand.FullName) -PathType Leaf) {
+          Assert-FuguNoReparsePoint -Path ([string]$cand.FullName) -StopPath $Target
+        }
+      }
+    } catch {
+      $preflightMsg = $_.Exception.Message
+      if ($preflightMsg.StartsWith("REPARSE_POINT_REFUSED")) { throw $preflightMsg }
+    }
+  }
+  $hubConfig = Join-Path $Target "plugins\FuguDiscordHub\config.yml"
+  $hubConfigText = $null
+  if (Test-Path -LiteralPath $hubConfig -PathType Leaf) {
+    Assert-FuguNoReparsePoint -Path $hubConfig -StopPath $Target
+    try {
+      $hubBytes = [System.IO.File]::ReadAllBytes($hubConfig)
+      $hubConfigText = Read-B285StrictUtf8Text -Bytes $hubBytes
+    } catch {
+      $hubConfigText = $null
+    }
+  }
+  $preflightResult = Test-B306LivePreflightData -TargetJarPath $targetJar -ReferenceJarPath $repoJar -HubConfigText $hubConfigText -DiscordSrvText $Text -PluginsDir $pluginsDir
+  if (-not ([bool]$preflightResult.Ok)) {
+    throw "REFUSAL: B306_LIVE_PREFLIGHT $([string]$preflightResult.Code)"
+  }
+}
+
+if ($EnableWebhookChatAvatar -and $EnableLiveWebhookChatAvatar) {
+  throw "REFUSAL: B306_SWITCH_CONFLICT both-enable-switches"
+}
+if (($EnableWebhookChatAvatar -or $EnableLiveWebhookChatAvatar) -and $Restore) {
+  throw "REFUSAL: B306_SWITCH_WITH_RESTORE enable-switch-with-restore"
+}
+$enableMode = ($EnableWebhookChatAvatar -or $EnableLiveWebhookChatAvatar)
+$targetMode = ""
+if ($EnableLiveWebhookChatAvatar) { $targetMode = "live" }
+elseif ($EnableWebhookChatAvatar) { $targetMode = "synthetic" }
+
 $idCheck = Resolve-FuguTargetIdentity -Target $Target
+if ($EnableWebhookChatAvatar -and ([string]$idCheck.targetClass -cne "SYNTHETIC_ISOLATED")) {
+  throw "REFUSAL: B306_SYNTHETIC_TARGET_REFUSED synthetic-isolated-only"
+}
+if ($EnableLiveWebhookChatAvatar -and ([string]$idCheck.targetClass -cne "VERIFY_SLOT_2") -and ([string]$idCheck.targetClass -cne "VERIFY_SLOT_3")) {
+  throw "REFUSAL: B306_LIVE_TARGET_REFUSED verify-slot-2-or-3-only"
+}
 if ($idCheck.targetClass -eq "PRODUCTION_PROTECTED") {
   # Production separation: only an explicit -AllowProduction in this
   # invocation may write to a production target (stage passes it solely for
@@ -217,6 +472,8 @@ try {
 
   if ($Restore) {
     # Generation-bound restore of config.yml only (messages.yml untouched).
+    # Schema v1 (B-285 single key) and schema v2 (B-306 seven keys) manifests
+    # are both supported; neither restores messages.yml.
     $manifestFull = $null
     try { $manifestFull = [System.IO.Path]::GetFullPath($RestoreManifest) } catch {
       throw "REFUSAL: B285_RESTORE_MANIFEST_ANOMALY invalid-path"
@@ -234,13 +491,62 @@ try {
     try { $manifest = $manifestText | ConvertFrom-Json } catch {
       throw "REFUSAL: B285_RESTORE_MANIFEST_ANOMALY parse-failed"
     }
-    $schemaVersionOk = $false
+    $schemaNum = $null
     if ($manifest.schemaVersion -is [int] -or $manifest.schemaVersion -is [long]) {
-      $schemaVersionOk = ([long]$manifest.schemaVersion -eq 1)
+      $schemaNum = [long]$manifest.schemaVersion
     }
-    if ([string]$manifest.kind -ne "b285-discordsrv-config" -or -not $schemaVersionOk -or
-        [string]$manifest.relPath -ne "plugins/DiscordSRV/config.yml" -or
-        [string]$manifest.key -ne "DiscordChatChannelBlockBots") {
+    $restoreIsV2 = $false
+    if ($null -ne $schemaNum -and $schemaNum -eq 1 -and
+        [string]$manifest.kind -ceq "b285-discordsrv-config" -and
+        [string]$manifest.relPath -ceq "plugins/DiscordSRV/config.yml" -and
+        [string]$manifest.key -ceq "DiscordChatChannelBlockBots") {
+      $restoreIsV2 = $false
+    } elseif ($null -ne $schemaNum -and $schemaNum -eq 2 -and
+        [string]$manifest.kind -ceq "b306-discordsrv-webhook-chat-config" -and
+        [string]$manifest.relPath -ceq "plugins/DiscordSRV/config.yml") {
+      $restoreIsV2 = $true
+      $modeOk = ([string]$manifest.targetMode -ceq "synthetic" -or [string]$manifest.targetMode -ceq "live")
+      $keysOk = $false
+      if ($null -ne $manifest.targetKeys -and $manifest.targetKeys -isnot [string]) {
+        $keyList = @($manifest.targetKeys | ForEach-Object { [string]$_ })
+        if ($keyList.Count -eq 7) {
+          $keySet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+          foreach ($kk in $keyList) { [void]$keySet.Add($kk) }
+          if ($keySet.Count -eq 7) {
+            $keysOk = $true
+            foreach ($expK in $script:B306TargetKeys) {
+              if (-not $keySet.Contains([string]$expK)) { $keysOk = $false }
+            }
+          }
+        }
+      }
+      $statesOk = $false
+      if ($null -ne $manifest.originalStates -and $manifest.originalStates -isnot [string]) {
+        $stateProps = @($manifest.originalStates.PSObject.Properties)
+        if ($stateProps.Count -eq 7) {
+          $stateSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+          foreach ($sp in $stateProps) { [void]$stateSet.Add([string]$sp.Name) }
+          if ($stateSet.Count -eq 7) {
+            $statesOk = $true
+            foreach ($expK in $script:B306TargetKeys) {
+              if (-not $stateSet.Contains([string]$expK)) { $statesOk = $false }
+            }
+            if ($statesOk) {
+              foreach ($sp in $stateProps) {
+                $labelOk = $false
+                foreach ($lab in $script:B306OriginalStateLabels) {
+                  if (([string]$sp.Value) -ceq [string]$lab) { $labelOk = $true }
+                }
+                if (-not $labelOk) { $statesOk = $false }
+              }
+            }
+          }
+        }
+      }
+      if (-not $modeOk -or -not $keysOk -or -not $statesOk) {
+        throw "REFUSAL: B285_RESTORE_MANIFEST_ANOMALY unexpected-kind"
+      }
+    } else {
       throw "REFUSAL: B285_RESTORE_MANIFEST_ANOMALY unexpected-kind"
     }
     $origSha = ([string]$manifest.originalSha256).ToLowerInvariant()
@@ -275,7 +581,11 @@ try {
     $currentBytes = [System.IO.File]::ReadAllBytes($config)
     $currentSha = Get-FuguSha256HexOfBytes -Bytes $currentBytes
     if ($currentSha -eq $origSha) {
-      Write-Host "DiscordSRV config already at pre-B285 bytes: $config"
+      if ($restoreIsV2) {
+        Write-Host "DiscordSRV config already at pre-B306 bytes (config.yml only; messages.yml not restored): $config"
+      } else {
+        Write-Host "DiscordSRV config already at pre-B285 bytes: $config"
+      }
     } elseif ($currentSha -eq $candSha) {
       # Final generation recheck and atomic replace in this same op.lock boundary.
       $recheckBytes = [System.IO.File]::ReadAllBytes($config)
@@ -283,13 +593,21 @@ try {
       if ($recheckSha -ne $candSha) {
         throw "REFUSAL: B285_RESTORE_REFUSED generation-changed"
       }
-      Write-FuguBytesAtomicReplace -Path $config -Bytes $backupBytes
+      try {
+        Write-FuguBytesAtomicReplace -Path $config -Bytes $backupBytes
+      } catch {
+        throw "NONSUCCESS: B285_RESTORE_ATOMIC_REPLACE_FAILED result-unknown; left as placed, no auto re-apply (manifest: $manifestFull)"
+      }
       $restoreReadBytes = [System.IO.File]::ReadAllBytes($config)
       $readSha = Get-FuguSha256HexOfBytes -Bytes $restoreReadBytes
       if ($readSha -ne $origSha) {
         throw "NONSUCCESS: B285_RESTORE readback hash mismatch; left as placed, no auto re-apply (manifest: $manifestFull)"
       }
-      Write-Host "Restored DiscordSRV config to pre-B285 bytes: $config (manifest: $manifestFull)"
+      if ($restoreIsV2) {
+        Write-Host "Restored DiscordSRV config to pre-B306 bytes (config.yml only; messages.yml not restored): $config (manifest: $manifestFull)"
+      } else {
+        Write-Host "Restored DiscordSRV config to pre-B285 bytes: $config (manifest: $manifestFull)"
+      }
     } else {
       throw "REFUSAL: B285_RESTORE_REFUSED generation-differs-later-changes-preserved"
     }
@@ -300,7 +618,22 @@ try {
       throw "Missing $messages (start DiscordSRV once first)"
     }
 
-    $text = [System.IO.File]::ReadAllText($messages, [System.Text.Encoding]::UTF8)
+    $messagesOriginalBytes = $null
+    $text = $null
+    if ($enableMode) {
+      # B-306 enabling runs read messages.yml exactly once in Phase 1; the
+      # candidate text, original SHA, and backup bytes all derive from this
+      # single read. Later generation rechecks reject any intervening change.
+      if (-not (Test-Path -LiteralPath $messages -PathType Leaf)) {
+        throw "REFUSAL: B306_MESSAGES_SYNTAX_ANOMALY not-a-leaf-file"
+      }
+      Assert-FuguNoReparsePoint -Path $messages -StopPath $Target
+      $messagesOriginalBytes = [System.IO.File]::ReadAllBytes($messages)
+      $text = [System.Text.Encoding]::UTF8.GetString($messagesOriginalBytes)
+      if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    } else {
+      $text = [System.IO.File]::ReadAllText($messages, [System.Text.Encoding]::UTF8)
+    }
     $before = $text
     $gt = [char]0x00BB
     $reply = ([char]0x3078).ToString() + [char]0x306E + [char]0x8FD4 + [char]0x4FE1
@@ -326,6 +659,223 @@ try {
       '(?m)^DiscordToMinecraftMessageReplyFormat\s*:.*$',
       "DiscordToMinecraftMessageReplyFormat: `" (%username% $reply)`"")
 
+    if ($enableMode) {
+      # B-306 enabling transaction. Phase 1 validates both candidates with no
+      # writes. Only then are originals preserved (create-new backups for each
+      # changed file plus a prepare record holding both files' hashes) before
+      # the config.yml replace and then the messages.yml replace, each with an
+      # immediate generation recheck and an independent readback under the
+      # same op.lock. Any partial or unknown outcome stops as
+      # NONSUCCESS/PARTIAL with backups and manifest preserved; nothing is
+      # auto-restored or re-applied, and no success is printed. The config
+      # manifest restore stays config.yml only (see -Restore above).
+      if (-not (Test-Path -LiteralPath $config)) {
+        throw "REFUSAL: B306_CONFIG_MISSING DiscordSRV-config"
+      }
+      if (-not (Test-Path -LiteralPath $config -PathType Leaf)) {
+        throw "REFUSAL: B285_CONFIG_SYNTAX_ANOMALY not-a-leaf-file"
+      }
+      Assert-FuguNoReparsePoint -Path $config -StopPath $Target
+      # Single read: entries, candidate, SHA, and backup bytes all derive
+      # from $configOriginalBytes below.
+      $configOriginalBytes = [System.IO.File]::ReadAllBytes($config)
+      $configOriginalText = Read-B285StrictUtf8Text -Bytes $configOriginalBytes
+      $configOriginalEntries = @(Get-B285TopLevelEntries -Text $configOriginalText)
+      if ($EnableLiveWebhookChatAvatar) {
+        Invoke-B306LivePreflight -Target $Target -Text $configOriginalText
+      }
+      $definitions = @(Get-B306Definitions)
+      $targetInfos = @(Get-B306TargetInfos -Entries $configOriginalEntries -Definitions $definitions)
+      $nl = "`n"
+      if ($configOriginalText.Contains("`r`n")) { $nl = "`r`n" }
+      $cfgLines = @(Get-B285LineList -Text $configOriginalText)
+      foreach ($info in $targetInfos) {
+        if (-not $info.Present) { continue }
+        $defMatch = $null
+        foreach ($candidateDef in $definitions) {
+          if ([string]$candidateDef.Key -ceq [string]$info.Key) { $defMatch = $candidateDef }
+        }
+        $cfgLines[[int]$info.LineIndex] = (Get-B306DesiredLine -Definition $defMatch -Info $info)
+      }
+      $configCandidateText = $cfgLines -join $nl
+      foreach ($info in $targetInfos) {
+        if ($info.Present) { continue }
+        $defMatch = $null
+        foreach ($candidateDef in $definitions) {
+          if ([string]$candidateDef.Key -ceq [string]$info.Key) { $defMatch = $candidateDef }
+        }
+        if (-not $configCandidateText.EndsWith($nl)) { $configCandidateText = $configCandidateText + $nl }
+        $configCandidateText = $configCandidateText + (Get-B306DesiredLine -Definition $defMatch -Info $info) + $nl
+      }
+      $configCandidateEntries = @(Get-B285TopLevelEntries -Text $configCandidateText)
+      $configCandidateInfos = @(Get-B306TargetInfos -Entries $configCandidateEntries -Definitions $definitions)
+      if (-not (Test-B306CandidateInfosMatch -Infos $configCandidateInfos -Definitions $definitions)) {
+        throw "REFUSAL: B306_CANDIDATE_CHECK_FAILED target-values"
+      }
+      if (-not (Test-B306NonTargetEntriesEqual -Original $configOriginalEntries -Candidate $configCandidateEntries -Definitions $definitions)) {
+        throw "REFUSAL: B306_CANDIDATE_CHECK_FAILED non-target-keys"
+      }
+      $configCandidateBytes = $utf8.GetBytes($configCandidateText)
+      $configOriginalSha = Get-FuguSha256HexOfBytes -Bytes $configOriginalBytes
+      $configCandidateSha = Get-FuguSha256HexOfBytes -Bytes $configCandidateBytes
+      # Value-based idempotence (type validation already passed via
+      # Get-B306TargetInfos): when every target value already equals the
+      # approved value, formatting-only differences (spacing, trailing
+      # comments, bool casing) must not rewrite config.yml or create any
+      # backup or manifest. The no-switch B-285 path below is unchanged.
+      if (Test-B306CandidateInfosMatch -Infos $targetInfos -Definitions $definitions) {
+        $configChanged = $false
+        $configCandidateBytes = $configOriginalBytes
+        $configCandidateSha = $configOriginalSha
+      } else {
+        $configChanged = ($configCandidateSha -ne $configOriginalSha)
+      }
+      $messagesOriginalSha = Get-FuguSha256HexOfBytes -Bytes $messagesOriginalBytes
+      $messagesChanged = ($text -ne $before)
+      $messagesCandidateBytes = $messagesOriginalBytes
+      $messagesCandidateSha = $messagesOriginalSha
+      if ($messagesChanged) {
+        $messagesCandidateBytes = $utf8.GetBytes($text)
+        $messagesCandidateSha = Get-FuguSha256HexOfBytes -Bytes $messagesCandidateBytes
+      }
+      if (-not $configChanged -and -not $messagesChanged) {
+        Write-Host "DiscordSRV webhook chat avatar already configured: $config"
+        Write-Host "DiscordSRV chat formats already patched: $messages"
+      } else {
+        $stampRun = New-FuguRunId -Prefix "b306-cfg"
+        $configBackupPath = Join-Path $backupRoot ("config.yml." + $stampRun + ".bak")
+        $configManifestPath = Join-Path $backupRoot ("config.yml." + $stampRun + ".manifest.json")
+        $messagesBackupPath = Join-Path $backupRoot ("messages.yml." + $stampRun + ".bak")
+        $preparePath = Join-Path $backupRoot ("config.yml." + $stampRun + ".prepare.json")
+        $createdPaths = New-Object System.Collections.Generic.List[string]
+        $replaceAttempted = $false
+        try {
+          $preConfigSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($config))
+          if ($preConfigSha -ne $configOriginalSha) { throw "REFUSAL: B306_GENERATION_MISMATCH config-original-changed" }
+          $preMessagesSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($messages))
+          if ($preMessagesSha -ne $messagesOriginalSha) { throw "REFUSAL: B306_GENERATION_MISMATCH messages-original-changed" }
+          if ($configChanged) {
+            Write-FuguBytesCreateNew -Path $configBackupPath -Bytes $configOriginalBytes
+            $createdPaths.Add($configBackupPath)
+          }
+          if ($messagesChanged) {
+            Write-FuguBytesCreateNew -Path $messagesBackupPath -Bytes $messagesOriginalBytes
+            $createdPaths.Add($messagesBackupPath)
+          }
+          if ($configChanged) {
+            $statesOrdered = [ordered]@{}
+            foreach ($info in $targetInfos) { $statesOrdered[[string]$info.Key] = [string]$info.StateLabel }
+            $manifestObj = [pscustomobject][ordered]@{
+              schemaVersion = 2
+              kind = "b306-discordsrv-webhook-chat-config"
+              runId = $stampRun
+              targetCanonicalPath = $Target
+              relPath = "plugins/DiscordSRV/config.yml"
+              targetMode = $targetMode
+              targetKeys = @($script:B306TargetKeys)
+              originalStates = [pscustomobject]$statesOrdered
+              appliedAtUtc = Get-FuguUtcNowText
+              originalSha256 = $configOriginalSha
+              candidateSha256 = $configCandidateSha
+              backupFileName = Split-Path -Leaf $configBackupPath
+            }
+            Write-FuguJsonCreateNew -Path $configManifestPath -Object $manifestObj
+            $createdPaths.Add($configManifestPath)
+          }
+          $configBackupNameForPrepare = ""
+          if ($configChanged) { $configBackupNameForPrepare = Split-Path -Leaf $configBackupPath }
+          $messagesBackupNameForPrepare = ""
+          if ($messagesChanged) { $messagesBackupNameForPrepare = Split-Path -Leaf $messagesBackupPath }
+          $prepareObj = [pscustomobject][ordered]@{
+            schemaVersion = 2
+            kind = "b306-discordsrv-webhook-chat-prepare"
+            runId = $stampRun
+            targetCanonicalPath = $Target
+            targetMode = $targetMode
+            configRelPath = "plugins/DiscordSRV/config.yml"
+            configOriginalSha256 = $configOriginalSha
+            configCandidateSha256 = $configCandidateSha
+            configBackupFileName = $configBackupNameForPrepare
+            messagesRelPath = "plugins/DiscordSRV/messages.yml"
+            messagesOriginalSha256 = $messagesOriginalSha
+            messagesCandidateSha256 = $messagesCandidateSha
+            messagesBackupFileName = $messagesBackupNameForPrepare
+            preparedAtUtc = Get-FuguUtcNowText
+          }
+          Write-FuguJsonCreateNew -Path $preparePath -Object $prepareObj
+          $createdPaths.Add($preparePath)
+          if ($configChanged) {
+            $nowConfigSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($config))
+            if ($nowConfigSha -ne $configOriginalSha) { throw "REFUSAL: B306_GENERATION_MISMATCH config-original-changed" }
+            $replaceAttempted = $true
+            Write-FuguBytesAtomicReplace -Path $config -Bytes $configCandidateBytes
+            $readBytes = [System.IO.File]::ReadAllBytes($config)
+            if ((Get-FuguSha256HexOfBytes -Bytes $readBytes) -ne $configCandidateSha) {
+              throw "NONSUCCESS/PARTIAL: B306_CONFIG_READBACK_FAILED hash-mismatch; left as placed, no auto-restore (backup: $configBackupPath; manifest: $configManifestPath; prepare: $preparePath)"
+            }
+            $readText = Read-B285StrictUtf8Text -Bytes $readBytes
+            $readEntries = @(Get-B285TopLevelEntries -Text $readText)
+            $readInfos = @(Get-B306TargetInfos -Entries $readEntries -Definitions $definitions)
+            if (-not (Test-B306CandidateInfosMatch -Infos $readInfos -Definitions $definitions)) {
+              throw "NONSUCCESS/PARTIAL: B306_CONFIG_READBACK_FAILED target-values; left as placed, no auto-restore (backup: $configBackupPath; manifest: $configManifestPath; prepare: $preparePath)"
+            }
+            if (-not (Test-B306NonTargetEntriesEqual -Original $configOriginalEntries -Candidate $readEntries -Definitions $definitions)) {
+              throw "NONSUCCESS/PARTIAL: B306_CONFIG_READBACK_FAILED non-target-keys; left as placed, no auto-restore (backup: $configBackupPath; manifest: $configManifestPath; prepare: $preparePath)"
+            }
+          }
+          if ($messagesChanged) {
+            $nowMessagesSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($messages))
+            if ($nowMessagesSha -ne $messagesOriginalSha) {
+              if ($configChanged) {
+                throw "NONSUCCESS/PARTIAL: B306_MESSAGES_GENERATION_MISMATCH messages-original-changed; config already replaced, no auto-restore (prepare: $preparePath)"
+              }
+              throw "REFUSAL: B306_GENERATION_MISMATCH messages-original-changed"
+            }
+            $replaceAttempted = $true
+            Write-FuguBytesAtomicReplace -Path $messages -Bytes $messagesCandidateBytes
+            $readMessagesBytes = [System.IO.File]::ReadAllBytes($messages)
+            if ((Get-FuguSha256HexOfBytes -Bytes $readMessagesBytes) -ne $messagesCandidateSha) {
+              throw "NONSUCCESS/PARTIAL: B306_MESSAGES_READBACK_FAILED hash-mismatch; left as placed, no auto-restore (backup: $messagesBackupPath; prepare: $preparePath)"
+            }
+          }
+          $finalConfigSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($config))
+          $expectedConfigSha = $configOriginalSha
+          if ($configChanged) { $expectedConfigSha = $configCandidateSha }
+          if ($finalConfigSha -ne $expectedConfigSha) {
+            throw "NONSUCCESS/PARTIAL: B306_FINAL_READBACK_FAILED config; left as placed, no auto-restore (prepare: $preparePath)"
+          }
+          $finalMessagesSha = Get-FuguSha256HexOfBytes -Bytes ([System.IO.File]::ReadAllBytes($messages))
+          $expectedMessagesSha = $messagesOriginalSha
+          if ($messagesChanged) { $expectedMessagesSha = $messagesCandidateSha }
+          if ($finalMessagesSha -ne $expectedMessagesSha) {
+            throw "NONSUCCESS/PARTIAL: B306_FINAL_READBACK_FAILED messages; left as placed, no auto-restore (prepare: $preparePath)"
+          }
+        } catch {
+          $failureMessage = $_.Exception.Message
+          if ($failureMessage.StartsWith("NONSUCCESS")) { throw $failureMessage }
+          if ($replaceAttempted) {
+            throw "NONSUCCESS/PARTIAL: B306_TRANSACTION_UNKNOWN replace-or-readback outcome unknown; preserved backups not auto-restored (prepare: $preparePath)"
+          }
+          # Pre-replace cleanup deletes only paths this run actually created
+          # successfully (tracked in $createdPaths), never pre-existing files.
+          foreach ($createdPath in @($createdPaths)) {
+            try { if (Test-Path -LiteralPath $createdPath -PathType Leaf) { [System.IO.File]::Delete($createdPath) } } catch {}
+          }
+          if ($failureMessage.StartsWith("REFUSAL:") -or $failureMessage.StartsWith("REPARSE_POINT_REFUSED")) { throw $failureMessage }
+          throw "REFUSAL: B306_PREPARE_ANOMALY create-new-failed"
+        }
+        if ($configChanged) {
+          Write-Host "Patched DiscordSRV webhook chat avatar settings in DiscordSRV config: $config (backup: $configBackupPath; manifest: $configManifestPath; prepare: $preparePath; config manifest restore is config.yml only and does not restore messages.yml)"
+        } else {
+          Write-Host "DiscordSRV webhook chat avatar already configured: $config"
+        }
+        if ($messagesChanged) {
+          Write-Host "Patched DiscordSRV chat formats: $messages (original backup: $messagesBackupPath)"
+        } else {
+          Write-Host "DiscordSRV chat formats already patched: $messages"
+        }
+      }
+    } else {
     $configSkip = $false
     $configState = $null
     $configOriginalBytes = $null
@@ -446,6 +996,7 @@ try {
     } else {
       [System.IO.File]::WriteAllText($messages, $text, $utf8)
       Write-Host "Patched DiscordSRV chat formats: $messages"
+    }
     }
   }
 } finally {

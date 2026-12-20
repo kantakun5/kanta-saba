@@ -1,0 +1,2 @@
+﻿DiscordSRV webhook chat avatar already configured: <slot-2>\plugins\DiscordSRV\config.yml
+DiscordSRV chat formats already patched: <slot-2>\plugins\DiscordSRV\messages.yml

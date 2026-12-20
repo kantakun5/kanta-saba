@@ -1,0 +1,14 @@
+﻿B-306 fugu-discord-hub verification (candidate 907344f8)
+standard_test_suites=38
+standard_tests=357
+standard_failures=0
+standard_errors=0
+standard_skipped=1
+discordSrvJdaTest_suites=1
+discordSrvJdaTest_tests=3
+discordSrvJdaTest_failures=0
+discordSrvJdaTest_errors=0
+discordSrvJdaTest_skipped=0
+jar_build=BUILD SUCCESSFUL
+node_check_scenario=0
+node_check_verify=0

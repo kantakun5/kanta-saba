@@ -20,6 +20,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -67,6 +68,8 @@ public final class DiscordSrvEmojiBridge {
     private final Consumer<UUID> onDiscordSound;
     private volatile Consumer<MapChatBridgeSpi.ChatRelayEvent> mapChatNotifier = event -> {};
     private final BooleanSupplier forceExplicitOutboundTags;
+    private final Supplier<String> approvedWebhookGuildId;
+    private final Supplier<String> approvedWebhookChannelId;
     private final Map<String, Boolean> seenMessageIds =
             new LinkedHashMap<>(64, 0.75f, true) {
                 @Override
@@ -143,6 +146,38 @@ public final class DiscordSrvEmojiBridge {
             Predicate<UUID> isLinked,
             Consumer<UUID> onDiscordSound,
             BooleanSupplier forceExplicitOutboundTags) {
+        this(
+                logger,
+                catalog,
+                chat,
+                sink,
+                voiceChannelIds,
+                emojiEnabled,
+                usernames,
+                discordToMc,
+                mcToRoles,
+                isLinked,
+                onDiscordSound,
+                forceExplicitOutboundTags,
+                () -> "",
+                () -> "");
+    }
+
+    public DiscordSrvEmojiBridge(
+            Logger logger,
+            EmojiCatalog catalog,
+            BidirectionalChatBridge chat,
+            PublicChatSink sink,
+            Set<String> voiceChannelIds,
+            BooleanSupplier emojiEnabled,
+            DiscordUsernameResolver usernames,
+            Function<String, Optional<UUID>> discordToMc,
+            Function<UUID, Set<String>> mcToRoles,
+            Predicate<UUID> isLinked,
+            Consumer<UUID> onDiscordSound,
+            BooleanSupplier forceExplicitOutboundTags,
+            Supplier<String> approvedWebhookGuildId,
+            Supplier<String> approvedWebhookChannelId) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.chat = Objects.requireNonNull(chat, "chat");
@@ -156,6 +191,10 @@ public final class DiscordSrvEmojiBridge {
         this.onDiscordSound = onDiscordSound == null ? uuid -> {} : onDiscordSound;
         this.forceExplicitOutboundTags =
                 forceExplicitOutboundTags == null ? () -> false : forceExplicitOutboundTags;
+        this.approvedWebhookGuildId =
+                approvedWebhookGuildId == null ? () -> "" : approvedWebhookGuildId;
+        this.approvedWebhookChannelId =
+                approvedWebhookChannelId == null ? () -> "" : approvedWebhookChannelId;
     }
 
     /** @return false when DiscordSRV is not ready yet */ 
@@ -231,6 +270,9 @@ public final class DiscordSrvEmojiBridge {
                             ? Optional.empty()
                             : usernames.resolve(playerUuid);
             body = LinkedChatFormatter.formatForDiscord(playerName, discordUser, body);
+        }
+        if (webhookMode) {
+            body = PlayerChatWebhookGate.neutralizeMentions(body);
         }
         return body;
     }
@@ -453,7 +495,7 @@ public final class DiscordSrvEmojiBridge {
                             .getMethod("getBoolean", String.class)
                             .invoke(config, "Experiment_WebhookChatMessageDelivery");
             return Boolean.TRUE.equals(result);
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             return false;
         }
     }
@@ -470,7 +512,7 @@ public final class DiscordSrvEmojiBridge {
             Object noGroup =
                     getString.invoke(config, "MinecraftChatToDiscordMessageFormatNoPrimaryGroup");
             return isRawMessageOnly(primary) && (noGroup == null || isRawMessageOnly(noGroup));
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             return false;
         }
     }
@@ -686,6 +728,49 @@ public final class DiscordSrvEmojiBridge {
             String next = bridge.transformOutbound(playerUuid, playerName, processed, webhookMode);
             if (next != null && !next.equals(processed)) {
                 event.setProcessedMessage(next);
+            }
+        }
+
+        @Subscribe(priority = ListenerPriority.MONITOR)
+        public void onGameToDiscordWebhookGate(GameChatMessagePostProcessEvent event) {
+            if (event == null || event.isCancelled()) {
+                return;
+            }
+            PlayerChatWebhookGate.Decision decision;
+            try {
+                decision =
+                        PlayerChatWebhookGate.evaluateLive(
+                                event.getChannel(),
+                                bridge.approvedWebhookGuildId,
+                                bridge.approvedWebhookChannelId);
+            } catch (RuntimeException | LinkageError ex) {
+                decision =
+                        new PlayerChatWebhookGate.Decision(
+                                false, true, PlayerChatWebhookGate.DenyReason.GATE_UNCONFIRMED);
+            }
+            if (decision == null) {
+                decision =
+                        new PlayerChatWebhookGate.Decision(
+                                false, true, PlayerChatWebhookGate.DenyReason.GATE_UNCONFIRMED);
+            }
+            if (!decision.allow()) {
+                try {
+                    event.setCancelled(true);
+                } catch (RuntimeException ignored) {
+                    // The fixed denial log below is the only observable outcome.
+                }
+                bridge.logger.warning(decision.denyLogLine());
+                return;
+            }
+            if (!decision.gateActive()) {
+                return;
+            }
+            String processed = event.getProcessedMessage();
+            if (processed != null) {
+                String neutralized = PlayerChatWebhookGate.neutralizeMentions(processed);
+                if (!neutralized.equals(processed)) {
+                    event.setProcessedMessage(neutralized);
+                }
             }
         }
 

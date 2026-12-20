@@ -44,6 +44,10 @@ event-log-channel-join-id: ""
 event-log-channel-death-id: ""
 event-log-channel-achievement-id: ""
 event-log-channel-lifecycle-id: ""
+# B-306: only this approved guild/channel may receive player-chat Webhook posts.
+# Blank or invalid = deny all player-chat Webhook posts (fail-closed; no fallback to bot mode/other channel).
+player-chat-webhook-approved-guild-id: ""
+player-chat-webhook-approved-channel-id: ""
 # B-285: add a player to the vanilla whitelist only after a genuinely new Discord account link.
 # Default OFF. When enabled, only links that happen after enabling are added;
 # already-linked accounts are seeded as observed at startup (no startup sync/backfill, no whitelist writes).

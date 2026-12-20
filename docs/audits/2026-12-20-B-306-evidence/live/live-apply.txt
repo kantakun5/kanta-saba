@@ -1,0 +1,2 @@
+﻿Patched DiscordSRV webhook chat avatar settings in DiscordSRV config: <slot-2>\plugins\DiscordSRV\config.yml (backup: <slot-2>\.fugu-infra\b285-discordsrv\config.yml.b306-cfg-20261220075212-97256915.bak; manifest: <slot-2>\.fugu-infra\b285-discordsrv\config.yml.b306-cfg-20261220075212-97256915.manifest.json; prepare: <slot-2>\.fugu-infra\b285-discordsrv\config.yml.b306-cfg-20261220075212-97256915.prepare.json; config manifest restore is config.yml only and does not restore messages.yml)
+DiscordSRV chat formats already patched: <slot-2>\plugins\DiscordSRV\messages.yml
