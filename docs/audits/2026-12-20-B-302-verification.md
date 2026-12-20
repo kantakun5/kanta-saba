@@ -1,40 +1,41 @@
-# B-302 検証記録（実装・単体テスト・独立パトロール・隔離検証）
+# B-302 検証記録（実装・単体テスト・独立パトロール・隔離検証・実クライアント検証・統合）
 
 - 記録日: 2026-12-20（JST）
 - ブランチ: `feat/b302-minion-overhaul` / worktree `wt-b302-minion-overhaul`
 - レーンID: `ses_d700898dcffe3XdyhsvHUArn4E`
-- 承認範囲: [2026-12-20-B-302-approvals.md](2026-12-20-B-302-approvals.md) の「実装着手」「隔離検証（slot-2/3）」のみ。
-  **未承認（別承認）**: A/B/F・新規 UI の有効化、実クライアント検証、本番配備、`pins.json`、設定の本番適用、統合、CLOSED、STATUS/NEXT-CONTEXT 更新。
-- 成果物の状態: A/B/F・新規 UI は全て**既定 OFF**のまま。本番 `26.2 - コピー`・`pins.json`・本番 DB・`secrets/`・`ai-worker/`・人 OP 名・他レーンには未接触。
+- 承認:
+  - 承認1「実装着手」・承認2「隔離検証（slot-2/3）」— [2026-12-20-B-302-approvals.md](2026-12-20-B-302-approvals.md)
+  - 承認3「検証＋統合・CLOSEDまで（本番配備・pins.json は含まない）」— 同ファイル
+- **未承認（未実施）**: 本番配備・`26.2 - コピー`・`pins.json`・本番 DB・本番での有効化。
+- 成果物の状態: 既定 OFF の 4 フラグ（`minion-overhaul.*-enabled`）は同梱 `config.yml` で false のまま。本番・`pins.json`・本番 DB・`secrets/`・`ai-worker/`・人 OP 名・他レーンの成果物には未接触（統合は main の既存変更を保持）。
 
-## 1. 候補コミットと対象モジュール
+## 1. 候補コミット
 
-- 実装・修正の最終コードコミット: `d3e5d6b9`（L1 再々パトロール修正）。L0 `2ac6399c` / L2 `8540251a` / L3 docs・stage `14bd7b84`・`621a8cce` を含む。
-- 単体テスト実施時 HEAD: `423c2e4148664b3bf3f0859636f8b6dfa5049b49`（モジュールコードは `d3e5d6b9` と同一。差分は docs のみ）。
-- 隔離検証時の HEAD: `7eac9eeb`（差分は L4 シナリオと docs のみ。モジュールコードは `d3e5d6b9` と同一）。
+- 実装・修正の最終コード: `1b44e639` まで（L0 `2ac6399c` / L2 `8540251a` / L1 `886ebe6f`・`d3e5d6b9` / L3 `14bd7b84`・`621a8cce` / 実機検証で判明した `AxMinionPlatform` 修正 `9de0d4bc`・`1b44e639` / 検証シナリオ追加 `5d865044`・`7eac9eeb`・`0ec6fb8b` 等）。
+- main 統合: main を feat ブランチへ merge した **`d2157980`**（競合 1 件 = `LifeActivityService.java` を双方メソッド保持で解消）。単体テスト証跡の候補 SHA は `d2157980`。
 - 対象モジュール: `fugu-core-api` / `fugu-core-paper` / `fugu-core-plugin` / `fugu-minion-bridge` / `fugu-life` / `fugu-command-hub` / `fugu-companion-fabric`（`src/clientBot` 検証シナリオ）/ `distribution` / `docs`。
 
-## 2. 単体テスト（最終 `--rerun-tasks`・並行実行なし）
+## 2. 単体テスト（main 統合後の最終 `--rerun-tasks`・並行実行なし）
 
 - コマンド: `gradlew.bat :fugu-core-api:test :fugu-core-paper:test :fugu-core-plugin:test :fugu-minion-bridge:test :fugu-life:test :fugu-command-hub:test :fugu-companion-fabric:compileClientBotJava --rerun-tasks --no-daemon`
-- 結果: **BUILD SUCCESSFUL（1m 40s / 51 tasks executed）**。JUnit XML 実測 1710 件・PASS 1708・**失敗 0・エラー 0**・skip 2。
-- 証跡: [2026-12-20-B-302-unit-tests.txt](2026-12-20-B-302-unit-tests.txt)（候補 SHA・環境・モジュール別サマリ・スキップ・ケース別全件）、[2026-12-20-B-302-unit-tests-final.log](2026-12-20-B-302-unit-tests-final.log)
+- 結果: **BUILD SUCCESSFUL（1m 37s / 51 tasks executed）**。JUnit XML 実測 **1729 件・PASS 1727・失敗 0・エラー 0・skip 2**。
+- 証跡: [2026-12-20-B-302-unit-tests.txt](2026-12-20-B-302-unit-tests.txt)（候補 SHA `d2157980`・環境・モジュール別・スキップ・ケース別全件）、[2026-12-20-B-302-unit-tests-merged.log](2026-12-20-B-302-unit-tests-merged.log)
 - 環境: Windows 10.0.26200 / PowerShell 5.1.26100.8875 / OpenJDK 25.0.4 LTS / Gradle 9.5.1
+- スキップ 2 件（未実行・PASS に含めない）:
+  - `fugu-core-plugin :: dev.fugu.paper.claim.PlayerdataPathsTest#liveWorldFolderUsesModernLayoutWhenPresent()` — AGENTS 記載の既知環境依存。
+  - `fugu-life :: dev.fugu.life.mastery.LifeBossProcessedItemsTest#verificationFactoryItemsClassifyConsistentlyWhenServerAvailable()` — **今回観測・未検証**（main と同一ファイルで B-302 差分なし。ライブサーバー不在時の `Assumptions.abort` による skip。対照版での同一理由確認は未実施のため PASS に含めない）。
 
 | モジュール | suites | tests | passed | failures | errors | skipped |
 |---|---|---|---|---|---|---|
-| fugu-core-api | 44 | 339 | 339 | 0 | 0 | 0 |
+| fugu-core-api | 45 | 343 | 343 | 0 | 0 | 0 |
 | fugu-core-paper | 31 | 201 | 201 | 0 | 0 | 0 |
-| fugu-core-plugin | 62 | 386 | 385 | 0 | 0 | 1 |
+| fugu-core-plugin | 67 | 397 | 396 | 0 | 0 | 1 |
 | fugu-minion-bridge | 26 | 179 | 179 | 0 | 0 | 0 |
-| fugu-life | 61 | 520 | 519 | 0 | 0 | 1 |
-| fugu-command-hub | 14 | 85 | 85 | 0 | 0 | 0 |
-| **合計** | **238** | **1710** | **1708** | **0** | **0** | **2** |
+| fugu-life | 62 | 521 | 520 | 0 | 0 | 1 |
+| fugu-command-hub | 15 | 88 | 88 | 0 | 0 | 0 |
+| **合計** | **246** | **1729** | **1727** | **0** | **0** | **2** |
 
-- スキップ 2 件（未実行・PASS に含めない。いずれも既存の環境依存で B-302 未変更モジュール）:
-  - `fugu-core-plugin :: dev.fugu.paper.claim.PlayerdataPathsTest#liveWorldFolderUsesModernLayoutWhenPresent()`
-  - `fugu-life :: dev.fugu.life.mastery.LifeBossProcessedItemsTest#verificationFactoryItemsClassifyConsistentlyWhenServerAvailable()`
-- 前回までのテストログ（`...-unit-tests-rerun.log` / `...-rerun2.log`）は修正途中の履歴。最終証跡は上記。
+（統合前の最終履歴: `423c2e41`/`bffb17f6` 時点で 1710 件・失敗 0。統合で main 側テスト +19 件。）
 
 ## 3. 独立パトロール（Read-Only・新規セッション・4 体混成）
 
@@ -43,93 +44,116 @@
 | 初回 | NO-GO P1=1 | NO-GO P1=2 | NO-GO P0=2/P1=9 | NO-GO P1=2 |
 | 再 (rerun) | **GO 可** P1=0 | NO-GO P1=2 | NO-GO P1=4 | **GO 可** P1=0 |
 | 再々 (rerun2) | （変更なし） | **GO 可** P1=0 | **GO 可** P1=0 | **GO 可** P1=0 |
+| L4 修正追補 | — | — | — | **GO 可**（`7eac9eeb` の `waitFor` 修正） |
 
-- 最終判定: **4 体すべて GO 可（P0=0 / P1=0）**。
-- 記録: [A-rerun](2026-12-20-B-302-impl-patrol-A-rerun.md) / [B-rerun2](2026-12-20-B-302-impl-patrol-B-rerun2.md) / [C-rerun2](2026-12-20-B-302-impl-patrol-C-rerun2.md) / [D-rerun2](2026-12-20-B-302-impl-patrol-D-rerun2.md)（初回・途中結果は同ディレクトリの各 patrol 記録）。
-- 主な解消事項: Companion 互換判定の期待版照合・`executeRewardGuarded`＋`restoreLedgerBaseline` 内 TX 照合・lookup 例外封じ込め・PRE_GRANT 拒否後も一般郵便継続／FailClosedEconomy の初期化前常時登録＋耐久監査・STOP_UNRESOLVED 課金証明分岐・reload ゲート・不変項目証跡／owner 全個体 BASELINE・NO_GRANT 孤児の実在＋高水位検証・受領前復元ゲート／受領証明の operationId・payloadSha・itemSha・proofStage 厳密照合・Core/Life/Ax 正本間復元世代照合。
-- L4 シナリオ修正 `7eac9eeb`（`ctx.log.waitFor` は `match[0]` のみ返すため行全体 regex へ）は隔離実行で判明した不具合の修正。専用の独立確認（Savant・Read-Only）は **GO 可（P0=0 / P1=0、P3 はコメント是正・証跡添付で対応）** — [D-followup](2026-12-20-B-302-impl-patrol-D-followup.md)。
+- 記録: [A-rerun](2026-12-20-B-302-impl-patrol-A-rerun.md) / [B-rerun2](2026-12-20-B-302-impl-patrol-B-rerun2.md) / [C-rerun2](2026-12-20-B-302-impl-patrol-C-rerun2.md) / [D-rerun2](2026-12-20-B-302-impl-patrol-D-rerun2.md) / [D-followup](2026-12-20-B-302-impl-patrol-D-followup.md)。
+- 上記は初期実装の合格判定。その後の変更（実機検証で判明した `AxMinionPlatform` 2 件の修正・検証シナリオ/ハーネス・main 統合の競合解消）は §3.1 の追加独立パトロールで確認。
 
-## 4. 隔離検証（slot-2・合成環境・承認範囲内）
+### 3.1 実機検証・統合後の追加独立パトロール
 
-環境: `slot-2`（`%LOCALAPPDATA%\fugu-verify\slot-2`、Paper 26.2-87、port 1124 / RCON 25576）。`slot-1`・本番・`pins.json` は不接触。
+- **コード・統合・テスト証跡担当（Ember・Read-Only）: GO 可（P0/P1/P2=0 / P3=3）**
+  - Production 修正 2 件はフェイルクローズ維持・セキュリティ弱化なし（`verifyPinnedJar` は CodeSource JAR SHA ピン→JAR エントリ→定義ローダのクラスリソース一致の順序不変、JOIN は PreparedStatement の数値バインドのみで `rowMismatch`/読戻し/リカバリとも一貫）。
+  - main 統合 `d2157980`: `LifeActivityService` 競合解消は双方保持で意味的に正しく、自動マージ 7 ファイルも双方の変更保持を差分で確認（対応テスト 4 本 PASS）。テスト限定追加 4 ファイル以外に想定外の production 変更なし。単体証跡 1729/1727/2skip とログ整合。
+  - P3（任意）: ①`axminions_types` 行欠落時は INNER JOIN により行不在扱い（影響は安全側）②`recordAttributedActivity` CONFIRMED では `markGuideLifeStep` を呼ばない（B-287 仕様意図の確認のみ）③DB 職名の大文字混在時は不一致で隔離（安全側、実機 lumber 一致）。
+- **証跡・記録担当（SubQ Savant・Read-Only）: 検証内容 GO（P0=0）。指摘は記録是正・証跡追加で反映済み**
+  - P1-1 §3.1 未記入 → 本節追記で解消。P1-2 main 未統合・STATUS 未更新を完了扱いしていた → §7 を事実（feat への main 取り込み済み・main ff/STATUS 更新は次工程）に修正し、実施後に §7.1 へ追記。
+  - P2: 失敗試行と修正履歴を §4.5 に明記 / skip 2 件目の区分を §2 で「今回観測・未検証」に修正 / slot 復元検証証跡（`slot3-restore-verification.txt`・`slot3-prebackup-manifest.sha256.txt`・`slot2-restore-verification.txt`）を追加。
+  - 数値・SHA・件数・保護境界（人 OP 名・秘密・他プレイヤー値の混入なし）の整合を確認。
 
-### 4.1 事前バックアップと復元
+## 4. 隔離検証
 
-- 事前スナップショット: `%LOCALAPPDATA%\fugu-verify\b302-backups\slot-2-20261220-081852`（`plugins/`・`config/`・ルート設定 5 ファイル、**426 ファイル**）
-- 事前ツリー SHA-256: `2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5`
-- 復元後ツリー SHA-256: `2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5`（**一致**）。移行が作成した `slot-2\fugu-backups` も削除。
-- 検証終了後の coord 状態: `slot-2`/`slot-3` ともリース・予約なし（leases=0 / reservations=0）。
+### 4.1 slot-2（回帰・移行・Stage 失敗）— 2026-12-20 08:20〜08:45 JST
 
-### 4.2 配備（`-Stage` 不成立と個別配備）
+- 環境: `slot-2`（Paper 26.2-87、port 1124 / RCON 25576）。事前スナップショット 426 ファイル・ツリー SHA `2ac4d4c4…` → 終了時復元で同 SHA 一致、リース・予約解放済み。
+- `live-test.ps1 -Stage` は main 側 manifest ドリフト **`FAIL LOCAL_HASH fugu-core-plugin: expected b0d4b293… got 9b799316…`** で **target untouched** 中止（[live-test-b302-stage-attempt.log](2026-12-20-B-302-evidence/live-test-b302-stage-attempt.log)）。代替として B-302 変更 4 モジュール JAR（FuguCore `9b799316…` / FuguMinionBridge `71acc939…` / FuguCommandHub `b565280c…` / FuguLife `c2313ff2…`）を個別配備。
+- AxMinions 移行スクリプト: slot-2 の独自版 `messages.yml` により初回 `B302_UNEXPECTED_STATE … sha-is-custom (no files written)` で fail-closed 拒否 → 退避後に generation 1 適用、2 回目冪等。4 回起動後も `config.yml` `ea1adf42…`・`messages.yml` `c5a12fad…` 不変（V-04 再起動不変性）。`interval-minutes` をテスト時のみ 10→5 に更新し復元。
+- 隔離ライブ（2-Bot・`-NoShots`）:
 
-- `live-test.ps1 -Stage` を実行 → stage preflight が **`FAIL LOCAL_HASH fugu-core-plugin: expected b0d4b293… got 9b799316…`** で中止。**target untouched**、coord リースは解放済み（[live-test-b302-stage-attempt.log](2026-12-20-B-302-evidence/live-test-b302-stage-attempt.log)）。
-  - 原因: `distribution/manifests/platform-s0-s3.json` の `fugu-core-plugin` 期待ハッシュが B-279 時点の FuguCore ビルド由来。B-302 は L0 で Core を変更するため再ビルドでハッシュが変わる（B-295 でも未変更モジュールで同種の main 側ドリフトを観測済み）。manifest 更新は統合・本番配備側（別承認）の作業。
-- 代替として B-302 変更 4 モジュールを個別配備し、stage S5-4 と同一手順で AxMinions 移行を適用（対象は隔離 slot-2 のみ）:
-  - `plugins/FuguCore.jar` 18,531,697 B `9b7993168c6b9c0e3de204035e94bb16860cde17770740ad10cd111b9de1f66a`
-  - `plugins/FuguMinionBridge.jar` 307,852 B `71acc9393ea77808c0cd7b9607143fbfad50f899c308f10fa001ee0ff677eaf0`
-  - `plugins/FuguCommandHub.jar` 177,985 B `b565280ca6fd40896417361ce31cad4f3340a33c2ac6bebe74b7213c3e635057`
-  - `plugins/FuguLife.jar` 712,826 B `c2313ff25dfd06db7d5b414fc86a1ece6bf6222e26f9b02b512d0381bcb558e4`
-- AxMinions 移行スクリプト（`apply-axminions-minion-config.ps1 -Target slot-2`）:
-  - 初回は **`REFUSAL: B302_UNEXPECTED_STATE B302-MESSAGES-JA messages.yml … sha-is-custom (no files written)`** で fail-closed 停止。slot-2 の既存 `messages.yml` は独自版で、原本 SHA とも日本語シード SHA とも一致しないため。**書込みなし**を確認。
-  - 隔離検証のため独自 `messages.yml` を退避（備考: 退避コピーはバックアップ側に保持）し、欠落状態から再実行 → **generation 1 で適用成功**（7 職 yml・`config.yml`・`messages.yml`）。2 回目は **`already applied (all cases new-state); no files changed`（冪等）**。
-  - 適用後 SHA: `AxMinions/config.yml` 4,303 B `ea1adf42bdd99973292d2850312ad16eac244836170c7e2593799163d58db3ee` / `AxMinions/messages.yml` 3,747 B `c5a12fad0ae46e031173b1eea7837e2f5ba78b141342f7016402895b8352e925`
-  - 4 回のサーバー起動後も両ファイルの SHA は不変（V-04 の再起動不変性を確認）。`seller.yml` は AxMinions により再展開されるが FuguJobsBridge の deny が有効（後述 seller 拒否 PASS）。
-  - コマンド出力・SHA の記録: [slot2-axminions-migration-notes.txt](2026-12-20-B-302-evidence/slot2-axminions-migration-notes.txt)、事前 426 ファイル SHA 一覧: [slot2-prebackup-manifest.sha256.txt](2026-12-20-B-302-evidence/slot2-prebackup-manifest.sha256.txt)。
-- `plugins/FuguMinionBridge/config.yml` は既存スロット値 `interval-minutes: 10` のまま自動書換わらないことを確認。計画 §3-E に従い隔離テスト時のみ `5` へ更新（`276e6b3d…` → `00af2b4e…`）。テスト後にスナップショットから復元。
-- 移行自己テスト（実装時）: `test-axminions-migration.ps1` **30 件 PASS** — [2026-12-20-B-302-migration-selftest.txt](2026-12-20-B-302-migration-selftest.txt)。
-
-### 4.3 ライブテスト結果（2-Bot・Mineflayer・`-NoShots`）
-
-| # | シナリオ | 開始(JST) | 結果 | steps | errors (既知のみ) | fuguVia | configByteMatch | lease |
+| # | シナリオ | 開始(JST) | 結果 | steps | errors(既知のみ) | fuguVia | configByteMatch | lease |
 |---|---|---|---|---|---|---|---|---|
-| 0 | b302-minion-overhaul（初回・不成立） | 08:30:08 | FAIL | 1 | — | — | true | `lease-b70fc9640ecd` 解放済 |
-| 1 | **b302-minion-overhaul** | 08:31:38 | **PASS** | 7 | 1 | 0 | true | `lease-dada5b295935` |
-| 2 | **b302-minion-overhaul** | 08:33:04 | **PASS** | 7 | 1 | 0 | true | `lease-ba9a95b8dc53` |
-| 3 | **minion-autosell**（既存回帰） | 08:34:30 | **PASS** | 6 | 1 | 0 | true | `lease-49dc50f41082` |
-| 4 | **minion-autosell**（既存回帰） | 08:35:31 | **PASS** | 6 | 1 | 0 | true | `lease-fd2c1584a2e2` |
+| 1 | b302-minion-overhaul | 08:31:38 | **PASS** | 7 | 1 | 0 | true | `lease-dada5b295935` |
+| 2 | b302-minion-overhaul | 08:33:04 | **PASS** | 7 | 1 | 0 | true | `lease-ba9a95b8dc53` |
+| 3 | minion-autosell | 08:34:30 | **PASS** | 6 | 1 | 0 | true | `lease-49dc50f41082` |
+| 4 | minion-autosell | 08:35:31 | **PASS** | 6 | 1 | 0 | true | `lease-fd2c1584a2e2` |
 
-- 初回不成立の原因: L4 シナリオが `ctx.log.waitFor` の戻り値（マッチ部分のみ）を全文と誤認して `intervalMinutes` を取得できず（`got: FuguMinionBridge enabled`）。シナリオを `7eac9eeb` で修正し、構成を `interval-minutes: 5` に更新後に再実行して 2 回連続 PASS。
-- 各 PASS の errors=1 は verify 専用の既知ログ `[FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret` のみ（`fuguOrViaErrorCount=0`）。
-- b302 シナリオの確認項目（全 PASS）: `FuguMinionBridge enabled intervalMinutes=5 capCoins=0`、plugins 一覧、`/minionsell status` 既定オフ、`on`→`off` 切替、`/axminions give fugubot1 seller 1` 拒否（`disabled`）、`minionsell run` で売却なし、未知サブコマンドで旧使い方 `[on|off|status|run]` 維持・オフ継続。
-- サーバーログ（最終起動）: `FuguMinionBridge enabled intervalMinutes=5 capCoins=0` → `AxMinions money schedule verified`、`FuguLife` 有効化。失敗・例外なし（既知 1 件を除く）。
-- 起動後生成物: `plugins/FuguMinionBridge/restore-generation.json`（`generationId`・`axBackupGenerationId`・`format=b302-restore-generation-v1`）、`generation-pins.json`（seq 4・prevHash/thisHash/payloadHash・Core gen 1/minOps 377/checkpoint・Life seq 0/watermark/parents 0）を証跡へスナップショット保存。既定 OFF のため新規発行・消費・XP 付与は未実行。
-- 証跡（[2026-12-20-B-302-evidence/](2026-12-20-B-302-evidence/)）:
-  - `b302-minion-overhaul-run1.json` / `run2.json`、`minion-autosell-run1.json` / `run2.json`
-  - `live-test-b302-run1.log` / `run2.log`、`live-test-minion-autosell-run1.log` / `run2.log`
-  - `live-test-b302-run1-attempt1.log`（初回不成立）、`live-test-b302-stage-attempt.log`
-  - `slot2-lastboot-relevant-log.txt`、`slot2-postrun-generation-pins.json`、`slot2-postrun-restore-generation.json`
+  - errors=1 は既知の verify 専用 `[FuguProposalBridge] … DEVELOPMENT shared secret` のみ。初回不成立（L4 `waitFor` 戻り値仕様の誤認）は `7eac9eeb` で修正し 2 回連続 PASS。
+  - 証跡: [2026-12-20-B-302-evidence/](2026-12-20-B-302-evidence/) の `b302-minion-overhaul-run1/2.json`・`minion-autosell-run1/2.json`・各 `.log`・`live-test-b302-run1-attempt1.log`・`slot2-*`、`docs/audits/2026-12-20-B-302-verification` 初版コミット履歴。
+  - 起動後生成物: `restore-generation.json`（`generationId`/`axBackupGenerationId`）・`generation-pins.json`（coreGen 1 / coreMinOps 377 / checkpoint 等）を確認。
 
-### 4.4 coord 予約・リース
+### 4.2 slot-3（残検証: 設定・XP・実クライアント）— 2026-12-20 09:39〜11:30 JST
 
-- 予約: `res-1013fef25625`（slot-2・45 分）→ `res-ff46bbf26d8f`（slot-2・60 分）。各 live-test は `-Target slot-2 -Owner ses_d700898dcffe3XdyhsvHUArn4E` でリース取得・終了時解放。
-- 最終状態: slot-2/slot-3 ともリース・予約なし。`slot-1` 未使用。
+- 環境: `slot-3`（Paper 26.2-87、port 1125 / RCON 25577）。予約 `res-36b246cd9453`。事前スナップショット `%LOCALAPPDATA%\fugu-verify\b302-backups\slot-3-20261220-093926`（**806 ファイル**、ツリー SHA `9f66bc9f9099037dde5ff9e170a493f813c5a517db6b568c822f3e2f8bc95750`）。
+- 配備 JAR（個別）: FuguCore `9b799316…` / FuguCommandHub `b565280c…` / FuguLife `c2313ff2…` / FuguMinionBridge は修正のたびに更新（最終 `fd0db65f…`）。AxMinions 移行は slot-2 と同じく独自 `messages.yml` を退避後 generation 1 適用（冪等確認、`config.yml` `ea1adf42…`・`messages.yml` `c5a12fad…`）、`place-permissions: false`・`hooks.economy: custom` を確認。
+- **復元**: 全検証終了後、snapshot から `plugins/`・`config/`・ルート設定を復元（`fugu-backups`・`fugu-restore-anchor` を除去）。**806 ファイル・ツリー SHA `9f66bc9f…` 一致**。slot-3 リースなし・予約なしを確認。
 
-## 5. 未実施・未検証（別承認または実クライアント環境が必要）
+### 4.3 V-01/V-04 フィクスチャ・配置権限（非 OP 配置）
 
-以下は本記録では「検証済み」としない（単体テストの範囲は §2 のとおり PASS）:
+- `live-test.ps1 -Scenario b302-fixture-lumber`（非 OP の fugubot1・OP コマンド未送信）: RCON 付与の lumber ミニオンを (10030,150,10000) に設置成功（AxMinions 1.0.20 は **armor_stand エンティティ**を生成、ブロックは air）。→ **`place-permissions: false` の実機有効性を確認（V-04）**。ライブ PASS（steps=3・fuguVia=0）。証跡: [b302-fixture-lumber-run1.json](2026-12-20-B-302-evidence/b302-fixture-lumber-run1.json)。
+- AxMinions DB 実測: 行 id=17 / type=lumber / level=1 / actions=0 / location_id=20 / (10030,150,10000) / owner=fugubot1。再起動後も同 id が生存し probe が読取り。後続の V-02 で reset→再設置により新 id=19 が採番され（`id` 保持・再設置で新 id）、DB 読戻しとフィールド一致を確認（**V-01**）。
+- AxMinions `config.yml`/`messages.yml` の SHA は複数回の起動後も移行直後と不変（V-04 再起動不変性）。`seller` は give 拒否・ミニオン一覧から除外・選択肢 7 種に不含を確認。
 
-- **実クライアント検証（V-14）**: Companion `/menu` パネル表示・受取・育成・トークン・権限・非対応案内、スクリーンショット、Visual QA — **未実施（別承認）**。`fugu-companion-fabric:compileClientBotJava` は PASS。
-- **V-02（ネイティブ停止の実決定点到達）**: 実クライアントからのネイティブ GUI クリック・reload・再起動×2・money=0 改変下での残高/統計/レベル不変の実測と `fail-closed-economy-audit.jsonl` の実決定点到達記録 — **未実施（実クライアント・別承認）**。単体・ログ上の `AxMinions money schedule verified` とフェイルクローズ登録は確認。
-- **V-05（アップグレード徴収〜適用の隔離実機）**: 配置ミニオン・実課金・DB 読戻し・停止競合。**未実施**（単体テスト群のみ PASS）。
-- **V-01/V-03/V-06/V-07/V-08/V-09/V-10/V-11/V-15 の隔離実機**: 配置ミニオン・チェストリンク・Life DB フィクスチャ・固定時計・部分復元基盤を要する実機ケースは**未実施**（該当する契約・境界・否定ケースは単体テストで PASS）。復元世代ピンの生成と起動時整合ファイルは §4.3 で確認。
-- **V-13（5 分バッチ実配置〜リンク〜入金・XP 増分）**: 2-Bot シナリオはリンク操作（スニーククリック）と配置ミニオンを扱わないため**未実施**。既定 5 分・`intervalMinutes=5` ログ・既存 `minion-autosell` 回帰 2 回連続 PASS を確認。
-- **有効化（A/B/F・新規 UI）**: フラグ 4 種は既定 false のまま。有効化は別承認。
-- **本番配備・manifest 更新・統合・CLOSED・STATUS/NEXT-CONTEXT 更新**: 別承認。`platform-s0-s3.json` の `fugu-core-plugin` ハッシュは統合後の FuguCore 再ビルドに合わせて更新が必要（§4.2）。
+### 4.4 V-06/V-13 生活職 XP 隔離ライブ
 
-## 6. 残課題（P2/P3・非ブロッキング・記録）
+- 準備: 設置済み lumber ミニオン行（id=17）の `tool` CLOB を既存 lumber 行から複製し actions=0 にリセット。overhaul 4 フラグ有効、FuguLife 導入。
+- `live-test.ps1 -Scenario b302-life-xp-live`: 原木 144 本をミニオン周囲（距離 1〜3 のリング）に配置しプローブ 2 周期を待機。**PASS**（steps=4・fuguVia=0・errors=1 は既知のみ）。
+- 実測（Life DB 受理行・探索は fugubot1 UUID 限定）: `source_id=fugu_minions` / `action_key=minion_action_lumber` / `job_id=1`（HARVESTER_CHEF）/ `count=144` / `day_key=2026-12-20` / `parent_status=ACTIVE` / `JOB_XP` `reserved_gained_xp=72`・claim 成立 / `life_job_progress` `total_xp=72`。144 base アクションに対しサブ職 50% の既存 `xpBps` が 1 回適用された値（メイン +20%/サブ 50%・日次上限 500 base・collector なしは単体テストで網羅）。初回観測は BASELINE で遡及付与なし（2 回目プローブで増分のみ受理）。プローブは 5 分間隔（V-13 の XP 増分側を確認）。
+- 証跡: [b302-life-xp-live-run1.json](2026-12-20-B-302-evidence/b302-life-xp-live-run1.json)・[live-test-life-xp-run1.log](2026-12-20-B-302-evidence/live-test-life-xp-run1.log)。
 
-- **P2（パトロール C）**: `closeGateAndAwait` は main スレッドで無制限ロック待ちするため、apply 飛行中（JDBC 10s＋fsync）の `/axminions reload` で main が最長 ~10s 停止し得る（デッドロックなし・apply 側は non-blocking enqueue）。V-05 実測時に所要時間を証跡化する。
-- **P2（パトロール B）**: XP 予約の `releaseReservation` は内部メソッド（`tryReleaseLifeXpReservation` → `releaseReservationAsync`、既存 executor・タイムアウト照会）まで実装したが、プレイヤー/コンソールからの呼出し配線はなく、`MINION-OPERATIONS.md` に「新規コマンドなし・配線なし」と明記した。HELD 滞留は凍結継続で fail-closed（自動解除なし）。
-- **P2（パトロール B）**: GRANT 孤児解決には NO_GRANT 側にある `headSeq >= anchorHead` の高水位ガードがない（状態証明＋同一 operationId 冪等・runEpoch 再 BASELINE で過剰付与には至らない）。
-- **P3（パトロール D）**: `milestone-deliver:<rewardKey>` の PENDING 孤児に自動解決経路がない（確定失敗・保存後クラッシュ時、fail-closed で権利保持）。
-- **P3（パトロール D）**: 契約追補 §3.7 の `life-xp/*.json`・`life-xp-state.txt` 表記は実装（単一 `life-xp-journal.jsonl`）と不整合。L3 docs・`INFRASTRUCTURE-MASTER-PLAN.md` は実装名で記載済み。
-- **P3（パトロール D/C）**: `fail-closed-economy-audit.jsonl.1`（1MB ローテーション生成物）が stage managed patterns 外。監査ログのみで権限・課金判断に影響なし。
-- **P3（パトロール A）**: Companion 互換期待版集合 `{"1","0.1.6-S9"}` がハードコード。Companion mod 版更新時（例: 並行 B-277 系の `0.1.7-S9` 統合時）に同期更新が必要。
-- **P3（パトロール C/B 他）**: `EarlyEconomyGuardTest` の順序テストは模擬 boolean、クラッシュ証跡テストの自己参照、コンソール `/axminions reload` 非検知（watchdog 補助）、NO_GRANT 孤児の digest 再計算未実施、`receiptMatches` の各項目不一致専用テスト不足、`anchorPending` 先行化によるジャーナル失敗時 PENDING 孤児（次回同一 op 再試行可）等。詳細は各 patrol 記録参照。
-- **実装上の発見（隔離検証時）**: 既存スロットの AxMinions `messages.yml` が独自版の場合、移行スクリプトは `B302_UNEXPECTED_STATE` で無変更中止する（フェイルクローズどおり）。本番・他スロットで適用する際は事前に `messages.yml` の状態確認と運用判断が必要。
-- **実装上の発見（隔離検証時）**: 既存 `FuguMinionBridge/config.yml` は `interval-minutes` が旧値のまま（自動書換なし）。検証時は 5 へ更新し復元した。本番反映時は手動差分適用（別承認）。
+### 4.5 実クライアント検証（Fabric Companion・実 OpenGL・`real-client-test.ps1`）
 
-## 7. 判定
+いずれも slot-3・2-Bot ではない実 Minecraft 26.2 クライアント（`runClientBot`）。
 
-- 実装・単体テスト（1710 件・失敗 0）・独立パトロール 4 体（P0=0 / P1=0）・隔離回帰ライブ（`b302-minion-overhaul` 2 回連続 PASS、`minion-autosell` 2 回連続 PASS）・slot-2 復元一致まで完了。
-- **B-302 の隔離検証範囲は完了**。ただし A/B/F・新規 UI の有効化、実クライアント検証、本番配備、統合、CLOSED は §5 の未実施項目と別承認のため、計画書は CLOSED としない。
+| # | シナリオ | 実行(JST) | 結果 | スクショ | reportPass | fuguErrors | 備考 |
+|---|---|---|---|---|---|---|---|
+| 1 | minion-overhaul-ui（既定 OFF） | 10:02:04 | **PASS** | 2 | True | 0 | レガシー形状・偽トークン拒否 |
+| 2 | minion-overhaul-ui（既定 OFF） | 10:03:51 | **PASS** | 2 | True | 0 | 2 回連続 |
+| 3 | minion-overhaul-enabled-ui | 11:09:28 | **PASS** | 6 | True | 0 | 有効化 UI・選択・強化・既存クレーム状態・権限ゲート |
+| 4 | minion-overhaul-enabled-ui | 11:15:05 | **PASS** | 6 | True | 0 | 2 回連続 |
+| 5 | minion-overhaul-native-stop | 11:23:00 | **PASS** | 3 | True | 0 | V-02 ネイティブ GUI クリック・reload 後再クリック |
+| 6 | minion-overhaul-native-stop | 11:23:56 | **PASS** | 3 | True | 0 | 2 回連続（再起動×2） |
+
+- **既定 OFF（#1-2）**: レガシーメトリクス（買取レート含む）・単一セクション・トークン操作 0・`実行間隔 5分ごと`・偽トークンで「新規操作は現在無効です」。証跡: `real-client-default-off-run1/2`（summary/report/PNG）、`real-client-default-off-run1/2.log`・`real-client-default-off-batch.log`。
+- **有効化 UI（#3-4）**: オーバーホールパネル（受取待ち/自分のミニオン/詳細・強化/マイルストーン、`Lumberjack` 行）、`sl_` 選択→`up_` 確認→`確定: 強化を実行`→「強化を受け付けました」。実際に Core 台帳で `minion-upgrade-<intentId>` が COMMITTED となり **APPLIED_VERIFIED**（apply-evidence `reflected:true`、DB Lv1→2 読戻し）。最終 PASS 2 回で HUD 残高が各 `1,000.00 ふぐコイン` 減少（台帳も既知ベースラインから計 4 回の適用で `-400,000 minor`、うち最終ペア `-200,000 minor`）。マイルストーンはクレーム操作フロー（7 種選択→Miner 選択→チャット「郵便に届いています」）を実機確認し、Core `minion-milestone-v1-<uuid>-1` COMMITTED・`minion_reward` AVAILABLE、milestone 記録 `ISSUED`（type=miner）。権限ステップは `fugu.minion.sell false`＋deop 後の `/menu` 再オープンで `minionsell` 非表示（Core Hub `HubGui.visible` の permission gating）を確認。証跡: `real-client-enabled-run1/2`、`real-client-enabled-claim-flow-attempt/`（クレーム実機スクショ 05/06）、`slot3-core-post-enabled.json`、`slot3-ledgers/`。
+- **ネイティブ停止 V-02（#5-6）**: 最悪構成（AxMinions `config.yml` に `gui.items.upgrade slot:15` を再追加、`minions/miner.yml` の Lv2 `requirements.money=0`・`actions=0`、overhaul フラグ false）で、実クライアントが設置→ネイティブ 27 スロット GUI を entity interact で開き、スロット 15 の「ミニオン強化」（Lv1→Lv2、お金 0.0$、破壊ブロック 0.0）を 3 回クリック→`/axminions reload`→再クリック。毎回の失敗メッセージは日本語（「アクション数が足りないか、お金が足りないため強化できません！」）。`fail-closed-economy-audit.jsonl` に **各起動 4 件・計 8 件の `getBalance` 呼出し（すべて player=fugubot1, returned=-1.0）** = 実決定点到達。DB 行 id=19 は type=miner / level=1 / actions=0 のまま、Core 残高 79,593,084 minor 不変、Core operations 件数 241 不変。証跡: `real-client-native-stop-run1/2`、`slot3-fail-closed-economy-audit.jsonl`、`slot3-core-post-native.json`、`slot3-axdb-post-native.txt`、`slot3-pre-native-baseline.json`。
+- **失敗試行と修正履歴（透明性のため記録）**: 有効化 UI は ①`real-client-enabled-attempt1-run1/2`（`real-client-enabled-attempt1-run*` として保存）: 確認ノーティスの照合空白で失敗（シナリオ修正 `a36a9c36`）→ ②実機 JAR 検証が `AxMinions JAR verification failed` で拒否（`9de0d4bc`）→ ③DB 職名 `db type mismatch`（`1b44e639`）→ ④権限拒否ビューが返らない（Core Hub の permission gating 実挙動に合わせ `0ec6fb8b` で `/menu` 再オープン非表示検証へ変更）→ ⑤最終 2 回連続 PASS（`real-client-enabled-run1/2`）。うち ①の失敗 report/スクショと ④直前のクレーム操作フロー（01〜06 PASS・`real-client-enabled-claim-flow-attempt/`）は証跡保存済み。②③の途中試行は `FAILED_PRECHECK` intent 2 件として台帳に残る（`slot3-ledgers/upgrades/`）。
+- **復元検証の証跡**: ツリー SHA は「ソート済み `relpath|bytes|sha256(file)` 行を LF 連結し UTF-8 バイト列を SHA-256」方式。`slot3-restore-verification.txt`（806 行・差分 0・現物再計測一致）、`slot3-prebackup-manifest.sha256.txt`、`slot2-restore-verification.txt`・`slot2-prebackup-manifest.sha256.txt`（426 行）を保存。MANIFEST ファイル自身の SHA はツリー SHA と別（設計どおり）。
+- **Visual QA（画像入力 `gemini-4-neon-high`・Read-Only）**: 既定 OFF **PASS（注記あり）** [visual-qa-default-off.md](2026-12-20-B-302-evidence/visual-qa-default-off.md) / 有効化 **PASS（注記あり）** [visual-qa-enabled.md](2026-12-20-B-302-evidence/visual-qa-enabled.md) / ネイティブ停止 **PASS（注記あり）** [visual-qa-native-stop.md](2026-12-20-B-302-evidence/visual-qa-native-stop.md)。
+
+### 4.6 実機検証で判明した不具合と修正（証跡駆動）
+
+1. **L4 `waitFor` 戻り値誤認**（`b302-minion-overhaul.mjs`）: `ctx.log.waitFor` は `match[0]` のみ返すため行全体 regex に修正（`7eac9eeb`）。
+2. **AxMinions JAR 検証のクラスリソース取得**（`AxMinionPlatform.verifyPinnedJar`）: FuguMinionBridge 側クラスローダの `getResourceAsStream` は Paper のプラグイン分離で null を返し、正規 JAR でも `jarOk=false` → A が常に precheck 拒否。`pluginClass.getResourceAsStream("/" + PLUGIN_CLASS_RESOURCE)`（AxMinions 自身の定義ローダ）へ修正（`9de0d4bc`）。
+3. **DB 職名取得**（`AxMinionPlatform.ReflectDbPort.selectByLocationId`）: `axminions_minions.type_id`（TINYINT 数値 5 等）をそのまま返しており `rowMismatch` が常に `db type mismatch`。`axminions_types` と JOIN し `t.name AS type_id` を返すよう修正（`1b44e639`）。修正後、実機で `APPLIED_VERIFIED` と台帳徴収を確認。
+4. **権限検証手順（テスト側）**: OP 中は LP 明示 false でも `hasPermission` が true のため、シナリオで `set false`→`deop` 後、Core Hub は permission のないパネル要求を無応答 return する実挙動に合わせて `/menu` 再オープンで `minionsell` 非表示を確認する方式に修正（`0ec6fb8b`、harness prep で LP unset）。L4 確認ノーティスの照合空白も修正（`a36a9c36`）。
+5. これらにより独立パトロール時点の 4 体 GO に加え、`AxMinionPlatform` 2 件の修正・統合競合解消を §3.1 の追加独立パトロールで再確認。
+
+## 5. 未実施・制約（本記録で「検証済み」としないもの）
+
+- **本番配備・`26.2 - コピー`・`pins.json`・本番 DB・本番有効化**: 別承認・未実施。`distribution/manifests/platform-s0-s3.json` の FuguCore ハッシュは main 統合後の再ビルドに合わせた更新が別途必要（`-Stage` の既知 manifest ドリフト、B-295 と同種）。
+- **V-11 実ロード照合の負（誤 JAR）**: 個別配備 JAR の SHA とサーバーログのプラグイン版は確認。正規の stage パイプラインは manifest ドリフトで未実行のため、誤 JAR ロード時の A/B/F OFF の実機確認は未実施（`verifyPinnedJar` の fail-closed は単体・実機の正規 JAR 経路で確認）。
+- **V-03/V-08 の `/fugu claim` 実引渡し**: 実クライアントでマイルストーン発行（Core `minion_reward` AVAILABLE・チャット通知・GUI 種別選択）と権限ゲートを確認。一般郵便の実受取実行（`/fugu claim` で該当品がインベントリに入るまで）は実クライアント自動化では未実施で、claim guard（対応 Companion・権限・PDC・二重防止）は単体テストで PASS。
+- **V-14 の「非対応案内」**: 非対応 Companion/未接続時の案内表示は単体テスト（パネル provider の未検証分岐）で確認。実クライアントは常に正規 Companion 接続のため実機スクリーンショットは無し。
+- **V-13 の既存自動売却 5 分バッチ実入金**: 2-Bot シナリオはチェストリンク（スニーククリック）と実配置売却を扱わないため、既存回帰 `minion-autosell` 2 回連続 PASS と単体テストで確認。XP 増分（5 分プローブ 2 周期）は §4.4 で実測。5 分間隔既定・`intervalMinutes=5` はログで確認。
+- **V-10/V-15 のマルチストア巻戻しドリル**: 起動時 `restore-generation.json`/`generation-pins.json` 生成、JAR/台帳/設定の事前バックアップ→SHA 一致復元（slot-2/slot-3）、世代不一致・欠落・旧接頭辞・同件数別内容・部分復元の否定は単体テストで網羅。実機での複数正本を意図的に食い違わせる巻戻しドリルは未実施。
+- **Visual QA の注記**: 有効化パネルはスクロール領域の下部セクションが初期スクリーンショットに写らないため、その内容はシナリオの Hub パネル API ビュー assert（`report.json`）で確認。クレーム通知チャットは `/menu` 全画面の背後で画像未確認（チャット API で受信 assert）。ネイティブ停止の DB/監査/残高は画像外（別 JSON 証跡）。
+- **UI UX 所見（P3・将来改善候補）**: 強化確認ノーティスに金額・対象名が無く、金額行がスクロール外のため確認時に金額が見えない。パネル見出し「ミニオン自動売却」・副題末尾省略。選択済みでも「選択」ボタンが並ぶ。AxMinions ネイティブの通貨記号 `$` と HUD `¥` の混在。
+
+## 6. 残課題（P2/P3・非ブロッキング）
+
+- **P2（パトロール C）**: `closeGateAndAwait` は main スレッドで無制限ロック待ちするため、apply 飛行中（JDBC 10s＋fsync）の `/axminions reload` で main が最長 ~10s 停止し得る（デッドロックなし・apply 側 non-blocking enqueue）。V-02 の reload 実測は成功（短時間）。
+- **P2（パトロール B）**: XP 予約の `releaseReservation` は内部メソッドまで（外部コマンド配線なし、`MINION-OPERATIONS.md` に明記）。HELD 滞留は凍結継続で fail-closed。
+- **P2（パトロール B）**: GRANT 孤児解決に NO_GRANT 側にある高水位ガードがない（過剰付与には至らない）。
+- **P3（パトロール D）**: `milestone-deliver:<rewardKey>` PENDING 孤児の自動解決経路なし。契約追補 §3.7 の旧ファイル名表記。ローテーション `fail-closed-economy-audit.jsonl.1` が stage managed patterns 外。
+- **P3（パトロール A/C）**: Companion 互換期待版集合のハードコード（mod 版更新時に同期必要）。`EarlyEconomyGuardTest` の順序テストは模擬 boolean。コンソール `/axminions reload` は補助監視のみ。NO_GRANT 孤児の digest 再計算未実施。
+- **P3（実機検証時）**: 独自 `messages.yml` を持つ既存スロットでは移行が fail-closed 中止になる運用注意。`interval-minutes` は既存 config で自動書換されない。main の `platform-s0-s3.json` FuguCore ハッシュ更新が別途必要。
+
+## 7. 統合・完了判定
+
+- **実施済み**: feat ブランチへ main を取り込み（`d2157980`、競合 1 件を双方保持で解消）、統合後 `--rerun-tasks` テスト **1729 件・PASS 1727・SKIP 2（未検証扱い）・失敗 0**。独立パトロール 4 体 GO（P0/P1=0）＋実機検証で判明した不具合修正・統合後の追加独立パトロール 2 体（§3.1: コード GO／証跡 GO 条件付き→指摘反映）。単体テスト・隔離検証（回帰/XP/実クライアント 2 回連続/ネイティブ停止 V-02/Visual QA）・証跡保存・slot 復元 SHA 一致を確認。計画書は本コミットで CLOSED 化。
+- **次工程（本コミット後に実施し、実施後 §7.1 へ追記）**: merge lease 下で main へ fast-forward 統合し、main 上で `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新、リース解放・レーン完了処理・worktree 片付け。
+- **本番配備・`pins.json`・本番有効化は別承認のまま未実施**。
+- §5 のとおり一部の細目（実 `/fugu claim` 引渡し・非対応案内の実画面・誤 JAR 負テスト・マルチストア巻戻し実機ドリル・自動売却の実チェスト入金）は単体/回帰/API 証跡での確認に留め、未実施を明記する。
+
+### 7.1 main 統合・運用更新の実施記録
+
+- （実施後に追記）
