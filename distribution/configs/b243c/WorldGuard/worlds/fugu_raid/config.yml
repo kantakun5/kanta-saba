@@ -1,0 +1,4 @@
+# Fugu B-243c-1: Disable WorldGuard region checks in dedicated Fugu boss worlds
+# so FuguRaid / FuguRpg protection and arena mechanics remain 100% authoritative.
+regions:
+    enable: false

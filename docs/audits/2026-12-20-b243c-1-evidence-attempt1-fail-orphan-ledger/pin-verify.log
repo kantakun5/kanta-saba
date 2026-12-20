@@ -1,0 +1,9 @@
+OK coreprotect CoreProtect-CE-25.0.jar size=14177875
+OK chunky Chunky-Paper-1.5.120.jar size=405400
+OK chunkyborder ChunkyBorder-Paper-1.2.87.jar size=124138
+OK axinventoryrestore AxInventoryRestore-3.19.0.jar size=4198849
+OK worldedit worldedit-bukkit-7.4.6.jar size=7870216
+OK worldguard worldguard-bukkit-7.0.19.jar size=1199021
+OK viewdistancetweaks view-distance-tweaks-2.19.1-RELEASE.jar size=496877
+OK freedomchat FreedomChat-Paper-1.7.9.jar size=9742
+PASS artifacts=8 split=B-243c-1 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-1-infra\distribution\artifacts\b243c verifyOnly=True
