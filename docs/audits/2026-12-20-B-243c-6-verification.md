@@ -111,3 +111,10 @@
 |---|---|---|---|---|---|
 | **B-2** | `opencode-go/muse-ember-1.1 (max)` | `ses_d6e144d01ffewMMyQgvPZiaF1z` | 初回 P1 解消確認・3スクリプト純粋ASCII/Parser・LP 37権限完全一致・`test-b243c4` 日本語パス耐性＆186件維持 | **PASS** | `P0=0 / P1=0 / P2=0 / P3=2`（初回 P1 完全解消確認。残余 P3 は c6 自身の subprocess 拒否テスト追加余地など非阻害の網羅性メモ2件） |
 | **D-2** | `opencode-go/subq-savant-1.4-free (max)` | `ses_d6e144d00ffej1LmWoPLTz4OoG` | 異種モデル横断：`git status`/`diff` 全量・`-WorkRoot` 抜け穴有無・保護境界・秘密/人間OP名5名スキャン | **PASS** | `P0=0 / P1=0 / P2=0 / P3=7`（`-WorkRoot` 防御抜け穴なし・保護境界違反0件・秘密/OP名テスト使用0件を確認。P3-5 の旧項目数表記 `21/21` は本記録で `23/23` へ更新済み。他 P3 は temp 配下 junction 字句判定等の非阻害メモ） |
+
+---
+
+## 7. `main` 統合・日本語リポジトリパス直接実行確認
+
+- `merge` リース `lease-e8e7e54379c4` 取得および `check-main-clean`（`clean=true`）確認のうえ、`feat/b243c-6-beta-unification`（`ae08153e`）を `main` へ `--no-ff` 統合（マージコミット **`f389fe2e`**）。
+- 統合直後に日本語パスである本番リポジトリ作業ツリー `C:\Users\12100f\Desktop\じさく` 上で直接 `test-b243c4-admin-chat-configs.ps1` および `test-b243c6-beta-unification.ps1` を実行し、それぞれ **`186/186 PASS`（`exit=0`）**・**`23/23 PASS`（`exit=0`）** を実測確認。
