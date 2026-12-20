@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.MendingOpsStoreTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:33.416Z" hostname="DESKTOP-JNV844T" time="0.137">
+  <properties/>
+  <testcase name="startedPendingOpIsQuarantinedOnNextBoot(Path)" classname="dev.fugu.enchant.MendingOpsStoreTest" time="0.116"/>
+  <testcase name="neverStartedOpConvergesToRolledBackOnShutdown(Path)" classname="dev.fugu.enchant.MendingOpsStoreTest" time="0.008"/>
+  <testcase name="reserveCommitLifecycleAndMetrics(Path)" classname="dev.fugu.enchant.MendingOpsStoreTest" time="0.012"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+]]></system-err>
+</testsuite>

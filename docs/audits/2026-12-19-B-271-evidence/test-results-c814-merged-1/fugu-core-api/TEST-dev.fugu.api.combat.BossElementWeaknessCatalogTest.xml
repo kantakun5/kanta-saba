@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.combat.BossElementWeaknessCatalogTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.760Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="弱点カタログのボスID集合と順序は残滓カタログと完全一致する()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.003"/>
+  <testcase name="parseはtrimと大小無視で解決する()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <testcase name="parseはnullと不正値を空にする()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <testcase name="弱点カタログは9件で計画2_1と順序を含めて完全一致する()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <testcase name="idはenum名()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <testcase name="検索はtrimと大小無視でnullと未知は空()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <testcase name="BossElementは6種で順序固定と日本語表示名()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.001"/>
+  <testcase name="isWeaknessの判定()" classname="dev.fugu.api.combat.BossElementWeaknessCatalogTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

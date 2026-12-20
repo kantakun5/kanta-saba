@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.CurrencyCoreChargeLookupTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:54:05.582Z" hostname="DESKTOP-JNV844T" time="0.617">
+  <properties/>
+  <testcase name="lookupWithExplicitCurrencyIdReturnsFound()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.069"/>
+  <testcase name="lookupNonFixtureCurrencySinkChargeReturnsFound()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.068"/>
+  <testcase name="lookupNonFixtureCurrencyWithWrongCurrencyReturnsPayloadMismatch()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.068"/>
+  <testcase name="lookupCommittedSinkChargeReturnsFoundSameOperationAndDoesNotRecharge()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.069"/>
+  <testcase name="lookupWithWrongCurrencyIdReturnsPayloadMismatch()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.068"/>
+  <testcase name="lookupAlteredPayloadReturnsPayloadMismatch()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.068"/>
+  <testcase name="lookupUnknownKeyReturnsNotFoundAndChangesNothing()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.069"/>
+  <testcase name="lookupInvalidInputAndClosedEngineReturnError()" classname="dev.fugu.core.CurrencyCoreChargeLookupTest" time="0.136"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

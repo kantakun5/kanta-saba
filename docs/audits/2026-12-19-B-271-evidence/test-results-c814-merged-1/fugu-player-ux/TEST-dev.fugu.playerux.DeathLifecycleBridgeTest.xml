@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.DeathLifecycleBridgeTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:56.060Z" hostname="DESKTOP-JNV844T" time="0.01">
+  <properties/>
+  <testcase name="spiNotificationContractCreatedDroppedResolvedAndNullNoOp()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.001"/>
+  <testcase name="keyItemsPrioritizeShulkerBagGachaAndCapAtFive()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.001"/>
+  <testcase name="sanitizeStripsFormattingAndControlsAndTruncatesTo32()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.0"/>
+  <testcase name="dropItemsWithUnavailableWorldResolvesNotRecovered()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.001"/>
+  <testcase name="dropItemsWithNoMaterialisedStackResolvesNotRecovered()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.0"/>
+  <testcase name="dropItemsWithExcludesNullSpawnsFromAggregates()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.001"/>
+  <testcase name="oldEscrowDroppedBeforeNewEscrowCreatedViaRealPaths()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.0"/>
+  <testcase name="enchantHighlightsUseEffectiveTrueLevels()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.001"/>
+  <testcase name="mapNavDeathLineRunsMapNavDeathCommand()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.005"/>
+  <testcase name="plainItemsAreNotKeyItems()" classname="dev.fugu.playerux.DeathLifecycleBridgeTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

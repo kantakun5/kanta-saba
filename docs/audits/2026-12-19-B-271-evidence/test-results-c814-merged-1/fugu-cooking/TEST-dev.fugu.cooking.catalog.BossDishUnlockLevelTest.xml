@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:58.656Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="unlockMatrixGateAndLevel()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="requiredLevelsForKnownAndUnknownDishes()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="bossCookXpRecordedOnceOnlyForCompletedBossDish()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.002"/>
+  <testcase name="recipeMatcherLevelOverload()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="worldIdSanitizationAndFailClosedLevel()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="requiredLevelsForRefinedResidueTokens()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="refinedStartBlockedUnlessUnlockedBossDishMatches()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="refinedResidueLevelBlockingForInput()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="chefSuggestionTargetDroppedWhenLocked()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <testcase name="visibleDishCountsByGateAndLevel()" classname="dev.fugu.cooking.catalog.BossDishUnlockLevelTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

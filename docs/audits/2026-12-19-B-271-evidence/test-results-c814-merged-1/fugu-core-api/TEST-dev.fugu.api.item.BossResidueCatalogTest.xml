@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.item.BossResidueCatalogTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.837Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="remainingTodayの上限計算()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="全9件の全項目が正本表と順序を含めて完全一致する()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.001"/>
+  <testcase name="remainingTodayは負の既付与数をクランプし上限境界を守る()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="不正なResidue生成はIllegalArgumentException()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.001"/>
+  <testcase name="bossIdとresidueIdとrefinedIdが全件ユニーク()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="全9件ハント5件レイド4件で順序固定()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="検索は正常大文字空白null未知IDに対応()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="extraGrantOnRollの境界と範囲外()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="allは不変リスト()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <testcase name="Residueコンストラクタ追加検証とdailyCap上限許容()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.001"/>
+  <testcase name="extraGrantOnRollレイド側の範囲外例外と範囲内false()" classname="dev.fugu.api.item.BossResidueCatalogTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

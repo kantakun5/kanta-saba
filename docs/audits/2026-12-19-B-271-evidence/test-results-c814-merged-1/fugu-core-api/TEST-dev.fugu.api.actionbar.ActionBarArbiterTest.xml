@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.actionbar.ActionBarArbiterTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.603Z" hostname="DESKTOP-JNV844T" time="0.056">
+  <properties/>
+  <testcase name="renewExtendsFromTimeAfterPublishWhenStillInsideOldDeadline()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.026"/>
+  <testcase name="renewExtendsDeadlineByRememberedTtlAndRejectsAtDeadlineBoundary()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="publisherReceivesSameComponentInstanceForShowAndRenew()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="ttlIsClampedTo100To15000Ms()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="separatePlayersAreIndependentAndNotSentPrunesExpiredLease()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="showAcceptedCreatesActiveLeaseWithRemainingTime()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="indeterminateComponentsAreSentEvenWhenPlainTextIsEmpty()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.004"/>
+  <testcase name="showWithNonBreakingSpaceOnlyTextIsNotSent()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="clearRecoversUnavailableSessionToNone()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="invalidateAllStopsAcceptingAndReportsUnavailable()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="clearRemovesOnlyTheGivenConnectionGeneration()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="renewNotSentReturnsFalseAndKeepsLeaseAndDeadline()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="renewRejectsBlankWrongTokenWrongGenerationAndExpiredLease()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="leaseDoesNotExpireWithoutMonotonicClockAdvancing()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="ownerIsNormalizedForDisplayAndTokenStaysRedacted()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="unknownDiscardsLeaseMarksUnavailableAndRecoversOnNextAcceptedSend()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.003"/>
+  <testcase name="showIgnoresNullEmptyAndWhitespaceOnlyTextWithoutTouchingExistingLease()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="publisherExceptionAndNullResultAreTreatedAsUnknown()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="renewUnknownMarksUnavailable()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="statusDistinguishesUnknownSessionAndStaleEnableGeneration()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="renewFailsAndDropsLeaseWhenOldDeadlinePassesDuringPublish()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <testcase name="acquireRequiresAcceptedFirstSendAndSupportsPostWins()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="releaseOnlyRemovesCurrentToken()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="notSentKeepsValidPreviousLeaseAndCreatesNothingWhenAbsent()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="offMainThreadCallsFailClosedWithoutSendingOrMutating()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.0"/>
+  <testcase name="invalidateAllOffMainThreadSetsFlagOnlyWithoutMutatingStateOrSending()" classname="dev.fugu.api.actionbar.ActionBarArbiterTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

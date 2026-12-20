@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.pack.CookingResourcePackServiceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:07.635Z" hostname="DESKTOP-JNV844T" time="0.09">
+  <properties/>
+  <testcase name="unifiedActiveToInactiveWithZipFallsBackToOwnHttpHost()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.045"/>
+  <testcase name="fallsBackToOwnHttpHostWhenUnifiedIsNullOrInactive()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.015"/>
+  <testcase name="unifiedInactiveToActiveRedelagatesViaRefreshAndViaRestart()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.009"/>
+  <testcase name="unifiedActiveToInactiveWithoutZipCleansToDisabledWithoutStaleState()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.002"/>
+  <testcase name="httpHostingServesZipAndFallsBackToEphemeralWhenPortBusy()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.016"/>
+  <testcase name="portResolutionFollowsSlotMapping()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.002"/>
+  <testcase name="delegatesToUnifiedHostWhenActiveWithoutOpeningOwnPort()" classname="dev.fugu.cooking.pack.CookingResourcePackServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService start
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService refreshDelegationInternal
+警告: cooking resource pack unified host became inactive; falling back to own HTTP host
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8171 url=http://10.69.161.88:8171/FuguCooking3D.zip sha1=9dfb6dafbe554b1e2d1a5ace8af15d2be9a7f1b5
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8171 url=http://10.69.161.88:8171/FuguCooking3D.zip sha1=3df2dabe1167c870382287db804190fc1eb77fcb
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8171 url=http://10.69.161.88:8171/FuguCooking3D.zip sha1=3df2dabe1167c870382287db804190fc1eb77fcb
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8271 url=http://10.69.161.88:8271/FuguCooking3D.zip sha1=e4b69087419fb75dabe9b25c98a04ab2d164659d
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService refreshDelegationInternal
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService refreshDelegationInternal
+警告: cooking resource pack unified host became inactive; falling back to own HTTP host
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8271 url=http://10.69.161.88:8271/FuguCooking3D.zip sha1=e4b69087419fb75dabe9b25c98a04ab2d164659d
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService start
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService start
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService refreshDelegationInternal
+警告: cooking resource pack unified host became inactive; falling back to own HTTP host
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+警告: cooking resource pack missing at C:\Users\12100f\AppData\Local\Temp\junit-2244675696857474241\resourcepacks\FuguCooking3D.zip
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 8371 url=http://10.69.161.88:8371/FuguCooking3D.zip sha1=04055e07a0180bb3d3c6d0b0e34ba740e4f2b9dd
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+情報: cooking resource pack hosted on port 57357 url=http://10.69.161.88:57357/FuguCooking3D.zip sha1=04055e07a0180bb3d3c6d0b0e34ba740e4f2b9dd
+12月 20, 2026 2:53:07 午後 dev.fugu.cooking.pack.CookingResourcePackService start
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+]]></system-err>
+</testsuite>

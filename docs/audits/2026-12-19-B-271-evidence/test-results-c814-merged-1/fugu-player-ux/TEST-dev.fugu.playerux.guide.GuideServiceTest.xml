@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.guide.GuideServiceTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:54:01.359Z" hostname="DESKTOP-JNV844T" time="0.132">
+  <properties/>
+  <testcase name="syncOnJoinOnlyResyncsSavedCriteriaWithoutRetroactiveScan(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.014"/>
+  <testcase name="concurrentDuplicateMarksAwardExactlyOnce(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.015"/>
+  <testcase name="unknownDisabledAndNullMarksAreNoOps(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.004"/>
+  <testcase name="concurrentChapterCompletionAwardsGoalExactlyOnce(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.015"/>
+  <testcase name="chapterCompletionAwardsGoalAndChatsOnce(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.014"/>
+  <testcase name="marksStepOnceAwardsCriteriaAndPersists(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.021"/>
+  <testcase name="criteriaAwardedOnlyAfterPersistenceCompletes(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.014"/>
+  <testcase name="allChaptersCompleteChatsOnce(Path)" classname="dev.fugu.playerux.guide.GuideServiceTest" time="0.035"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

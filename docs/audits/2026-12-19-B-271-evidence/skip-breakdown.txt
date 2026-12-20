@@ -1,5 +1,5 @@
-# B-271 skip breakdown (unit-tests-c814-live-1.log; execution_id c814-live-1; 8 modules; 16 skipped)
-# totals: tests=2593 failures=0 errors=0 skipped=16 xmls=262
+# B-271 skip breakdown (identical 16-test skip set across pre-merge c814-live-1 and post-merge c814-merged-1; 8 modules; 16 skipped)
+# pre-merge c814-live-1: tests=2593 failures=0 errors=0 skipped=16 xmls=262 | post-merge c814-merged-1: tests=2972 failures=0 errors=0 skipped=16 xmls=308
 # module :: class :: method :: assumption message
 fugu-villager-bridge :: dev.fugu.villager.B271BagPurchasePreflightTest :: materialReturnHoldRetainsFullSnapshotAndGrantsNothing() :: org.opentest4j.TestAbortedException: ItemStack unavailable without a Bukkit server: java.lang.ExceptionInInitializerError
 fugu-villager-bridge :: dev.fugu.villager.B271BagPurchasePreflightTest :: barterMaterialSnapshotEncodingIsFailClosed() :: org.opentest4j.TestAbortedException: ItemStack serialization unavailable without a Bukkit server: java.lang.NoClassDefFoundError: Could not initialize class org.bukkit.Registry

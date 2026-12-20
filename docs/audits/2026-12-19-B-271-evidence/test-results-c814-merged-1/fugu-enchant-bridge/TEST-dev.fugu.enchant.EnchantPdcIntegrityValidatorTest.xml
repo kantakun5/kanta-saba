@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.289Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="diffProtectsForeignLoreAndBridgeLoreWithoutRefresh()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.001"/>
+  <testcase name="diffAllowsUnbreakingNormalizationAxisOnly()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <testcase name="diffRejectsDamageMismatchAndProtectedChanges()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.001"/>
+  <testcase name="diffAllowsPureDamageRepairAxis()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <testcase name="datRestoredRecordSharesFingerprintWithLiveRecord()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <testcase name="individualIdentityExcludesDamageAndBridgeDisplay()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.001"/>
+  <testcase name="plainTextForFingerprintDoesNotResolveTranslations()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <testcase name="zeroDamageComponentIsNormalizedAway()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <testcase name="bridgeLoreLineDetection()" classname="dev.fugu.enchant.EnchantPdcIntegrityValidatorTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

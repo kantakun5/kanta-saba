@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.tab.TabFieldValueTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:08.130Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="hiddenHasNoPayloadAndNoAccessors()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.0"/>
+  <testcase name="freshnessComesFromTheTimestamp()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.0"/>
+  <testcase name="visibleNeedsTheMatchingPayloadType()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.0"/>
+  <testcase name="visibleRequiresARealTimestamp()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.0"/>
+  <testcase name="unknownNoneAndUnavailableStayDistinct()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.0"/>
+  <testcase name="nonVisibleStatesCannotCarryAValue()" classname="dev.fugu.api.tab.TabFieldValueTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

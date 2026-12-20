@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.map.MapActorMotionListenerTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.861Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="serverTimeMsMustBeNonNegative()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.001"/>
+  <testcase name="motionTargetPointRequiresFiniteCoordinates()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.0"/>
+  <testcase name="actorMotionEventCopiesTargetsAndEnforcesMaxSix()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.0"/>
+  <testcase name="actorMotionEventValidatesRangesAndNulls()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.001"/>
+  <testcase name="opEnumShape()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.0"/>
+  <testcase name="listenerLambdaReceivesEvent()" classname="dev.fugu.api.map.MapActorMotionListenerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
