@@ -1,0 +1,181 @@
+{
+  "scenario": "b239-onboarding-and-quick-action",
+  "startedAt": "2026-12-19T10:32:34.916Z",
+  "finishedAt": "2026-12-19T10:37:56.879Z",
+  "durationMs": 321963,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join bots as pseudo-companion + arena + first SNAPSHOT",
+      "pass": true,
+      "durationMs": 3129,
+      "detail": "joined fugubot1=cb6b4337-d129-3943-88eb-75710f561fa2 fugubot2=027d603b-0e5e-397e-8a16-c3ecc151901b; first SNAPSHOT received (stepsMask=7) mode=auto"
+    },
+    {
+      "name": "welcome offer -> WELCOME_SHOWN (mode-aware)",
+      "pass": true,
+      "durationMs": 265,
+      "detail": "WELCOME_OFFER reason=1 via guide-replay mode=auto"
+    },
+    {
+      "name": "step-menu: HUB_SHOWN ack -> stepsMask bit0",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "stepsMask=0b111 after HUB_SHOWN (before=7, mode=auto)"
+    },
+    {
+      "name": "step-trader: RCON fuguvillager unlock -> stepsMask bit1",
+      "pass": true,
+      "durationMs": 149,
+      "detail": "stepsMask=0b111 after trader unlock"
+    },
+    {
+      "name": "step-combat: /class warrior + /combat mode combat -> stepsMask bit2",
+      "pass": true,
+      "durationMs": 32595,
+      "detail": "stepsMask=0b111 after class+combat mode (celebrate so far=0)"
+    },
+    {
+      "name": "celebrate + reward ISSUED once (yml; claim deferred)",
+      "pass": true,
+      "durationMs": 30167,
+      "detail": "CELEBRATE observed=false (count=0); reward-state=ISSUED (onboarding-v1-cb6b4337-d129-3943-88eb-75710f561fa2)"
+    },
+    {
+      "name": "duplicate acks (WELCOME_SHOWN/HUB_SHOWN resend) cause no re-grant",
+      "pass": true,
+      "durationMs": 4006,
+      "detail": "dup acks harmless; reward-state=ISSUED, celebrate=0"
+    },
+    {
+      "name": "reconnect same data: persisted state + return-digest one-line (no legacy double)",
+      "pass": true,
+      "durationMs": 26062,
+      "detail": "reconnected: steps=111 persisted, no re-CELEBRATE, ISSUED kept; return digest lines=0"
+    },
+    {
+      "name": "mailbox claim: tickets x3 fresh / x0 same, second claim adds none",
+      "pass": true,
+      "durationMs": 12804,
+      "detail": "claim tickets=0; second claim unchanged (mode=auto)"
+    },
+    {
+      "name": "first-action toasts x6: offer->shown, suppressed re-offer, no refire",
+      "pass": true,
+      "durationMs": 114550,
+      "detail": "id0 already-set: trigger produced no offer (no refire); id1 already-set: trigger produced no offer (no refire); id2 already-set: trigger produced no offer (no refire); id3 already-set: trigger produced no offer (no refire); id4 already-set: trigger produced no offer (no refire); id5 already-set: trigger produced no offer (no refire)"
+    },
+    {
+      "name": "quick action: OPEN_SESSION + party invite EXECUTED",
+      "pass": true,
+      "durationMs": 27480,
+      "detail": "OPEN_SESSION caps=0b10111; party invite EXECUTED + counterpart delivered; bot2chat=fugubot1さんから探索パーティ(最大8人)へ招待されました。参加するには /party accept fugubot1 と入力してください（60秒有効）。"
+    },
+    {
+      "name": "quick action actions 0/1/2 EXECUTED with counterpart notice",
+      "pass": true,
+      "durationMs": 6806,
+      "detail": "chinchiro=EXECUTED; cointoss=EXECUTED; trade=EXECUTED"
+    },
+    {
+      "name": "quick action rejections: distance/self/non-player/LOS/spectator/invalid-session/PAY/combat/restricted",
+      "pass": true,
+      "durationMs": 41687,
+      "detail": "distance>5m RESULT=2; self RESULT=1; pig RESULT=1; los-blocked RESULT=3; spectator RESULT=1; bogus-session RESULT=6; pay RESULT=1; combat-mode RESULT=4; restricted-world RESULT=5"
+    },
+    {
+      "name": "quick action revalidation: OPEN -> move away -> TOO_FAR on ACTION, session consumed, re-OPEN succeeds",
+      "pass": true,
+      "durationMs": 11741,
+      "detail": "moved-away ACTION=TOO_FAR(2); replay=EXPIRED(6); re-OPEN new session=1426566762370445699 EXECUTED + counterpart (fugubot1さんから探索パーティ(最大8人)へ招待されました。参加するには /party accept fugubot1 と入力してください（60秒有効）。)"
+    },
+    {
+      "name": "quick action spam: double ACTION_REQUEST executes exactly once",
+      "pass": true,
+      "durationMs": 8631,
+      "detail": "double-send -> EXECUTED x1 (codes 0,6); fresh session 1318743581282130791 still issued"
+    }
+  ],
+  "notes": [
+    "bot1 initial snapshot flags=0x34 stepsMask=7 rewardStateByte=2 pendingToast=-1 raw=01340702ff; bot2uuid=027d603b-0e5e-397e-8a16-c3ecc151901b; ymlAtStart={\"welcome-state\":\"SHOWN\",\"step-menu\":\"true\",\"step-trader\":\"true\",\"step-combat\":\"true\",\"hud-hidden\":\"false\",\"reward-state\":\"ISSUED\",\"reward-idem-key\":\"onboarding-v1-cb6b4337-d129-3943-88eb-75710f561fa2\",\"reward-payload\":\"{\\\"id\\\":\\\"fugu:gacha_ticket_common\\\",\\\"count\\\":3}\",\"reward-currency-id\":\"fugu_coin\",\"reward-updated-at\":\"1797609157803\",\"toast-mask\":\"63\",\"pending-toast\":\"-1\",\"pending-toast-at\":\"0\",\"celebrate-sent\":\"true\",\"celebrate-chat-sent\":\"true\",\"reward-announced\":\"true\",\"last-quit-at\":\"1797676294494\",\"welcome-shown-at\":\"1797609141061\",\"completed-at\":\"1797609157748\"} mode=auto backupDir=(none)",
+    "welcome path=guide-replay reason=1 offers=1",
+    "replay offer: WELCOME_SHOWN intentionally not sent (mirrors real client)",
+    "unlock reply: 武器屋 ガルド を fugubot1 は既に解放済みです",
+    "step-trader yml={\"welcome-state\":\"SHOWN\",\"step-menu\":\"true\",\"step-trader\":\"true\",\"step-combat\":\"true\",\"hud-hidden\":\"false\",\"reward-state\":\"ISSUED\",\"reward-idem-key\":\"onboarding-v1-cb6b4337-d129-3943-88eb-75710f561fa2\",\"reward-payload\":\"{\\\"id\\\":\\\"fugu:gacha_ticket_common\\\",\\\"count\\\":3}\",\"reward-currency-id\":\"fugu_coin\",\"reward-updated-at\":\"1797609157803\",\"toast-mask\":\"63\",\"pending-toast\":\"-1\",\"pending-toast-at\":\"0\",\"celebrate-sent\":\"true\",\"celebrate-chat-sent\":\"true\",\"reward-announced\":\"true\",\"last-quit-at\":\"1797676294494\",\"welcome-shown-at\":\"1797609141061\",\"completed-at\":\"1797609157748\"}",
+    "class chat: 戦闘ジョブ: ウォーリアー（剣／斧／盾）。/combat または 戦闘モードでスキル発動。",
+    "reward entry: {\"welcome-state\":\"SHOWN\",\"step-menu\":\"true\",\"step-trader\":\"true\",\"step-combat\":\"true\",\"hud-hidden\":\"false\",\"reward-state\":\"ISSUED\",\"reward-idem-key\":\"onboarding-v1-cb6b4337-d129-3943-88eb-75710f561fa2\",\"reward-payload\":\"{\\\"id\\\":\\\"fugu:gacha_ticket_common\\\",\\\"count\\\":3}\",\"reward-currency-id\":\"fugu_coin\",\"reward-updated-at\":\"1797609157803\",\"toast-mask\":\"63\",\"pending-toast\":\"-1\",\"pending-toast-at\":\"0\",\"celebrate-sent\":\"true\",\"celebrate-chat-sent\":\"true\",\"reward-announced\":\"true\",\"last-quit-at\":\"1797676294494\",\"welcome-shown-at\":\"1797609141061\",\"completed-at\":\"1797609157748\"} celebrate=0",
+    "/onboarding status yml={\"welcome-state\":\"SHOWN\",\"step-menu\":\"true\",\"step-trader\":\"true\",\"step-combat\":\"true\",\"hud-hidden\":\"false\",\"reward-state\":\"ISSUED\",\"reward-idem-key\":\"onboarding-v1-cb6b4337-d129-3943-88eb-75710f561fa2\",\"reward-payload\":\"{\\\"id\\\":\\\"fugu:gacha_ticket_common\\\",\\\"count\\\":3}\",\"reward-currency-id\":\"fugu_coin\",\"reward-updated-at\":\"1797609157803\",\"toast-mask\":\"63\",\"pending-toast\":\"-1\",\"pending-toast-at\":\"0\",\"celebrate-sent\":\"true\",\"celebrate-chat-sent\":\"true\",\"reward-announced\":\"true\",\"last-quit-at\":\"1797676294494\",\"welcome-shown-at\":\"1797609141061\",\"completed-at\":\"1797609157748\"}",
+    "digest lines=0 line=; post-reconnect snapshot flags=0x34 completed=true rewardByte=2; celebrateBefore=0",
+    "claim1: mailbox empty tickets(paper)=0 claimedSeen=false mode=auto",
+    "toast-mask at start=0b111111 (63) mode=auto",
+    "mining prep: block probe OK (dirt @ 10003,150,10000)",
+    "mining trigger done (bitAlreadySet=true)",
+    "craft prep: block probe OK (crafting_table @ 10003,150,10000)",
+    "no oak_planks recipe from recipe book (26.2/Via); using manual workbench fallback",
+    "craft window attempt1: type=minecraft:crafting id=1 slots=46 filled=[38:oak_logx2]",
+    "craft A: logIdx=38 gridSlot=1",
+    "after click A-pickup-log slot=38 btn=0 mode=0: cursor=oak_logx2 slot0=empty slot1=empty planks=0",
+    "after click A-place-log slot=1 btn=0 mode=0: cursor=empty slot0=oak_planksx4 slot1=oak_logx2 planks=0",
+    "craft preview A: oak_planksx4",
+    "after click A-take-result slot=0 btn=0 mode=0: cursor=oak_planksx4 slot0=oak_planksx4 slot1=oak_logx1 planks=0",
+    "after click A-deposit slot=10 btn=0 mode=0: cursor=empty slot0=oak_planksx4 slot1=oak_logx1 planks=0",
+    "after click A-deposit slot=11 btn=0 mode=0: cursor=empty slot0=oak_planksx4 slot1=oak_logx1 planks=0",
+    "after click A-deposit slot=11 btn=0 mode=0: cursor=empty slot0=oak_planksx4 slot1=oak_logx1 planks=0",
+    "craft strategy A: SUCCESS planks=4 (judged after close)",
+    "craft fallback SUCCESS via strategy A (planks 0->4)",
+    "anvil prep: block probe OK (anvil @ 10003,150,10000)",
+    "brewing_stand prep: block probe OK (brewing_stand @ 10003,150,10000)",
+    "furnace prep: block probe OK (furnace @ 10003,150,10000)",
+    "fishing pool prep: block probe OK (water @ 10017,150,10000)",
+    "fish pool built x=10012..10022 z=9995..10005 floorY=150 stand=10011.5,152,10000.5 (west wall top)",
+    "fish: lure enchant -> Applied enchantment Lure III to fugubot1's item",
+    "fish cast=1 bobber=803 pos=10011.8,153.6,10000.5",
+    "fish cast=1 settledY=151.866 settledPos=10015.942,151.866,10000.500",
+    "fish cast=1 bobberInPool=true settledPos=10015.94,151.87,10000.50 pool x=10012..10022 z=9995..10005",
+    "fish cast=1 bite-trigger=y-drop dy=-0.390",
+    "fish cast=1 bite=y-drop settledY=151.866 reeled=true total 5->7 fish 0->2 toastOffer=false caught=true",
+    "fishing trigger: real catch confirmed (loot arrived after reel)",
+    "/party create acknowledgement not matched (continuing; invite delivery gate below is strict)",
+    "session=3378427141763412323 target=fugubot2 caps=0b10111 (pay bit=0)",
+    "action chinchiro: counterpart=window:minecraft:generic_9x3 windows=minecraft:generic_9x3/-",
+    "action cointoss: counterpart=window:minecraft:generic_9x3 windows=minecraft:generic_9x3/-",
+    "action trade: counterpart=fugubot1 が取引を開きました。キャンセルは GUI から。 windows=minecraft:generic_9x6/minecraft:generic_9x6",
+    "LOS wall prep: block probe OK (stone @ 10001,151,10000)",
+    "hunt arena tp reply: Teleported fugubot1 to 0.500000, 64.000000, 14.500000",
+    "revalidation session=4522106599656110496 target=fugubot2",
+    "revalidation: moved-away ACTION rejected TOO_FAR(2) as required",
+    "revalidation: consumed session replay -> EXPIRED(6)",
+    "spam results=[0,6]",
+    "bot2 invite-like chat lines after spam: 1"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:32:32] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-e4cb061183a1",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b239-onboarding-and-quick-action",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

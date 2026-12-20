@@ -8,6 +8,7 @@ import dev.fugu.companion.client.map.MapClientState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
@@ -111,13 +112,9 @@ public final class MapNavHudOverlay {
         }
         MapClientState state = MapClientState.get();
         MapClientState.NavGuidance guidance = MapNetworking.computeGuidance(client, state);
-        if (!preview) {
-            if (!guidance.active()) {
-                arrivalCancelSent = false;
-                arrivalTargetSignature = "";
-                return;
-            }
-            handleArrival(client, state, guidance);
+        if (!preview && !guidance.active()) {
+            // Inactive reset lives in the tick-side advanceArrival; drawing only skips.
+            return;
         }
 
         float safeScale = CombatHudLayout.clampScale(scale);
@@ -144,15 +141,12 @@ public final class MapNavHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor gui, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud() || externalEditorSuppressed) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
-                return;
-            }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen
-                    || client.gui.screen() instanceof FuguMapScreen) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_MAP_NAV,
+                    client,
+                    CombatStudioOverlay.isCutinHidingOtherHud(),
+                    externalEditorSuppressed)) {
                 return;
             }
             if (client.player == null || client.level == null) {
@@ -178,19 +172,43 @@ public final class MapNavHudOverlay {
         }
     }
 
-    /** Arrival (<= 6m, same dimension): cancel once per target episode and toast the player. */
-    private static void handleArrival(
+    static String arrivalSignature(MapClientState.NavGuidance guidance) {
+        return guidance.kind()
+                + "|"
+                + guidance.worldName()
+                + "|"
+                + Math.round(guidance.targetX() * 10.0)
+                + ","
+                + Math.round(guidance.targetY() * 10.0)
+                + ","
+                + Math.round(guidance.targetZ() * 10.0);
+    }
+
+    /** Clears the once-per-episode arrival latch (tick-side inactive/session reset). */
+    static void resetArrivalTracking() {
+        arrivalCancelSent = false;
+        arrivalTargetSignature = "";
+    }
+
+    /** Arrival toast only when the cancel was just sent and the common gate allows it now. */
+    static boolean shouldShowArrivalToast(boolean cancelSentNow, boolean gateAllowed) {
+        return cancelSentNow && gateAllowed;
+    }
+
+    /**
+     * Tick-side arrival advance (called from {@code MapClientMod.onClientTick} only — never
+     * from rendering, so preview is untouched). Inactive guidance resets the episode. On
+     * arrival the cancel is sent and the latch consumed exactly once; when the common gate
+     * blocks at that moment (screen/F1/cut-in/external suppression) the toast is dropped
+     * and never shown on return.
+     */
+    static void advanceArrival(
             Minecraft client, MapClientState state, MapClientState.NavGuidance guidance) {
-        String signature =
-                guidance.kind()
-                        + "|"
-                        + guidance.worldName()
-                        + "|"
-                        + Math.round(guidance.targetX() * 10.0)
-                        + ","
-                        + Math.round(guidance.targetY() * 10.0)
-                        + ","
-                        + Math.round(guidance.targetZ() * 10.0);
+        if (guidance == null || !guidance.active()) {
+            resetArrivalTracking();
+            return;
+        }
+        String signature = arrivalSignature(guidance);
         if (!signature.equals(arrivalTargetSignature)) {
             arrivalTargetSignature = signature;
             arrivalCancelSent = false;
@@ -204,7 +222,12 @@ public final class MapNavHudOverlay {
         }
         if (MapNetworking.sendNavCancel(client.player.getUUID())) {
             arrivalCancelSent = true;
-            state.pushToast("目的地に到着しました");
+            boolean gateAllowed =
+                    FuguHudGate.allowLiveHud(
+                            client, CombatStudioOverlay.isCutinHidingOtherHud(), externalEditorSuppressed);
+            if (shouldShowArrivalToast(true, gateAllowed) && state != null) {
+                state.pushToast("目的地に到着しました");
+            }
         }
     }
 

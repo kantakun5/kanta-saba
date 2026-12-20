@@ -1,0 +1,180 @@
+{
+    "scenario":  "tv-playback",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  360,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T05:46:27.7668062Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "tv-playback",
+                   "scenarioClass":  "dev.fugu.companion.bot.TvPlaybackBotScenario",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "screenshotCount":  3,
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797659179982,
+                   "finishedAtMs":  1797659203971,
+                   "elapsedMs":  23989,
+                   "screenOpened":  true,
+                   "buttonClicked":  true,
+                   "acceptedObserved":  true,
+                   "playbackVerified":  true,
+                   "framesDecoded":  49,
+                   "audioStarted":  true,
+                   "activeTvId":  "29d77509-ad34-4b00-9f7a-e3f403f01a56",
+                   "playbackStatus":  "playing",
+                   "playbackLastError":  "",
+                   "steps":  [
+                                 {
+                                     "name":  "join_ready",
+                                     "status":  "PASS",
+                                     "detail":  "pos=(60009.0,150.0,60015.0)",
+                                     "durationMs":  9027
+                                 },
+                                 {
+                                     "name":  "shot_01_idle",
+                                     "status":  "PASS",
+                                     "detail":  "file=01-tv-idle-aim.png",
+                                     "durationMs":  6554
+                                 },
+                                 {
+                                     "name":  "screen_opened",
+                                     "status":  "PASS",
+                                     "detail":  "screen=TvControlScreen activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56 subscribed=true status=idle",
+                                     "durationMs":  614
+                                 },
+                                 {
+                                     "name":  "link_pasted",
+                                     "status":  "PASS",
+                                     "detail":  "file=09-tv-control-ui-link-paste.png url=https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                     "durationMs":  346
+                                 },
+                                 {
+                                     "name":  "play_button_clicked",
+                                     "status":  "PASS",
+                                     "detail":  "button=再生 url=https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                     "durationMs":  202
+                                 },
+                                 {
+                                     "name":  "tv_accepted",
+                                     "status":  "PASS",
+                                     "detail":  "line=tv: accepted waitedTicks=1",
+                                     "durationMs":  109
+                                 },
+                                 {
+                                     "name":  "playback_verified",
+                                     "status":  "PASS",
+                                     "detail":  "framesDecoded=30 frameSeq=30 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56 waitedTicks=112",
+                                     "durationMs":  5543
+                                 },
+                                 {
+                                     "name":  "shot_10_playback",
+                                     "status":  "PASS",
+                                     "detail":  "file=10-tv-youtube-rickroll-real-play.png framesDecoded=31 frameSeq=31 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56",
+                                     "durationMs":  60
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=3",
+                                     "durationMs":  1534
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-tv-idle-aim.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-144546-slot-3-p37408-tv-playback\\01-tv-idle-aim.png",
+                                           "bytes":  178344
+                                       },
+                                       {
+                                           "name":  "09-tv-control-ui-link-paste.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-144546-slot-3-p37408-tv-playback\\09-tv-control-ui-link-paste.png",
+                                           "bytes":  120681
+                                       },
+                                       {
+                                           "name":  "10-tv-youtube-rickroll-real-play.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-144546-slot-3-p37408-tv-playback\\10-tv-youtube-rickroll-real-play.png",
+                                           "bytes":  262910
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  3,
+    "screenshots":  [
+                        {
+                            "name":  "01-tv-idle-aim.png",
+                            "bytes":  178344,
+                            "relativePath":  "01-tv-idle-aim.png"
+                        },
+                        {
+                            "name":  "09-tv-control-ui-link-paste.png",
+                            "bytes":  120681,
+                            "relativePath":  "09-tv-control-ui-link-paste.png"
+                        },
+                        {
+                            "name":  "10-tv-youtube-rickroll-real-play.png",
+                            "bytes":  262910,
+                            "relativePath":  "10-tv-youtube-rickroll-real-play.png"
+                        }
+                    ],
+    "logOffset":  41479,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T05:46:50.0725049Z"
+}

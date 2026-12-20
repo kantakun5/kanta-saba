@@ -59,6 +59,18 @@ public interface CurrencyService {
         return null;
     }
 
+    /**
+     * B-279 (design §3.6): read-only lookup of a previously submitted sink charge by its
+     * {@link IdempotencyKey}. Implementations must not write, change balances, or create a new
+     * operation (in particular they must not replay/resubmit the charge). The default is
+     * fail-closed {@link ChargeLookupResult.Status#UNSUPPORTED} so existing implementers keep
+     * compiling and callers fall back to their frozen/unknown handling.
+     */
+    default CompletableFuture<ChargeLookupResult> lookupSinkChargeAsync(ChargeLookupRequest request) {
+        Objects.requireNonNull(request, "request");
+        return CompletableFuture.completedFuture(ChargeLookupResult.unsupported());
+    }
+
     /** Move buyer funds into per-operation escrow; status {@link OperationStatus#HELD}. */
     default PostingResult holdFunds(HoldRequest request) {
         throw new UnsupportedOperationException("holdFunds");
@@ -274,6 +286,85 @@ public interface CurrencyService {
             Money amount,
             ControlContext controlContext,
             String reason) {}
+
+    /**
+     * B-279 read-only sink-charge lookup request (design §3.6 / Fix-5 §4.5). {@code currencyId}
+     * is required (non-null, non-blank after trimming; stored trimmed) and is the ledger currency
+     * of the original charge (e.g. {@code fugu_coin}); there is no unspecified-currency mode.
+     * {@code sinkAccountId} and
+     * {@code amountMinor} are payload components an implementation re-hashes, together with the
+     * explicit {@code currencyId} only, to verify the stored operation belongs to this charge;
+     * {@code reason} is the charge reason. An implementation must confirm the explicit {@code
+     * currencyId} matches the lookup target: a different currency (or any other payload mismatch)
+     * is fail-closed {@link ChargeLookupResult.Status#PAYLOAD_MISMATCH}, never a currency derived
+     * from the stored postings, the sink account, or any fixture currency.
+     */
+    record ChargeLookupRequest(
+            IdempotencyKey idempotencyKey,
+            PlayerId playerId,
+            String currencyId,
+            String sinkAccountId,
+            long amountMinor,
+            String reason) {
+        public ChargeLookupRequest {
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+            Objects.requireNonNull(playerId, "playerId");
+            if (currencyId == null) {
+                throw new IllegalArgumentException("currencyId is required");
+            }
+            currencyId = currencyId.trim();
+            if (currencyId.isEmpty()) {
+                throw new IllegalArgumentException("currencyId is required");
+            }
+            sinkAccountId = sinkAccountId == null ? "" : sinkAccountId;
+            reason = reason == null ? "" : reason;
+        }
+    }
+
+    /** B-279 read-only sink-charge lookup verdict (design §3.6). */
+    record ChargeLookupResult(
+            Status status,
+            Optional<OperationId> operationId,
+            Optional<OperationStatus> operationStatus) {
+
+        public enum Status {
+            FOUND,
+            NOT_FOUND,
+            PAYLOAD_MISMATCH,
+            UNSUPPORTED,
+            ERROR
+        }
+
+        public ChargeLookupResult {
+            Objects.requireNonNull(status, "status");
+            operationId = operationId == null ? Optional.empty() : operationId;
+            operationStatus = operationStatus == null ? Optional.empty() : operationStatus;
+        }
+
+        public static ChargeLookupResult found(OperationId operationId, OperationStatus operationStatus) {
+            return new ChargeLookupResult(
+                    Status.FOUND,
+                    Optional.ofNullable(operationId),
+                    Optional.ofNullable(operationStatus));
+        }
+
+        public static ChargeLookupResult notFound() {
+            return new ChargeLookupResult(Status.NOT_FOUND, Optional.empty(), Optional.empty());
+        }
+
+        public static ChargeLookupResult payloadMismatch() {
+            return new ChargeLookupResult(
+                    Status.PAYLOAD_MISMATCH, Optional.empty(), Optional.empty());
+        }
+
+        public static ChargeLookupResult unsupported() {
+            return new ChargeLookupResult(Status.UNSUPPORTED, Optional.empty(), Optional.empty());
+        }
+
+        public static ChargeLookupResult error() {
+            return new ChargeLookupResult(Status.ERROR, Optional.empty(), Optional.empty());
+        }
+    }
 
     record PostingResult(
             FuguErrorCode errorCode,

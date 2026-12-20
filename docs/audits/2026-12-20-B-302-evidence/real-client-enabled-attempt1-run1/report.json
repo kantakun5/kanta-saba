@@ -1,0 +1,25 @@
+{
+  "scenario": "minion-overhaul-enabled-ui",
+  "pass": false,
+  "status": "FAIL",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": "IllegalStateException: Upgrade confirm (確認 notice + 確定 up_) did not appear within 1200 ticks: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_f7s6h725odyzgullbqptosnagm, up_nvr4mjy5nc4nf7mikbmounqisi, mt_qvjqmsuq742rrqsfpgoh6raqh4, cl_ryfruwhjxrrw3adahvxhspbbpq] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 確定: 強化を実行, 報酬受取を開始, 選択を解除] notice=確認: この強化を実行しますか？ 表示額を確認して、もう一度押してください execUpId=up_nvr4mjy5nc4nf7mikbmounqisi",
+  "startedAtMs": 1797728832200,
+  "finishedAtMs": 1797729180007,
+  "elapsedMs": 347807,
+  "metrics": {
+    "screenshotCount": 2,
+    "milestoneExistingState": false,
+    "panelSummary": "entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_r4ftz74oco4py6qie45fqkhnwq, up_pm6tygbsfttgqwlovywbzv5ye4, mt_rfryrses4yql4fjajwjsvvkdpi, cl_nqc2pipxt4y4yzqd62ycuz52da] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 強化する, 報酬受取を開始, 選択を解除] selectedShown=true upId=up_pm6tygbsfttgqwlovywbzv5ye4"
+  },
+  "steps": [
+    { "name": "01_enabled_panel", "status": "PASS", "detail": "HubMenuScreen economy tab minionsell overhaul panel; entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_qmhn4uyhs3csok6puv7qntu6uq, mt_geoxrn7iwdcrhkxsabergeol5m] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 報酬受取を開始] problem=null", "durationMs": 286860 },
+    { "name": "02_selected_upgrade", "status": "PASS", "detail": "sl_ sl_qmhn4uyhs3csok6puv7qntu6uq selected the minion (選択中 shown) and up_ 強化する appeared as up_pm6tygbsfttgqwlovywbzv5ye4", "durationMs": 593 },
+    { "name": "up_confirm_wait", "status": "FAIL", "detail": "IllegalStateException: Upgrade confirm (確認 notice + 確定 up_) did not appear within 1200 ticks: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_f7s6h725odyzgullbqptosnagm, up_nvr4mjy5nc4nf7mikbmounqisi, mt_qvjqmsuq742rrqsfpgoh6raqh4, cl_ryfruwhjxrrw3adahvxhspbbpq] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 確定: 強化を実行, 報酬受取を開始, 選択を解除] notice=確認: この強化を実行しますか？ 表示額を確認して、もう一度押してください execUpId=up_nvr4mjy5nc4nf7mikbmounqisi", "durationMs": 60354 }
+  ],
+  "screenshots": [
+    { "name": "01-enabled-panel.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100637-slot-3-p43284-minion-overhaul-enabled-ui\\01-enabled-panel.png", "bytes": 169939 },
+    { "name": "02-selected-upgrade.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100637-slot-3-p43284-minion-overhaul-enabled-ui\\02-selected-upgrade.png", "bytes": 167447 }
+  ]
+}

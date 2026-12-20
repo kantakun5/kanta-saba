@@ -41,11 +41,12 @@ public final class MarketNewsToastOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud()) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_MARKET_NEWS_TOAST,
+                    client,
+                    CombatStudioOverlay.isCutinHidingOtherHud(),
+                    false)) {
                 return;
             }
             long now = System.currentTimeMillis();

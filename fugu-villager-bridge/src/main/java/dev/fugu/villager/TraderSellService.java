@@ -3,6 +3,8 @@ package dev.fugu.villager;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.delivery.PlayerdataSnapshotReader;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.api.operation.AuthorizedOperationToken;
 import dev.fugu.api.operation.ExpectedOperationContract;
 import dev.fugu.api.operation.OperationAuthScope;
@@ -1579,6 +1581,11 @@ public final class TraderSellService {
                 if (holder != null) {
                     plugin.tradeGui().refresh(player, holder);
                 }
+                try {
+                    AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action
+                }
                 finishSell(
                         companionCallback,
                         true,
@@ -1693,6 +1700,12 @@ public final class TraderSellService {
                                                             }
                                                             if (holder != null) {
                                                                 plugin.tradeGui().refresh(player, holder);
+                                                            }
+                                                            try {
+                                                                AdventureGuideSignals.markStep(
+                                                                        player, AdventureGuideSteps.CH5_SHOP);
+                                                            } catch (Throwable ignored) {
+                                                                // guide is optional; never affect the primary action
                                                             }
                                                             finishSell(
                                                                     companionCallback,

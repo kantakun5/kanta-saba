@@ -1,0 +1,43 @@
+{
+  "version": 6,
+  "config": {
+    "conditionStatement": "ENCHANTMENT",
+    "itemsAllowed": true,
+    "expAllowed": true,
+    "buckets": {
+      "enabled": true,
+      "abilityTimeout": 30000
+    },
+    "leafDecay": {
+      "enabled": false,
+      "abilityTimeout": 300000
+    },
+    "ignoredEntitiesRangeMin": 50.0,
+    "ignoreEntities": [
+      "minecraft:ender_dragon",
+      "minecraft:wither",
+      "minecraft:warden",
+      "minecraft:elder_guardian"
+    ],
+    "ignoreBlocks": [],
+    "fullInventoryAlert": {
+      "soundAlert": {
+        "enabled": true,
+        "cooldownInSeconds": 5
+      },
+      "textAlert": {
+        "enabled": true,
+        "cooldownInSeconds": 60
+      },
+      "titleAlert": {
+        "enabled": false,
+        "cooldownInSeconds": 5
+      }
+    },
+    "animation": {
+      "enabled": true,
+      "blocksPerSecond": 16.0,
+      "canOtherPlayersPickup": false
+    }
+  }
+}

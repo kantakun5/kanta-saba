@@ -52,6 +52,20 @@ public final class EnchantStatLore {
 
     public static List<Component> buildAlwaysOn(
             ItemStack stack, EnchantBridgeConfig config, JavaPlugin plugin) {
+        return buildAlwaysOnInternal(stack, config, plugin, false);
+    }
+
+    /**
+     * No-write variant (B-243a): identical output, but Binding remaining deaths are read via
+     * {@link BindingDeaths#remainingReadOnly} so no PDC is ever initialized.
+     */
+    public static List<Component> buildAlwaysOnReadOnly(
+            ItemStack stack, EnchantBridgeConfig config, JavaPlugin plugin) {
+        return buildAlwaysOnInternal(stack, config, plugin, true);
+    }
+
+    private static List<Component> buildAlwaysOnInternal(
+            ItemStack stack, EnchantBridgeConfig config, JavaPlugin plugin, boolean readOnly) {
         Map<Enchantment, Integer> enchants = enchantsOf(stack);
         if (enchants.isEmpty()) {
             return List.of();
@@ -101,7 +115,8 @@ public final class EnchantStatLore {
                                 config,
                                 stack,
                                 plugin,
-                                true);
+                                true,
+                                readOnly);
                 anySoft |= s.softCapped();
                 lines.add(row(e.getKey(), e.getValue(), s));
             }
@@ -253,6 +268,17 @@ public final class EnchantStatLore {
             ItemStack stack,
             JavaPlugin plugin,
             boolean applySlotSoftCap) {
+        return summarize(key, raw, cfg, stack, plugin, applySlotSoftCap, false);
+    }
+
+    private static Summary summarize(
+            String key,
+            int raw,
+            EnchantBridgeConfig cfg,
+            ItemStack stack,
+            JavaPlugin plugin,
+            boolean applySlotSoftCap,
+            boolean readOnly) {
         int softDefault = applySlotSoftCap ? softLevel(key, raw, cfg) : Math.max(0, raw);
         boolean levelCapped = applySlotSoftCap && raw > softDefault;
         return switch (key) {
@@ -527,8 +553,13 @@ public final class EnchantStatLore {
                 boolean isBook =
                         stack != null && stack.getItemMeta() instanceof EnchantmentStorageMeta;
                 if (stack != null && plugin != null && required > 0 && !isBook) {
-                    BindingDeaths.ensureInitialized(stack, soft, plugin);
-                    int left = BindingDeaths.remaining(stack, soft, plugin);
+                    int left;
+                    if (readOnly) {
+                        left = BindingDeaths.remainingReadOnly(stack, soft, plugin);
+                    } else {
+                        BindingDeaths.ensureInitialized(stack, soft, plugin);
+                        left = BindingDeaths.remaining(stack, soft, plugin);
+                    }
                     yield new Summary(
                             "束縛残" + left + "/" + required + "死",
                             left > 0 ? NamedTextColor.DARK_RED : NamedTextColor.GRAY,

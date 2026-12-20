@@ -1,0 +1,236 @@
+LOCK verified 14 pinned artifacts
+JavaHome=C:\fugu-work\tools\jdk-25
+BuildRoot=C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b286-beta-staging-a1578cbc
+Target=C:\Users\12100f\Desktop\26.2 beta
+Building :fugu-core-plugin:jar :fugu-auction:jar :fugu-bags:jar :fugu-combat:jar :fugu-command-hub:jar :fugu-cooking:jar :fugu-crafting:jar :fugu-discord-hub:jar :fugu-enchant-bridge:jar :fugu-fishing:jar :fugu-gacha:jar :fugu-holdings:jar :fugu-jobs-bridge:jar :fugu-jukebox:jar :fugu-life:jar :fugu-lounge:jar :fugu-map:jar :fugu-market:jar :fugu-media-bridge:jar :fugu-minion-bridge:jar :fugu-mob-bridge:jar :fugu-player-ux:jar :fugu-potions:jar :fugu-proposal-bridge:jar :fugu-raid:jar :fugu-rpg:jar :fugu-sign-shop:jar :fugu-soundboard:jar :fugu-trade:jar :fugu-tv:jar :fugu-villager-bridge:jar :fugu-companion-fabric:jar :fugu-map-gateway:jar :fugu-media-gateway:jar :fugu-economy-proposal-worker:jar ...
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-map-core:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-controller:compileJava UP-TO-DATE
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes UP-TO-DATE
+> Task :fugu-controller:jar UP-TO-DATE
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes UP-TO-DATE
+> Task :fugu-core-api:jar UP-TO-DATE
+> Task :fugu-core-paper:compileJava UP-TO-DATE
+> Task :fugu-core-paper:processResources UP-TO-DATE
+> Task :fugu-core-paper:classes UP-TO-DATE
+> Task :fugu-core-paper:jar UP-TO-DATE
+> Task :fugu-rewards-bridge:compileJava UP-TO-DATE
+> Task :fugu-gacha:compileJava UP-TO-DATE
+> Task :fugu-enchant-bridge:compileJava UP-TO-DATE
+> Task :fugu-mob-bridge:compileJava UP-TO-DATE
+> Task :fugu-rpg:compileJava UP-TO-DATE
+> Task :fugu-vault-bridge:compileJava UP-TO-DATE
+> Task :fugu-core-plugin:compileJava UP-TO-DATE
+> Task :fugu-core-plugin:processResources UP-TO-DATE
+> Task :fugu-core-plugin:classes UP-TO-DATE
+> Task :fugu-map-core:processResources NO-SOURCE
+> Task :fugu-map-core:classes UP-TO-DATE
+> Task :fugu-map-core:jar UP-TO-DATE
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes UP-TO-DATE
+> Task :fugu-rewards-bridge:jar UP-TO-DATE
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes UP-TO-DATE
+> Task :fugu-vault-bridge:jar UP-TO-DATE
+> Task :fugu-core-plugin:jar UP-TO-DATE
+> Task :fugu-bags:compileJava UP-TO-DATE
+> Task :fugu-auction:compileJava UP-TO-DATE
+> Task :fugu-auction:processResources UP-TO-DATE
+> Task :fugu-auction:classes UP-TO-DATE
+> Task :fugu-auction:jar UP-TO-DATE
+> Task :fugu-bags:processResources UP-TO-DATE
+> Task :fugu-bags:classes UP-TO-DATE
+> Task :fugu-bags:jar UP-TO-DATE
+> Task :fugu-combat:compileJava UP-TO-DATE
+> Task :fugu-combat:processResources UP-TO-DATE
+> Task :fugu-combat:classes UP-TO-DATE
+> Task :fugu-combat:jar UP-TO-DATE
+> Task :fugu-command-hub:compileJava UP-TO-DATE
+> Task :fugu-command-hub:processResources UP-TO-DATE
+> Task :fugu-command-hub:classes UP-TO-DATE
+> Task :fugu-command-hub:jar UP-TO-DATE
+> Task :fugu-fishing-core:compileJava UP-TO-DATE
+> Task :fugu-cooking:compileJava UP-TO-DATE
+> Task :fugu-cooking:processResources UP-TO-DATE
+> Task :fugu-cooking:classes UP-TO-DATE
+> Task :fugu-fishing-core:processResources NO-SOURCE
+> Task :fugu-fishing-core:classes UP-TO-DATE
+> Task :fugu-fishing-core:jar UP-TO-DATE
+> Task :fugu-cooking:jar UP-TO-DATE
+> Task :fugu-crafting:compileJava UP-TO-DATE
+> Task :fugu-crafting:processResources UP-TO-DATE
+> Task :fugu-crafting:classes UP-TO-DATE
+> Task :fugu-crafting:jar UP-TO-DATE
+> Task :fugu-identity-registry:compileJava UP-TO-DATE
+> Task :fugu-discord-hub:compileJava UP-TO-DATE
+> Task :fugu-discord-hub:processResources UP-TO-DATE
+> Task :fugu-discord-hub:classes UP-TO-DATE
+> Task :fugu-identity-registry:processResources NO-SOURCE
+> Task :fugu-identity-registry:classes UP-TO-DATE
+> Task :fugu-identity-registry:jar UP-TO-DATE
+> Task :fugu-discord-hub:jar UP-TO-DATE
+> Task :fugu-enchant-bridge:processResources UP-TO-DATE
+> Task :fugu-enchant-bridge:classes UP-TO-DATE
+> Task :fugu-enchant-bridge:jar UP-TO-DATE
+> Task :fugu-fishing:compileJava UP-TO-DATE
+> Task :fugu-fishing:processResources UP-TO-DATE
+> Task :fugu-fishing:classes UP-TO-DATE
+> Task :fugu-fishing:jar UP-TO-DATE
+> Task :fugu-gacha:processResources UP-TO-DATE
+> Task :fugu-gacha:classes UP-TO-DATE
+> Task :fugu-gacha:jar UP-TO-DATE
+> Task :fugu-holdings:compileJava UP-TO-DATE
+> Task :fugu-holdings:processResources UP-TO-DATE
+> Task :fugu-holdings:classes UP-TO-DATE
+> Task :fugu-holdings:jar UP-TO-DATE
+> Task :fugu-jobs-bridge:compileJava UP-TO-DATE
+> Task :fugu-jobs-bridge:processResources UP-TO-DATE
+> Task :fugu-jobs-bridge:classes UP-TO-DATE
+> Task :fugu-jobs-bridge:jar UP-TO-DATE
+> Task :fugu-jukebox-core:compileJava UP-TO-DATE
+> Task :fugu-jukebox:compileJava UP-TO-DATE
+> Task :fugu-jukebox:processResources UP-TO-DATE
+> Task :fugu-jukebox:classes UP-TO-DATE
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes UP-TO-DATE
+> Task :fugu-jukebox-core:jar UP-TO-DATE
+> Task :fugu-jukebox:jar UP-TO-DATE
+> Task :fugu-life-core:compileJava UP-TO-DATE
+> Task :fugu-life:compileJava UP-TO-DATE
+> Task :fugu-life:processResources UP-TO-DATE
+> Task :fugu-life:classes UP-TO-DATE
+> Task :fugu-life-core:processResources NO-SOURCE
+> Task :fugu-life-core:classes UP-TO-DATE
+> Task :fugu-life-core:jar UP-TO-DATE
+> Task :fugu-life:jar UP-TO-DATE
+> Task :fugu-lounge:compileJava UP-TO-DATE
+> Task :fugu-lounge:processResources UP-TO-DATE
+> Task :fugu-lounge:classes UP-TO-DATE
+> Task :fugu-lounge:jar UP-TO-DATE
+> Task :fugu-map:compileJava UP-TO-DATE
+> Task :fugu-map:processResources UP-TO-DATE
+> Task :fugu-map:classes UP-TO-DATE
+> Task :fugu-map:jar UP-TO-DATE
+> Task :fugu-market:compileJava UP-TO-DATE
+> Task :fugu-market:processResources UP-TO-DATE
+> Task :fugu-market:classes UP-TO-DATE
+> Task :fugu-market:jar UP-TO-DATE
+> Task :fugu-media-bridge:compileJava UP-TO-DATE
+> Task :fugu-media-bridge:processResources UP-TO-DATE
+> Task :fugu-media-bridge:classes UP-TO-DATE
+> Task :fugu-media-bridge:jar UP-TO-DATE
+> Task :fugu-minion-bridge:compileJava UP-TO-DATE
+> Task :fugu-minion-bridge:processResources UP-TO-DATE
+> Task :fugu-minion-bridge:classes UP-TO-DATE
+> Task :fugu-minion-bridge:jar UP-TO-DATE
+> Task :fugu-mob-bridge:processResources UP-TO-DATE
+> Task :fugu-mob-bridge:classes UP-TO-DATE
+> Task :fugu-mob-bridge:jar UP-TO-DATE
+> Task :fugu-player-ux:compileJava UP-TO-DATE
+> Task :fugu-player-ux:processResources UP-TO-DATE
+> Task :fugu-player-ux:classes UP-TO-DATE
+> Task :fugu-player-ux:jar UP-TO-DATE
+> Task :fugu-potions:compileJava UP-TO-DATE
+> Task :fugu-potions:processResources UP-TO-DATE
+> Task :fugu-potions:classes UP-TO-DATE
+> Task :fugu-potions:jar UP-TO-DATE
+> Task :fugu-proposal-contract:compileJava UP-TO-DATE
+> Task :fugu-proposal-bridge:compileJava UP-TO-DATE
+> Task :fugu-proposal-bridge:processResources UP-TO-DATE
+> Task :fugu-proposal-bridge:classes UP-TO-DATE
+> Task :fugu-proposal-contract:processResources NO-SOURCE
+> Task :fugu-proposal-contract:classes UP-TO-DATE
+> Task :fugu-proposal-bridge:jar UP-TO-DATE
+> Task :fugu-raid:compileJava UP-TO-DATE
+> Task :fugu-raid:processResources UP-TO-DATE
+> Task :fugu-raid:classes UP-TO-DATE
+> Task :fugu-raid:jar UP-TO-DATE
+> Task :fugu-rpg:processResources UP-TO-DATE
+> Task :fugu-rpg:classes UP-TO-DATE
+> Task :fugu-rpg:jar UP-TO-DATE
+> Task :fugu-sign-shop:compileJava UP-TO-DATE
+> Task :fugu-sign-shop:processResources UP-TO-DATE
+> Task :fugu-sign-shop:classes UP-TO-DATE
+> Task :fugu-sign-shop:jar UP-TO-DATE
+> Task :fugu-soundboard:compileJava UP-TO-DATE
+> Task :fugu-soundboard:processResources UP-TO-DATE
+> Task :fugu-soundboard:classes UP-TO-DATE
+> Task :fugu-soundboard:jar UP-TO-DATE
+> Task :fugu-trade:compileJava UP-TO-DATE
+> Task :fugu-trade:processResources UP-TO-DATE
+> Task :fugu-trade:classes UP-TO-DATE
+> Task :fugu-trade:jar UP-TO-DATE
+> Task :fugu-tv-core:compileJava UP-TO-DATE
+> Task :fugu-tv:compileJava UP-TO-DATE
+> Task :fugu-tv:processResources UP-TO-DATE
+> Task :fugu-tv:classes UP-TO-DATE
+> Task :fugu-tv:writeGeneralBuildProperties UP-TO-DATE
+> Task :fugu-tv-core:processResources NO-SOURCE
+> Task :fugu-tv-core:classes UP-TO-DATE
+> Task :fugu-tv-core:jar UP-TO-DATE
+> Task :fugu-tv:jar UP-TO-DATE
+> Task :fugu-villager-bridge:compileJava UP-TO-DATE
+> Task :fugu-villager-bridge:processResources UP-TO-DATE
+> Task :fugu-villager-bridge:classes UP-TO-DATE
+> Task :fugu-villager-bridge:jar UP-TO-DATE
+> Task :fugu-companion-client:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:processResources UP-TO-DATE
+> Task :fugu-companion-fabric:classes UP-TO-DATE
+> Task :fugu-companion-fabric:compileClientJava UP-TO-DATE
+> Task :fugu-companion-fabric:processClientResources UP-TO-DATE
+> Task :fugu-companion-client:processResources UP-TO-DATE
+> Task :fugu-companion-client:classes UP-TO-DATE
+> Task :fugu-companion-client:jar UP-TO-DATE
+> Task :fugu-companion-fabric:processIncludeJars UP-TO-DATE
+> Task :fugu-companion-fabric:jar UP-TO-DATE
+> Task :fugu-map-gateway:compileJava UP-TO-DATE
+> Task :fugu-map-gateway:processResources UP-TO-DATE
+> Task :fugu-map-gateway:classes UP-TO-DATE
+> Task :fugu-map-gateway:jar UP-TO-DATE
+> Task :fugu-media-gateway:compileJava UP-TO-DATE
+> Task :fugu-media-gateway:processResources NO-SOURCE
+> Task :fugu-media-gateway:classes UP-TO-DATE
+> Task :fugu-media-gateway:jar UP-TO-DATE
+> Task :fugu-economy-proposal-worker:compileJava UP-TO-DATE
+> Task :fugu-economy-proposal-worker:processResources NO-SOURCE
+> Task :fugu-economy-proposal-worker:classes UP-TO-DATE
+> Task :fugu-economy-proposal-worker:jar UP-TO-DATE
+
+BUILD SUCCESSFUL in 6s
+138 actionable tasks: 138 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\pack-iso\distribution\resourcepack\FuguGachaTickets.zip (SHA1=1d17186defdd505b75a937d9139239457be35c4a)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\pack-iso\distribution\resourcepack\FuguLounge3D.zip (SHA1=8a42652267e67093268c963bd035acb68c2e240c)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\pack-iso\distribution\resourcepack\FuguCooking3D.zip (Entries=571, Models=190, Backslashes=0, SHA1=c52171bb2d85f20e8e11dd57027776576c6654e3)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\pack-iso\distribution\resourcepack\FuguPotions3D.zip (Entries=17, SHA1=32b6d2cadd6314e0d70c7769dce7219eee12a751)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\pack-iso\unified\FuguUnifiedPack.zip (entries=1259, bytes=15549167, SHA1=0ab18bdc98a50d0a3273d42ccd981a5ed768aa03, SHA256=777cc264e53da83301be47079c604f0b7443d633a200fed3d1dd35e5407111b1, buildId=unified-777cc264e53da833)
+Source packs: fugu-cooking, fugu-fishing, fugu-gacha, fugu-lounge, fugu-potions, fugu-tv
+Staged resource packs
+Staged paper, external jars, BetterModel
+Staged Fugu plugin jars
+Staged client-mods/FuguCompanion.jar
+Wrote C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-e2a213a8b04343148e38686819ee640d\stage\plugins\LevelledMobs\rules.yml bytes=16979 presetLine=265
+Seeded config files
+Wrote launchers, server.properties, eula.txt, README.txt
+Staged media-gateway
+Staged map-gateway
+Staged ai-worker
+Staged tree verified
+Beta stage complete: target=C:\Users\12100f\Desktop\26.2 beta files=108

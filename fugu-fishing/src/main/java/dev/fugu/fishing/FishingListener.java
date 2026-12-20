@@ -1,9 +1,13 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -41,6 +45,7 @@ public final class FishingListener implements Listener {
     private final LavaFishingService lavaFishingService;
     private final PullMinigameService pullMinigameService;
     private final FishingGameplayService gameplayService;
+    private final Map<UUID, UUID> activeCasts = new ConcurrentHashMap<>();
 
     public FishingListener(
             JavaPlugin plugin,
@@ -69,6 +74,9 @@ public final class FishingListener implements Listener {
         PlayerFishEvent.State state = event.getState();
 
         if (state == PlayerFishEvent.State.FISHING) {
+            if (hook != null) {
+                activeCasts.put(player.getUniqueId(), hook.getUniqueId());
+            }
             if (hook != null && hook.getWorld().getEnvironment() == World.Environment.NETHER) {
                 lavaFishingService.trackHook(player, hook);
             } else if (hook != null) {
@@ -80,14 +88,17 @@ public final class FishingListener implements Listener {
         if (state == PlayerFishEvent.State.REEL_IN
                 || state == PlayerFishEvent.State.IN_GROUND
                 || state == PlayerFishEvent.State.FAILED_ATTEMPT) {
+            UUID storedCastId = activeCasts.remove(player.getUniqueId());
             if (lavaFishingService.consumeBitingHook(player.getUniqueId(), hook)) {
                 Location loc = hook != null ? hook.getLocation() : player.getLocation();
-                triggerCustomCatch(player, loc, FishHabitat.NETHER_LAVA);
+                UUID castId = hook != null ? hook.getUniqueId() : storedCastId;
+                triggerCustomCatch(player, loc, FishHabitat.NETHER_LAVA, castId);
             }
             return;
         }
 
         if (state == PlayerFishEvent.State.CAUGHT_FISH) {
+            UUID storedCastId = activeCasts.remove(player.getUniqueId());
             if (!(event.getCaught() instanceof Item caughtItem)) {
                 return;
             }
@@ -96,7 +107,8 @@ public final class FishingListener implements Listener {
                 return;
             }
             Location catchLoc = hook != null ? hook.getLocation() : player.getLocation();
-            triggerCustomCatch(player, catchLoc, null);
+            UUID castId = hook != null ? hook.getUniqueId() : storedCastId;
+            triggerCustomCatch(player, catchLoc, null, castId);
         }
     }
 
@@ -118,21 +130,26 @@ public final class FishingListener implements Listener {
                         to.getYaw(),
                         to.getPitch());
         if (reset && wasSuspended) {
-            p.sendActionBar(Component.text("§a◆ AFK釣り停止を解除しました"));
+            ActionBarOutbox.show("FuguFishing", p, Component.text("§a◆ AFK釣り停止を解除しました"));
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         afkGuard.clear(event.getPlayer().getUniqueId());
+        activeCasts.remove(event.getPlayer().getUniqueId());
     }
 
     public void triggerCustomCatch(Player player, Location catchLoc, FishHabitat forcedHabitat) {
+        triggerCustomCatch(player, catchLoc, forcedHabitat, null);
+    }
+
+    public void triggerCustomCatch(Player player, Location catchLoc, FishHabitat forcedHabitat, UUID castId) {
         if (player == null || !player.hasPermission("fugu.fishing.use")) {
             return;
         }
         if (pullMinigameService.isActive(player.getUniqueId())) {
-            player.sendActionBar(Component.text("§e引き上げミニゲーム進行中のため追加魚は見送られました"));
+            ActionBarOutbox.show("FuguFishing", player, Component.text("§e引き上げミニゲーム進行中のため追加魚は見送られました"));
             return;
         }
         AfkFishingGuard.Decision afk = afkGuard.recordCatch(player);
@@ -140,7 +157,7 @@ public final class FishingListener implements Listener {
             if (afk.justSuspended()) {
                 player.sendMessage(Component.text("§e[AFK釣り検知] 同一地点・同一視点での連続釣獲のためカスタム魚と大会加算を一時停止しました（移動または視点回転で即解除）"));
             }
-            player.sendActionBar(Component.text("§e[AFK停止中] 移動または視点変更でカスタム釣りを再開"));
+            ActionBarOutbox.show("FuguFishing", player, Component.text("§e[AFK停止中] 移動または視点変更でカスタム釣りを再開"));
             return;
         }
 
@@ -172,12 +189,13 @@ public final class FishingListener implements Listener {
                     pullMinigameService.begin(
                             player,
                             rolled,
-                            gameplayService::deliverCaughtFish);
+                            (p, r, bonus, success) ->
+                                    gameplayService.deliverCaughtFish(p, r, bonus, success, castId));
             if (started) {
                 return;
             }
         }
-        gameplayService.deliverCaughtFish(player, rolled, 0.0, false);
+        gameplayService.deliverCaughtFish(player, rolled, 0.0, false, castId);
     }
 
     private void scheduleWaterNaburaCheck(Player player, FishHook hook) {
@@ -196,7 +214,7 @@ public final class FishingListener implements Listener {
                                 if (curWait > 12) {
                                     hook.setWaitTime(Math.max(10, (int) Math.round(curWait * 0.75)));
                                 }
-                                player.sendActionBar(Component.text("§b◆ ナブラの中で釣り中！ (Rare以上+10% / 待ち時間-25%)"));
+                                ActionBarOutbox.show("FuguFishing", player, Component.text("§b◆ ナブラの中で釣り中！ (Rare以上+10% / 待ち時間-25%)"));
                             }
                         },
                         12L);

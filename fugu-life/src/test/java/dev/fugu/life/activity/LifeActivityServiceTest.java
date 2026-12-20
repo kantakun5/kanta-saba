@@ -193,7 +193,8 @@ class LifeActivityServiceTest {
         ActivityRecordResult filled = service.backfillReservedBranches(backfill);
         assertEquals(ActivityRecordStatus.ACCEPTED, filled.status());
         assertEquals(BranchState.COMPLETED, filled.branchOutcomes().get(RewardBranch.JOB_XP).state());
-        assertEquals(8L, queryLong("SELECT total_xp FROM life_job_progress WHERE player_uuid='"
+        // Non-main backfill (B-284): frozen base 8 XP (4 x 2) halved to 4 gained.
+        assertEquals(4L, queryLong("SELECT total_xp FROM life_job_progress WHERE player_uuid='"
                 + PLAYER + "' AND job_id=2"));
         // backfill again by the original source -> cross-source duplicate of the frozen result
         BackfillRequest again = new BackfillRequest("fugu_life", cast,
@@ -653,7 +654,9 @@ class LifeActivityServiceTest {
     // level-up UPDATE (real DDL CHECK) and bumps skill_assign_version by 1.
     @Test
     void lv25CrossingAssignsSlot2AtomicallyAndBumpsSkillAssignVersion() throws Exception {
-        long xpInLevel = LifeXpCurve.xpToNextLevel(24) - 8L;
+        // Stone x3 = base 12 XP; non-main gained is halved to 6 (B-284), so seed
+        // 2 XP short of the threshold to land at xpInLevel=4 after crossing.
+        long xpInLevel = LifeXpCurve.xpToNextLevel(24) - 2L;
         long totalXp = LifeXpCurve.cumulativeXpToLevel(24) + xpInLevel;
         seedJobProgress(PLAYER, 24, xpInLevel, totalXp, 123L, 0, 0, 0L);
         LifeActivityEvent req = event("fugu_life", "op-lv25",
@@ -672,7 +675,9 @@ class LifeActivityServiceTest {
     // P1-4: crossing Lv40 preserves an already-differing (swapped) assignment and bumps version.
     @Test
     void lv40CrossingPreservesSwappedSlotsAndBumpsSkillAssignVersion() throws Exception {
-        long xpInLevel = LifeXpCurve.xpToNextLevel(39) - 4L;
+        // Stone x1 = base 4 XP; non-main gained is halved to 2 (B-284), so seed
+        // 2 XP short of the threshold to land exactly on Lv40.
+        long xpInLevel = LifeXpCurve.xpToNextLevel(39) - 2L;
         long totalXp = LifeXpCurve.cumulativeXpToLevel(39) + xpInLevel;
         seedJobProgress(PLAYER, 39, xpInLevel, totalXp, 0L, 1, 0, 7L);
         LifeActivityEvent req = event("fugu_life", "op-lv40",
@@ -682,7 +687,7 @@ class LifeActivityServiceTest {
         String where = minerJobSql(PLAYER);
         assertEquals(40, queryLong("SELECT level FROM life_job_progress" + where));
         assertEquals(0, queryLong("SELECT xp_in_level FROM life_job_progress" + where));
-        assertEquals(totalXp + 4L, queryLong("SELECT total_xp FROM life_job_progress" + where));
+        assertEquals(totalXp + 2L, queryLong("SELECT total_xp FROM life_job_progress" + where));
         assertEquals(1, queryLong("SELECT slot1_skill_ord FROM life_job_progress" + where));
         assertEquals(0, queryLong("SELECT slot2_skill_ord FROM life_job_progress" + where));
         assertEquals(8, queryLong("SELECT skill_assign_version FROM life_job_progress" + where));
@@ -693,7 +698,9 @@ class LifeActivityServiceTest {
     void lv25AndLv40DoubleCrossingAssignsSlot2AndBumpsSkillAssignVersion() throws Exception {
         long needed = LifeXpCurve.cumulativeXpToLevel(40) - LifeXpCurve.cumulativeXpToLevel(24) + 5L;
         ActionPricingTable table = pricingTable();
-        table.register("mega", Pricing.of(300L, needed, 1, 1, Set.of(RewardBranch.JOB_XP)));
+        // Non-main gained XP is halved (B-284): register double base XP so the
+        // gained amount still lands exactly at Lv40 + 5 xpInLevel.
+        table.register("mega", Pricing.of(300L, needed * 2L, 1, 1, Set.of(RewardBranch.JOB_XP)));
         service = newService(table, catalogResolver);
         seedJobProgress(PLAYER, 24, 0L, LifeXpCurve.cumulativeXpToLevel(24), 0L, 0, 0, 0L);
         LifeActivityEvent req = event("fugu_life", "op-lv2540",
@@ -711,7 +718,9 @@ class LifeActivityServiceTest {
     // P1-3: reaching Lv100 stores xp_in_level=0 and xp_carry_rem=0 (real DDL CHECK).
     @Test
     void lv100ReachedByXpGrantStoresZeroInLevelAndCarry() throws Exception {
-        long xpInLevel = LifeXpCurve.xpToNextLevel(99) - 4L;
+        // Stone x1 = base 4 XP; non-main gained is halved to 2 (B-284), so seed
+        // 2 XP short of the threshold to land exactly on Lv100.
+        long xpInLevel = LifeXpCurve.xpToNextLevel(99) - 2L;
         long totalXp = LifeXpCurve.cumulativeXpToLevel(99) + xpInLevel;
         seedJobProgress(PLAYER, 99, xpInLevel, totalXp, 777L, 0, 1, 3L);
         LifeActivityEvent req = event("fugu_life", "op-lv100",
@@ -722,7 +731,7 @@ class LifeActivityServiceTest {
         assertEquals(100, queryLong("SELECT level FROM life_job_progress" + where));
         assertEquals(0, queryLong("SELECT xp_in_level FROM life_job_progress" + where));
         assertEquals(0, queryLong("SELECT xp_carry_rem FROM life_job_progress" + where));
-        assertEquals(totalXp + 4L, queryLong("SELECT total_xp FROM life_job_progress" + where));
+        assertEquals(totalXp + 2L, queryLong("SELECT total_xp FROM life_job_progress" + where));
         assertEquals(0, queryLong("SELECT slot1_skill_ord FROM life_job_progress" + where));
         assertEquals(1, queryLong("SELECT slot2_skill_ord FROM life_job_progress" + where));
         assertEquals(3, queryLong("SELECT skill_assign_version FROM life_job_progress" + where));
@@ -762,7 +771,32 @@ class LifeActivityServiceTest {
         BackfillRequest backfill = new BackfillRequest("fugu_life",
                 stoneEvent("op-p1", PLAYER).parentId(), Set.of(RewardBranch.JOB_XP), PLAYER, digest("op-p1"));
         assertEquals(ActivityRecordStatus.ACCEPTED, service.backfillReservedBranches(backfill).status());
-        assertEquals(4L, service.getProfile(PLAYER).totalXp().get(LifeJobKey.MINER));
+        // Non-main stone (B-284): base 4 XP halved to 2 gained.
+        assertEquals(2L, service.getProfile(PLAYER).totalXp().get(LifeJobKey.MINER));
         assertTrue(Map.of(RewardBranch.COIN_PAYOUT, 1).size() == 1);
+    }
+
+    // B-268 verification conduit: adminSetJobLevel aligns level/total and
+    // satisfies the Lv25 slot CHECK in both directions.
+    @Test
+    void adminSetJobLevelAlignsLevelAndTotalXp() throws Exception {
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 10));
+        assertEquals(10, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(10),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 30));
+        assertEquals(30, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(30),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        // Downgrade back below 25 must reset both skill slots (DDL CHECK).
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 9));
+        assertEquals(9, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(9),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        String where = " WHERE player_uuid='" + PLAYER + "' AND job_id="
+                + LifeJobKey.HARVESTER_CHEF.stableId();
+        assertEquals(0, queryLong("SELECT slot1_skill_ord FROM life_job_progress" + where));
+        assertEquals(0, queryLong("SELECT slot2_skill_ord FROM life_job_progress" + where));
+        assertEquals(0, queryLong("SELECT xp_carry_rem FROM life_job_progress" + where));
     }
 }

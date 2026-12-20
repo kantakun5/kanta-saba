@@ -1,0 +1,85 @@
+prefix: "<gradient:#00aaff:#00ccff>AxMinions</gradient> <gray>»</gray> "
+
+reload: "<green>プラグインを <white><time></white>ms で再読み込みしました！"
+
+place:
+  success: "<green>新しい <type> ミニオンを設置しました！ <gray>(<placed>/<max>)" # There also is island-placed and island-max for island limits
+  limit-reached: "<red>ミニオンを設置できません！ 上限に達しています！ <gray>(<placed>/<max>)"
+  minion-at-location: "<red>ミニオンを設置できません！ その場所にはすでにミニオンがあります！"
+  missing-permission: "<red>このミニオンを設置するための権限がありません！"
+  island-limit-reached: "<red>島へのミニオン設置上限に達しています！ <gray>(<placed>/<max>)"
+
+pickup:
+  success: "<green>ミニオンを回収しました！ <gray>(<placed>/<max>)"
+
+errors:
+  inventory-full: "<red>インベントリに空きが足りません！ 空きを作ってください！"
+
+convert:
+  start: "<green>データ変換を開始しています... "
+  finish: "<green>データ変換が完了しました！"
+
+warnings:
+  no-container: "<#FF3333>⚠ <#FFAAAA>ミニオンをコンテナに接続してください </#FFAAAA>⚠"
+  no-tool: "<#FF3333>⚠ <#FFAAAA>ミニオンにツールを持たせてください </#FFAAAA>⚠"
+  no-water-nearby: "<#FF3333>⚠ <#FFAAAA>近くに水が必要です </#FFAAAA>⚠"
+  container-full: "<#FF3333>⚠ <#FFAAAA>このミニオンのコンテナがいっぱいです </#FFAAAA>⚠"
+  no-charge: "<#FF3333>⚠ <#FFAAAA>ミニオンの燃料が切れました！ 燃料を入れてください！</#FFAAAA>⚠"
+
+time:
+  day: "日"
+  hour: "時間"
+  minute: "分"
+  second: "秒"
+
+statistics: |
+  <white>稼働中のミニオン: <gradient:#00aaff:#00ccff><ticking></gradient>
+  <white>停止中のミニオン: <gradient:#00aaff:#00ccff><not-ticking></gradient>
+  <white>合計: <gradient:#00aaff:#00ccff><total></gradient>
+
+upgrades:
+  upgraded: "<green>ミニオンをレベル <white><level></white> に強化しました！"
+  limit-reached: "<red>このミニオンはすでに最大レベルです！"
+  fail: "<red>アクション数が足りないか、お金が足りないため強化できません！"
+
+link:
+  success: "<green>ミニオンをコンテナに接続しました！"
+  unlink: "<green>ミニオンの接続を解除しました。"
+  fail: "<red>そのブロックには接続できません！ 遠すぎるか、コンテナではありません！"
+  start: "<green>接続を開始しました！ コンテナをクリックしてください！"
+
+levels:
+  1: "<#33FF33>"
+  2: "<#66FF00>"
+  3: "<#AAFF00>"
+  4: "<#FFFF00>"
+  5: "<#FFCC00>"
+  6: "<#FFAA00>"
+  7: "<#FF8800>"
+  8: "<#FF5500>"
+  9: "<#FF3333>"
+  10: "<#FF0000>"
+
+directions:
+  north: "北"
+  east: "東"
+  south: "南"
+  west: "西"
+
+charge:
+  charge: "<green>ミニオンに <white>30分</white> の燃料を追加しました！"
+  not-enough-money: "<red>このミニオンに燃料を入れるお金が足りません！"
+  not-enough-time-passed: "<red>燃料はほぼ満タンです！ もう少し待ってから再度入れてください！"
+
+tools:
+  wrong-tool: "<red>このアイテムはこのミニオンのツールとして設置できません！"
+
+reset: "<green><player> のミニオン数をリセットしました！"
+not-on-island: "<#FF0000>現在、島にいません！"
+slot-give: "<green><player> に島のミニオンスロットを <amount> 個与えました！"
+slot-receive: "<green>新しい島のミニオンスロットを <amount> 個受け取りました！ (<from> -> <to>)"
+
+location-format: "<world>;<x>;<y>;<z>"
+
+# Do not change!
+config-version: 9

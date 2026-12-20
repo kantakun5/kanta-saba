@@ -1,5 +1,7 @@
 package dev.fugu.paper.reward;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.paper.menu.DailyChallengeGui;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +46,11 @@ public final class DailyChallengeCommand implements CommandExecutor, TabComplete
         return switch (sub) {
             case "gui", "open" -> {
                 gui.open(player);
+                try {
+                    AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH2_DAILY);
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action
+                }
                 yield true;
             }
             case "status" -> {

@@ -1,0 +1,37 @@
+[B-243c static verify] PASS ok=True pinned=6 baselineAvailable=True baselineRemaining=43 failures=0 warnings=35 missingHardDepends=0 unknownHardDepends=0 commandCollisions=0 split=B-243c-5 targets=6
+WARN Softdepend not present (not a failure): plugin=GSit softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=GSit softdepend=PlotSquared
+WARN Softdepend not present (not a failure): plugin=GSit softdepend=WorldGuard
+WARN Softdepend not present (not a failure): plugin=LuckPerms softdepend=LilyPad-Connect
+WARN Softdepend not present (not a failure): plugin=LuckPerms softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=TAB softdepend=LibsDisguises
+WARN Softdepend not present (not a failure): plugin=TAB softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=TAB softdepend=ViaRewind
+WARN Softdepend not present (not a failure): plugin=TAB softdepend=floodgate
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=RoseStacker
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=WildStacker
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=CMI
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=EconomyShopGUI
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=Essentials
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=ShopGUIPlus
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=BentoBox
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=IridiumSkyBlock
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=KingdomsX
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=Lands
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=SuperiorSkyBlock2
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=WorldGuard
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=PlotSquared
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=KGenerators
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=ItemsAdder
+WARN Softdepend not present (not a failure): plugin=AxMinions softdepend=zShop
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=ProtocolLib
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=ProtocolSupport
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=ViaBackwards
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=ViaRewind
+WARN Softdepend not present (not a failure): plugin=packetevents softdepend=Geyser-Spigot
+WARN Pinned plugins with no commands in descriptor (programmatic registration cannot be checked statically): AxMinions, packetevents
+WARN Baseline paper-plugin.yml plugins expose no commands section; their Brigadier commands cannot be checked statically: FuguSoundboard, magnetic, Veinminer_Enchantment, Veinminer
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\docs\audits\2026-12-20-b243c-5-evidence\static-verify.json

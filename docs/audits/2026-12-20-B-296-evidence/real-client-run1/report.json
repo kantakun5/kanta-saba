@@ -1,0 +1,1791 @@
+{
+  "scenario": "ui-overlap-wave1",
+  "runId": "20261220-112042-slot-2-p23756",
+  "pass": true,
+  "hardTimeoutMs": 540000,
+  "startedAt": "2026-12-20T02:21:18.032Z",
+  "finishedAt": "2026-12-20T02:22:41.023Z",
+  "gameDirSlot": "run-bot",
+  "candidateSource": "independent",
+  "candidateManifestUsed": true,
+  "moduleAudit": {
+    "passed": true,
+    "candidateSource": "independent",
+    "candidateManifestUsed": true,
+    "candidateEntryCount": 165,
+    "modules": [
+      {
+        "module": "fugu-companion",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "3e620266d66b5da0b2febdb3994da213963797955e5db66050c696a0ff8a6ef0",
+            "sha256": "28a4ac85c2be0693d3500627269929f009816a8ff8e3886edc5fc0ad6123daa3",
+            "kind": "dir",
+            "label": "classes/java/main"
+          },
+          {
+            "pathHash": "c7113a6bd0b6345ed42e085606439879deb0940169948f006370a79b7596090b",
+            "sha256": "2a6223dd9c1b41308e173815f657d983df68f69c1268ba5c9fd57a707f849040",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/main"
+          },
+          {
+            "pathHash": "309c1c335b4f129de372f4dbe2a2714aca90296da7794a1e65825c124a5d5a47",
+            "sha256": "b2b0104e56805a92fa52774cda15e2df197792e953cd77daeabf5f5c8288568a",
+            "kind": "dir",
+            "label": "classes/java/client"
+          },
+          {
+            "pathHash": "29d72bd36223732df67151646f2d247edfecd3d3bcd8776b7b3da7b5aff39e4e",
+            "sha256": "a24c600b3bc1a603e2cf39a4a4e88ca00d15bc7ea00819dd91e658f9e750a4f6",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/client"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "3e620266d66b5da0b2febdb3994da213963797955e5db66050c696a0ff8a6ef0",
+            "sha256": "28a4ac85c2be0693d3500627269929f009816a8ff8e3886edc5fc0ad6123daa3",
+            "kind": "dir",
+            "label": "classes/java/main"
+          },
+          {
+            "pathHash": "c7113a6bd0b6345ed42e085606439879deb0940169948f006370a79b7596090b",
+            "sha256": "2a6223dd9c1b41308e173815f657d983df68f69c1268ba5c9fd57a707f849040",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/main"
+          },
+          {
+            "pathHash": "309c1c335b4f129de372f4dbe2a2714aca90296da7794a1e65825c124a5d5a47",
+            "sha256": "b2b0104e56805a92fa52774cda15e2df197792e953cd77daeabf5f5c8288568a",
+            "kind": "dir",
+            "label": "classes/java/client"
+          },
+          {
+            "pathHash": "29d72bd36223732df67151646f2d247edfecd3d3bcd8776b7b3da7b5aff39e4e",
+            "sha256": "a24c600b3bc1a603e2cf39a4a4e88ca00d15bc7ea00819dd91e658f9e750a4f6",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/client"
+          }
+        ]
+      },
+      {
+        "module": "fugu-client-bot",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "926dc5ae7b28ad99931dc5f0ee8dc7a8bf801d5a613a367dc1b3ca33ceb907a9",
+            "sha256": "c6699f3c7e83e4a506471ee8e6d9d88ed637c0b116bda0f6df55e8748a743e52",
+            "kind": "dir",
+            "label": "classes/java/clientBot"
+          },
+          {
+            "pathHash": "488da5ffc1e6a5630d0a9e18721eb79c1575972c90abc08a354ed2aefc450620",
+            "sha256": "c5fe639e64f798cacad67f2844313f8a4b7ac3f2546dbfd05619f0127501627c",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/clientBot"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "926dc5ae7b28ad99931dc5f0ee8dc7a8bf801d5a613a367dc1b3ca33ceb907a9",
+            "sha256": "c6699f3c7e83e4a506471ee8e6d9d88ed637c0b116bda0f6df55e8748a743e52",
+            "kind": "dir",
+            "label": "classes/java/clientBot"
+          },
+          {
+            "pathHash": "488da5ffc1e6a5630d0a9e18721eb79c1575972c90abc08a354ed2aefc450620",
+            "sha256": "c5fe639e64f798cacad67f2844313f8a4b7ac3f2546dbfd05619f0127501627c",
+            "kind": "dir",
+            "label": "fugu-companion-fabric/resources/clientBot"
+          }
+        ]
+      },
+      {
+        "module": "fugu-companion-client",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "c5c5edf85016dd6dc3e355587cb6b0e41b455b563c738647237e44044ce7c1ed",
+            "sha256": "6fe3d3218bb3a85ec4ff7f213f1884f52afa403413cfd52b4e351f397623f1b2",
+            "kind": "jar",
+            "label": "fugu-companion-client/libs/FuguCompanionClient-0.1.0-S0.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "c5c5edf85016dd6dc3e355587cb6b0e41b455b563c738647237e44044ce7c1ed",
+            "sha256": "6fe3d3218bb3a85ec4ff7f213f1884f52afa403413cfd52b4e351f397623f1b2",
+            "kind": "jar",
+            "label": "fugu-companion-client/libs/FuguCompanionClient-0.1.0-S0.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-companion-bridge",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "9c076cfc01528220fdde3727dcb6b75f5d5c2a2a644972073fbf298328182cc6",
+            "sha256": "136b778f78b37cb02227e1a632cc194905f964fafadde5c01ca9194b26fc72cd",
+            "kind": "jar",
+            "label": "fugu-companion-bridge/libs/fugu-companion-bridge-0.1.0-S0.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "9c076cfc01528220fdde3727dcb6b75f5d5c2a2a644972073fbf298328182cc6",
+            "sha256": "136b778f78b37cb02227e1a632cc194905f964fafadde5c01ca9194b26fc72cd",
+            "kind": "jar",
+            "label": "fugu-companion-bridge/libs/fugu-companion-bridge-0.1.0-S0.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-contracts",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "c0120a90cc4c845d8aaba325f51f69ecb2fd23d76ef943dcd8b633b5fb8d4ac6",
+            "sha256": "8ebb81ddf0a7413a74e04b6d9c2c0834a78f7280ce7fa8672a75c64119537584",
+            "kind": "jar",
+            "label": "fugu-contracts/libs/fugu-contracts-0.1.0-S0.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "c0120a90cc4c845d8aaba325f51f69ecb2fd23d76ef943dcd8b633b5fb8d4ac6",
+            "sha256": "8ebb81ddf0a7413a74e04b6d9c2c0834a78f7280ce7fa8672a75c64119537584",
+            "kind": "jar",
+            "label": "fugu-contracts/libs/fugu-contracts-0.1.0-S0.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-core-api",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "4e897ccc52dbacc2033ac1289b1e211154b52bd7a6138b81f2998c3fa72622d2",
+            "sha256": "8953812591a93022da64ce8f4d9df9de14222dccd76dae8a6410d408ccfda23a",
+            "kind": "jar",
+            "label": "fugu-core-api/libs/fugu-core-api-0.1.0-S0.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "4e897ccc52dbacc2033ac1289b1e211154b52bd7a6138b81f2998c3fa72622d2",
+            "sha256": "8953812591a93022da64ce8f4d9df9de14222dccd76dae8a6410d408ccfda23a",
+            "kind": "jar",
+            "label": "fugu-core-api/libs/fugu-core-api-0.1.0-S0.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-map-core",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "408c46e4ab12a352cdec610c36c639f01af7c650fb0ab71495375efc59142723",
+            "sha256": "8ebc3d34fad27d38b7eac30bd63abca2cb30b9af48ed4aaf84e7f2f8f68d33a8",
+            "kind": "jar",
+            "label": "fugu-map-core/libs/fugu-map-core-0.1.0-MAP.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "408c46e4ab12a352cdec610c36c639f01af7c650fb0ab71495375efc59142723",
+            "sha256": "8ebc3d34fad27d38b7eac30bd63abca2cb30b9af48ed4aaf84e7f2f8f68d33a8",
+            "kind": "jar",
+            "label": "fugu-map-core/libs/fugu-map-core-0.1.0-MAP.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-jukebox-core",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "2f1e9e841d964aeab78ec780674382a05c17179629d70086d82de2221a34f9bd",
+            "sha256": "2c91c8702c27874aba35e9d97e97b3dac5cfdb244be9137549f7500bc306939d",
+            "kind": "jar",
+            "label": "fugu-jukebox-core/libs/fugu-jukebox-core-0.1.0-JUKEBOX.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "2f1e9e841d964aeab78ec780674382a05c17179629d70086d82de2221a34f9bd",
+            "sha256": "2c91c8702c27874aba35e9d97e97b3dac5cfdb244be9137549f7500bc306939d",
+            "kind": "jar",
+            "label": "fugu-jukebox-core/libs/fugu-jukebox-core-0.1.0-JUKEBOX.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-life-core",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "a4bdaae6b9f51b5fd4ce005047f03a40d9c1daba0f269421ef76d64e591a5521",
+            "sha256": "b1ad61938c861e84f87beb2eb981ecb597cdc0d597573220c1b0671a382b48a7",
+            "kind": "jar",
+            "label": "fugu-life-core/libs/fugu-life-core-0.1.0-LIFE.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "a4bdaae6b9f51b5fd4ce005047f03a40d9c1daba0f269421ef76d64e591a5521",
+            "sha256": "b1ad61938c861e84f87beb2eb981ecb597cdc0d597573220c1b0671a382b48a7",
+            "kind": "jar",
+            "label": "fugu-life-core/libs/fugu-life-core-0.1.0-LIFE.jar"
+          }
+        ]
+      },
+      {
+        "module": "fugu-tv-core",
+        "status": "match",
+        "reason": "all actual origins present in candidate with equal sha256",
+        "candidate": [
+          {
+            "pathHash": "93aaa9b984949338b97ca9871b0a1f3ae9e51b561f626536c1f47fea22e32629",
+            "sha256": "68aed1b5fb051c5506c94071916c50209e743f5ca06418a39dd1687a423ea6ba",
+            "kind": "jar",
+            "label": "fugu-tv-core/libs/fugu-tv-core-0.1.0-TV.jar"
+          }
+        ],
+        "actual": [
+          {
+            "pathHash": "93aaa9b984949338b97ca9871b0a1f3ae9e51b561f626536c1f47fea22e32629",
+            "sha256": "68aed1b5fb051c5506c94071916c50209e743f5ca06418a39dd1687a423ea6ba",
+            "kind": "jar",
+            "label": "fugu-tv-core/libs/fugu-tv-core-0.1.0-TV.jar"
+          }
+        ]
+      }
+    ]
+  },
+  "config": {
+    "guiScale": 2,
+    "logicalWidth": 542,
+    "logicalHeight": 360,
+    "physicalWidth": 1280,
+    "physicalHeight": 720,
+    "companionVersion": "0.1.6-S9",
+    "optionsTxt": {
+      "guiScale": "2",
+      "renderDistance": "6",
+      "simulationDistance": "6",
+      "resourcePacks": [
+        "[]"
+      ],
+      "lang": "ja_jp",
+      "overrideWidth": "1280",
+      "overrideHeight": "720"
+    }
+  },
+  "fuguErrors": 0,
+  "steps": [
+    {
+      "name": "module_audit_passed",
+      "status": "PASS",
+      "detail": "candidateSource\u003dindependent passed\u003dtrue"
+    },
+    {
+      "name": "join",
+      "status": "PASS",
+      "detail": "user\u003dfugubot1 slot\u003drun-bot"
+    },
+    {
+      "name": "production_gate_unknown",
+      "status": "PASS",
+      "detail": "production\u003dtrue gatedUnknown\u003dtrue"
+    },
+    {
+      "name": "fake_ports_installed",
+      "status": "PASS",
+      "detail": "testPortsInstalled\u003dtrue"
+    },
+    {
+      "name": "publish_attempts_zero_before_sends",
+      "status": "PASS",
+      "detail": "publishAttempts\u003d0"
+    },
+    {
+      "name": "setup_fakes",
+      "status": "PASS",
+      "detail": "fake recorder/send/playback/clock installed; hud probes on"
+    },
+    {
+      "name": "dim_319x240@1_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dtrue expected\u003dtrue"
+    },
+    {
+      "name": "dim_319x240@1_rejected",
+      "status": "PASS",
+      "detail": "state\u003dIDLE"
+    },
+    {
+      "name": "dim_319x240@1_outside_noop",
+      "status": "PASS",
+      "detail": "starts\u003d0 state\u003dIDLE"
+    },
+    {
+      "name": "dim_320x239@1_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dtrue expected\u003dtrue"
+    },
+    {
+      "name": "dim_320x239@1_rejected",
+      "status": "PASS",
+      "detail": "state\u003dIDLE"
+    },
+    {
+      "name": "dim_320x239@1_outside_noop",
+      "status": "PASS",
+      "detail": "starts\u003d0 state\u003dIDLE"
+    },
+    {
+      "name": "dim_320x240@1_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dfalse expected\u003dfalse"
+    },
+    {
+      "name": "dim_320x240@1_startable",
+      "status": "PASS",
+      "detail": "visible\u003dtrue enabled\u003dtrue hittable\u003dtrue"
+    },
+    {
+      "name": "dim_320x240@1_render_focus_equal",
+      "status": "PASS",
+      "detail": "render\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d288, height\u003d20]] focus\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d288, height\u003d20]]"
+    },
+    {
+      "name": "dim_320x240@1_started",
+      "status": "PASS",
+      "detail": "state\u003dRECORDING starts\u003d1"
+    },
+    {
+      "name": "dim_320x240@1_hit_equals_render",
+      "status": "PASS",
+      "detail": "hit\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d288, height\u003d20]] capturedRender\u003dRect[x\u003d16, y\u003d90, width\u003d288, height\u003d20]"
+    },
+    {
+      "name": "dim_321x241@1_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dfalse expected\u003dfalse"
+    },
+    {
+      "name": "dim_321x241@1_startable",
+      "status": "PASS",
+      "detail": "visible\u003dtrue enabled\u003dtrue hittable\u003dtrue"
+    },
+    {
+      "name": "dim_321x241@1_render_focus_equal",
+      "status": "PASS",
+      "detail": "render\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d289, height\u003d20]] focus\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d289, height\u003d20]]"
+    },
+    {
+      "name": "dim_321x241@1_started",
+      "status": "PASS",
+      "detail": "state\u003dRECORDING starts\u003d2"
+    },
+    {
+      "name": "dim_321x241@1_hit_equals_render",
+      "status": "PASS",
+      "detail": "hit\u003dOptional[Rect[x\u003d16, y\u003d90, width\u003d289, height\u003d20]] capturedRender\u003dRect[x\u003d16, y\u003d90, width\u003d289, height\u003d20]"
+    },
+    {
+      "name": "dim_542x360@2_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dfalse expected\u003dfalse"
+    },
+    {
+      "name": "dim_542x360@2_enabled",
+      "status": "PASS",
+      "detail": "startEnabledObserved\u003dtrue"
+    },
+    {
+      "name": "dim_640x360@2_layoutflag",
+      "status": "PASS",
+      "detail": "layoutInsufficient\u003dfalse expected\u003dfalse"
+    },
+    {
+      "name": "dim_640x360@2_enabled",
+      "status": "PASS",
+      "detail": "startEnabledObserved\u003dtrue"
+    },
+    {
+      "name": "dimension_tour",
+      "status": "PASS",
+      "detail": "cases\u003d6"
+    },
+    {
+      "name": "focus_initial_start",
+      "status": "PASS",
+      "detail": "focused\u003dSTART_RECORDING"
+    },
+    {
+      "name": "focus_tab_to_return",
+      "status": "PASS",
+      "detail": "focused\u003dRETURN"
+    },
+    {
+      "name": "focus_return_render_focus_equal",
+      "status": "PASS",
+      "detail": "render\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]] focus\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]]"
+    },
+    {
+      "name": "focus_shift_tab_back",
+      "status": "PASS",
+      "detail": "focused\u003dSTART_RECORDING"
+    },
+    {
+      "name": "focus_arrow_down",
+      "status": "PASS",
+      "detail": "focused\u003dRETURN"
+    },
+    {
+      "name": "focus_arrow_up",
+      "status": "PASS",
+      "detail": "focused\u003dSTART_RECORDING"
+    },
+    {
+      "name": "focus_enter_starts",
+      "status": "PASS",
+      "detail": "state\u003dRECORDING"
+    },
+    {
+      "name": "focus_keyboard",
+      "status": "PASS",
+      "detail": "tab/shift-tab/arrows/enter exercised at IDLE"
+    },
+    {
+      "name": "voice_open_no_recording_start",
+      "status": "PASS",
+      "detail": "starts\u003d3 before\u003d3"
+    },
+    {
+      "name": "starting_cancel_discard",
+      "status": "PASS",
+      "detail": "discardUpTo\u003d1"
+    },
+    {
+      "name": "starting_late_callback_ignored",
+      "status": "PASS",
+      "detail": "state\u003dIDLE"
+    },
+    {
+      "name": "voice_cancel_starting",
+      "status": "PASS",
+      "detail": "STARTING Esc-cancel + late callback ignored"
+    },
+    {
+      "name": "preview_ogg_present",
+      "status": "PASS",
+      "detail": "oggBytes\u003d400"
+    },
+    {
+      "name": "preview_send_render_focus_equal",
+      "status": "PASS",
+      "detail": "render\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]] focus\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]]"
+    },
+    {
+      "name": "preview_outside_noop",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW"
+    },
+    {
+      "name": "voice_preview",
+      "status": "PASS",
+      "detail": "RECORDING-\u003eENCODING-\u003ePREVIEW via fake encode"
+    },
+    {
+      "name": "preview_playing_state",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW_PLAYING playing\u003dtrue"
+    },
+    {
+      "name": "preview_stop_state",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW"
+    },
+    {
+      "name": "preview_natural_end",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW"
+    },
+    {
+      "name": "voice_playback",
+      "status": "PASS",
+      "detail": "play/stop/natural-end exercised"
+    },
+    {
+      "name": "discard_overlay_open",
+      "status": "PASS",
+      "detail": "overlay\u003dDISCARD_CONFIRM"
+    },
+    {
+      "name": "discard_overlay_initial_focus_cancel",
+      "status": "PASS",
+      "detail": "focused\u003dOVERLAY_CANCEL"
+    },
+    {
+      "name": "discard_overlay_esc_cancels",
+      "status": "PASS",
+      "detail": "overlay\u003dNONE state\u003dPREVIEW"
+    },
+    {
+      "name": "voice_discard_cancel",
+      "status": "PASS",
+      "detail": "DISCARD_CONFIRM Esc -\u003e PREVIEW kept"
+    },
+    {
+      "name": "discard_close_restores_draft",
+      "status": "PASS",
+      "detail": "len\u003d21 cursor\u003d16 highlight\u003d21"
+    },
+    {
+      "name": "discard_close_clears_preview",
+      "status": "PASS",
+      "detail": "preview\u003dfalse held\u003dfalse"
+    },
+    {
+      "name": "voice_discard_close",
+      "status": "PASS",
+      "detail": "DISCARD_CLOSE -\u003e chat draft restored"
+    },
+    {
+      "name": "return_token_one_shot",
+      "status": "PASS",
+      "detail": "len\u003d0 tokenPending\u003dfalse"
+    },
+    {
+      "name": "send_unknown_render_focus_equal",
+      "status": "PASS",
+      "detail": "render\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]] focus\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]]"
+    },
+    {
+      "name": "send_unknown_hit_equals_render",
+      "status": "PASS",
+      "detail": "hit\u003dOptional[Rect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]] capturedRender\u003dRect[x\u003d128, y\u003d116, width\u003d384, height\u003d20]"
+    },
+    {
+      "name": "sending_esc_rejected",
+      "status": "PASS",
+      "detail": "state\u003dSENDING"
+    },
+    {
+      "name": "fake_publish_recorded",
+      "status": "PASS",
+      "detail": "fakeInvokes\u003d1"
+    },
+    {
+      "name": "confirm_window_to_unknown",
+      "status": "PASS",
+      "detail": "state\u003dSEND_UNKNOWN heldUnknown\u003dtrue"
+    },
+    {
+      "name": "voice_send_unknown",
+      "status": "PASS",
+      "detail": "fake INJECTED -\u003e 5s window -\u003e SEND_UNKNOWN"
+    },
+    {
+      "name": "recheck_unknown_stays",
+      "status": "PASS",
+      "detail": "state\u003dSEND_UNKNOWN"
+    },
+    {
+      "name": "recheck_transient_observed",
+      "status": "PASS",
+      "detail": "saw SEND_RECHECKING inside fake query\u003dtrue"
+    },
+    {
+      "name": "hold_confirm_opened",
+      "status": "PASS",
+      "detail": "overlay\u003dHOLD_CONFIRM"
+    },
+    {
+      "name": "hold_confirm_cancelled",
+      "status": "PASS",
+      "detail": "overlay\u003dNONE state\u003dSEND_UNKNOWN"
+    },
+    {
+      "name": "voice_recheck_unknown",
+      "status": "PASS",
+      "detail": "UNKNOWN recheck stays; HOLD_CONFIRM cancel ok"
+    },
+    {
+      "name": "hold_close_keeps_held",
+      "status": "PASS",
+      "detail": "held\u003dtrue parked\u003dtrue"
+    },
+    {
+      "name": "hold_close_restores_draft",
+      "status": "PASS",
+      "detail": "len\u003d21 cursor\u003d16"
+    },
+    {
+      "name": "counters_zero_after_hold",
+      "status": "PASS",
+      "detail": "created\u003d0"
+    },
+    {
+      "name": "voice_hold_close",
+      "status": "PASS",
+      "detail": "HOLD_CLOSE -\u003e chat, held parked (1)"
+    },
+    {
+      "name": "held_parked_visible",
+      "status": "PASS",
+      "detail": "parked\u003dtrue"
+    },
+    {
+      "name": "held_blocks_new_send",
+      "status": "PASS",
+      "detail": "sendEnabled\u003dfalse heldNotice\u003dtrue uploads\u003d1"
+    },
+    {
+      "name": "held_session_playback_ok",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW_PLAYING"
+    },
+    {
+      "name": "held_notice_unknown_keeps_all",
+      "status": "PASS",
+      "detail": "held\u003dtrue preview\u003dtrue"
+    },
+    {
+      "name": "voice_held_session",
+      "status": "PASS",
+      "detail": "new recording/preview/play with 1 parked held; send blocked"
+    },
+    {
+      "name": "held_notsent_discardable_pending",
+      "status": "PASS",
+      "detail": "held\u003dtrue"
+    },
+    {
+      "name": "held_explicit_discard",
+      "status": "PASS",
+      "detail": "held\u003dfalse preview\u003dtrue"
+    },
+    {
+      "name": "voice_held_discard",
+      "status": "PASS",
+      "detail": "fake NOT_SENT -\u003e explicit held discard; preview kept"
+    },
+    {
+      "name": "fake_sent_return_restores_draft",
+      "status": "PASS",
+      "detail": "len\u003d21 cursor\u003d16"
+    },
+    {
+      "name": "fake_sent_return_clears_clip",
+      "status": "PASS",
+      "detail": "held\u003dfalse"
+    },
+    {
+      "name": "fake_sent_history_line_once",
+      "status": "PASS",
+      "detail": "historyLineSeen\u003dtrue"
+    },
+    {
+      "name": "voice_sent_return",
+      "status": "PASS",
+      "detail": "fake SENT -\u003e SENT_RETURN (chat+draft+history line)"
+    },
+    {
+      "name": "fake_notsent_recheck_to_preview",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW held\u003dfalse"
+    },
+    {
+      "name": "voice_notsent_recheck",
+      "status": "PASS",
+      "detail": "fake recheck NOT_SENT -\u003e PREVIEW (held cleared)"
+    },
+    {
+      "name": "direct_upload_error_to_send_failed",
+      "status": "PASS",
+      "detail": "state\u003dSEND_FAILED held\u003dfalse"
+    },
+    {
+      "name": "anchor_fail_to_send_failed_no_publish",
+      "status": "PASS",
+      "detail": "state\u003dSEND_FAILED held\u003dfalse"
+    },
+    {
+      "name": "publish_throw_to_unknown_held",
+      "status": "PASS",
+      "detail": "state\u003dSEND_UNKNOWN held\u003dtrue"
+    },
+    {
+      "name": "publish_throw_recheck_notsent_preview",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW"
+    },
+    {
+      "name": "voice_send_failed_paths",
+      "status": "PASS",
+      "detail": "direct NOT_SENT / anchor-fail / publish-throw paths"
+    },
+    {
+      "name": "watchdog_cancel_called",
+      "status": "PASS",
+      "detail": "cancels\u003d5"
+    },
+    {
+      "name": "watchdog_late_upload_no_publish",
+      "status": "PASS",
+      "detail": "invokes\u003d4"
+    },
+    {
+      "name": "watchdog_settles_send_failed",
+      "status": "PASS",
+      "detail": "state\u003dSEND_FAILED"
+    },
+    {
+      "name": "voice_watchdog",
+      "status": "PASS",
+      "detail": "fake-clock upload deadline -\u003e cancel; late UPLOADED ignored"
+    },
+    {
+      "name": "encoding_esc_rejected",
+      "status": "PASS",
+      "detail": "state\u003dENCODING"
+    },
+    {
+      "name": "encoding_deadline_to_idle",
+      "status": "PASS",
+      "detail": "state\u003dIDLE notice\u003d録音を変換できませんでした"
+    },
+    {
+      "name": "encoding_late_result_ignored",
+      "status": "PASS",
+      "detail": "state\u003dIDLE"
+    },
+    {
+      "name": "voice_encoding_deadline",
+      "status": "PASS",
+      "detail": "ENCODING Esc reject + 5s deadline + late ignored"
+    },
+    {
+      "name": "empty_recording_to_idle",
+      "status": "PASS",
+      "detail": "state\u003dIDLE notice\u003d録音されていません"
+    },
+    {
+      "name": "failed_encode_to_idle",
+      "status": "PASS",
+      "detail": "state\u003dIDLE"
+    },
+    {
+      "name": "voice_empty_and_failed_encode",
+      "status": "PASS",
+      "detail": "empty + failed encode -\u003e IDLE, no preview"
+    },
+    {
+      "name": "shrink_recording_stops_to_preview_path",
+      "status": "PASS",
+      "detail": "state\u003dPREVIEW"
+    },
+    {
+      "name": "shrink_insufficient_disables_send",
+      "status": "PASS",
+      "detail": "insufficient\u003dtrue sendEnabled\u003dfalse"
+    },
+    {
+      "name": "voice_wheel_scroll",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue maxScroll\u003d8 scroll\u003d8"
+    },
+    {
+      "name": "voice_pageup_pagedown_scroll",
+      "status": "PASS",
+      "detail": "before\u003d8 up\u003d0 down\u003d8"
+    },
+    {
+      "name": "voice_focus_ensure_visible",
+      "status": "PASS",
+      "detail": "focused\u003dRETURN scroll\u003d8"
+    },
+    {
+      "name": "voice_outside_hit_none",
+      "status": "PASS",
+      "detail": "consumed\u003dfalse"
+    },
+    {
+      "name": "shrink_restore_send_enabled",
+      "status": "PASS",
+      "detail": "sendEnabled\u003dtrue"
+    },
+    {
+      "name": "voice_shrink_recording",
+      "status": "PASS",
+      "detail": "recording shrink -\u003e PREVIEW kept; restore re-enables"
+    },
+    {
+      "name": "forced_terminate_clears_session",
+      "status": "PASS",
+      "detail": "screen\u003dnull"
+    },
+    {
+      "name": "no_real_publish_or_upload",
+      "status": "PASS",
+      "detail": "created\u003d0 publishAttempts\u003d4 fakeInvokes\u003d4"
+    },
+    {
+      "name": "production_port_restored",
+      "status": "PASS",
+      "detail": "production\u003dtrue"
+    },
+    {
+      "name": "voice_terminate_forced",
+      "status": "PASS",
+      "detail": "FORCED cleanup + fake-only accounting + ports cleared"
+    },
+    {
+      "name": "emoji_catalog_available",
+      "status": "PASS",
+      "detail": "usable\u003d71"
+    },
+    {
+      "name": "emoji_setup",
+      "status": "PASS",
+      "detail": "chat ready at 640x360; catalog usable\u003d71"
+    },
+    {
+      "name": "track_1line",
+      "status": "PASS",
+      "detail": "inputTopY\u003d348 expected\u003d348 anchorBottom\u003d320 expectedAnchor\u003d320 rows\u003d1"
+    },
+    {
+      "name": "track_1line_invariants",
+      "status": "PASS",
+      "detail": "pickerRows\u003d4 acRows\u003d0"
+    },
+    {
+      "name": "track_2lines",
+      "status": "PASS",
+      "detail": "inputTopY\u003d339 expected\u003d339 anchorBottom\u003d320 expectedAnchor\u003d320 rows\u003d2"
+    },
+    {
+      "name": "track_2lines_invariants",
+      "status": "PASS",
+      "detail": "pickerRows\u003d4 acRows\u003d0"
+    },
+    {
+      "name": "track_30lines_clamped",
+      "status": "PASS",
+      "detail": "inputTopY\u003d87 expected\u003d87 anchorBottom\u003d85 expectedAnchor\u003d85 rows\u003d30"
+    },
+    {
+      "name": "track_30lines_clamped_invariants",
+      "status": "PASS",
+      "detail": "pickerRows\u003d0 acRows\u003d0"
+    },
+    {
+      "name": "emoji_tracking",
+      "status": "PASS",
+      "detail": "inputTopY follows ChatMultilineText for 1/2/30 lines"
+    },
+    {
+      "name": "autocomplete_visible_rows",
+      "status": "PASS",
+      "detail": "state\u003dVALID rows\u003d3 resRows\u003d3"
+    },
+    {
+      "name": "autocomplete_rows_truncation_formula",
+      "status": "PASS",
+      "detail": "rows\u003d3 expected\u003d3 matchCount\u003d3"
+    },
+    {
+      "name": "autocomplete_down_consumed",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue"
+    },
+    {
+      "name": "autocomplete_up_consumed",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue"
+    },
+    {
+      "name": "autocomplete_cursor_only_recompute",
+      "status": "PASS",
+      "detail": "rows\u003d0"
+    },
+    {
+      "name": "autocomplete_tab_consumed",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue"
+    },
+    {
+      "name": "autocomplete_invisible_no_consume",
+      "status": "PASS",
+      "detail": "enter\u003dfalse tab\u003dfalse"
+    },
+    {
+      "name": "emoji_autocomplete",
+      "status": "PASS",
+      "detail": "autocomplete consume/non-consume via key entrances"
+    },
+    {
+      "name": "vanilla_suggestions_visible",
+      "status": "PASS",
+      "detail": "isVisible()\u003dtrue"
+    },
+    {
+      "name": "vanilla_priority_resolution",
+      "status": "PASS",
+      "detail": "state\u003dVANILLA_PRIORITY"
+    },
+    {
+      "name": "vanilla_up_not_consumed_by_fugu",
+      "status": "PASS",
+      "detail": "consumed\u003dfalse"
+    },
+    {
+      "name": "vanilla_down_not_consumed_by_fugu",
+      "status": "PASS",
+      "detail": "consumed\u003dfalse"
+    },
+    {
+      "name": "vanilla_multiline_staging_established",
+      "status": "PASS",
+      "detail": "visible\u003dtrue blocksFuguKeys\u003dtrue"
+    },
+    {
+      "name": "vanilla_multiline_down_guarded",
+      "status": "PASS",
+      "detail": "cursor\u003d1 before\u003d1"
+    },
+    {
+      "name": "vanilla_multiline_up_guarded",
+      "status": "PASS",
+      "detail": "cursor\u003d3 before\u003d3"
+    },
+    {
+      "name": "vanilla_suppressed_frame_only",
+      "status": "PASS",
+      "detail": "open\u003dtrue state\u003dVANILLA_SUPPRESSED"
+    },
+    {
+      "name": "vanilla_suppressed_escape_closes",
+      "status": "PASS",
+      "detail": "esc\u003dtrue open\u003dfalse"
+    },
+    {
+      "name": "emoji_vanilla",
+      "status": "PASS",
+      "detail": "vanilla priority: no Fugu draw/consume; suppressed picker frame-only"
+    },
+    {
+      "name": "picker_query_matches_catalog",
+      "status": "PASS",
+      "detail": "queryLen\u003d5 matches\u003d3"
+    },
+    {
+      "name": "button_closed_opens",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue open\u003dtrue"
+    },
+    {
+      "name": "button_open_closes_normally",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue open\u003dfalse queryLen\u003d5"
+    },
+    {
+      "name": "button_vanilla_priority_blocked",
+      "status": "PASS",
+      "detail": "consumed\u003dfalse open\u003dfalse"
+    },
+    {
+      "name": "button_nofit_blocked",
+      "status": "PASS",
+      "detail": "state\u003dNO_FIT consumed\u003dfalse open\u003dfalse"
+    },
+    {
+      "name": "escape_nofit_closes_normally",
+      "status": "PASS",
+      "detail": "esc\u003dtrue open\u003dfalse queryLen\u003d5"
+    },
+    {
+      "name": "button_open_nofit_closes_normally",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue open\u003dfalse"
+    },
+    {
+      "name": "emoji_buttons",
+      "status": "PASS",
+      "detail": "toggle cases: open / vanilla-blocked / NO_FIT-blocked / open-close / Escape x NO_FIT"
+    },
+    {
+      "name": "nofit_edited_closes_picker",
+      "status": "PASS",
+      "detail": "state\u003dNO_FIT open\u003dfalse"
+    },
+    {
+      "name": "nofit_focus_restored_to_main_input",
+      "status": "PASS",
+      "detail": "focused\u003dtrue"
+    },
+    {
+      "name": "emoji_nofit_close",
+      "status": "PASS",
+      "detail": "edited entrance NO_FIT -\u003e CLOSE auxiliary + focus restored"
+    },
+    {
+      "name": "scroll_ownership",
+      "status": "PASS",
+      "detail": "state\u003dVALID inside\u003dtrue outside\u003dfalse"
+    },
+    {
+      "name": "outside_click_closes_valid_picker",
+      "status": "PASS",
+      "detail": "consumed\u003dtrue open\u003dfalse"
+    },
+    {
+      "name": "emoji_scroll_ownership",
+      "status": "PASS",
+      "detail": "scroll/click ownership at entrances"
+    },
+    {
+      "name": "emoji_done",
+      "status": "PASS",
+      "detail": "emoji entrances verified (see emoji object)"
+    },
+    {
+      "name": "hud_money_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d26 restored\u003d27 shots\u003d3 state\u003dhasAmount\u003dtrue deltaLines\u003d1"
+    },
+    {
+      "name": "hud_money_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_combat_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d26 restored\u003d27 shots\u003d3 state\u003dhasState\u003dtrue combatMode\u003dtrue cd0\u003d0"
+    },
+    {
+      "name": "hud_combat_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_map_nav_hud_external_suppressed_blocked",
+      "status": "PASS",
+      "detail": "delta\u003d27"
+    },
+    {
+      "name": "hud_map_nav_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003dnavigation\u003dtrue"
+    },
+    {
+      "name": "hud_map_nav_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_minimap_hud_external_suppressed_blocked",
+      "status": "PASS",
+      "detail": "delta\u003d27"
+    },
+    {
+      "name": "hud_minimap_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003dminimapVisible\u003dtrue"
+    },
+    {
+      "name": "hud_minimap_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_onboarding_mini_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003dminiVisible\u003dtrue"
+    },
+    {
+      "name": "hud_onboarding_mini_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_pet_status_hud_external_suppressed_blocked",
+      "status": "PASS",
+      "detail": "delta\u003d27"
+    },
+    {
+      "name": "hud_pet_status_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003dshouldRender\u003dtrue entries\u003d1"
+    },
+    {
+      "name": "hud_pet_status_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_slot_odds_hud_observed",
+      "status": "INFO",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003doddsLines\u003d1 (non-required; excluded from pass condition)"
+    },
+    {
+      "name": "hud_slot_odds_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_raid_hud_external_suppressed_blocked",
+      "status": "PASS",
+      "detail": "delta\u003d27"
+    },
+    {
+      "name": "hud_raid_hud_observed",
+      "status": "PASS",
+      "detail": "activated\u003dtrue allowed\u003d21 blocked\u003d27 restored\u003d27 shots\u003d3 state\u003dactive\u003dtrue"
+    },
+    {
+      "name": "hud_raid_hud",
+      "status": "PASS",
+      "detail": "visible-\u003eblocked-\u003erestored (shots\u003d3)"
+    },
+    {
+      "name": "hud_longopen_25s_no_refire",
+      "status": "PASS",
+      "detail": "moneyLinesEmpty\u003dtrue combatCd0\u003dtrue mapNavToastEmpty\u003dtrue"
+    },
+    {
+      "name": "hud_longopen",
+      "status": "PASS",
+      "detail": "moneyLinesEmpty\u003dtrue combatCd0\u003dtrue mapNavToastEmpty\u003dtrue"
+    },
+    {
+      "name": "hud_f1_internal_toggle",
+      "status": "PASS",
+      "detail": "blockedWhileHidden\u003dtrue hudVisible\u003dtrue method\u003dinternal_toggle attribution\u003dhidden+InventoryScreen"
+    },
+    {
+      "name": "hud_f1",
+      "status": "PASS",
+      "detail": "internal toggle only; real F1 key NOT verified"
+    },
+    {
+      "name": "hud_combat_studio_branch",
+      "status": "PASS",
+      "detail": "studioAllowWhileScreenOpen\u003dtrue hudHidden\u003dfalse"
+    },
+    {
+      "name": "hud_extras",
+      "status": "PASS",
+      "detail": "F1(internal)/studio/external-suppression summaries recorded"
+    },
+    {
+      "name": "hud_required7_all_observed",
+      "status": "PASS",
+      "detail": "required7Observed\u003dtrue"
+    },
+    {
+      "name": "voice_counters_final",
+      "status": "PASS",
+      "detail": "created\u003d0 publishAttempts\u003d4 fakeInvokes\u003d4 finalized\u003dtrue"
+    }
+  ],
+  "failures": [],
+  "screenshots": [
+    {
+      "name": "voice-idle-320x240-1.png",
+      "file": "screenshots/voice-idle-320x240-1.png",
+      "bytes": 19314
+    },
+    {
+      "name": "voice-idle-640x360-2.png",
+      "file": "screenshots/voice-idle-640x360-2.png",
+      "bytes": 163809
+    },
+    {
+      "name": "voice-preview.png",
+      "file": "screenshots/voice-preview.png",
+      "bytes": 147014
+    },
+    {
+      "name": "voice-send-unknown.png",
+      "file": "screenshots/voice-send-unknown.png",
+      "bytes": 135178
+    },
+    {
+      "name": "voice-preview-319x240.png",
+      "file": "screenshots/voice-preview-319x240.png",
+      "bytes": 15817
+    },
+    {
+      "name": "emoji-autocomplete.png",
+      "file": "screenshots/emoji-autocomplete.png",
+      "bytes": 252345
+    },
+    {
+      "name": "emoji-frame-only.png",
+      "file": "screenshots/emoji-frame-only.png",
+      "bytes": 232573
+    },
+    {
+      "name": "emoji-picker-open.png",
+      "file": "screenshots/emoji-picker-open.png",
+      "bytes": 257291
+    },
+    {
+      "name": "emoji-nofit-closed.png",
+      "file": "screenshots/emoji-nofit-closed.png",
+      "bytes": 233511
+    },
+    {
+      "name": "emoji-picker-scroll.png",
+      "file": "screenshots/emoji-picker-scroll.png",
+      "bytes": 256008
+    },
+    {
+      "name": "hud-money_hud-visible.png",
+      "file": "screenshots/hud-money_hud-visible.png",
+      "bytes": 281423
+    },
+    {
+      "name": "hud-money_hud-blocked.png",
+      "file": "screenshots/hud-money_hud-blocked.png",
+      "bytes": 151266
+    },
+    {
+      "name": "hud-money_hud-restored.png",
+      "file": "screenshots/hud-money_hud-restored.png",
+      "bytes": 281994
+    },
+    {
+      "name": "hud-combat_hud-visible.png",
+      "file": "screenshots/hud-combat_hud-visible.png",
+      "bytes": 281903
+    },
+    {
+      "name": "hud-combat_hud-blocked.png",
+      "file": "screenshots/hud-combat_hud-blocked.png",
+      "bytes": 160331
+    },
+    {
+      "name": "hud-combat_hud-restored.png",
+      "file": "screenshots/hud-combat_hud-restored.png",
+      "bytes": 282268
+    },
+    {
+      "name": "hud-map_nav_hud-visible.png",
+      "file": "screenshots/hud-map_nav_hud-visible.png",
+      "bytes": 283704
+    },
+    {
+      "name": "hud-map_nav_hud-blocked.png",
+      "file": "screenshots/hud-map_nav_hud-blocked.png",
+      "bytes": 151256
+    },
+    {
+      "name": "hud-map_nav_hud-restored.png",
+      "file": "screenshots/hud-map_nav_hud-restored.png",
+      "bytes": 283620
+    },
+    {
+      "name": "hud-minimap_hud-visible.png",
+      "file": "screenshots/hud-minimap_hud-visible.png",
+      "bytes": 283835
+    },
+    {
+      "name": "hud-minimap_hud-blocked.png",
+      "file": "screenshots/hud-minimap_hud-blocked.png",
+      "bytes": 151194
+    },
+    {
+      "name": "hud-minimap_hud-restored.png",
+      "file": "screenshots/hud-minimap_hud-restored.png",
+      "bytes": 284225
+    },
+    {
+      "name": "hud-onboarding_mini_hud-visible.png",
+      "file": "screenshots/hud-onboarding_mini_hud-visible.png",
+      "bytes": 286204
+    },
+    {
+      "name": "hud-onboarding_mini_hud-blocked.png",
+      "file": "screenshots/hud-onboarding_mini_hud-blocked.png",
+      "bytes": 150830
+    },
+    {
+      "name": "hud-onboarding_mini_hud-restored.png",
+      "file": "screenshots/hud-onboarding_mini_hud-restored.png",
+      "bytes": 286671
+    },
+    {
+      "name": "hud-pet_status_hud-visible.png",
+      "file": "screenshots/hud-pet_status_hud-visible.png",
+      "bytes": 287091
+    },
+    {
+      "name": "hud-pet_status_hud-blocked.png",
+      "file": "screenshots/hud-pet_status_hud-blocked.png",
+      "bytes": 151152
+    },
+    {
+      "name": "hud-pet_status_hud-restored.png",
+      "file": "screenshots/hud-pet_status_hud-restored.png",
+      "bytes": 286943
+    },
+    {
+      "name": "hud-slot_odds_hud-visible.png",
+      "file": "screenshots/hud-slot_odds_hud-visible.png",
+      "bytes": 287209
+    },
+    {
+      "name": "hud-slot_odds_hud-blocked.png",
+      "file": "screenshots/hud-slot_odds_hud-blocked.png",
+      "bytes": 151305
+    },
+    {
+      "name": "hud-slot_odds_hud-restored.png",
+      "file": "screenshots/hud-slot_odds_hud-restored.png",
+      "bytes": 286947
+    },
+    {
+      "name": "hud-raid_hud-visible.png",
+      "file": "screenshots/hud-raid_hud-visible.png",
+      "bytes": 282576
+    },
+    {
+      "name": "hud-raid_hud-blocked.png",
+      "file": "screenshots/hud-raid_hud-blocked.png",
+      "bytes": 151222
+    },
+    {
+      "name": "hud-raid_hud-restored.png",
+      "file": "screenshots/hud-raid_hud-restored.png",
+      "bytes": 282617
+    },
+    {
+      "name": "hud-longopen-restored.png",
+      "file": "screenshots/hud-longopen-restored.png",
+      "bytes": 284054
+    }
+  ],
+  "dimensions": [
+    {
+      "label": "319x240@1",
+      "requestedLogicalWidth": 319,
+      "requestedLogicalHeight": 240,
+      "measuredLogicalWidth": 319,
+      "measuredLogicalHeight": 240,
+      "guiScale": 1,
+      "physicalWidth": 319,
+      "physicalHeight": 240,
+      "screenWidth": 319,
+      "screenHeight": 240,
+      "startAttempt": "clicked-disabled",
+      "startVisible": true,
+      "startEnabled": false,
+      "startHittable": false,
+      "layoutInsufficient": true
+    },
+    {
+      "label": "320x239@1",
+      "requestedLogicalWidth": 320,
+      "requestedLogicalHeight": 239,
+      "measuredLogicalWidth": 320,
+      "measuredLogicalHeight": 239,
+      "guiScale": 1,
+      "physicalWidth": 320,
+      "physicalHeight": 239,
+      "screenWidth": 320,
+      "screenHeight": 239,
+      "startAttempt": "clicked-disabled",
+      "startVisible": true,
+      "startEnabled": false,
+      "startHittable": false,
+      "layoutInsufficient": true
+    },
+    {
+      "label": "320x240@1",
+      "requestedLogicalWidth": 320,
+      "requestedLogicalHeight": 240,
+      "measuredLogicalWidth": 320,
+      "measuredLogicalHeight": 240,
+      "guiScale": 1,
+      "physicalWidth": 320,
+      "physicalHeight": 240,
+      "screenWidth": 320,
+      "screenHeight": 240,
+      "startAttempt": "clicked",
+      "startVisible": true,
+      "startEnabled": true,
+      "startHittable": true,
+      "layoutInsufficient": false
+    },
+    {
+      "label": "321x241@1",
+      "requestedLogicalWidth": 321,
+      "requestedLogicalHeight": 241,
+      "measuredLogicalWidth": 321,
+      "measuredLogicalHeight": 241,
+      "guiScale": 1,
+      "physicalWidth": 321,
+      "physicalHeight": 241,
+      "screenWidth": 321,
+      "screenHeight": 241,
+      "startAttempt": "clicked",
+      "startVisible": true,
+      "startEnabled": true,
+      "startHittable": true,
+      "layoutInsufficient": false
+    },
+    {
+      "label": "542x360@2",
+      "requestedLogicalWidth": 542,
+      "requestedLogicalHeight": 360,
+      "measuredLogicalWidth": 542,
+      "measuredLogicalHeight": 360,
+      "guiScale": 2,
+      "physicalWidth": 1084,
+      "physicalHeight": 720,
+      "screenWidth": 542,
+      "screenHeight": 360,
+      "startAttempt": "observed-enabled",
+      "startVisible": true,
+      "startEnabled": true,
+      "startHittable": true,
+      "layoutInsufficient": false
+    },
+    {
+      "label": "640x360@2",
+      "requestedLogicalWidth": 640,
+      "requestedLogicalHeight": 360,
+      "measuredLogicalWidth": 640,
+      "measuredLogicalHeight": 360,
+      "guiScale": 2,
+      "physicalWidth": 1280,
+      "physicalHeight": 720,
+      "screenWidth": 640,
+      "screenHeight": 360,
+      "startAttempt": "observed-enabled",
+      "startVisible": true,
+      "startEnabled": true,
+      "startHittable": true,
+      "layoutInsufficient": false
+    }
+  ],
+  "voice": {
+    "productionPortBeforeFakes": true,
+    "productionQueryGatedUnknown": true,
+    "sentViaFakePortOnly": true,
+    "publishAttemptsTotal": 4,
+    "fakePublishInvokes": 4,
+    "realPublishAttempts": 0,
+    "mediaUploadClientCreated": 0,
+    "fakeUploadCalls": 7,
+    "fakeCancelUploadCalls": 5,
+    "fakeQueryCalls": 44,
+    "hardTimeoutMs": 540000,
+    "sentReachableOnlyViaFakePort": true,
+    "productionGateOk": true,
+    "sawSendRecheckingInsideQuery": true,
+    "countersFinalized": true,
+    "mediaUploadClientCreatedAtFinish": 0,
+    "publishAttemptsAtFinish": 4,
+    "fakePublishInvokesAtFinish": 4,
+    "productionGate": {
+      "productionPortSelected": true,
+      "modelGateUnknownForced": true,
+      "productionQueryDirectCallVerified": false,
+      "constraint": "production query entry point is private; verified via production port selection + model gate + unit tests; no real upload/send executed"
+    }
+  },
+  "emoji": {
+    "catalogAvailable": true,
+    "usableCount": 71,
+    "track30AvailableHeight": 81,
+    "track30PickerState": "NO_FIT",
+    "vanillaVisible": true,
+    "multilineVanillaStaging": "raw-setter setup after single-line \u0027/\u0027 established visible suggestions; responder intentionally not run so stale-visible state is kept",
+    "pickerVisibleRowsAt640x360": 4,
+    "visibilityUnavailableFrameOnly": "NOT_VERIFIED_IN_CLIENT (ChatScreenAccessor present; pure-resolver EmojiResolutionTest covers FRAME_ONLY/closed cases)"
+  },
+  "hud": {
+    "required7": [
+      {
+        "id": "money_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "hasAmount\u003dtrue deltaLines\u003d1",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 26,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": -1
+        },
+        "screenshots": [
+          "screenshots/hud-money_hud-visible.png",
+          "screenshots/hud-money_hud-blocked.png",
+          "screenshots/hud-money_hud-restored.png"
+        ]
+      },
+      {
+        "id": "combat_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "hasState\u003dtrue combatMode\u003dtrue cd0\u003d0",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 26,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": -1
+        },
+        "screenshots": [
+          "screenshots/hud-combat_hud-visible.png",
+          "screenshots/hud-combat_hud-blocked.png",
+          "screenshots/hud-combat_hud-restored.png"
+        ]
+      },
+      {
+        "id": "map_nav_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "navigation\u003dtrue",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 27,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": 27
+        },
+        "screenshots": [
+          "screenshots/hud-map_nav_hud-visible.png",
+          "screenshots/hud-map_nav_hud-blocked.png",
+          "screenshots/hud-map_nav_hud-restored.png"
+        ]
+      },
+      {
+        "id": "minimap_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "minimapVisible\u003dtrue",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 27,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": 27
+        },
+        "screenshots": [
+          "screenshots/hud-minimap_hud-visible.png",
+          "screenshots/hud-minimap_hud-blocked.png",
+          "screenshots/hud-minimap_hud-restored.png"
+        ]
+      },
+      {
+        "id": "raid_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "active\u003dtrue",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 27,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": 27
+        },
+        "screenshots": [
+          "screenshots/hud-raid_hud-visible.png",
+          "screenshots/hud-raid_hud-blocked.png",
+          "screenshots/hud-raid_hud-restored.png"
+        ]
+      },
+      {
+        "id": "pet_status_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "shouldRender\u003dtrue entries\u003d1",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 27,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": 27
+        },
+        "screenshots": [
+          "screenshots/hud-pet_status_hud-visible.png",
+          "screenshots/hud-pet_status_hud-blocked.png",
+          "screenshots/hud-pet_status_hud-restored.png"
+        ]
+      },
+      {
+        "id": "onboarding_mini_hud",
+        "required": true,
+        "observed": true,
+        "activated": true,
+        "stateDetail": "miniVisible\u003dtrue",
+        "probe": {
+          "allowedVisibleDelta": 21,
+          "blockedDelta": 27,
+          "allowedRestoredDelta": 27,
+          "externalSuppressedBlockedDelta": -1
+        },
+        "screenshots": [
+          "screenshots/hud-onboarding_mini_hud-visible.png",
+          "screenshots/hud-onboarding_mini_hud-blocked.png",
+          "screenshots/hud-onboarding_mini_hud-restored.png"
+        ]
+      }
+    ],
+    "others8": [
+      {
+        "id": "life_hud",
+        "required": false,
+        "observed": false,
+        "naReason": "FLH1 client state not injected (no bot-scope activation applied)"
+      },
+      {
+        "id": "ashvald_boss_hud",
+        "required": false,
+        "observed": false,
+        "naReason": "boss sample not injected (no bot-scope activation applied)"
+      },
+      {
+        "id": "market_news_toast",
+        "required": false,
+        "observed": false,
+        "naReason": "market toast not injected; toast window is transient"
+      },
+      {
+        "id": "onboarding_toast",
+        "required": false,
+        "observed": false,
+        "naReason": "first-action toast window not triggered"
+      },
+      {
+        "id": "pet_petting_gauge",
+        "required": false,
+        "observed": false,
+        "naReason": "petting hold not performed"
+      },
+      {
+        "id": "combat_studio",
+        "required": false,
+        "observed": false,
+        "naReason": "no cutin/badge/flash content; dedicated branch read verified separately"
+      },
+      {
+        "id": "jukebox_now_playing",
+        "required": false,
+        "observed": false,
+        "naReason": "no playback session/toast injected"
+      },
+      {
+        "id": "slot_odds_hud",
+        "required": false,
+        "observed": true,
+        "stateDetail": "oddsLines\u003d1",
+        "screenshots": [
+          "screenshots/hud-slot_odds_hud-visible.png",
+          "screenshots/hud-slot_odds_hud-blocked.png",
+          "screenshots/hud-slot_odds_hud-restored.png"
+        ]
+      }
+    ],
+    "f1": {
+      "method": "internal_toggle",
+      "realKeyVerified": false,
+      "blockedWhileHidden": true,
+      "blockedAttribution": "hidden+InventoryScreen",
+      "ok": true
+    },
+    "combatStudio": {
+      "branch": "!hud.isHidden() only",
+      "allowWhileScreenOpen": true
+    },
+    "longOpen25s": {
+      "holdMs": 25000,
+      "ok": true,
+      "detail": "moneyLinesEmpty\u003dtrue combatCd0\u003dtrue mapNavToastEmpty\u003dtrue"
+    },
+    "probesFinal": {
+      "money_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "slot_odds_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "combat_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "life_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "raid_hud": {
+        "allowed": 910,
+        "blocked": 2986
+      },
+      "ashvald_boss_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "market_news_toast": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "onboarding_mini_hud": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "onboarding_toast": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "pet_status_hud": {
+        "allowed": 910,
+        "blocked": 2986
+      },
+      "pet_petting_gauge": {
+        "allowed": 937,
+        "blocked": 2945
+      },
+      "combat_studio": {
+        "allowed": 0,
+        "blocked": 0
+      },
+      "jukebox_now_playing": {
+        "allowed": 937,
+        "blocked": 2959
+      },
+      "minimap_hud": {
+        "allowed": 910,
+        "blocked": 2986
+      },
+      "map_nav_hud": {
+        "allowed": 910,
+        "blocked": 2986
+      }
+    },
+    "probeNote": "gate decisions only; not a draw/sound/input proof (screenshots + state reads are the draw evidence)"
+  }
+}

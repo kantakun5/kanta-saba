@@ -37,12 +37,14 @@ public final class MoneyHudOverlay {
     }
 
     private static void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
-        if (CombatStudioOverlay.isCutinHidingOtherHud()) {
+        Minecraft client = Minecraft.getInstance();
+        if (!FuguHudGate.allowLiveHud(
+                FuguHudGate.ID_MONEY, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
             return;
         }
+        // Live expiry/queue state advances in FuguHudStateTicker, never here, so opening a
+        // screen cannot freeze deadlines or replay stale deltas on return.
         CompanionHudState hud = CompanionHudState.get();
-        hud.tick();
-        Minecraft client = Minecraft.getInstance();
         Font font = client.font;
         long now = System.currentTimeMillis();
         int sw = client.getWindow().getGuiScaledWidth();

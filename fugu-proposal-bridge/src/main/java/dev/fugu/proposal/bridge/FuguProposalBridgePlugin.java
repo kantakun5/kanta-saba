@@ -1,5 +1,6 @@
 package dev.fugu.proposal.bridge;
 
+import dev.fugu.proposal.ProposalSecretPolicy;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;

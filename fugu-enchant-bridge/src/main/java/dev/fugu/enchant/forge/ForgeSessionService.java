@@ -1,5 +1,7 @@
 package dev.fugu.enchant.forge;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.enchant.EnchantBridgeConfig;
 import dev.fugu.enchant.EnchantHands;
@@ -243,6 +245,33 @@ public final class ForgeSessionService {
 
     public boolean isAnvilActivelyForging(Block anvilBlock) {
         return anvilBlock != null && worldStage.isAnvilActivelyForging(ForgeWorldStage.BlockPosKey.of(anvilBlock));
+    }
+
+    /**
+     * True when the given anvil block (or its support cell) has a charging or actively forging
+     * session bound to it (B-243a QoL guard surface). {@link #isForgeBusy(UUID)} remains the
+     * per-player check.
+     */
+    public boolean isAnvilChargingOrActive(Block anvilBlock) {
+        if (anvilBlock == null || worldStage == null) {
+            return false;
+        }
+        ForgeWorldStage.BlockPosKey key = ForgeWorldStage.BlockPosKey.of(anvilBlock);
+        if (worldStage.isAnvilActivelyForging(key)) {
+            return true;
+        }
+        ForgeWorldStage.BlockPosKey above =
+                ForgeWorldStage.BlockPosKey.of(anvilBlock.getRelative(0, 1, 0));
+        if (worldStage.isAnvilActivelyForging(above)) {
+            return true;
+        }
+        for (SessionState st : sessions.values()) {
+            boolean busy = st.chargingInFlight || (st.activeRun != null && !st.activeRun.finalized);
+            if (busy && st.anvilKey != null && (st.anvilKey.equals(key) || st.anvilKey.equals(above))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void refreshView(Player player) {
@@ -894,6 +923,14 @@ public final class ForgeSessionService {
         // Apply result atomically to base item
         int resultingMaxLv = applyOutcomeToBase(liveBase, run);
         inv.setItem(run.baseSlot, liveBase);
+
+        if (run.outcome.isWin()) {
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH7_FORGE);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
+        }
 
         // Notify future Smithing life-skill SPI (both win & fail grant Smithing XP)
         ForgeSmithingBridge.recordAttempt(

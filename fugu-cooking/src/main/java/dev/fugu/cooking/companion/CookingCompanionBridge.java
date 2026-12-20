@@ -18,6 +18,7 @@ import dev.fugu.cooking.catalog.IngredientGuideCatalog;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
@@ -459,6 +460,20 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
      */
     static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled) {
         return DishCatalog.visibleDishes(bossDishesEnabled);
+    }
+
+    /**
+     * B-268: ゲート+対象プレイヤーの農林料理師レベルで絞るCompanion図鑑一覧。
+     * ゲートOFF=40種、ON+Lv&lt;10=40種、Lv10=42種、Lv30=44種。
+     * 既存 {@link #classicDexDishes(boolean)} は互換維持。
+     */
+    static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled, int harvesterLevel) {
+        return DishCatalog.visibleDishes(bossDishesEnabled, harvesterLevel);
+    }
+
+    /** UUIDプレイヤーのレベルで解決する図鑑一覧（サービス未登録時はLv1でfail-closed）。 */
+    static List<DishDefinition> classicDexDishesForPlayer(boolean bossDishesEnabled, UUID playerId) {
+        return classicDexDishes(bossDishesEnabled, BossDishLevels.harvesterChefLevel(playerId));
     }
 
     static String normalizeClassicFilter(String raw) {
@@ -1916,8 +1931,9 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
 
     private Map<String, Object> classicDexSection(Player player, SessionState st) {
         UUID uuid = player.getUniqueId();
-        // B-251: boss-dishes.enabled（既定OFF）のときはボス料理をCompanion図鑑にも出さない。
-        List<DishDefinition> all = classicDexDishes(config.bossDishesEnabled());
+        // B-251/B-268: boss-dishes.enabled（既定OFF）のときはボス料理をCompanion図鑑にも出さない。
+        // ゲートON時は対象プレイヤーの農林料理師レベルで絞る。
+        List<DishDefinition> all = classicDexDishesForPlayer(config.bossDishesEnabled(), uuid);
         String filter = st.categoryFilter == null ? "" : st.categoryFilter.strip();
         List<DishDefinition> filtered = new ArrayList<>();
         for (DishDefinition d : all) {

@@ -34,12 +34,15 @@ import dev.fugu.discord.hub.identity.IdentityAdoptJoinListener;
 import dev.fugu.discord.hub.identity.IdentityRevocationMonitor;
 import dev.fugu.discord.hub.identity.LinkIdentityAdopter;
 import dev.fugu.discord.hub.link.AllowlistDiscordLinkSource;
+import dev.fugu.discord.hub.link.DiscordAccountLinkedHook;
 import dev.fugu.discord.hub.link.DiscordLinkGate;
 import dev.fugu.discord.hub.link.DiscordLinkSource;
+import dev.fugu.discord.hub.link.DiscordSrvLinkHistory;
 import dev.fugu.discord.hub.link.DiscordSrvLinkSource;
 import dev.fugu.discord.hub.link.LinkEnforcementPolicy;
 import dev.fugu.discord.hub.link.LinkGraceKickListener;
 import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
+import dev.fugu.discord.hub.link.WhitelistAutoAddService;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
 import dev.fugu.discord.hub.presence.DiscordSrvVoiceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
@@ -175,6 +178,13 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private boolean eventLogHooked;
     private boolean eventLogGaveUp;
     private final AtomicBoolean eventLogPollInFlight = new AtomicBoolean(false);
+    private WhitelistAutoAddService whitelistAutoAddService;
+    private Object whitelistHookApi;
+    private Object whitelistHook;
+    private Object whitelistHookLinkManager;
+    private boolean whitelistHookAttached;
+    private boolean whitelistBaselineEstablished;
+    private final AtomicLong whitelistGeneration = new AtomicLong(0L);
 
     @Override
     public void onEnable() {
@@ -255,6 +265,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         new LazyEventLogSender(),
                         EventLogConfig.fromSection(getConfig()));
         eventLogSuppressor = new DiscordSrvEventSuppressor(getLogger(), eventLogService);
+        whitelistAutoAddService = createWhitelistAutoAddService();
         startChatSummary();
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, DiscordEmojiWireCodec.CHANNEL);
@@ -761,6 +772,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             return;
         }
         identityRevocationMonitor.tryAttachDiscordSrv();
+        attachWhitelistAutoAddHookOnce();
     }
 
     private void pollIdentityBanDiff() {
@@ -959,7 +971,265 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                 }
                             }
                             broadcastEmojiCatalogAsync();
+                            attachWhitelistAutoAddHookOnce();
                         });
+    }
+
+    private WhitelistAutoAddService createWhitelistAutoAddService() {
+        java.nio.file.Path dataPath = getDataFolder().toPath();
+        WhitelistAutoAddService.LinkAuthority authority =
+                WhitelistAutoAddService.discordSrvAuthority(
+                        this::currentWhitelistLinkManager,
+                        () ->
+                                whitelistHookAttached
+                                        && whitelistHookLinkManager != null
+                                        && whitelistHookLinkManager == currentWhitelistLinkManager(),
+                        whitelistGeneration::get);
+        WhitelistAutoAddService.WhitelistPort whitelistPort =
+                new WhitelistAutoAddService.WhitelistPort() {
+                    @Override
+                    public boolean isWhitelisted(UUID minecraftUuid) {
+                        OfflinePlayer player = Bukkit.getOfflinePlayer(minecraftUuid);
+                        return player != null && player.isWhitelisted();
+                    }
+
+                    @Override
+                    public void setWhitelisted(UUID minecraftUuid, boolean whitelisted) {
+                        OfflinePlayer player = Bukkit.getOfflinePlayer(minecraftUuid);
+                        if (player != null) {
+                            player.setWhitelisted(whitelisted);
+                        }
+                    }
+
+                    @Override
+                    public Set<UUID> snapshotWhitelistedUuids() {
+                        LinkedHashSet<UUID> snapshot = new LinkedHashSet<>();
+                        for (OfflinePlayer player : Bukkit.getWhitelistedPlayers()) {
+                            if (player != null && player.getUniqueId() != null) {
+                                snapshot.add(player.getUniqueId());
+                            }
+                        }
+                        return snapshot;
+                    }
+                };
+        WhitelistAutoAddService.HistoryPort historyPort =
+                WhitelistAutoAddService.discordSrvHistoryPort(
+                        this::currentWhitelistLinkManager,
+                        this::currentDiscordSrvVersion,
+                        this::whitelistAccountsAofPath,
+                        dataPath.resolve(WhitelistAutoAddService.BASELINE_FILE_NAME));
+        WhitelistAutoAddService.ExclusionsPort exclusionsPort =
+                WhitelistAutoAddService.fileExclusionsPort(
+                        dataPath.resolve(WhitelistAutoAddService.EXCLUSIONS_FILE_NAME));
+        return new WhitelistAutoAddService(
+                getLogger(),
+                dataPath.resolve(WhitelistAutoAddService.STATE_FILE_NAME),
+                () -> getConfig().getBoolean("whitelist-auto-add", false),
+                authority,
+                whitelistPort,
+                historyPort,
+                exclusionsPort);
+    }
+
+    private Object currentWhitelistLinkManager() {
+        try {
+            Class<?> srv = Class.forName("github.scarsz.discordsrv.DiscordSRV");
+            Object plugin = srv.getMethod("getPlugin").invoke(null);
+            if (plugin == null) {
+                return null;
+            }
+            return plugin.getClass().getMethod("getAccountLinkManager").invoke(plugin);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private String currentDiscordSrvVersion() {
+        try {
+            Class<?> srv = Class.forName("github.scarsz.discordsrv.DiscordSRV");
+            Object plugin = srv.getMethod("getPlugin").invoke(null);
+            if (plugin == null) {
+                return "";
+            }
+            Object description = plugin.getClass().getMethod("getDescription").invoke(plugin);
+            if (description == null) {
+                return "";
+            }
+            Object version = description.getClass().getMethod("getVersion").invoke(description);
+            return version == null ? "" : String.valueOf(version).strip();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
+            return "";
+        }
+    }
+
+    private java.nio.file.Path whitelistAccountsAofPath() {
+        org.bukkit.plugin.Plugin srv = Bukkit.getPluginManager().getPlugin("DiscordSRV");
+        return srv == null ? null : srv.getDataFolder().toPath().resolve("accounts.aof");
+    }
+
+    /**
+     * Subscribes the account-linked hook once per DiscordSRV generation (guarded against double
+     * subscription), establishes the AOF completeness baseline, and seeds already-linked accounts
+     * as observed without writing the whitelist. When the link manager identity changes (DiscordSRV
+     * generation switch) the old hook is unsubscribed and the new generation is subscribed and
+     * seeded. Retried from the link-source attach and identity-hook timers; a failed seed is
+     * retried within the same generation until it succeeds.
+     */
+    private void attachWhitelistAutoAddHookOnce() {
+        WhitelistAutoAddService service = whitelistAutoAddService;
+        if (service == null || !isEnabled()) {
+            return;
+        }
+        if (Bukkit.getPluginManager().getPlugin("DiscordSRV") == null) {
+            return;
+        }
+        Object manager = currentWhitelistLinkManager();
+        if (manager == null) {
+            return;
+        }
+        if (whitelistHookAttached) {
+            if (manager == whitelistHookLinkManager) {
+                if (!whitelistBaselineEstablished) {
+                    whitelistBaselineEstablished = service.establishLinkBaseline();
+                }
+                if (!service.isSeeded()) {
+                    seedWhitelistAutoAdd(manager, service);
+                }
+                return;
+            }
+            // Generation switch: drop the stale subscription and seeded state before attaching
+            // the new generation (which re-establishes the baseline and re-seeds below).
+            service.resetSeededForGeneration();
+            unsubscribeWhitelistHookOnly();
+        }
+        Object hook = null;
+        Object apiObj = null;
+        try {
+            Class<?> srv = Class.forName("github.scarsz.discordsrv.DiscordSRV");
+            if (srv.getMethod("getPlugin").invoke(null) == null) {
+                return;
+            }
+            apiObj = srv.getField("api").get(null);
+            if (apiObj == null) {
+                return;
+            }
+            DiscordAccountLinkedHook.Callbacks callbacks =
+                    new DiscordAccountLinkedHook.Callbacks() {
+                        @Override
+                        public void onLinked(OfflinePlayer player, String discordId) {
+                            if (player == null) {
+                                return;
+                            }
+                            // Capture AOF + manager/generation evidence on this DiscordSRV
+                            // thread, before scheduling: afterLink fires before the new AOF row
+                            // is appended, and runSync would only happen after the append.
+                            WhitelistAutoAddService.LinkEventSnapshot snapshot =
+                                    captureWhitelistLinkSnapshot(player, discordId, service);
+                            runSync(() -> service.onLinked(player, discordId, snapshot));
+                        }
+
+                        @Override
+                        public void onUnlinked(UUID playerUuid) {
+                            if (playerUuid == null) {
+                                return;
+                            }
+                            runSync(() -> service.onUnlinked(playerUuid));
+                        }
+                    };
+            Class<?> hookCls =
+                    Class.forName("dev.fugu.discord.hub.link.DiscordAccountLinkedHook");
+            hook =
+                    hookCls.getConstructor(DiscordAccountLinkedHook.Callbacks.class)
+                            .newInstance(callbacks);
+            apiObj.getClass().getMethod("subscribe", Object.class).invoke(apiObj, hook);
+            whitelistHookApi = apiObj;
+            whitelistHook = hook;
+            whitelistHookLinkManager = manager;
+            whitelistHookAttached = true;
+            whitelistGeneration.incrementAndGet();
+            boolean baselineEstablished = service.establishLinkBaseline();
+            whitelistBaselineEstablished = baselineEstablished;
+            boolean seeded = seedWhitelistAutoAdd(manager, service);
+            getLogger()
+                    .info(
+                            "Whitelist auto-add hook subscribed baseline="
+                                    + baselineEstablished
+                                    + " seeded="
+                                    + seeded
+                                    + " observed="
+                                    + service.observedCount());
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
+            // Never leave a half-subscribed hook behind after a failed attach.
+            if (apiObj != null && hook != null) {
+                try {
+                    apiObj.getClass().getMethod("unsubscribe", Object.class).invoke(apiObj, hook);
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                    // Best effort cleanup only.
+                }
+            }
+            whitelistHookApi = null;
+            whitelistHook = null;
+            whitelistHookLinkManager = null;
+            whitelistHookAttached = false;
+            whitelistBaselineEstablished = false;
+            getLogger()
+                    .fine(
+                            "Whitelist auto-add hook attach deferred: "
+                                    + ex.getClass().getSimpleName());
+        }
+    }
+
+    private boolean seedWhitelistAutoAdd(Object manager, WhitelistAutoAddService service) {
+        boolean seeded = service.seedObserved(WhitelistAutoAddService.linkedUuidsOf(manager));
+        if (!seeded) {
+            getLogger()
+                    .fine(
+                            "Whitelist auto-add seed deferred (snapshot unavailable); will retry on next attach poll");
+        }
+        return seeded;
+    }
+
+    private WhitelistAutoAddService.LinkEventSnapshot captureWhitelistLinkSnapshot(
+            OfflinePlayer player, String discordId, WhitelistAutoAddService service) {
+        DiscordSrvLinkHistory.Result history = DiscordSrvLinkHistory.Result.unknown();
+        try {
+            UUID uuid = player.getUniqueId();
+            if (uuid != null) {
+                // Evaluated through the service's HistoryPort, which does not touch the
+                // whitelist, durable auto-add state, or Bukkit scheduling from this thread.
+                history = service.evaluateLinkHistory(uuid, discordId);
+                if (history == null) {
+                    history = DiscordSrvLinkHistory.Result.unknown();
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            history = DiscordSrvLinkHistory.Result.unknown();
+        }
+        return new WhitelistAutoAddService.LinkEventSnapshot(
+                history, currentWhitelistLinkManager(), whitelistGeneration.get());
+    }
+
+    private void unsubscribeWhitelistHookOnly() {
+        Object apiObj = whitelistHookApi;
+        Object hook = whitelistHook;
+        whitelistHookApi = null;
+        whitelistHook = null;
+        whitelistHookLinkManager = null;
+        whitelistHookAttached = false;
+        whitelistBaselineEstablished = false;
+        if (apiObj == null || hook == null) {
+            return;
+        }
+        try {
+            apiObj.getClass().getMethod("unsubscribe", Object.class).invoke(apiObj, hook);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            getLogger().fine("Whitelist auto-add hook unsubscribe failed");
+        }
+    }
+
+    private void detachWhitelistAutoAddHook() {
+        unsubscribeWhitelistHookOnly();
+        whitelistAutoAddService = null;
     }
 
     private void registerLinkEnforcement() {
@@ -1050,6 +1320,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             eventLogSuppressor.unsubscribe();
             eventLogSuppressor = null;
         }
+        detachWhitelistAutoAddHook();
         if (gatewayEmojiSyncTask != null) {
             try {
                 gatewayEmojiSyncTask.cancel();

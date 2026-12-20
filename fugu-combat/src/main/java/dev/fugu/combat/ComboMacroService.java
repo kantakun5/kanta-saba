@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -140,14 +141,14 @@ public final class ComboMacroService {
         if (isRunning(playerId)) {
             stop(playerId);
             if (player.isOnline()) {
-                player.sendActionBar(Component.text("マクロ中断", NamedTextColor.YELLOW));
+                ActionBarOutbox.show("FuguCombat", player, Component.text("マクロ中断", NamedTextColor.YELLOW));
             }
             return false;
         }
         StopReason initial = checkStepSafety(player.isOnline(), player.isDead(), context.isCombatMode(player));
         if (initial != StopReason.NONE) {
             if (initial == StopReason.NOT_COMBAT_MODE && player.isOnline()) {
-                player.sendActionBar(Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
             }
             return false;
         }
@@ -176,7 +177,7 @@ public final class ComboMacroService {
                                 running.remove(playerId, run);
                                 run.cancel();
                                 if (player.isOnline()) {
-                                    player.sendActionBar(
+                                    ActionBarOutbox.show("FuguCombat", player,
                                             Component.text(
                                                     safety == StopReason.NOT_COMBAT_MODE
                                                             ? "マクロ停止（生活モード切替）"
@@ -197,7 +198,7 @@ public final class ComboMacroService {
                                 running.remove(playerId, run);
                                 run.cancel();
                                 if (player.isOnline()) {
-                                    player.sendActionBar(
+                                    ActionBarOutbox.show("FuguCombat", player,
                                             Component.text(
                                                     "マクロ停止（スロット" + (slot + 1) + "発動不可）",
                                                     NamedTextColor.RED));

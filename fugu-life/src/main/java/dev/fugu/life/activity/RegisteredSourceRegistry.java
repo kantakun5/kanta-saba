@@ -52,6 +52,7 @@ public final class RegisteredSourceRegistry {
         registry.register("fugu_cooking", new AllowedParentSpec("cooking", "dish", 1));
         registry.register("fugu_crops", new AllowedParentSpec("crop", "harvest", 1));
         registry.register("fugu_life", new AllowedParentSpec("explorer", "chunk", 2));
+        registry.register("fugu_minions", new AllowedParentSpec("minion", "xp", 3));
         return registry;
     }
 

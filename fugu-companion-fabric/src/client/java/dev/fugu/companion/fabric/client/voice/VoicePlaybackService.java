@@ -169,16 +169,21 @@ public final class VoicePlaybackService {
         if (!MODEL.isActive()) {
             return;
         }
-        // Screen-change stop (design §4.4): playback only lives while the
-        // chat screen is open; closing chat or opening any other (modal)
-        // screen stops loading/playing clips.
-        boolean chatOpen = false;
+        // Screen-change stop (design §4.4, B-296 §12.4/§16.2): playback lives
+        // while the chat screen is open (REMOTE or PREVIEW), or while the
+        // dedicated voice screen is open for a PREVIEW clip only. REMOTE in
+        // the voice screen and every other screen stop loading/playing clips.
+        boolean playbackAllowed = false;
         try {
-            chatOpen = client != null && client.gui != null && client.gui.screen() instanceof ChatScreen;
+            Object screen = client == null || client.gui == null ? null : client.gui.screen();
+            playbackAllowed =
+                    screen instanceof ChatScreen
+                            || (screen instanceof VoiceMessageScreen
+                                    && MODEL.kind() == VoicePlaybackModel.Kind.PREVIEW);
         } catch (Throwable ignored) {
-            chatOpen = false;
+            playbackAllowed = false;
         }
-        if (!chatOpen) {
+        if (!playbackAllowed) {
             stopForScreenChange();
             return;
         }

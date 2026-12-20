@@ -1,0 +1,15 @@
+﻿{
+  "capturedAt": "2026-12-20T02:25:00Z",
+  "slot": "slot-3",
+  "nativeStopVariant": {
+    "axMinionsConfigUpgradeSlotRestored": true,
+    "axMinionsConfigSha256": "4566e0834e3b1f8032e075027d3fccdc7565f46a4e4b2356b2e8aca596fe5ea5",
+    "minerYmlUpgrades2Money": 0,
+    "minerYmlUpgrades2Actions": 0,
+    "minerYmlSha256": "677ce0b7099c4462545f068477c0d19b3981f5bd1dcd31114063e2234ef03f5d",
+    "fuguMinionBridgeFlags": "all false (EarlyEconomyGuard/FailClosedEconomy still unconditional)"
+  },
+  "auditLogLinesBefore": 0,
+  "coreBalanceMinorBefore": 79593084,
+  "playerUuid": "cb6b4337-d129-3943-88eb-75710f561fa2"
+}

@@ -1,0 +1,77 @@
+{
+  "scenario": "b245b-life-slice4-fishing",
+  "startedAt": "2026-12-19T02:15:40.861Z",
+  "finishedAt": "2026-12-19T02:16:40.294Z",
+  "durationMs": 59433,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・ボット参加・fixture=false・起動ログ・life/fishing DB・水槽アリーナ準備",
+      "pass": true,
+      "durationMs": 7719,
+      "detail": "plugins ok (FuguFishing lifeSpi=true), joined fugubot1/fugubot2, fixture=false, Slice 4 startup logs, life.db tables+jobs=7, fishing.db v2+fish_sell_audit, arena at 50000,151,50000"
+    },
+    {
+      "name": "2. 密閉水槽・実釣り→カスタム釣獲報酬＋専用優先 (fish_species_<rarity>)",
+      "pass": true,
+      "durationMs": 28363,
+      "detail": "custom catch via real casts (cast=1, bite=y-drop, caughtItem=cod): parent=fishing:cast... action=fish_species_common job=2 count=1 status=ACTIVE main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:1 CONFIRMED gross=1200 net=1200 treasury=0, ANGLER xp=18 (+18) runeReserved=0, fish_dex caughtSum 334->334+1, vanilla parents unchanged=0 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "3. 鮮魚目利き売却ボーナス＋売却監査 (fish_sell_audit SOLD)",
+      "pass": true,
+      "durationMs": 22541,
+      "detail": "sell all OK: message count=1 total=59C, audit 0c04898b SOLD/BULK bonusBps=500 (Lv1) base=57 bonus=2 total=59 reservedMinor=5900 op=e22bd4fe-158, dailySold[2026-12-19]=5900, balance 16731.02->16790.02 (+59C), fishItems 2->1"
+    },
+    {
+      "name": "4. 総括 (全 outbox CONFIRMED・treasury_minor=0・致命的ログエラーなし)",
+      "pass": true,
+      "durationMs": 216,
+      "detail": "outbox rows=1 byKind={\"LIFE_PAY\":1} all CONFIRMED, treasury_minor=0 on every row (net leg only; fugu_life_tax_treasury non-call covered by unit tests), LIFE_PAY CONFIRMED=1, fish_sell_audit SOLD=1, no FuguLife/FuguFishing/FuguCombat log errors"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "FuguFishing startup log: lifeSpi=true (LifeSkillService provider connected at enable)",
+    "FuguLife/config.yml present with verification-fixture: false (no FuguLife config swap in this scenario)",
+    "bot1 pos={\"x\":50000.5,\"y\":151,\"z\":50000.5} mode=survival ANGLER level=1 (fresh DB=1) fish_sell_audit total=0 bot1=0 fish_dex rows=23 caughtSum=334 player_daily_sell[2026-12-19]=null",
+    "fish cast=1 bobber=535 pos=50008.8,154.6,50007.5 aim=50009.5,153,50007.5",
+    "fish cast=1 settledY=152.926 settledPos=50011.451,152.926,50007.500",
+    "fish cast=1 bite-trigger=y-drop dy=-0.270",
+    "fish cast=1 bite=y-drop settledY=152.926 reeled=true caught=cod inv=[fishing_rodx1,codx1,codx1]",
+    "real catch path completed: cast=1 bite=y-drop caught=cod inv=[fishing_rodx1,codx1,codx1]",
+    "custom catch: players.yml life-xp max per-entry delta=+0 after=[0,2641230,826,9,0] (LifeRuneListener separate grant possible; Life RUNE_XP branch absence is verified in life.db)",
+    "pre-sell: balance=16731.02 ANGLER level=1 expectedBonusBps=500 dailySold[2026-12-19]=null fishItems=2 byName={\"cod\":2} inv=[fishing_rodx1,codx1,codx1]",
+    "sell response: 1匹の魚を合計 59 コインで売却しました"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[11:15:38] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "lease-e7e9b8b7dbff",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b245b-life-slice4-fishing",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}

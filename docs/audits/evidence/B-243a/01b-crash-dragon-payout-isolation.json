@@ -1,0 +1,530 @@
+{
+    "utc":  "2026-12-19T04:29:01.5599404Z",
+    "attempt":  1,
+    "matched":  true,
+    "killedTarget":  true,
+    "triggerLine":  "[13:29:01] [fuguqol-dragon-verifier/INFO]: [dev.fugu.qol.feature.dragon.DragonRewardsService] [QOL-LIFECYCLE] op=DRAGON_PAYOUT state=DISPATCHING op_id=b5f5c2e4-da80-460e-a27a-23c1fef54093 attempt=a1510d61-bc0a-42ac-94b2-00f44681ba3e",
+    "detectToKillMs":  0.4698,
+    "within50msTarget":  true,
+    "confirmed":  true,
+    "reason":  "Core SQLite proof + /qol ops resolve CAS confirmed by dragon status poll",
+    "opIdTriggerLine":  "b5f5c2e4-da80-460e-a27a-23c1fef54093",
+    "postRestartIdentity":  {
+                                "stage":  "crash-1b-post",
+                                "profileMode":  "F-ON",
+                                "enchantIdentity":  {
+                                                        "boot_id":  "28494187-213a-4efe-8b7f-2fcd54570cb9",
+                                                        "boot_gen":  2,
+                                                        "pid":  28616,
+                                                        "process_start_ms":  1797654543718,
+                                                        "server_dir_hash":  "34bdeaf243b1e4c0916feb380be30ab7dd02d1fdd030251424da44073edc339a",
+                                                        "sqlite_code_source":  "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+                                                        "current_tick":  41,
+                                                        "spi_matrix":  [
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguCombat",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-combat-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguCooking",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-cooking-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguEnchantBridge",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-enchant-bridge",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguFishing",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-fishing-qol",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguGacha",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-gacha-protected-block",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguJukebox",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-jukebox-protected-block",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguLounge",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-lounge-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguMarket",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-market-protected-block",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguPotions",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-potions-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguQoL",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fuguqol-protected-block",
+                                                                               "reg_gen":  3,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguRaid",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-raid-qol",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguRpg",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-rpg-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "ProtectedBlockQuerySpi",
+                                                                               "plugin":  "FuguSignShop",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-sign-shop-protected-block",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguCombat",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-combat-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguCooking",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-cooking-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguEnchantBridge",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-enchant-bridge",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguFishing",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-fishing-qol",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguLounge",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-lounge-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguPotions",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-potions-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguRaid",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-raid-qol",
+                                                                               "reg_gen":  1,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "PlayerActionGuardSpi",
+                                                                               "plugin":  "FuguRpg",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-rpg-qol",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           },
+                                                                           {
+                                                                               "contract":  "EnchantDurabilityQuerySpi",
+                                                                               "plugin":  "FuguEnchantBridge",
+                                                                               "state":  "REGISTERED_READY",
+                                                                               "provider":  "fugu-enchant-bridge",
+                                                                               "reg_gen":  2,
+                                                                               "load_gen":  1,
+                                                                               "reason":  ""
+                                                                           }
+                                                                       ]
+                                                    },
+                                "qolIdentity":  {
+                                                    "plugin":  "FuguQoL",
+                                                    "boot_id":  "3858522b-deac-49d7-b513-a8ba80359450",
+                                                    "boot_gen":  2,
+                                                    "jvm_pid":  28616,
+                                                    "pid":  28616,
+                                                    "process_start_ms":  1797654543718,
+                                                    "server_dir_hash":  "34bdeaf243b1e4c0916feb380be30ab7dd02d1fdd030251424da44073edc339a",
+                                                    "sqlite_code_source":  "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+                                                    "db_health":  "healthy",
+                                                    "standalone_safe":  false,
+                                                    "current_tick":  42,
+                                                    "spi_matrix":  [
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguCombat",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-combat-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguCooking",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-cooking-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguEnchantBridge",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-enchant-bridge",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguFishing",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-fishing-qol",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguGacha",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-gacha-protected-block",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguJukebox",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-jukebox-protected-block",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguLounge",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-lounge-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguMarket",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-market-protected-block",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguPotions",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-potions-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguQoL",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fuguqol-protected-block",
+                                                                           "reg_gen":  3,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguRaid",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-raid-qol",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguRpg",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-rpg-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "ProtectedBlockQuerySpi",
+                                                                           "plugin":  "FuguSignShop",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-sign-shop-protected-block",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguCombat",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-combat-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguCooking",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-cooking-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguEnchantBridge",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-enchant-bridge",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguFishing",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-fishing-qol",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguLounge",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-lounge-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguPotions",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-potions-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguRaid",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-raid-qol",
+                                                                           "reg_gen":  1,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "PlayerActionGuardSpi",
+                                                                           "plugin":  "FuguRpg",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-rpg-qol",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       },
+                                                                       {
+                                                                           "contract":  "EnchantDurabilityQuerySpi",
+                                                                           "plugin":  "FuguEnchantBridge",
+                                                                           "state":  "REGISTERED_READY",
+                                                                           "provider":  "fugu-enchant-bridge",
+                                                                           "reg_gen":  2,
+                                                                           "load_gen":  1,
+                                                                           "reason":  ""
+                                                                       }
+                                                                   ]
+                                                },
+                                "spiMatrixTotal":  22,
+                                "spiMatrixReady":  22,
+                                "spiMatrixRegisteredReady":  22,
+                                "spiMatrixNotInstalledQol":  0,
+                                "enchantSpiMatrix":  {
+                                                         "total":  22,
+                                                         "registeredReady":  22,
+                                                         "notInstalledQol":  0
+                                                     },
+                                "qolSpiMatrix":  {
+                                                     "total":  22,
+                                                     "registeredReady":  22,
+                                                     "notInstalledQol":  0
+                                                 }
+                            },
+    "dragonStatusRaw":  "{\"latest_op_id\":\"b5f5c2e4-da80-460e-a27a-23c1fef54093\",\"status\":\"UNKNOWN_NEEDS_REVIEW\",\"unknown_needs_review_count\":1,\"pending_ops\":[{\"op_id\":\"b5f5c2e4-da80-460e-a27a-23c1fef54093\",\"status\":\"UNKNOWN_NEEDS_REVIEW\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\"}]}\n",
+    "dragonStatus":  {
+                         "latest_op_id":  "b5f5c2e4-da80-460e-a27a-23c1fef54093",
+                         "status":  "UNKNOWN_NEEDS_REVIEW",
+                         "unknown_needs_review_count":  1,
+                         "pending_ops":  [
+                                             {
+                                                 "op_id":  "b5f5c2e4-da80-460e-a27a-23c1fef54093",
+                                                 "status":  "UNKNOWN_NEEDS_REVIEW",
+                                                 "player_uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                                             }
+                                         ]
+                     },
+    "opId":  "b5f5c2e4-da80-460e-a27a-23c1fef54093",
+    "opStatus":  "UNKNOWN_NEEDS_REVIEW",
+    "qolDbPath":  "C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/plugins/FuguQoL/qol.db",
+    "qolDbReadOnlyUri":  "jdbc:sqlite:file:C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/plugins/FuguQoL/qol.db?mode=ro",
+    "dragonPayoutRow":  {
+                            "payout_id":  "378875bd-89b5-40a2-be57-6586d167fda8",
+                            "qol_op_id":  "b5f5c2e4-da80-460e-a27a-23c1fef54093",
+                            "encounter_id":  "a9199ac3-9099-4201-83ed-d57decf39d85",
+                            "rank":  "1",
+                            "player_uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2",
+                            "currency_id":  "fugu_coin",
+                            "sink_account_id":  "player:cb6b4337-d129-3943-88eb-75710f561fa2:fugu_coin",
+                            "amount_minor":  "300000",
+                            "idempotency_key":  "fuguqol:dragon_payout:a9199ac3-9099-4201-83ed-d57decf39d85:rank1:cb6b4337-d129-3943-88eb-75710f561fa2",
+                            "reason":  "fuguqol.dragon_dmg.rank_1",
+                            "payload_hash":  "5bb694c599890a77c558ae00baa6fe8318814674e22a5be3154cf4ba1c87bc2c",
+                            "dispatch_attempt_id":  "a1510d61-bc0a-42ac-94b2-00f44681ba3e",
+                            "dispatch_jvm_pid":  "40476",
+                            "dispatch_jvm_start_ms":  "1797654508340",
+                            "dispatch_invoked_ms":  "\u003cNULL\u003e",
+                            "core_deployment_id":  "d3f4b43deb2d663b994cf7160df3e67317bcd3a74fc5f098796f01e69c2f69b1",
+                            "core_control_epoch":  "16",
+                            "core_operation_id":  "\u003cNULL\u003e",
+                            "initial_response_code":  "\u003cNULL\u003e",
+                            "initial_response_status":  "\u003cNULL\u003e",
+                            "initial_response_replay":  "\u003cNULL\u003e",
+                            "status":  "UNKNOWN_NEEDS_REVIEW",
+                            "verified_evidence_hash":  "\u003cNULL\u003e",
+                            "created_ms":  "1797654541504",
+                            "updated_ms":  "1797654553757"
+                        },
+    "coreDbPath":  "C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/plugins/FuguCore/fugu-core.db",
+    "coreSqliteReadOnlyUri":  "jdbc:sqlite:file:C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-crash-1b/plugins/FuguCore/fugu-core.db?mode=ro",
+    "coreControlContract":  [
+                                {
+                                    "id":  "1",
+                                    "deployment_id":  "d3f4b43deb2d663b994cf7160df3e67317bcd3a74fc5f098796f01e69c2f69b1",
+                                    "control_epoch":  "16",
+                                    "core_local_state":  "ACTIVE",
+                                    "updated_at_utc":  "2026-12-19T04:29:16.185001400Z"
+                                }
+                            ],
+    "coreOperations":  [
+
+                       ],
+    "corePostings":  [
+
+                     ],
+    "coreOperationsCount":  0,
+    "expectedPostings":  [
+                             "system:source|fugu_coin|-300000|SOURCE",
+                             "player:cb6b4337-d129-3943-88eb-75710f561fa2:fugu_coin|fugu_coin|300000|SINK"
+                         ],
+    "actualPostings":  [
+
+                       ],
+    "jvmInstanceChanged":  true,
+    "coreEpochAdvanced":  false,
+    "coreProofKind":  "zero operations rows with JVM-change/epoch-advance proof",
+    "resolveDecision":  "CONFIRMED_UNPAID_VOID",
+    "coreEvidenceHash":  "9b4e54bba4a7cdf222d140a82813299e908a0e452e8c9974aafb22734ef2abc2",
+    "rconResolveCommand":  "qol ops resolve b5f5c2e4-da80-460e-a27a-23c1fef54093 CONFIRMED_UNPAID_VOID 9b4e54bba4a7cdf222d140a82813299e908a0e452e8c9974aafb22734ef2abc2 b243a-gate3",
+    "rconResolveOutput":  "",
+    "dragonStatusAfterResolveRaw":  "{\"latest_op_id\":\"b5f5c2e4-da80-460e-a27a-23c1fef54093\",\"status\":\"RESOLVED_MANUAL\",\"unknown_needs_review_count\":0,\"pending_ops\":[]}\n",
+    "resolvedConfirmed":  true
+}

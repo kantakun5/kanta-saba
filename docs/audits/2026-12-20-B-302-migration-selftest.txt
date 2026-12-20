@@ -1,0 +1,37 @@
+B-302 migration self-test result
+Date: 2026-12-20 08:11:09 JST
+Command: powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\test-axminions-migration.ps1
+ExitCode: 0
+PASS lines: 30
+---
+PASS embedded original messages.yml sha matches pinned jar entry
+PASS first apply succeeds (exit 0)
+PASS generation-1 manifest exists
+PASS generation-1 config backup exists
+PASS generation-1 messages backup exists
+PASS place-permissions false after apply
+PASS hooks.economy custom after apply
+PASS gui.items.upgrade removed after apply
+PASS gui.items.statistics kept after apply
+PASS money staircase for miner (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for lumber (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for farmer (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for fisher (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for crafter (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for collector (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS money staircase for slayer (got 1000,3000,10000,20000,50000,150000,500000,1000000,5000000)
+PASS messages.yml replaced by Japanese seed
+PASS second apply succeeds as no-op
+PASS second apply creates no generation-2
+PASS second apply changes nothing
+PASS unexpected money value aborts apply
+PASS unexpected-value abort writes nothing
+PASS unexpected-value abort creates no generation
+PASS restore refused while current sha differs from applied candidate
+PASS refused restore keeps later change
+PASS mutation rollback returns to exact candidate snapshot
+PASS generation-1 restore succeeds at candidate shas
+PASS restore reproduces pre-apply originals exactly
+PASS apply with absent messages.yml succeeds
+PASS absent messages.yml gets Japanese seed
+RESULT PASS

@@ -1,0 +1,188 @@
+{
+    "timestamp":  "2026-12-20T01:00:09.7382703Z",
+    "finishedAt":  "2026-12-20T01:01:52.3916314Z",
+    "batch":  "B-243c",
+    "split":  "B-243c-2",
+    "planIncluded":  false,
+    "maintenanceIncluded":  false,
+    "planPreLiveCheck":  null,
+    "maintenancePreLiveCheck":  null,
+    "planPortObservedOpen":  null,
+    "planPortMonitorActive":  null,
+    "staticBaselineAvailable":  true,
+    "slot":  "slot-2",
+    "slotRequested":  "slot-2",
+    "targetPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "owner":  "ses_d6f792563ffe39OLmXc1rO3aTe",
+    "leaseId":  "lease-c497f9e7654a",
+    "evidenceDir":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\docs\\audits\\2026-12-20-b243c-2-evidence",
+    "backupDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009",
+    "runsPlanned":  2,
+    "runs":  [
+                 {
+                     "run":  1,
+                     "pass":  true,
+                     "liveTestExitCode":  0,
+                     "reportScenario":  "b243c-external-plugins",
+                     "reportPass":  true,
+                     "reportPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\distribution\\spikes\\evidence\\live-test\\20261220-100016-custom-p41128-b243c-external-plugins.json",
+                     "fuguOrViaErrorCount":  0,
+                     "newErrorCount":  1,
+                     "evidenceCopied":  [
+                                            "20261220-100016-custom-p41128-b243c-external-plugins.json",
+                                            "20261220-100016-custom-p41128-b243c-external-plugins.json.b243c.json",
+                                            "20261220-100016-custom-p41128-b243c-external-plugins.node.log",
+                                            "20261220-100016-custom-p41128-b243c-external-plugins.paper.err.log",
+                                            "20261220-100016-custom-p41128-b243c-external-plugins.paper.log"
+                                        ],
+                     "liveTestLog":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\docs\\audits\\2026-12-20-b243c-2-evidence\\run-1\\live-test.log",
+                     "profilesDirs":  [
+                                          "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\distribution\\spikes\\evidence\\live-test\\profiles-20261220-100016-custom-p41128"
+                                      ],
+                     "planPort8804Listening":  null,
+                     "planPortOk":  true,
+                     "planPortCheck":  "skipped: Plan not in split \u0027B-243c-2\u0027",
+                     "planPortObservedOpen":  null,
+                     "planPortMonitorActive":  false,
+                     "planPortPollCount":  null,
+                     "planPortFirstSeenUtc":  null,
+                     "planPortMonitorOut":  "",
+                     "planPreLiveOk":  null,
+                     "maintenanceConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\plugins\\Maintenance\\config.yml",
+                     "maintenanceConfigExists":  false,
+                     "maintenanceEnabled":  null,
+                     "maintenanceOk":  true,
+                     "maintenanceCheck":  "skipped: Maintenance not in split \u0027B-243c-2\u0027",
+                     "maintenanceNote":  "skipped: Maintenance not in split \u0027B-243c-2\u0027",
+                     "maintenancePreLiveOk":  null
+                 },
+                 {
+                     "run":  2,
+                     "pass":  true,
+                     "liveTestExitCode":  0,
+                     "reportScenario":  "b243c-external-plugins",
+                     "reportPass":  true,
+                     "reportPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\distribution\\spikes\\evidence\\live-test\\20261220-100108-custom-p5880-b243c-external-plugins.json",
+                     "fuguOrViaErrorCount":  0,
+                     "newErrorCount":  1,
+                     "evidenceCopied":  [
+                                            "20261220-100108-custom-p5880-b243c-external-plugins.json",
+                                            "20261220-100108-custom-p5880-b243c-external-plugins.json.b243c.json",
+                                            "20261220-100108-custom-p5880-b243c-external-plugins.node.log",
+                                            "20261220-100108-custom-p5880-b243c-external-plugins.paper.err.log",
+                                            "20261220-100108-custom-p5880-b243c-external-plugins.paper.log"
+                                        ],
+                     "liveTestLog":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\docs\\audits\\2026-12-20-b243c-2-evidence\\run-2\\live-test.log",
+                     "profilesDirs":  [
+                                          "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\distribution\\spikes\\evidence\\live-test\\profiles-20261220-100108-custom-p5880"
+                                      ],
+                     "planPort8804Listening":  null,
+                     "planPortOk":  true,
+                     "planPortCheck":  "skipped: Plan not in split \u0027B-243c-2\u0027",
+                     "planPortObservedOpen":  null,
+                     "planPortMonitorActive":  false,
+                     "planPortPollCount":  null,
+                     "planPortFirstSeenUtc":  null,
+                     "planPortMonitorOut":  "",
+                     "planPreLiveOk":  null,
+                     "maintenanceConfigPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\plugins\\Maintenance\\config.yml",
+                     "maintenanceConfigExists":  false,
+                     "maintenanceEnabled":  null,
+                     "maintenanceOk":  true,
+                     "maintenanceCheck":  "skipped: Maintenance not in split \u0027B-243c-2\u0027",
+                     "maintenanceNote":  "skipped: Maintenance not in split \u0027B-243c-2\u0027",
+                     "maintenancePreLiveOk":  null
+                 }
+             ],
+    "pinOk":  true,
+    "staticOk":  true,
+    "stageOk":  true,
+    "stage":  {
+                  "mode":  "stage",
+                  "ok":  true,
+                  "batch":  "B-243c",
+                  "split":  "B-243c-2",
+                  "manifestArtifactCount":  31,
+                  "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+                  "backupDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009",
+                  "manifest":  "distribution\\manifests\\b243c-external-plugins.json",
+                  "artifactsDir":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\distribution\\artifacts\\b243c",
+                  "jarCount":  6,
+                  "jars":  [
+                               {
+                                   "filename":  "ImageFrame-2026.1.6.0.jar",
+                                   "pluginName":  "ImageFrame",
+                                   "sha256":  "16f34cca7dbe363f6bc264af641b5ec945a8a475c3e8d61db8ae2173d3a34d4f",
+                                   "size":  4780882,
+                                   "destination":  "plugins/ImageFrame-2026.1.6.0.jar"
+                               },
+                               {
+                                   "filename":  "InteractionVisualizer-2026.1.5.0.jar",
+                                   "pluginName":  "InteractionVisualizer",
+                                   "sha256":  "438cecce42ddf0e2ad7228e65c69730909b24fa25216ca7d90393486a49f72b9",
+                                   "size":  5827814,
+                                   "destination":  "plugins/InteractionVisualizer-2026.1.5.0.jar"
+                               },
+                               {
+                                   "filename":  "veinminer-paper-2.14.1.jar",
+                                   "pluginName":  "Veinminer",
+                                   "sha256":  "5b76ed309093ee12d139e5da0048d8e5b1ad0585c1d07fbc569ee0b19c462264",
+                                   "size":  1320121,
+                                   "destination":  "plugins/veinminer-paper-2.14.1.jar"
+                               },
+                               {
+                                   "filename":  "veinminer-enchant-2.14.1.jar",
+                                   "pluginName":  "Veinminer_Enchantment",
+                                   "sha256":  "6a99a7cbcc6eab96e8ec671e5d6d21235ebdcc6d69aaeef45d258d3318b79db6",
+                                   "size":  21584,
+                                   "destination":  "plugins/veinminer-enchant-2.14.1.jar"
+                               },
+                               {
+                                   "filename":  "treerecovery-3.3.jar",
+                                   "pluginName":  "TreeRecovery",
+                                   "sha256":  "176bdf7746078bab531f8fb78c367145aa217ad2ece350065c0b51f0b0295ccf",
+                                   "size":  1877955,
+                                   "destination":  "plugins/treerecovery-3.3.jar"
+                               },
+                               {
+                                   "filename":  "magnetic-3.17.0-26.1+paper.jar",
+                                   "pluginName":  "magnetic",
+                                   "sha256":  "d09fd49d7dcd5ccbe7b5a3c02b73a5d8fe6be40529189eab068e6d3e7f1f74d7",
+                                   "size":  375249,
+                                   "destination":  "plugins/magnetic-3.17.0-26.1+paper.jar"
+                               }
+                           ],
+                  "replacedDeleted":  [
+
+                                      ],
+                  "configs":  [
+                                  "plugins/ImageFrame/config.yml",
+                                  "plugins/ImageFrame/luckperms-default-permissions.txt",
+                                  "plugins/InteractionVisualizer/config.yml",
+                                  "plugins/magnetic/magnetic.json",
+                                  "plugins/Veinminer/blocks.json",
+                                  "plugins/Veinminer/enchantmentSettings.json",
+                                  "plugins/Veinminer/groups.json",
+                                  "plugins/Veinminer/settings.json"
+                              ],
+                  "backupFileCount":  419,
+                  "externalLedger":  {
+                                         "path":  "C:\\Users\\12100f\\AppData\\Local\\fugu-core-ledger\\slot-2\\restore-ledger.jsonl",
+                                         "existed":  false,
+                                         "sha256":  null,
+                                         "size":  0
+                                     },
+                  "backupLedger":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009\\backup-ledger.json",
+                  "stageLedger":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009\\stage-ledger.json"
+              },
+    "restore":  null,
+    "restoreVerify":  null,
+    "cleanupOk":  false,
+    "cleanupNote":  "restoreOk=False verifyOk=False",
+    "releaseOk":  true,
+    "errors":  [
+                   "restore failed (exit=1); see restore.log; backup preserved at C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009",
+                   "post-restore verify failed (exit=1 state=\u003cnone\u003e); see restore-verify.log"
+               ],
+    "overallOk":  false
+}

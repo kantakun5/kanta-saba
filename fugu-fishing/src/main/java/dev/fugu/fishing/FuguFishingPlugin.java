@@ -18,6 +18,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private LavaFishingService lavaFishingService;
     private PullMinigameService pullMinigameService;
     private FishingTournamentService tourneyService;
+    private FishingLifeBridge lifeBridge;
     private FishDisplayManager displayManager;
     private FishingGameplayService gameplayService;
     private FishingChestGui chestGui;
@@ -26,6 +27,8 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private FishingEquipmentProvider equipmentProvider;
     private Runnable hubPanelCleanup;
     private Runnable mapEventCleanup;
+    private FishingQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
 
     @Override
     public void onEnable() {
@@ -46,8 +49,9 @@ public final class FuguFishingPlugin extends JavaPlugin {
         this.pullMinigameService = new PullMinigameService(this, fishingConfig);
         this.tourneyService = new FishingTournamentService(this, fishingConfig, database, economy);
         this.displayManager = new FishDisplayManager(this, fishingConfig, database);
+        this.lifeBridge = new FishingLifeBridge(this);
         this.gameplayService =
-                new FishingGameplayService(this, fishingConfig, database, economy, tourneyService);
+                new FishingGameplayService(this, fishingConfig, database, economy, tourneyService, lifeBridge);
         this.chestGui =
                 new FishingChestGui(
                         this,
@@ -100,6 +104,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
 
         this.hubPanelCleanup = registerHubPanel();
         this.mapEventCleanup = registerMapEventProvider();
+        registerQolSpi();
         registerEquipmentProvider();
 
         FishCommand fishCmd =
@@ -118,7 +123,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
             cmd.setTabCompleter(fishCmd);
         }
 
-        getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ")");
+        getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ", lifeSpi=" + lifeBridge.isConnected() + ")");
     }
 
     private void registerEquipmentProvider() {
@@ -154,10 +159,63 @@ public final class FuguFishingPlugin extends JavaPlugin {
         }
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (displayManager == null) {
+            return;
+        }
+        try {
+            qolBridge =
+                    new FishingQolQueryBridge(
+                            displayManager, pullMinigameService, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         // Bukkit unregisters this plugin's services on disable; drop the reference explicitly.
         this.equipmentProvider = null;
+        this.lifeBridge = null;
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();

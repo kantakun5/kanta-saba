@@ -13,6 +13,8 @@ import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 /**
  * Minimal Bukkit fakes (dynamic proxies, no server) for plugin tests: players
@@ -40,6 +42,8 @@ final class FakePlayers {
         boolean online = true;
         Player player;
         World world;
+        final ItemStack[] inventory = new ItemStack[41];
+        PlayerInventory inventoryProxy;
 
         FakePlayer(String name, UUID id, UUID worldId, int blockX, int blockY, int blockZ) {
             this.name = name;
@@ -48,6 +52,19 @@ final class FakePlayers {
             this.blockX = blockX;
             this.blockY = blockY;
             this.blockZ = blockZ;
+            this.inventoryProxy = inventoryProxy(this);
+        }
+
+        /** Sum of amounts across inventory slots holding the given material name. */
+        int inventoryAmountOf(String materialName) {
+            int total = 0;
+            for (ItemStack stack : inventory) {
+                if (stack != null && stack.getType() != null
+                        && materialName.equals(stack.getType().name())) {
+                    total += stack.getAmount();
+                }
+            }
+            return total;
         }
 
         List<SentPluginMessage> sentOn(String channel) {
@@ -82,6 +99,7 @@ final class FakePlayers {
                     case "getUniqueId" -> fake.id;
                     case "getName", "getDisplayName" -> fake.name;
                     case "getWorld" -> fake.world;
+                    case "getInventory" -> fake.inventoryProxy;
                     case "getLocation" -> new Location(fake.world, fake.blockX, fake.blockY, fake.blockZ);
                     case "isOnline" -> fake.online;
                     case "getServer" -> server;
@@ -125,6 +143,55 @@ final class FakePlayers {
             return (Server) Proxy.newProxyInstance(
                     FakePlayers.class.getClassLoader(), new Class<?>[] {Server.class}, handler);
         }
+    }
+
+    private static PlayerInventory inventoryProxy(FakePlayer fake) {
+        InvocationHandler handler = (proxy, method, args) -> {
+            return switch (method.getName()) {
+                case "getSize" -> fake.inventory.length;
+                case "getItem" -> {
+                    int slot = (Integer) args[0];
+                    yield slot >= 0 && slot < fake.inventory.length ? fake.inventory[slot] : null;
+                }
+                case "setItem" -> {
+                    int slot = (Integer) args[0];
+                    if (slot >= 0 && slot < fake.inventory.length) {
+                        fake.inventory[slot] = (ItemStack) args[1];
+                    }
+                    yield null;
+                }
+                case "addItem" -> {
+                    java.util.HashMap<Integer, ItemStack> leftover = new java.util.HashMap<>();
+                    ItemStack[] items = (ItemStack[]) args[0];
+                    int next = 0;
+                    for (ItemStack item : items) {
+                        boolean placed = false;
+                        for (int slot = 0; slot < fake.inventory.length; slot++) {
+                            if (fake.inventory[slot] == null) {
+                                fake.inventory[slot] = item;
+                                placed = true;
+                                break;
+                            }
+                        }
+                        if (!placed) {
+                            leftover.put(next++, item);
+                        }
+                    }
+                    yield leftover;
+                }
+                case "getContents", "getStorageContents" -> fake.inventory.clone();
+                case "clear" -> {
+                    Arrays.fill(fake.inventory, null);
+                    yield null;
+                }
+                case "equals" -> proxy == args[0];
+                case "hashCode" -> System.identityHashCode(fake);
+                case "toString" -> "FakeInventory(" + fake.name + ")";
+                default -> defaultValue(method.getReturnType());
+            };
+        };
+        return (PlayerInventory) Proxy.newProxyInstance(
+                FakePlayers.class.getClassLoader(), new Class<?>[] {PlayerInventory.class}, handler);
     }
 
     private static World worldProxy(UUID worldId) {

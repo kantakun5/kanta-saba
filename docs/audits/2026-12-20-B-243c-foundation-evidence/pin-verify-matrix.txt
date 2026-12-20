@@ -1,0 +1,14 @@
+﻿[all] exit=0 PASS artifacts=31 split=(all) pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[all static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-all.json
+[B-243c-1] exit=0 PASS artifacts=8 split=B-243c-1 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-1 static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-1.json
+[B-243c-2] exit=0 PASS artifacts=6 split=B-243c-2 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-2 static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-2.json
+[B-243c-3] exit=0 PASS artifacts=6 split=B-243c-3 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-3 static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-3.json
+[B-243c-4] exit=0 PASS artifacts=5 split=B-243c-4 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-4 static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-4.json
+[B-243c-5] exit=0 PASS artifacts=6 split=B-243c-5 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-5 static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-5.json
+[B-243c-base] exit=0 PASS artifacts=0 split=B-243c-base pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\artifacts\b243c verifyOnly=True
+[B-243c-base static] exit=0 JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\docs\audits\2026-12-20-B-243c-foundation-evidence\static-matrix\static-B-243c-base.json

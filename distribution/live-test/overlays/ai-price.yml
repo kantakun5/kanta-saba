@@ -1,3 +1,11 @@
 # Point Bridge at the harness worker and do not run the 24h schedule during this test.
 worker-base-url: "http://127.0.0.1:8791"
 schedule-enabled: false
+# B-295: the verify slot config keeps auto-apply=false / require-dual-approve=true.
+# This scenario exercises the /fuguai pull auto-apply path, so enable both only
+# for the duration of the test (live-test restores the config byte-for-byte on exit).
+auto-apply-within-guardrail: true
+require-dual-approve: false
+# B-295: let the scenario perform a second manual pull after the PullGate cooldown
+# (manual-pull-cooldown-ms default 60s) instead of waiting the 600s gap.
+jev-min-gap-millis: 0

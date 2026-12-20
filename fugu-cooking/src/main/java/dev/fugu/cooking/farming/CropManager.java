@@ -1,5 +1,6 @@
 package dev.fugu.cooking.farming;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
@@ -60,6 +61,8 @@ public final class CropManager {
     private final Map<String, PlantedCropRow> cropsById = new HashMap<>();
     private final Map<BlockPosKey, String> idByPos = new HashMap<>();
     private final Map<String, CropVisuals> visualsById = new HashMap<>();
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private BukkitTask growthTask;
 
     public CropManager(Plugin plugin, CookingConfig config, CookingDatabase database) {
@@ -78,7 +81,10 @@ public final class CropManager {
                 cropsById.put(row.id(), row);
                 idByPos.put(new BlockPosKey(row.world(), row.x(), row.y(), row.z()), row.id());
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (SQLException ex) {
+            loadedSuccessfully = false;
             plugin.getLogger().log(Level.WARNING, "Failed to load planted_crops from database", ex);
         }
 
@@ -132,6 +138,20 @@ public final class CropManager {
         return removed;
     }
 
+    /** B-243a QoL bridge pure reads. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Crops have no minigame session; always {@code false} (pure read). */
+    public boolean isPlayerMinigaming(UUID playerId) {
+        return false;
+    }
+
     public Optional<PlantedCropRow> findCropById(String cropId) {
         if (cropId == null || cropId.isBlank()) {
             return Optional.empty();
@@ -161,7 +181,7 @@ public final class CropManager {
         }
         World world = farmlandBlock.getWorld();
         if (CropLogic.isRaidWorld(world.getName())) {
-            player.sendActionBar(Component.text("レイドワールドでは作物を植えられません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("レイドワールドでは作物を植えられません", NamedTextColor.RED));
             return false;
         }
         if (farmlandBlock.getType() != Material.FARMLAND) {
@@ -173,7 +193,7 @@ public final class CropManager {
         }
         ItemStack heldItem = hand == null ? null : player.getInventory().getItem(hand);
         if (!CookingRegionGuard.canPlace(player, above, farmlandBlock, heldItem, hand)) {
-            player.sendActionBar(Component.text("保護領域のため、ここには植えられません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("保護領域のため、ここには植えられません", NamedTextColor.RED));
             return false;
         }
         BlockPosKey posKey = new BlockPosKey(world.getName(), above.getX(), above.getY(), above.getZ());
@@ -183,7 +203,7 @@ public final class CropManager {
 
         int owned = countOwnedCrops(player.getUniqueId());
         if (!CropLogic.canPlantMore(owned, config.maxCropsPerPlayer())) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "作物の設置上限（" + config.maxCropsPerPlayer() + " 株）に達しています", NamedTextColor.RED));
             return false;
         }
@@ -320,9 +340,9 @@ public final class CropManager {
         }
         String name = CropType.byId(row.cropType()).map(CropType::displayName).orElse(row.cropType());
         if (CropLogic.isMature(row.stage())) {
-            player.sendActionBar(Component.text(name + "（収穫可能！クリックで収穫）", NamedTextColor.GREEN));
+            ActionBarOutbox.show("FuguCooking", player, Component.text(name + "（収穫可能！クリックで収穫）", NamedTextColor.GREEN));
         } else {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     name + "（成長段階 " + row.stage() + "/" + CropLogic.MAX_STAGE + "・骨粉で促進可）",
                     NamedTextColor.YELLOW));
         }

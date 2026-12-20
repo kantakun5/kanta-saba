@@ -1,0 +1,29 @@
+{
+  "schema": "b268e-timeout-attempt/v1",
+  "note": "Initial B-268e MEDIUM profile validation before prompt lighten (prompt template 3353 chars, JAR 412050 bytes). Worker timed out at 90023ms; the bridge completed later at 96250ms / 30174 tokens. Final validated run is in summary.json.",
+  "workerJarAtAttempt": {
+    "file": "FuguBlockGenWorker-0.1.0-S9.jar",
+    "bytes": 412050,
+    "sha256": "469d7e6aeefe1bacf0679557237c2c7593b9a15dcc56dd3d161a8613ca557114"
+  },
+  "workerResult": {
+    "tag": "api-medium",
+    "workerCatalogMode": "request itemCatalog",
+    "requestedEffort": "omitted(default medium)",
+    "httpStatus": 504,
+    "elapsedMs": 90023,
+    "status": "FAILED",
+    "errorCode": "TIMEOUT",
+    "errorMessage": "timeout",
+    "bridgeCalls": []
+  },
+  "bridgeCall": {
+    "created_at_ms": 1797683683300,
+    "model": "gemini-helium-medium",
+    "actual_model": "gemini-helium-medium",
+    "status": "ok",
+    "elapsed_ms": 96250,
+    "output_tokens": 30174,
+    "error_code": null
+  }
+}

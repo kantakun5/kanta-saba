@@ -1,0 +1,123 @@
+{
+  "scenario": "b245b-life-slice2b",
+  "startedAt": "2026-12-19T07:29:00.469Z",
+  "finishedAt": "2026-12-19T07:30:20.419Z",
+  "durationMs": 79950,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・ボット参加・クリーン採掘アリーナ準備",
+      "pass": true,
+      "durationMs": 6374,
+      "detail": "plugins ok, joined fugubot1/fugubot2, clean arena at 50000,151,50000"
+    },
+    {
+      "name": "2. fixture なしで実依頼が生成される (config false + life.db)",
+      "pass": true,
+      "durationMs": 1349,
+      "detail": "fixture=false, quests=3, MINER slot=2 goal=3 template=e_miner_diamond"
+    },
+    {
+      "name": "3. 採掘 → 実 XP・依頼進捗完了・報酬 outbox CONFIRMED",
+      "pass": true,
+      "durationMs": 2804,
+      "detail": "mined 3 stone: jobXp=6 level=1, quest slot=2 COMPLETED, outbox CONFIRMED 3 rows gross=900 net=900 treasury=0"
+    },
+    {
+      "name": "4. ギルド依頼受取 (FLK1 QUEST_CLAIM) → 実コイン支給・ルーンXP還元",
+      "pass": true,
+      "durationMs": 9064,
+      "detail": "claim OK slot=2 payout=life_quest:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:2 gross=400000 net=400000 CONFIRMED; questStatus=3; runeXp+360 (30% of 1200) in FuguCombat/players.yml"
+    },
+    {
+      "name": "5. 受取後も /life 応答・エラーなし",
+      "pass": true,
+      "durationMs": 907,
+      "detail": "fugubot1 /life ok after claim (no FuguLife log errors)"
+    },
+    {
+      "name": "6. 反ファーム: プレイヤー設置→破壊は活動記録・報酬・XP 0",
+      "pass": true,
+      "durationMs": 6563,
+      "detail": "player-placed stone at 50000,151,49999 placed+broken with parents 3->3, LIFE_PAY 3->3, jobXp 6->6; then natural stone at 50000,152,49999 still recorded (parents=4 jobXp=8, LIFE_PAY CONFIRMED)"
+    },
+    {
+      "name": "7. 国庫脚の非発火確認 (treasury_minor=0 通常回・全行 CONFIRMED)",
+      "pass": true,
+      "durationMs": 218,
+      "detail": "outbox rows=5 all CONFIRMED, treasury_minor=0 on every row (net leg only; fugu_life_tax_treasury non-call covered by unit tests)"
+    },
+    {
+      "name": "8. 精錬の実報酬 (miner_smelt 6C/4XP + ルーンXP還元1)",
+      "pass": true,
+      "durationMs": 13188,
+      "detail": "smelt via manual clicks at 50000,151,49998: parent=fugu_life:sm op=smelt:cb6b4337-d129-3943-88eb-75710f561fa2:d22a48a0-505c-45f8-b9e8-2aafc14b48ff main_bps=10000 lv=1 claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:5 CONFIRMED gross=600 net=600 treasury=0, MINER xp 8->12 (+4), rune life-xp >= +1 in FuguCombat/players.yml, iron_ingot in inventory"
+    },
+    {
+      "name": "9. 醸造の実報酬 (alch_brew 18C/12XP + ルーンXP還元3・依頼進捗はACTIVE時のみ検証)",
+      "pass": true,
+      "durationMs": 38883,
+      "detail": "brew via manual clicks at 50001,151,49998 (bottle slot=0): parent=fugu_life:br op=brew:cb6b4337-d129-3943-88eb-75710f561fa2:da38ab83-d11e-43e2-ae9e-8649664b1c8f main_bps=10000 lv=1 count=1 claims=COIN_PAYOUT,JOB_XP,QUEST_PROGRESS,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:6 CONFIRMED gross=1800 net=1800 treasury=0, ALCHEMIST xp 0->12 (+12), quest slot=1 progress 0->1 (status=0), rune life-xp >= +3 in FuguCombat/players.yml, potion in inventory"
+    }
+  ],
+  "notes": [
+    "bot1 pos={\"x\":50000.5,\"y\":151,\"z\":50000.5} mode=survival held=diamond_pickaxe",
+    "fugubot1 data head: fugubot1 has the following entity data: {seenCredits: 0b, DeathTime: 0s, Bukkit.updateLevel: 2, foodTickTimer: 0, recipe",
+    "fugubot2 data head: fugubot2 has the following entity data: {Bukkit.updateLevel: 2, foodTickTimer: 0, AbsorptionAmount: 0.0f, XpTotal: 7, ac",
+    "questSet day=2026-12-19 def=1 miner slot=2 template=e_miner_diamond goal=3",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "dig#1 elapsed=593ms digTime=300 serverAir=true reply=Test passed held=diamond_pickaxe",
+    "rx fugu:life_s2c len=64",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "rx fugu:life_s2c len=1071",
+    "anti-farm baseline parents=3 LIFE_PAY=3 jobXp=6",
+    "placed attempt 1: serverStone=true",
+    "dig placed attempt 1: serverAir=true",
+    "anti-farm ok: placed=50000,151,49999 dug, parents=3->3 LIFE_PAY=3->3 jobXp=6->6",
+    "smelt baseline minerXp=8 lifeXpMax=2161658 smeltParents=0",
+    "furnace window open type=minecraft:furnace slots=39 topSize=3",
+    "furnace input slot0=raw_iron|1|[]",
+    "coal -> furnace fuel: fuel consumed immediately on insertion (top slot 1=empty, item gone from player slots)",
+    "furnace fuel slot1=empty window=[0:raw_ironx1,30:diamond_pickaxex1,31:cobblestonex5,32:stonex3]",
+    "furnace result taken: slotEmptied=true preClose=[30:diamond_pickaxex1,31:cobblestonex5,32:stonex3,38:iron_ingotx1] iron_ingot=1 inv=[diamond_pickaxex1,cobblestonex5,stonex3,iron_ingotx1]",
+    "brew baseline alchXp=0 lifeXpMax=2161663 brewParents=0 alchQuest slot=1 template=i_alch_elixir progress=0/5",
+    "brew potion baseline (pre-give, window closed) potions=0 inv=[diamond_pickaxex1,cobblestonex5,stonex3,iron_ingotx1]",
+    "brewing stand window open type=minecraft:brewing_stand slots=41 topSize=5",
+    "brew bottle slot0=potion|1|[{\"type\":\"potion_contents\",\"data\":{\"potionId\":0,\"customEffects\":[]}}]",
+    "blaze_powder -> brewing fuel: fuel consumed immediately on insertion (top slot 4=empty, item gone from player slots)",
+    "brew inputs placed: window=[0:potionx1,3:nether_wartx1,32:diamond_pickaxex1,33:cobblestonex5,34:stonex3,40:iron_ingotx1]",
+    "brewed potion taken: slotEmptied=true preClose=[32:diamond_pickaxex1,33:cobblestonex5,34:stonex3,39:potionx1,40:iron_ingotx1] potions=1 inv=[diamond_pickaxex1,cobblestonex5,stonex3,potionx1,iron_ingotx1]"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[16:28:58] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b245b-life-slice2b",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

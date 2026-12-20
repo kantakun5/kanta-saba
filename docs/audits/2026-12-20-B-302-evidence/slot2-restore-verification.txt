@@ -1,0 +1,7 @@
+﻿B-302 slot-2 restore verification (2026-12-20 08:45 JST, immediately after slot-2 regression runs)
+backup: %LOCALAPPDATA%\fugu-verify\b302-backups\slot-2-20261220-081852 (426 files)
+pre-tree-sha256: 2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5
+restored-tree-sha256: 2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5 (MATCH_PRE=True, 426 files)
+removed-after-restore: slot-2/fugu-backups (created by migration); slot-2/fugu-restore-anchor was not present.
+tree-sha256 method: sorted 'relpath|bytes|sha256(file)' lines joined by LF, then SHA-256 of UTF-8 bytes.
+note: slot-2 was subsequently re-staged by another lane at 09:24 JST for its own verification, so this file records the restore result at 08:45 JST (see slot2-prebackup-manifest.sha256.txt, 426 lines).

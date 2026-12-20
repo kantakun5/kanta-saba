@@ -1,5 +1,7 @@
 package dev.fugu.paper.menu;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.paper.reward.AchievementRewardService;
 import dev.fugu.vault.VaultAmountConverter;
 import java.math.BigDecimal;
@@ -26,7 +28,7 @@ public final class AchievementGui {
     static final String LIST_PREFIX = "list:";
 
     private static final List<String> CATEGORIES =
-            List.of("story", "adventure", "nether", "end", "husbandry");
+            List.of("story", "adventure", "nether", "end", "husbandry", "guide");
 
     private final JavaPlugin plugin;
     private final AchievementRewardService service;
@@ -70,7 +72,7 @@ public final class AchievementGui {
                                 "合計 " + done + "/" + entries.size(),
                                 "獲得済 " + formatCoin(earnedMinor) + " コイン",
                                 "カテゴリをクリックで一覧")));
-        int[] slots = {11, 12, 13, 14, 15};
+        int[] slots = {10, 11, 12, 13, 14, 15};
         int i = 0;
         for (String category : CATEGORIES) {
             int[] counts = byCat.getOrDefault(category, new int[] {0, 0});
@@ -88,6 +90,11 @@ public final class AchievementGui {
                 26,
                 MenuItems.button(actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
         player.openInventory(inv);
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH2_ACHIEVEMENTS);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
     }
 
     static Material icon(String category) {
@@ -97,6 +104,7 @@ public final class AchievementGui {
             case "nether" -> Material.NETHERRACK;
             case "end" -> Material.END_STONE;
             case "husbandry" -> Material.WHEAT;
+            case "guide" -> Material.COMPASS;
             default -> Material.BOOK;
         };
     }

@@ -1,0 +1,103 @@
+﻿{
+    "source":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "smokeParent":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\beta-smoke-20261219-175756",
+    "startedAtUtc":  "2026-12-19T08:57:56.6627865Z",
+    "java":  "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+    "boots":  [
+                  {
+                      "index":  1,
+                      "startedAtUtc":  "2026-12-19T08:57:56.9257550Z",
+                      "done":  true,
+                      "stoppedCleanly":  true,
+                      "error":  null,
+                      "checks":  {
+                                     "done":  true,
+                                     "enableErrorCount":  0,
+                                     "fuguSevereCount":  0,
+                                     "fuguCoreMaintenance":  false,
+                                     "claimLedgerFailed":  false,
+                                     "fuguCoreLine":  "[17:58:40] [Server thread/INFO]: [FuguCore] FuguCore enabled db=plugins\\FuguCore\\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2",
+                                     "fuguCoreEnabled":  true,
+                                     "fuguLifeEnabled":  true,
+                                     "fuguTvEnabled":  true,
+                                     "fuguSoundboardEnabled":  true,
+                                     "betterModelEnabled":  true,
+                                     "betterModelBuildZipExists":  true,
+                                     "fuguBlocksMentioned":  false,
+                                     "jobsVaultEconomyMissing":  false,
+                                     "companionGateLine":  "[17:58:40] [Server thread/INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]",
+                                     "expectedDiscordTokenMissing":  true,
+                                     "expectedMediaBridgeDisabled":  true,
+                                     "expectedProposalBridgeDisabled":  true
+                                 },
+                      "secondsToDone":  50.6,
+                      "enableErrorSamples":  [
+
+                                             ],
+                      "fuguSevereSamples":  [
+
+                                            ],
+                      "fuguBlocksSamples":  [
+
+                                            ],
+                      "expectedLines":  [
+                                            "[17:58:40] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.",
+                                            "[17:58:42] [Server thread/WARN]: [FuguRpg] BetterModel pack missing at plugins\\BetterModel\\build.zip",
+                                            "[17:58:42] [Server thread/ERROR]: [FuguMediaBridge] FuguMediaBridge disabled: DEV_SECRET_REFUSED",
+                                            "[17:58:43] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.",
+                                            "[17:58:43] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge disabled: shared-secret resolution failed (code=SECRET_FILE_MISSING). Set shared-secret-file inside the server root and keep shared-secret blank; allow-dev-secret is only for a non-production verify server."
+                                        ],
+                      "ledgerExists":  true,
+                      "ledgerBytes":  1306,
+                      "finishedAtUtc":  "2026-12-19T08:58:56.6569794Z"
+                  },
+                  {
+                      "index":  2,
+                      "startedAtUtc":  "2026-12-19T08:58:56.6569794Z",
+                      "done":  true,
+                      "stoppedCleanly":  true,
+                      "error":  null,
+                      "checks":  {
+                                     "done":  true,
+                                     "enableErrorCount":  0,
+                                     "fuguSevereCount":  0,
+                                     "fuguCoreMaintenance":  false,
+                                     "claimLedgerFailed":  false,
+                                     "fuguCoreLine":  "[17:59:03] [Server thread/INFO]: [FuguCore] FuguCore enabled db=plugins\\FuguCore\\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2",
+                                     "fuguCoreEnabled":  true,
+                                     "fuguLifeEnabled":  true,
+                                     "fuguTvEnabled":  true,
+                                     "fuguSoundboardEnabled":  true,
+                                     "betterModelEnabled":  true,
+                                     "betterModelBuildZipExists":  true,
+                                     "fuguBlocksMentioned":  false,
+                                     "jobsVaultEconomyMissing":  false,
+                                     "companionGateLine":  "[17:59:03] [Server thread/INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]",
+                                     "expectedDiscordTokenMissing":  true,
+                                     "expectedMediaBridgeDisabled":  true,
+                                     "expectedProposalBridgeDisabled":  true
+                                 },
+                      "secondsToDone":  11.1,
+                      "enableErrorSamples":  [
+
+                                             ],
+                      "fuguSevereSamples":  [
+
+                                            ],
+                      "fuguBlocksSamples":  [
+
+                                            ],
+                      "expectedLines":  [
+                                            "[17:59:03] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.",
+                                            "[17:59:04] [Server thread/ERROR]: [FuguMediaBridge] FuguMediaBridge disabled: DEV_SECRET_REFUSED",
+                                            "[17:59:05] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.",
+                                            "[17:59:06] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge disabled: shared-secret resolution failed (code=SECRET_FILE_MISSING). Set shared-secret-file inside the server root and keep shared-secret blank; allow-dev-secret is only for a non-production verify server."
+                                        ],
+                      "ledgerExists":  true,
+                      "ledgerBytes":  2042,
+                      "finishedAtUtc":  "2026-12-19T08:59:16.8113727Z"
+                  }
+              ],
+    "testPort":  54006,
+    "finishedAtUtc":  "2026-12-19T08:59:16.8113727Z"
+}

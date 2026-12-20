@@ -584,6 +584,11 @@ public final class ForgeWorldStage implements Listener {
 
     // --- Anvil protection while forging + orphan sweep ---
 
+    /** True while this anvil (or the block directly below an actively forging anvil) is protected. */
+    public boolean isAnvilOrSupport(Block block) {
+        return isProtectedAnvilOrSupport(block);
+    }
+
     private boolean isProtectedAnvilOrSupport(Block block) {
         if (block == null) {
             return false;

@@ -1,0 +1,765 @@
+[10:22:25] [ServerMain/INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[10:22:25] [ServerMain/INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[10:22:25] [ServerMain/INFO]: [PluginInitializerManager] Initializing plugins...
+[10:22:25] [CrashReport preload thread/WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[10:22:25] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/semver4j/semver4j/6.0.0/semver4j-6.0.0.pom
+[10:22:25] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.pom
+[10:22:25] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/github/toxicity188/dynamicuv/1.2.2/dynamicuv-1.2.2.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.0.2/annotations-26.0.2.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/github/toxicity188/java-mesh/0.0.1/java-mesh-0.0.1.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/joml/joml/1.10.8/joml-1.10.8.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson-parent/2.13.2/gson-parent-2.13.2.pom
+[10:22:26] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.41.0/error_prone_parent-2.41.0.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.1.0/annotations-26.1.0.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/it/unimi/dsi/fastutil/8.5.18/fastutil-8.5.18.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/github/ben-manes/caffeine/caffeine/3.2.4/caffeine-3.2.4.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.49.0/error_prone_annotations-2.49.0.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.49.0/error_prone_parent-2.49.0.pom
+[10:22:27] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/semver4j/semver4j/6.0.0/semver4j-6.0.0.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-0/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/github/toxicity188/dynamicuv/1.2.2/dynamicuv-1.2.2.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-1/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.0.2/annotations-26.0.2.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-2/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/github/toxicity188/java-mesh/0.0.1/java-mesh-0.0.1.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-3/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-4/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/github/ben-manes/caffeine/caffeine/3.2.4/caffeine-3.2.4.jar
+[10:22:28] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-0-3/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.49.0/error_prone_annotations-2.49.0.jar
+[10:22:28] [ServerMain/INFO]: [PluginInitializerManager] Initialized 51 plugins
+[10:22:28] [ServerMain/INFO]: [PluginInitializerManager] Paper plugins (4):
+ - BetterModel (3.4.1), Chunky (1.5.120), ChunkyBorder (1.2.87), FuguSoundboard (0.1.0-SOUNDBOARD)
+[10:22:28] [ServerMain/INFO]: [PluginInitializerManager] Bukkit plugins (47):
+ - AxInventoryRestore (3.19.0), AxMinions (1.0.20), CMILib (1.5.9.6), CoreProtect (25.0), DiscordSRV (1.30.5), FreedomChat (1.7.9), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLife (0.1.0-LIFE), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), GSit (3.9.0), Jobs (5.2.6.6), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.95), PlaceholderAPI (2.12.3), TAB (6.2.1), Vault (2.21.0), ViewDistanceTweaks (2.19.1-RELEASE), WorldEdit (7.4.6+7648-00664b0), WorldGuard (7.0.19+2400-f395a16), packetevents (2.15.1)
+[10:22:31] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[10:22:31] [ServerMain/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[10:22:31] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 263.6ms
+[10:22:31] [ServerMain/INFO]: Found new data pack file/bukkit, loading it automatically
+[10:22:31] [ServerMain/INFO]: Found new data pack paper, loading it automatically
+[10:22:31] [Worker-Main-1/INFO]: No existing world data, creating new world
+[10:22:32] [ServerMain/INFO]: Loaded 1585 recipes
+[10:22:32] [ServerMain/INFO]: Loaded 1688 advancements
+[10:22:32] [Server thread/INFO]: Starting minecraft server version 26.2
+[10:22:32] [Server thread/INFO]: Loading properties
+[10:22:32] [Server thread/INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[10:22:32] [Server thread/INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[10:22:32] [Server thread/INFO]: Server Ping Player Sample Count: 12
+[10:22:32] [Server thread/INFO]: Using 4 threads for Netty based IO
+[10:22:32] [Server thread/INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[10:22:32] [Server thread/INFO]: Default game type: SURVIVAL
+[10:22:32] [Server thread/INFO]: Generating keypair
+[10:22:32] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:57108
+[10:22:32] [Server thread/INFO]: Paper: Using Java compression from Velocity.
+[10:22:32] [Server thread/INFO]: Paper: Using Java cipher from Velocity.
+[10:22:35] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library org.ow2.asm:asm-commons:9.10.1 in 1505ms!
+[10:22:35] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library org.ow2.asm:asm:9.10.1 in 752ms!
+[10:22:36] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library me.lucko:jar-relocator:1.7 in 559ms!
+[10:22:39] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library com.artillexstudios.axapi.nms.v26_2:axapi:2.2.0-DEV-NEW-VERSION-7 in 3184ms!
+[10:22:42] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library org.jetbrains.kotlin:kotlin-stdlib:2.3.21 in 2944ms!
+[10:22:44] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library com.h2database:h2:2.2.220 in 1413ms!
+[10:22:51] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library org.apache.commons:commons-math3:3.6.1 in 1506ms!
+[10:22:54] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Downloaded library com.github.ben-manes.caffeine:caffeine:3.2.3 in 2515ms!
+[10:22:54] [Server thread/INFO]: [SpigotLibraryLoader] [CoreProtect] Loading 1 libraries... please wait
+[10:22:54] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/duckdb/duckdb_jdbc/1.4.5.0/duckdb_jdbc-1.4.5.0.pom
+[10:22:54] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/duckdb/duckdb_jdbc/1.4.5.0/duckdb_jdbc-1.4.5.0.jar
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] [CoreProtect] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\duckdb\duckdb_jdbc\1.4.5.0\duckdb_jdbc-1.4.5.0.jar
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loading 1 libraries... please wait
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/dv8tion/JDA/5.2.2/JDA-5.2.2.pom
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.pom
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-parent/2.0.13/slf4j-parent-2.0.13.pom
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-bom/2.0.13/slf4j-bom-2.0.13.pom
+[10:22:57] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/neovisionaries/nv-websocket-client/2.14/nv-websocket-client-2.14.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okio/okio/3.6.0/okio-3.6.0.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.10/kotlin-stdlib-jdk8-1.9.10.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.9.10/kotlin-stdlib-1.9.10.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.9.10/kotlin-stdlib-common-1.9.10.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.9.10/kotlin-stdlib-jdk7-1.9.10.pom
+[10:22:58] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.pom
+[10:22:59] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.8.21/kotlin-stdlib-1.8.21.pom
+[10:22:59] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.8.21/kotlin-stdlib-common-1.8.21.pom
+[10:22:59] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21.pom
+[10:22:59] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java/1.1.1/opus-java-1.1.1.pom
+[10:22:59] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java-api/1.1.1/opus-java-api-1.1.1.pom
+[10:23:00] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/java/dev/jna/jna/4.4.0/jna-4.4.0.pom
+[10:23:00] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java-natives/1.1.1/opus-java-natives-1.1.1.pom
+[10:23:00] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.pom
+[10:23:00] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/apache/commons/commons-parent/48/commons-parent-48.pom
+[10:23:01] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/apache/apache/21/apache-21.pom
+[10:23:01] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/sf/trove4j/core/3.1.0/core-3.1.0.pom
+[10:23:01] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-core/2.17.2/jackson-core-2.17.2.pom
+[10:23:01] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-base/2.17.2/jackson-base-2.17.2.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-bom/2.17.2/jackson-bom-2.17.2.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-parent/2.17/jackson-parent-2.17.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/oss-parent/58/oss-parent-58.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/junit/junit-bom/5.10.2/junit-bom-5.10.2.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-databind/2.17.2/jackson-databind-2.17.2.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-annotations/2.17.2/jackson-annotations-2.17.2.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/crypto/tink/tink/1.14.1/tink-1.14.1.pom
+[10:23:02] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/sonatype/oss/oss-parent/7/oss-parent-7.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson-parent/2.10.1/gson-parent-2.10.1.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.22.0/error_prone_annotations-2.22.0.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_parent/2.22.0/error_prone_parent-2.22.0.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/3.25.3/protobuf-java-3.25.3.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-parent/3.25.3/protobuf-parent-3.25.3.pom
+[10:23:03] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-bom/3.25.3/protobuf-bom-3.25.3.pom
+[10:23:04] [Server thread/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/dv8tion/JDA/5.2.2/JDA-5.2.2.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-3/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okio/okio/3.6.0/okio-3.6.0.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okhttp3/okhttp/4.12.0/okhttp-4.12.0.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-1/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/neovisionaries/nv-websocket-client/2.14/nv-websocket-client-2.14.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-0/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/squareup/okio/okio-jvm/3.6.0/okio-jvm-3.6.0.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-common/1.9.10/kotlin-stdlib-common-1.9.10.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-0/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.8.21/kotlin-stdlib-1.8.21.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar
+[10:23:04] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-1/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/apache/commons/commons-collections4/4.4/commons-collections4-4.4.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java-api/1.1.1/opus-java-api-1.1.1.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-3/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/java/dev/jna/jna/4.4.0/jna-4.4.0.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-0/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java-natives/1.1.1/opus-java-natives-1.1.1.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-1/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/sf/trove4j/core/3.1.0/core-3.1.0.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-core/2.17.2/jackson-core-2.17.2.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-3/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-databind/2.17.2/jackson-databind-2.17.2.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/club/minnced/opus-java/1.1.1/opus-java-1.1.1.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-annotations/2.17.2/jackson-annotations-2.17.2.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-2/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-4/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/3.25.3/protobuf-java-3.25.3.jar
+[10:23:05] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-1/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/crypto/tink/tink/1.14.1/tink-1.14.1.jar
+[10:23:06] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-1-3/INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/errorprone/error_prone_annotations/2.22.0/error_prone_annotations-2.22.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\net\dv8tion\JDA\5.2.2\JDA-5.2.2.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\slf4j\slf4j-api\2.0.13\slf4j-api-2.0.13.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\neovisionaries\nv-websocket-client\2.14\nv-websocket-client-2.14.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\squareup\okhttp3\okhttp\4.12.0\okhttp-4.12.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\squareup\okio\okio\3.6.0\okio-3.6.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\squareup\okio\okio-jvm\3.6.0\okio-jvm-3.6.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\jetbrains\kotlin\kotlin-stdlib-common\1.9.10\kotlin-stdlib-common-1.9.10.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\jetbrains\kotlin\kotlin-stdlib-jdk8\1.8.21\kotlin-stdlib-jdk8-1.8.21.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\jetbrains\kotlin\kotlin-stdlib\1.8.21\kotlin-stdlib-1.8.21.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\jetbrains\annotations\13.0\annotations-13.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\jetbrains\kotlin\kotlin-stdlib-jdk7\1.8.21\kotlin-stdlib-jdk7-1.8.21.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\club\minnced\opus-java\1.1.1\opus-java-1.1.1.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\club\minnced\opus-java-api\1.1.1\opus-java-api-1.1.1.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\net\java\dev\jna\jna\4.4.0\jna-4.4.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\club\minnced\opus-java-natives\1.1.1\opus-java-natives-1.1.1.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\org\apache\commons\commons-collections4\4.4\commons-collections4-4.4.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\net\sf\trove4j\core\3.1.0\core-3.1.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\fasterxml\jackson\core\jackson-core\2.17.2\jackson-core-2.17.2.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\fasterxml\jackson\core\jackson-databind\2.17.2\jackson-databind-2.17.2.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\fasterxml\jackson\core\jackson-annotations\2.17.2\jackson-annotations-2.17.2.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\google\crypto\tink\tink\1.14.1\tink-1.14.1.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\google\code\findbugs\jsr305\3.0.2\jsr305-3.0.2.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\google\code\gson\gson\2.10.1\gson-2.10.1.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\google\errorprone\error_prone_annotations\2.22.0\error_prone_annotations-2.22.0.jar
+[10:23:06] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\libraries\com\google\protobuf\protobuf-java\3.25.3\protobuf-java-3.25.3.jar
+[10:23:07] [Server thread/INFO]: [AxInventoryRestore] Downloaded library org.ow2.asm:asm-commons:9.10.1 in 1008ms!
+[10:23:08] [Server thread/INFO]: [AxInventoryRestore] Downloaded library org.ow2.asm:asm:9.10.1 in 759ms!
+[10:23:08] [Server thread/INFO]: [AxInventoryRestore] Downloaded library me.lucko:jar-relocator:1.7 in 581ms!
+[10:23:11] [Server thread/INFO]: [AxInventoryRestore] Downloaded library com.artillexstudios.axapi.nms.v26_2:axapi:2.3.0-DEV-NEW-VERSION-5 in 2515ms!
+[10:23:15] [Server thread/INFO]: [AxInventoryRestore] Downloaded library com.mysql:mysql-connector-j:9.2.0 in 3318ms!
+[10:23:16] [Server thread/INFO]: [AxInventoryRestore] Downloaded library com.h2database:h2:2.1.214 in 1473ms!
+[10:23:23] [Server thread/INFO]: [AxInventoryRestore] Downloaded library org.postgresql:postgresql:42.7.5 in 2411ms!
+[10:23:32] [Server thread/INFO]: [AxInventoryRestore] Downloaded library com.zaxxer:HikariCP:7.1.0 in 1646ms!
+[10:23:34] [Server thread/INFO]: [AxInventoryRestore] Downloaded library org.apache.commons:commons-math3:3.6.1 in 1409ms!
+[10:23:36] [Server thread/INFO]: [AxInventoryRestore] Downloaded library com.github.ben-manes.caffeine:caffeine:3.2.3 in 2653ms!
+[10:23:36] [Server thread/INFO]: [PlaceholderAPI] Loading server plugin PlaceholderAPI v2.12.3
+[10:23:36] [Server thread/INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.95
+[10:23:39] [Server thread/INFO]: [LuckPerms] Loading configuration...
+[10:23:39] [Server thread/INFO]: [Vault] Loading server plugin Vault v2.21.0
+[10:23:39] [Server thread/INFO]: [WorldEdit] Loading server plugin WorldEdit v7.4.6+7648-00664b0
+[10:23:39] [Server thread/INFO]: Got request to register class com.sk89q.worldedit.bukkit.BukkitServerInterface with WorldEdit [com.sk89q.worldedit.extension.platform.PlatformManager@f8b74f1]
+[10:23:39] [Server thread/INFO]: [WorldGuard] Loading server plugin WorldGuard v7.0.19+2400-f395a16
+[10:23:39] [Server thread/INFO]: [GSit] Loading server plugin GSit v3.9.0
+[10:23:39] [Server thread/INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[10:23:39] [Server thread/INFO]: [DiscordSRV] Loading server plugin DiscordSRV v1.30.5
+[10:23:39] [Server thread/INFO]: [FuguGacha] Loading server plugin FuguGacha v0.1.0-S7
+[10:23:39] [Server thread/INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[10:23:39] [Server thread/INFO]: [FuguEnchantBridge] Loading server plugin FuguEnchantBridge v0.1.0-S10
+[10:23:39] [Server thread/INFO]: [LevelledMobs] Loading server plugin LevelledMobs v4.5.3.2 b159
+[10:23:39] [Server thread/INFO]: [CMILib] Loading server plugin CMILib v1.5.9.6
+[10:23:39] [Server thread/INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[10:23:39] [Server thread/INFO]: [Jobs] Loading server plugin Jobs v5.2.6.6
+[10:23:39] [Server thread/INFO]: [BetterModel] Loading server plugin BetterModel v3.4.1
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.10/kotlin-stdlib-2.4.10.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://repo1.maven.org/maven2/org/ow2/asm/asm-commons/9.10.1/asm-commons-9.10.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://repo1.maven.org/maven2/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://repo1.maven.org/maven2/me/lucko/jar-relocator/1.7/jar-relocator-1.7.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\jetbrains\kotlin\kotlin-stdlib\2.4.10\kotlin-stdlib-2.4.10.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/bstats/bstats-bukkit/3.2.1/bstats-bukkit-3.2.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\bstats\bstats-bukkit\3.2.1\bstats-bukkit-3.2.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/bstats/bstats-base/3.2.1/bstats-base-3.2.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\bstats\bstats-base\3.2.1\bstats-base-3.2.1.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/incendo/cloud-paper/2.0.0/cloud-paper-2.0.0.jar
+[10:23:40] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\incendo\cloud-paper\2.0.0\cloud-paper-2.0.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/incendo/cloud-brigadier/2.0.0/cloud-brigadier-2.0.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\incendo\cloud-brigadier\2.0.0\cloud-brigadier-2.0.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/incendo/cloud-bukkit/2.0.0/cloud-bukkit-2.0.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\incendo\cloud-bukkit\2.0.0\cloud-bukkit-2.0.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/incendo/cloud-core/2.1.0/cloud-core-2.1.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\incendo\cloud-core\2.1.0\cloud-core-2.1.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Downloaded library https://maven-central.storage-download.googleapis.com/maven2/org/incendo/cloud-services/2.1.0/cloud-services-2.1.0.jar
+[10:23:41] [Server thread/INFO]: [BetterModel] Relocations applied to .libs\org\incendo\cloud-services\2.1.0\cloud-services-2.1.0.jar
+[10:23:43] [Server thread/INFO]: [BetterModel] Downloaded library https://maven.blamejared.com/gg/moonflower/molang-compiler/3.1.1.19/molang-compiler-3.1.1.19.jar
+[10:23:43] [Server thread/INFO]: [FuguBags] Loading server plugin FuguBags v0.1.0-BAG
+[10:23:43] [Server thread/INFO]: [FuguCooking] Loading server plugin FuguCooking v0.1.0-COOKING
+[10:23:43] [Server thread/INFO]: [FuguRpg] Loading server plugin FuguRpg v0.1.0-S8
+[10:23:43] [Server thread/INFO]: [FuguLife] Loading server plugin FuguLife v0.1.0-LIFE
+[10:23:43] [Server thread/INFO]: [TAB] Loading server plugin TAB v6.2.1
+[10:23:43] [Server thread/INFO]: [FuguMediaBridge] Loading server plugin FuguMediaBridge v0.1.0-S9
+[10:23:43] [Server thread/INFO]: [FuguPlayerUx] Loading server plugin FuguPlayerUx v0.1.0-UX
+[10:23:43] [Server thread/INFO]: [FuguVillagerBridge] Loading server plugin FuguVillagerBridge v0.1.0-VILLAGER
+[10:23:43] [Server thread/INFO]: [FuguAuction] Loading server plugin FuguAuction v0.1.0-AUCTION
+[10:23:43] [Server thread/INFO]: [FuguCrafting] Loading server plugin FuguCrafting v0.1.0-CRAFTING
+[10:23:43] [Server thread/INFO]: [FuguCombat] Loading server plugin FuguCombat v0.1.0-COMBAT
+[10:23:43] [Server thread/INFO]: [AxMinions] Loading server plugin AxMinions v1.0.20
+[10:23:43] [Server thread/INFO]: [FuguFishing] Loading server plugin FuguFishing v0.1.0-FISHING
+[10:23:43] [Server thread/INFO]: [FuguDiscordHub] Loading server plugin FuguDiscordHub v0.1.0-S0
+[10:23:43] [Server thread/INFO]: [FuguJukebox] Loading server plugin FuguJukebox v0.1.0-JUKEBOX
+[10:23:43] [Server thread/INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[10:23:43] [Server thread/INFO]: [FuguHoldings] Loading server plugin FuguHoldings v0.1.0-HOLDINGS
+[10:23:43] [Server thread/INFO]: [FuguTrade] Loading server plugin FuguTrade v0.1.0-TRADE
+[10:23:43] [Server thread/INFO]: [FuguJobsBridge] Loading server plugin FuguJobsBridge v0.1.0-S0
+[10:23:43] [Server thread/INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[10:23:43] [Server thread/INFO]: [FuguMarket] Loading server plugin FuguMarket v0.1.0-MARKET
+[10:23:43] [Server thread/INFO]: [FuguSignShop] Loading server plugin FuguSignShop v0.1.0-S6F
+[10:23:43] [Server thread/INFO]: [FuguProposalBridge] Loading server plugin FuguProposalBridge v0.1.0-S11
+[10:23:43] [Server thread/INFO]: [FuguMap] Loading server plugin FuguMap v0.1.0-MAP
+[10:23:43] [Server thread/INFO]: [FuguSoundboard] Loading server plugin FuguSoundboard v0.1.0-SOUNDBOARD
+[10:23:43] [Server thread/INFO]: [Chunky] Loading server plugin Chunky v1.5.120
+[10:23:43] [Server thread/INFO]: [ViewDistanceTweaks] Loading server plugin ViewDistanceTweaks v2.19.1-RELEASE
+[10:23:43] [Server thread/INFO]: [packetevents] Loading server plugin packetevents v2.15.1
+[10:23:44] [Server thread/INFO]: [packetevents] Loading packetevents...
+[10:23:44] [Server thread/INFO]: [packetevents] Loading block mappings for V_26_4/24...
+[10:23:45] [Server thread/INFO]: [packetevents] Finished loading block mappings for V_26_4/24 in 301.7789ms
+[10:23:45] [Server thread/INFO]: [packetevents] Loaded packetevents v2.15.1
+[10:23:45] [Server thread/INFO]: [FuguTv] Loading server plugin FuguTv v0.1.0-TV
+[10:23:45] [Server thread/INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[10:23:45] [Server thread/INFO]: [FuguCommandHub] Loading server plugin FuguCommandHub v0.1.0-HUB
+[10:23:45] [Server thread/INFO]: [FreedomChat] Loading server plugin FreedomChat v1.7.9
+[10:23:45] [Server thread/INFO]: [CoreProtect] Loading server plugin CoreProtect v25.0
+[10:23:45] [Server thread/INFO]: [ChunkyBorder] Loading server plugin ChunkyBorder v1.2.87
+[10:23:45] [Server thread/INFO]: [AxInventoryRestore] Loading server plugin AxInventoryRestore v3.19.0
+[10:23:45] [Server thread/INFO]: [LuckPerms] Enabling LuckPerms v5.5.95
+[10:23:45] [Server thread/INFO]:         __    
+[10:23:45] [Server thread/INFO]:   |    |__)   LuckPerms v5.5.95
+[10:23:45] [Server thread/INFO]:   |___ |      Running on Bukkit - Paper
+[10:23:45] [Server thread/INFO]: 
+[10:23:45] [Server thread/INFO]: [LuckPerms] Loading storage provider... [H2]
+[10:23:46] [Server thread/INFO]: [LuckPerms] Loading internal permission managers...
+[10:23:46] [Server thread/INFO]: [LuckPerms] Performing initial data load...
+[10:23:46] [Server thread/INFO]: [LuckPerms] Successfully enabled. (took 805ms)
+[10:23:46] [Server thread/INFO]: [Vault] Enabling Vault v2.21.0
+[10:23:46] [Server thread/INFO]: [Vault] Enabled Version 2.21.0
+[10:23:46] [Server thread/INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[10:23:46] [Server thread/INFO]: [WorldEdit] Enabling WorldEdit v7.4.6+7648-00664b0
+[10:23:46] [Server thread/INFO]: Registering commands with com.sk89q.worldedit.bukkit.BukkitServerInterface
+[10:23:46] [Server thread/INFO]: WEPIF: Updated config file
+[10:23:46] [Server thread/INFO]: WEPIF: Vault detected! Using Vault for permissions
+[10:23:46] [Server thread/INFO]: Using com.sk89q.worldedit.bukkit.adapter.impl.v26_2.PaperweightAdapter as the Bukkit adapter
+[10:23:46] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[10:23:46] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[10:23:46] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[10:23:46] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[10:23:46] [Server thread/INFO]: Preparing level "world"
+[10:23:46] [Server thread/INFO]: Selecting spawn point for level 'minecraft:overworld'...
+[10:23:48] [Server thread/INFO]: Selecting spawn point for level 'minecraft:the_nether'...
+[10:23:48] [Server thread/INFO]: Selecting spawn point for level 'minecraft:the_end'...
+[10:23:48] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[10:23:48] [Server thread/INFO]: Preparing spawn area: 100%
+[10:23:48] [Server thread/INFO]: Prepared spawn area in 1921 ms
+[10:23:48] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[10:23:48] [Server thread/INFO]: Preparing spawn area: 100%
+[10:23:48] [Server thread/INFO]: Prepared spawn area in 419 ms
+[10:23:48] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[10:23:48] [Server thread/INFO]: Preparing spawn area: 100%
+[10:23:48] [Server thread/INFO]: Prepared spawn area in 87 ms
+[10:23:48] [Server thread/INFO]: Done preparing level "world" (2.261s)
+[10:23:48] [Server thread/INFO]: [PlaceholderAPI] Enabling PlaceholderAPI v2.12.3
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Fetching available expansion information...
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
+[10:23:49] [Server thread/INFO]: [WorldGuard] Enabling WorldGuard v7.0.19+2400-f395a16
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: config_world.yml
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: blacklist.txt
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world) TNT ignition is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world) Lighters are PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world) Lava fire is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world) Fire spread is UNRESTRICTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world'
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: config_world.yml
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: blacklist.txt
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_nether) TNT ignition is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_nether) Lighters are PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_nether) Lava fire is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_nether) Fire spread is UNRESTRICTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world_nether'
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: config_world.yml
+[10:23:49] [Server thread/INFO]: [WorldGuard] Default configuration file written: blacklist.txt
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_the_end) TNT ignition is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_the_end) Lighters are PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_the_end) Lava fire is PERMITTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] (world_the_end) Fire spread is UNRESTRICTED.
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world_the_end'
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loading region data...
+[10:23:49] [Server thread/INFO]: [WorldGuard] Unloading and saving region data that is currently loaded...
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loading region data for loaded worlds...
+[10:23:49] [Server thread/INFO]: [WorldGuard] Loading region data...
+[10:23:49] [Server thread/INFO]: [WorldGuard] Regions saved after UUID migration! This won't happen again unless you change the relevant configuration option in WorldGuard's config.
+[10:23:49] [Server thread/INFO]: [GSit] Enabling GSit v3.9.0
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: gsit [3.9.0]
+[10:23:49] [Server thread/INFO]: [WorldGuard] Registering session handler dev.geco.gsit.link.worldguard.RegionFlagHandler
+[10:23:49] [Server thread/INFO]: [GSit] プラグインは正常に有効になりました。
+[10:23:49] [Server thread/INFO]: [GSit] PlaceholderAPI と正常に連携されました！
+[10:23:49] [Server thread/INFO]: [GSit] WorldGuard と正常に連携されました！
+[10:23:49] [Server thread/INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[10:23:49] [Server thread/INFO]: [FuguCore] unified resource pack hosted on port 57110 url=http://10.69.161.88:57110/FuguUnifiedPack.zip sha1=b78eef610d48540631399a129b0f2573c69baf60
+[10:23:49] [Server thread/INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[10:23:49] [Server thread/INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[10:23:49] [Server thread/INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered ActionBarService (priority=Highest)
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered AnonymousAggregateService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered CashTopService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered PriceOracleService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered ItemTradeLogService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered ItemHoldingsService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered JobsDailyIncomeService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered TraderStateService
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered EntitlementService (priority=Highest) for mailbox access
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered DailyChallengeProgressService
+[10:23:49] [Server thread/INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[10:23:49] [Server thread/INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[10:23:49] [Server thread/INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[10:23:49] [Server thread/INFO]: [FuguCore] TAB coordinates visible worlds=[] (all hidden)
+[10:23:49] [Server thread/INFO]: [FuguCore] TAB snapshot started intervalTicks=20 ttlMs=5000
+[10:23:49] [Server thread/INFO]: [FuguCore] TAB vanish entity hiding started intervalTicks=20 seePermission=fugu.tab.see-vanished
+[10:23:49] [Server thread/INFO]: [FuguCore] TAB Core services registered providers=3 cashPublicByDefault=true hideVanished=true
+[10:23:49] [Server thread/INFO]: [FuguCore] TAB Companion channel registered c2s=fugu:tab_c2s s2c=fugu:tab_s2c
+[10:23:49] [Server thread/INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[10:23:49] [Server thread/INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugucoords [1.0.0]
+[10:23:49] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugucoords registered=true
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugu [1.0.0]
+[10:23:49] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugu (server_day) registered=true
+[10:23:49] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugutab [1.0.0]
+[10:23:49] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugutab registered=true
+[10:23:49] [Server thread/INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2
+[10:23:49] [Server thread/INFO]: [DiscordSRV] Enabling DiscordSRV v1.30.5
+[10:23:49] [Server thread/INFO]: [FuguGacha] Enabling FuguGacha v0.1.0-S7
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha ledger startup: StartupResult[step=STEP3_CLEAN_INIT, initMode=CLEAN_FIRST_INIT, transitionEpoch=1]
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha recovery: pending-charge lookup phase LookupPhaseReport[scanned=0, confirmed=0, rejected=0, contradiction=0, unknownFrozen=0, lookedUp=0, deadlineExceeded=0]
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha ledger startup recovery (3a-3d): RecoveryReport[ticketConsumptionsFrozen=0, deliveryEntitlementsFrozen=0, paymentAttemptsFrozen=0, wagerHoldsFrozen=0, slotLegsFrozen=0, companionRequestsReconciled=0, statsRedriven=0, statsConflictFrozen=0, statsPending=0, jackpotReconciled=0, jackpotUnknownFrozen=0]
+[10:23:49] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.
+[10:23:49] [Server thread/INFO]: [FuguGacha] Loaded ja_jp translations entries=8270
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha prize pool items=1434 enchants=43 sessions=0 gokujoWin%=1.0E-4
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha resource pack delegated to unified host url=http://10.69.161.88:57110/FuguUnifiedPack.zip
+[10:23:49] [Server thread/INFO]: [FuguGacha] gacha recovery: refulfill phase candidates=0 succeeded=0 returnedFalse=0 skippedCompleted=0 skippedEvidence=0 failed=0
+[10:23:49] [Server thread/INFO]: [FuguGacha] Slot: GSit linked
+[10:23:49] [Server thread/INFO]: [FuguGacha] B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)=true slotListener(gachaBusy)=true
+[10:23:49] [Server thread/INFO]: [FuguGacha] FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack=true + slot=true gsit=true)
+[10:23:49] [Server thread/INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[10:23:50] [Server thread/INFO]: [FuguPotions] potions resource pack delegated to unified host url=http://10.69.161.88:57110/FuguUnifiedPack.zip
+[10:23:50] [Server thread/INFO]: [FuguPotions] FuguPotions enabled mixes=13 kinds=23
+[10:23:50] [Server thread/INFO]: [FuguEnchantBridge] Enabling FuguEnchantBridge v0.1.0-S10
+[10:23:50] [Server thread/INFO]: [FuguEnchantBridge] [FUGU-BOOT-IDENTITY] plugin=FuguEnchantBridge boot_id=b0013558-4091-40de-8a57-c49d7ffbd3c2 boot_gen=1 pid=58032 start_ms=1797729739757
+[10:23:50] [Server thread/INFO]: [FuguEnchantBridge] FuguEnchantBridge enabled (flat-prot+stat-lore=true; dropRecovery=true; ranged+trident+mace; flatCap=1048576.0)
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Enabling LevelledMobs v4.5.3.2 b159
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Building reflection cache, use simple names: true
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading files...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'settings.yml'...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: File 'settings.yml' doesn't exist, creating it now...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'messages.yml'...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: File 'messages.yml' doesn't exist, creating it now...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'externalplugins.yml'...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: File 'externalplugins.yml' doesn't exist, creating it now...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'rules.yml'...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Current rules hash: a6c83d6d3d71ef551ae2bc7e8b7e4e2efe2c5b6b7e620ea29a42600bbcd62372
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'customdrops.yml'...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] File Loader: File 'customdrops.yml' doesn't exist, creating it now...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Listeners: Registering event listeners...
+[10:23:50] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: LevelledMobs [4.5.3.2 b159]
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Running misc procedures
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Tasks: Starting async nametag auto update task...
+[10:23:50] [Server thread/INFO]: [LevelledMobs] Start-up complete (took 123ms)
+[10:23:50] [Server thread/INFO]: [CMILib] Enabling CMILib v1.5.9.6
+[10:23:50] [Server thread/INFO]: Server version detection by new method: v26_2_0 Legacy: false Mojang Mappings: true
+[10:23:50] [Server thread/INFO]: Server version: v26_2_0 - 26.2.0 - paper  26.2-87-a95ae8d (MC: 26.2)
+[10:23:50] [Server thread/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[10:23:50] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: cmil [1.5.9.6]
+[10:23:50] [Server thread/INFO]: PlaceholderAPI hooked.
+[10:23:50] [Server thread/INFO]: Updated (EN) language file. Took 17ms
+[10:23:50] [Server thread/INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[10:23:50] [Server thread/INFO]: [FuguMobBridge] crazy pack spawn enabled minPlayers=2 cooldown=600s size=4-7
+[10:23:50] [Server thread/INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[10:23:50] [Server thread/INFO]: [Jobs] Enabling Jobs v5.2.6.6
+[10:23:50] [Server thread/INFO]: ------------- Jobs -------------
+[10:23:50] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: jobsr [5.2.6.6]
+[10:23:50] [Server thread/INFO]: PlaceholderAPI hooked.
+[10:23:50] [Server thread/INFO]: Connected to database (SqLite)
+[10:23:51] [Server thread/INFO]: Loaded 8 titles
+[10:23:51] [Server thread/INFO]: Loaded 2 restricted areas!
+[10:23:51] [Server thread/INFO]: Loaded 53 protected blocks timers
+[10:23:51] [Server thread/INFO]: Loaded 1661 custom item names
+[10:23:51] [Server thread/INFO]: Loaded 92 custom entity names
+[10:23:51] [Server thread/INFO]: Loaded 2 custom MythicMobs names
+[10:23:51] [Server thread/INFO]: Loaded 43 custom enchant names
+[10:23:51] [Server thread/INFO]: Loaded 46 custom enchant names
+[10:23:51] [Server thread/INFO]: Loaded 16 custom color names
+[10:23:51] [Server thread/INFO]: Update shops items icon section and use 'ItemStack' instead
+[10:23:51] [Server thread/INFO]: Loaded 4 shop items
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Builder
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Fisherman
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Weaponsmith
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Explorer
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Digger
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Brewer
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Crafter
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Enchanter
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Woodcutter
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Farmer
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Miner
+[10:23:51] [Server thread/INFO]: Loaded 1 quests for Hunter
+[10:23:51] [Server thread/INFO]: Loaded 12 jobs
+[10:23:51] [Server thread/INFO]: Loaded 0 boosted items
+[10:23:51] [Jobs-DatabaseSaveTask/INFO]: Started database save task.
+[10:23:51] [Jobs-BufferedPaymentThread/INFO]: Started buffered payment thread.
+[10:23:51] [Server thread/INFO]: WorldGuard detected.
+[10:23:51] [Server thread/INFO]: Registering listeners...
+[10:23:51] [Server thread/INFO]: Listeners registered successfully
+[10:23:51] [Server thread/INFO]: Plugin has been enabled successfully.
+[10:23:51] [Server thread/INFO]: ------------------------------------
+[10:23:51] [Server thread/INFO]: [BetterModel] Enabling BetterModel v3.4.1
+[10:23:51] [Server thread/INFO]: [FuguBags] Enabling FuguBags v0.1.0-BAG
+[10:23:51] [Server thread/INFO]: [FuguBags] FuguBags enabled (D-036) rarities=5 stored=0
+[10:23:51] [Server thread/INFO]: [FuguCooking] Enabling FuguCooking v0.1.0-COOKING
+[10:23:51] [Server thread/INFO]: [FuguCooking] cooking resource pack delegated to unified host url=http://10.69.161.88:57110/FuguUnifiedPack.zip
+[10:23:51] [Server thread/INFO]: [FuguCooking] FuguCooking enabled: dishes=40 pack=true:57110 ai=true:sarashina3-nano
+[10:23:51] [Server thread/INFO]: [FuguRpg] Enabling FuguRpg v0.1.0-S8
+[10:23:51] [Server thread/INFO]: [FuguRpg] TAB data provider registered (jobsRefresh=20t jobsStale=5000ms afk=300s papiCheck=10s/10cycle)
+[10:23:51] [Server thread/INFO]: [FuguRpg] hunt pack url=http://10.69.161.88:8166/nikillum.zip
+[10:23:51] [Server thread/WARN]: [FuguRpg] BetterModel pack missing at plugins\BetterModel\build.zip
+[10:23:51] [Server thread/INFO]: [FuguRpg] FuguRpg enabled (ATK + job skills daily-work + hunt minPlayers=1; Jobs=true)
+[10:23:51] [Server thread/INFO]: [FuguRpg] catch-up on max=25% perDay=500 grace=3 mobCut=on
+[10:23:51] [Server thread/INFO]: [FuguLife] Enabling FuguLife v0.1.0-LIFE
+[10:23:51] [Server thread/INFO]: [FuguLife] FuguLife 探検家報酬の許可ワールド数=0
+[10:23:51] [Server thread/INFO]: [FuguLife] FuguLife Wave 2 Slice 4 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、FuguFishing SPI 接続・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。他 SPI・実スキル等は OFF）
+[10:23:51] [Server thread/INFO]: [TAB] Enabling TAB v6.2.1
+[10:23:51] [Server thread/INFO]: [TAB] Found NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider
+[10:23:52] [Server thread/INFO]: [TAB] Enabled in 111ms
+[10:23:52] [Server thread/INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
+[10:23:52] [Server thread/ERROR]: [FuguMediaBridge] FuguMediaBridge disabled: DEV_SECRET_REFUSED
+[10:23:52] [Server thread/INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
+[10:23:52] [Server thread/INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
+[10:23:52] [Server thread/INFO]: [FuguPlayerUx] B-239 onboarding/quick-action enabled (digest >= 6h)
+[10:23:52] [Server thread/INFO]: [FuguPlayerUx] B-287 guide advancements registered=29 total=29 skippedExisting=0
+[10:23:52] [Server thread/INFO]: [FuguPlayerUx] B-287 adventure guide enabled
+[10:23:52] [Server thread/INFO]: [FuguPlayerUx] FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)
+[10:23:52] [Server thread/INFO]: [FuguVillagerBridge] Enabling FuguVillagerBridge v0.1.0-VILLAGER
+[10:23:52] [Server thread/INFO]: [FuguVillagerBridge] Loaded 9 fixed traders
+[10:23:52] [Server thread/INFO]: [FuguVillagerBridge] FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + 9 fixed traders + /shop hub)
+[10:23:52] [Server thread/INFO]: [FuguAuction] Enabling FuguAuction v0.1.0-AUCTION
+[10:23:52] [Server thread/INFO]: [FuguAuction] FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=120 bidSec=120
+[10:23:52] [Server thread/INFO]: [FuguAuction] FuguAuctionHouse enabled maxPerPlayer=5 maxActive=200 tax=5% wire=FAH1/FAA1
+[10:23:52] [Server thread/INFO]: [FuguCrafting] Enabling FuguCrafting v0.1.0-CRAFTING
+[10:23:52] [Server thread/INFO]: [FuguCrafting] FuguCrafting enabled
+[10:23:52] [Server thread/INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
+[10:23:52] [Server thread/INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
+[10:23:52] [Server thread/INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; 自然湧きのイカれモブを全部強化: HP+50% / 与ダメ+20% / 移動+10%)
+[10:23:52] [Server thread/INFO]: [AxMinions] Enabling AxMinions v1.0.20
+[10:23:52] [fugu-combat-dummy-ledger/INFO]: [FuguCombat] training dummy ledger backfill completed for a new world (found=0)
+[10:23:52] [Server thread/INFO]: [AxMinions] ShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one!
+[10:23:52] [Server thread/INFO]: [AxMinions] Hooked into Vault!
+[10:23:52] [Server thread/INFO]: [AxMinions] Hooked into Vault!
+[10:23:52] [Server thread/INFO]: [AxMinions] Hooked into WorldGuard!
+[10:23:52] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: axminions [1.0.20]
+[10:23:52] [Server thread/INFO]: [AxMinions] Hooked into PlaceholderAPI!
+[10:23:52] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Starting...
+[10:23:52] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.pool.HikariPool] HikariPool-1 - Added connection conn0: url=jdbc:h2:async:./plugins\AxMinions/data user=
+[10:23:52] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Start completed.
+[10:23:52] [Server thread/INFO]: [FuguFishing] Enabling FuguFishing v0.1.0-FISHING
+[10:23:53] [Server thread/INFO]: [FuguFishing] FuguFishing enabled (species=67, displays=0, lifeSpi=true)
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] Enabling FuguDiscordHub v0.1.0-S0
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] TAB presence provider=discord voice=on hidden=0
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] Identity registry open revision=1
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] chat summary off (kimi key file missing or empty)
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] Chat relay left to DiscordSRV (no Bukkit HandlerList hook). Hub records MC chat + /fugudiscord inject only.
+[10:23:53] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugudiscord [0.1.0-S0]
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] PlaceholderAPI expansion fugudiscord registered=true
+[10:23:53] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.
+[10:23:53] [Server thread/INFO]: [FuguDiscordHub] FuguDiscordHub enabled linkRequired=true graceSeconds=120 identityRevision=1 catchup=true emojiGuildPinned=false eventLogEnabled=false
+[10:23:53] [Server thread/INFO]: [FuguJukebox] Enabling FuguJukebox v0.1.0-JUKEBOX
+[10:23:53] [Server thread/INFO]: [FuguJukebox] egressProxy bound host=127.0.0.1 port=56774
+[10:23:53] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugujukebox [0.1.0-JUKEBOX]
+[10:23:53] [Server thread/INFO]: [FuguJukebox] PlaceholderAPI expansion fugujukebox registered=true
+[10:23:53] [Server thread/INFO]: [FuguJukebox] FuguJukebox enabled mode=GATEWAY mediaRoot=C:\Users\12100f\AppData\Local\Temp\opencode\b243c5-beta51-smoke-d43ac4aa\plugins\FuguJukebox\media deployment=deploy-s3-paper-26.2-87
+[10:23:53] [Server thread/INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[10:23:53] [Server thread/INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[10:23:53] [Server thread/INFO]: [FuguHoldings] Enabling FuguHoldings v0.1.0-HOLDINGS
+[10:23:53] [Server thread/INFO]: [FuguHoldings] FuguHoldings enabled
+[10:23:53] [Server thread/INFO]: [FuguTrade] Enabling FuguTrade v0.1.0-TRADE
+[10:23:53] [Server thread/INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
+[10:23:53] [Server thread/INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
+[10:23:53] [Server thread/INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
+[10:23:53] [Server thread/INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEY→0 remainder)
+[10:23:53] [Server thread/INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[10:23:53] [Server thread/INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=10 capCoins=0
+[10:23:53] [Server thread/INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
+[10:23:53] [Server thread/INFO]: [FuguSignShop] Enabling FuguSignShop v0.1.0-S6F
+[10:23:53] [Server thread/INFO]: [FuguSignShop] Loaded ja_jp translations entries=8270
+[10:23:53] [Server thread/INFO]: [FuguSignShop] FuguSignShop enabled currency=fugu_coin tax=2% shops=0 oracle=true
+[10:23:53] [Server thread/INFO]: [FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11
+[10:23:53] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge disabled: shared-secret resolution failed (code=SECRET_FILE_MISSING). Set shared-secret-file inside the server root and keep shared-secret blank; allow-dev-secret is only for a non-production verify server.
+[10:23:53] [Server thread/INFO]: [FuguProposalBridge] Disabling FuguProposalBridge v0.1.0-S11
+[10:23:53] [Server thread/INFO]: [FuguMap] Enabling FuguMap v0.1.0-MAP
+[10:23:53] [Server thread/INFO]: [dev.fugu.map.gateway.InternalGatewayServer] InternalGatewayServer listening on 127.0.0.1:8790
+[10:23:53] [Server thread/INFO]: [FuguMap] FuguMap enabled (gateway=true)
+[10:23:53] [Server thread/INFO]: [FuguSoundboard] Enabling FuguSoundboard v0.1.0-SOUNDBOARD
+[10:23:53] [Server thread/INFO]: [FuguSoundboard] FuguSoundboard enabled (24 sounds)
+[10:23:53] [Server thread/INFO]: [Chunky] Enabling Chunky v1.5.120
+[10:23:53] [Server thread/INFO]: [ViewDistanceTweaks] Enabling ViewDistanceTweaks v2.19.1-RELEASE
+[10:23:53] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: viewdistancetweaks [2.19.1-RELEASE]
+[10:23:53] [Server thread/INFO]: [ViewDistanceTweaks] PlaceholderAPI integration enabled.
+[10:23:53] [Server thread/INFO]: [ViewDistanceTweaks] bStats metrics enabled.
+[10:23:53] [Server thread/INFO]: [ViewDistanceTweaks] ViewDistanceTweaks started. Mode: mixed | Plugin active: true | Platform: Paper/Bukkit (main-thread scheduler)
+[10:23:53] [Server thread/INFO]: [packetevents] Enabling packetevents v2.15.1
+[10:23:53] [packetevents-update-check-thread/INFO]: [packetevents] Checking for updates, please wait...
+[10:23:53] [Server thread/INFO]: [FuguTv] Enabling FuguTv v0.1.0-TV
+[10:23:53] [Server thread/INFO]: [FuguTv] FuguTv boot channel=wave2a-general verifyCompiled=false dbMode=rw_normal reason=standalone
+[10:23:53] [packetevents-update-check-thread/INFO]: [packetevents] Failed to check for updates
+[10:23:53] [packetevents-update-check-thread/WARN]: 
+java.lang.IllegalStateException: Failed to parse packetevents version!
+	at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]
+	at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]
+	at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]
+	at java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]
+	at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]
+	... 3 more
+[10:23:53] [Server thread/INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[10:23:53] [Server thread/INFO]: [FuguLounge] lounge resource pack delegated to unified host url=http://10.69.161.88:57110/FuguUnifiedPack.zip
+[10:23:53] [Server thread/INFO]: [FuguLounge] Loaded 0 FuguLounge installations.
+[10:23:53] [fugu-lounge-db/INFO]: [FuguLounge] Lounge legacy purchase gate: scanned=0 deliveredArchived=0 refundedArchived=0 intentTombstoned=0 quarantined=0 gateOpen=true
+[10:23:53] [Server thread/INFO]: [FuguLounge] FuguLounge enabled.
+[10:23:53] [Server thread/WARN]: Plugin FuguCommandHub v0.1.0-HUB tried to register permission 'fugu.guide.use' but it's already registered
+[10:23:53] [Server thread/INFO]: [FuguCommandHub] Enabling FuguCommandHub v0.1.0-HUB
+[10:23:53] [Server thread/INFO]: [FuguCommandHub] FuguCommandHub enabled — /menu (9 categories + home) /kasegi /bukka
+[10:23:53] [Server thread/INFO]: [FreedomChat] Enabling FreedomChat v1.7.9
+[10:23:53] [Server thread/INFO]: [CoreProtect] Enabling CoreProtect v25.0
+[10:23:54] [Server thread/INFO]: [CoreProtect] CoreProtect Community Edition has been successfully enabled! 
+[10:23:54] [Server thread/INFO]: [CoreProtect] Using DuckDB for data storage.
+[10:23:54] [Server thread/INFO]: --------------------
+[10:23:54] [Server thread/INFO]: [CoreProtect] Enjoy CoreProtect? Join our Discord!
+[10:23:54] [Server thread/INFO]: [CoreProtect] Discord: www.coreprotect.net/discord/
+[10:23:54] [Server thread/INFO]: --------------------
+[10:23:54] [Server thread/INFO]: [ChunkyBorder] Enabling ChunkyBorder v1.2.87
+[10:23:54] [Server thread/WARN]: [ChunkyBorder] 保存された境界は見つかりませんでした。
+[10:23:54] [Server thread/INFO]: [AxInventoryRestore] Enabling AxInventoryRestore v3.19.0
+[10:23:54] [Server thread/INFO]: [spark] Starting background profiler...
+[10:23:54] [Server thread/INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[10:23:55] [Server thread/INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
+[10:23:55] [Server thread/INFO]: [BetterModel] Downloading client jar...
+[10:23:56] [Server thread/WARN]: [BetterModel] Unable to download default armor assets.
+[10:23:56] [Server thread/WARN]: [BetterModel] Reason: Cannot invoke "java.io.InputStream.readAllBytes()" because "it" is null
+[10:23:56] [Server thread/WARN]: [BetterModel] If you want to see the stack trace, set debug.exception to true in config.yml
+[10:23:57] [Server thread/INFO]: [BetterModel] Plugin is loaded. (2,241 ms)
+[10:23:57] [Server thread/INFO]: [BetterModel] Minecraft version: 26.2.0, NMS version: V26_R2
+[10:23:57] [Server thread/INFO]: [BetterModel] Platform: Paper
+[10:23:57] [Server thread/INFO]: Starting remote control listener
+[10:23:57] [Server thread/INFO]: Thread RCON Listener started
+[10:23:57] [Server thread/INFO]: RCON running on 127.0.0.1:57109
+[10:23:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[10:23:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[10:23:57] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[10:23:57] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[10:23:57] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[10:23:57] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[10:23:57] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[10:23:57] [Server thread/INFO]: Running delayed init tasks
+[10:23:57] [Server thread/INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
+[10:23:57] [Craft Scheduler Thread - 30 - FuguLounge/INFO]: [FuguLounge] Lounge startup recovery: players=0 released=0 quarantined=0 resumed=0 pending=0 financialGateOpened=true
+[10:23:57] [Server thread/INFO]: [Jobs] Successfully linked with Vault. (FuguCore)
+[10:23:57] [Server thread/INFO]: [Jobs] Successfully linked with Vault. (LuckPerms)
+[10:23:57] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:fugu_hunt_arena'...
+[10:23:57] [Server thread/INFO]: Prepared spawn area in 1 ms
+[10:23:57] [Server thread/INFO]: [WorldGuard] Default configuration file written: blacklist.txt
+[10:23:57] [Server thread/INFO]: [WorldGuard] (fugu_hunt_arena) TNT ignition is PERMITTED.
+[10:23:57] [Server thread/INFO]: [WorldGuard] (fugu_hunt_arena) Lighters are PERMITTED.
+[10:23:57] [Server thread/INFO]: [WorldGuard] (fugu_hunt_arena) Lava fire is PERMITTED.
+[10:23:57] [Server thread/INFO]: [WorldGuard] (fugu_hunt_arena) Fire spread is UNRESTRICTED.
+[10:23:57] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'fugu_hunt_arena'
+[10:23:57] [Craft Scheduler Thread - 28 - CMILib/INFO]: New version of CMILib was detected. Please update it (1.5.9.6 -> 1.6.1.6)
+[10:23:57] [Server thread/INFO]: [CoreProtect] WorldEdit logging successfully initialized.
+[10:23:57] [Server thread/INFO]: Downloaded Locale_CN.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_TR.yml file
+[10:23:57] [Server thread/INFO]: Downloaded items_ES.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_UA.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_IT.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_NO.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_FR.yml file
+[10:23:57] [Server thread/INFO]: Downloaded items_RU.yml file
+[10:23:57] [Server thread/INFO]: Updated (EN) language file. Took 10ms
+[10:23:57] [Server thread/INFO]: Downloaded Locale_PL.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_SL.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_ZH.yml file
+[10:23:57] [Server thread/INFO]: Updated (EN) language file. Took 10ms
+[10:23:57] [Server thread/INFO]: Downloaded items_CN.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_SK.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_CZ.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_BR.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_DE.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_ES.yml file
+[10:23:57] [Server thread/INFO]: Downloaded Locale_RU.yml file
+[10:23:57] [Server thread/INFO]: Done (92.897s)! For help, type "help"
+[10:23:57] [Server thread/INFO]: *************************************************************************************
+[10:23:57] [Server thread/INFO]: This is the first time you're starting this server.
+[10:23:57] [Server thread/INFO]: It's recommended you read our 'Getting Started' documentation for guidance.
+[10:23:57] [Server thread/INFO]: View this and more helpful information here: https://docs.papermc.io/paper/next-steps
+[10:23:57] [Server thread/INFO]: *************************************************************************************
+[10:23:57] [Server thread/INFO]: 0 placeholder hook(s) registered!
+[10:23:57] [Server thread/INFO]: Downloaded Locale_LT.yml file
+[10:23:57] [Paper Async Task Handler Thread - 1/WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[10:23:57] [Paper Async Task Handler Thread - 1/WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[10:23:58] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[10:23:58] [RCON Client /127.0.0.1 #2/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[10:23:59] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090
+[10:23:59] [Server thread/INFO]: [FuguDiscordHub] summary vc skipped: ClassNotFoundException. mc and dc stay on.
+[10:23:59] [Server thread/INFO]: [FuguDiscordHub] emoji hook unavailable ClassNotFoundException
+[10:23:59] [Server thread/INFO]: [FuguDiscordHub] eventlog hook unavailable ClassNotFoundException
+[10:24:00] [Server thread/INFO]: Stopping the server
+[10:24:00] [Server thread/INFO]: Stopping server
+[10:24:00] [Server thread/INFO]: [AxInventoryRestore] Disabling AxInventoryRestore v3.19.0
+[10:24:00] [Server thread/INFO]: [ChunkyBorder] Disabling ChunkyBorder v1.2.87
+[10:24:00] [Server thread/INFO]: [CoreProtect] Disabling CoreProtect v25.0
+[10:24:00] [Server thread/INFO]: [CoreProtect] WorldEdit logging successfully disabled.
+[10:24:00] [Server thread/INFO]: [CoreProtect] Finishing up data logging. Please wait...
+[10:24:02] [Server thread/INFO]: [CoreProtect] Success! Disabled CoreProtect v25.0
+[10:24:02] [Server thread/INFO]: [FreedomChat] Disabling FreedomChat v1.7.9
+[10:24:02] [Server thread/INFO]: [FuguCommandHub] Disabling FuguCommandHub v0.1.0-HUB
+[10:24:02] [Server thread/INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[10:24:02] [Server thread/INFO]: [FuguLounge] FuguLounge disabled.
+[10:24:02] [Server thread/INFO]: [FuguTv] Disabling FuguTv v0.1.0-TV
+[10:24:02] [Server thread/INFO]: [packetevents] Disabling packetevents v2.15.1
+[10:24:02] [Server thread/INFO]: [ViewDistanceTweaks] Disabling ViewDistanceTweaks v2.19.1-RELEASE
+[10:24:02] [Server thread/INFO]: [ViewDistanceTweaks] ViewDistanceTweaks disabled.
+[10:24:02] [Server thread/INFO]: [Chunky] Disabling Chunky v1.5.120
+[10:24:02] [Server thread/INFO]: [FuguSoundboard] Disabling FuguSoundboard v0.1.0-SOUNDBOARD
+[10:24:02] [Server thread/INFO]: [FuguMap] Disabling FuguMap v0.1.0-MAP
+[10:24:02] [Server thread/INFO]: [FuguSignShop] Disabling FuguSignShop v0.1.0-S6F
+[10:24:02] [Server thread/INFO]: [FuguMarket] Disabling FuguMarket v0.1.0-MARKET
+[10:24:02] [Server thread/INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[10:24:02] [Server thread/INFO]: [FuguJobsBridge] Disabling FuguJobsBridge v0.1.0-S0
+[10:24:02] [Server thread/INFO]: [FuguTrade] Disabling FuguTrade v0.1.0-TRADE
+[10:24:02] [Server thread/INFO]: [FuguHoldings] Disabling FuguHoldings v0.1.0-HOLDINGS
+[10:24:02] [Server thread/INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[10:24:02] [Server thread/INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
+[10:24:02] [Server thread/INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=56774
+[10:24:02] [Server thread/INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
+[10:24:02] [Server thread/INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
+[10:24:02] [Server thread/INFO]: [AxMinions] Disabling AxMinions v1.0.20
+[10:24:02] [Server thread/INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
+[10:24:02] [Server thread/INFO]: [FuguCombat] Unregistered TabDataSource (combat)
+[10:24:02] [Server thread/INFO]: [FuguCrafting] Disabling FuguCrafting v0.1.0-CRAFTING
+[10:24:02] [Server thread/INFO]: [FuguAuction] Disabling FuguAuction v0.1.0-AUCTION
+[10:24:02] [Server thread/INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
+[10:24:02] [Server thread/INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
+[10:24:02] [Server thread/INFO]: [TAB] Disabling TAB v6.2.1
+[10:24:02] [Server thread/INFO]: [TAB] Disabled in 1ms
+[10:24:02] [Server thread/INFO]: [FuguLife] Disabling FuguLife v0.1.0-LIFE
+[10:24:02] [Server thread/INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
+[10:24:02] [Server thread/INFO]: [FuguCooking] Disabling FuguCooking v0.1.0-COOKING
+[10:24:02] [Server thread/INFO]: [FuguBags] Disabling FuguBags v0.1.0-BAG
+[10:24:02] [Server thread/INFO]: [BetterModel] Disabling BetterModel v3.4.1
+[10:24:02] [Server thread/INFO]: [Jobs] Disabling Jobs v5.2.6.6
+[10:24:02] [Server thread/INFO]: ------------- Jobs -------------
+[10:24:02] [Server thread/INFO]: Cleared boss bar cache
+[10:24:02] [Jobs-DatabaseSaveTask/INFO]: Database save task shutdown!
+[10:24:02] [Jobs-BufferedPaymentThread/INFO]: Buffered payment thread shutdown.
+[10:24:02] [Server thread/INFO]: Saved player data
+[10:24:02] [Server thread/INFO]: Closed database connection
+[10:24:02] [Server thread/INFO]: ------------------------------------
+[10:24:02] [Server thread/INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[10:24:02] [Server thread/INFO]: [CMILib] Disabling CMILib v1.5.9.6
+[10:24:02] [Server thread/INFO]: [LevelledMobs] Disabling LevelledMobs v4.5.3.2 b159
+[10:24:02] [Server thread/INFO]: [LevelledMobs] Tasks: Shutting down other async tasks...
+[10:24:02] [Server thread/INFO]: [LevelledMobs] Shut-down complete (took 0ms)
+[10:24:02] [Craft Scheduler Thread - 6 - LevelledMobs/INFO]: [LevelledMobs] Mob processing queue Manager has exited
+[10:24:02] [Craft Scheduler Thread - 7 - LevelledMobs/INFO]: [LevelledMobs] Nametag update queue Manager has exited
+[10:24:02] [Server thread/INFO]: [FuguEnchantBridge] Disabling FuguEnchantBridge v0.1.0-S10
+[10:24:02] [Server thread/INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[10:24:02] [Server thread/INFO]: [FuguGacha] Disabling FuguGacha v0.1.0-S7
+[10:24:02] [Server thread/WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[10:24:02] [Server thread/INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[10:24:02] [Server thread/INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered ActionBarService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered ServerDayQuery
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered ControlPlaneService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered OperationService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered EntitlementService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered PriceOracleService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered TraderStateService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered ItemHoldingsService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered ItemTradeLogService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered CashTopService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered CurrencyService
+[10:24:02] [Server thread/INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[10:24:02] [Server thread/INFO]: [GSit] Disabling GSit v3.9.0
+[10:24:02] [Server thread/INFO]: [WorldGuard] Unregistering session handler dev.geco.gsit.link.worldguard.RegionFlagHandler
+[10:24:02] [Server thread/INFO]: [GSit] プラグインは正常に無効になりました。
+[10:24:02] [Server thread/INFO]: [WorldGuard] Disabling WorldGuard v7.0.19+2400-f395a16
+[10:24:02] [Server thread/INFO]: [WorldGuard] Shutting down executor and cancelling any pending tasks...
+[10:24:02] [Server thread/INFO]: [WorldEdit] Disabling WorldEdit v7.4.6+7648-00664b0
+[10:24:02] [Server thread/INFO]: Unregistering com.sk89q.worldedit.bukkit.BukkitServerInterface from WorldEdit
+[10:24:02] [Server thread/INFO]: [Vault] Disabling Vault v2.21.0
+[10:24:02] [Server thread/INFO]: [LuckPerms] Disabling LuckPerms v5.5.95
+[10:24:02] [Server thread/INFO]: [LuckPerms] Starting shutdown process...
+[10:24:02] [Server thread/INFO]: [LuckPerms] Closing storage...
+[10:24:02] [Server thread/INFO]: [LuckPerms] Goodbye!
+[10:24:02] [Server thread/INFO]: [PlaceholderAPI] Disabling PlaceholderAPI v2.12.3
+[10:24:02] [Server thread/INFO]: Saving players
+[10:24:02] [Server thread/INFO]: Saving worlds
+[10:24:02] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.00s
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[10:24:02] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[10:24:02] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[10:24:02] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:fugu_hunt_arena
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:fugu_hunt_arena'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:fugu_hunt_arena'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:fugu_hunt_arena'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:fugu_hunt_arena' in 0.00s
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:fugu_hunt_arena'
+[10:24:02] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:fugu_hunt_arena'
+[10:24:02] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[10:24:02] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[10:24:02] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[10:24:02] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_hunt_arena): All chunks are saved
+[10:24:02] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[10:24:02] [Server thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[10:24:02] [Server thread/INFO]: All RegionFile I/O tasks to complete
+[10:24:02] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[10:24:02] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

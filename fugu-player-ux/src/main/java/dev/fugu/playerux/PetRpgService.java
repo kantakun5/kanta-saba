@@ -1,6 +1,9 @@
 package dev.fugu.playerux;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -995,6 +998,19 @@ public final class PetRpgService implements Listener {
         return ownerId == null ? null : lastRevivedPetByOwner.get(ownerId);
     }
 
+    /**
+     * B-287 ガイドフック（ch7/pet）。ガイド不在・無効・例外時はペット処理に影響させない。
+     * 呼び出しは「実際に成功した」分岐からのみ行う: {@link #performPetting} ではクールダウン外で
+     * 絆XPを付与したときのみ（クールダウン中の ActionResult(true)＝ご機嫌更新のみでは記録しない）、
+     * {@link #feedTreat} ではおやつクールダウン／所持チェックを通過し効果を適用したときのみ。
+     */
+    private void markGuidePetStep(Player owner) {
+        try {
+            AdventureGuideSignals.markStep(owner, AdventureGuideSteps.CH7_PET);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void notifyOwnerUpdated(UUID ownerId) {
         var listener = ownerUpdateListener;
         if (listener != null && ownerId != null) {
@@ -1427,6 +1443,10 @@ public final class PetRpgService implements Listener {
         }
         if (cdRem <= 0 || fxAllowed) {
             spawnPettingCelebration(living, washiwashi);
+        }
+        if (cdRem <= 0) {
+            // B-287: クールダウン外で実際に絆XP付与＋耐久保存成功が確定したときのみ記録する。
+            markGuidePetStep(owner);
         }
         syncEntityAttributes(living, record, safeReadGear(living));
         if (mutated) {
@@ -3101,6 +3121,7 @@ public final class PetRpgService implements Listener {
             return new ActionResult(false, LEDGER_HELD_MESSAGE);
         }
         notifyOwnerUpdated(owner.getUniqueId());
+        markGuidePetStep(owner);
         return new ActionResult(
                 true,
                 record.name() + " におやつを与えた！（絆XP +" + gainedXp + " / 現在 Lv." + record.bondLevel() + "）");
@@ -3826,7 +3847,7 @@ public final class PetRpgService implements Listener {
                         vanillaPetTapLastPet.remove(player.getUniqueId());
                         ActionResult res = performWildOrMountPetting(player, clickedLiving, false, true);
                         if (res.success()) {
-                            player.sendActionBar(PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
+                            ActionBarOutbox.show("FuguPlayerUx", player, PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
                         }
                     } else {
                         vanillaPetTapLastAt.put(player.getUniqueId(), now);

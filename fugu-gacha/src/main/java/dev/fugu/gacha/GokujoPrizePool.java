@@ -21,30 +21,50 @@ public final class GokujoPrizePool {
     private final List<Prize> prizes;
 
     public GokujoPrizePool(double winChancePercent, List<Prize> prizes) {
-        this.winChancePercent = Math.max(0.0, winChancePercent);
+        // B-279 A-6 (EC86): fail-closed — no clamping, no built-in fallback prizes.
+        if (!Double.isFinite(winChancePercent) || winChancePercent < 0.0 || winChancePercent > 100.0) {
+            throw new IllegalArgumentException(
+                    "gokujo win-chance-percent must be a finite value in [0,100]: "
+                            + winChancePercent);
+        }
+        this.winChancePercent = winChancePercent;
         this.prizes = List.copyOf(Objects.requireNonNull(prizes, "prizes"));
         if (this.prizes.isEmpty()) {
             throw new IllegalArgumentException("gokujo prizes must not be empty");
         }
+        int total = 0;
+        for (Prize prize : this.prizes) {
+            Objects.requireNonNull(prize, "prize");
+            if (prize.id() == null
+                    || prize.id().isBlank()
+                    || prize.label() == null
+                    || prize.label().isBlank()
+                    || prize.weight() <= 0) {
+                throw new IllegalArgumentException(
+                        "gokujo prize id/label must be non-blank and weight > 0: " + prize);
+            }
+            total = Math.addExact(total, prize.weight());
+        }
     }
 
     public static GokujoPrizePool fromConfig(FileConfiguration config) {
-        double chance =
-                config.getDouble("gokujo.win-chance-percent", DEFAULT_WIN_CHANCE_PERCENT);
+        double chance = winChanceFromConfig(config);
         List<Prize> list = new ArrayList<>();
         List<?> raw = config.getList("gokujo.prizes");
         if (raw != null) {
+            int index = 0;
             for (Object entry : raw) {
+                String where = "gokujo.prizes[" + index++ + "]";
                 if (entry instanceof ConfigurationSection section) {
-                    addPrize(list, section);
+                    addPrize(list, section, where);
                 } else if (entry instanceof java.util.Map<?, ?> map) {
-                    Object id = map.get("id");
-                    Object label = map.get("label");
-                    Object weight = map.get("weight");
-                    if (id != null && label != null) {
-                        int w = weight instanceof Number n ? Math.max(1, n.intValue()) : 1;
-                        list.add(new Prize(String.valueOf(id), String.valueOf(label), w));
-                    }
+                    String id = requiredText(map.get("id"), where + ".id");
+                    String label = requiredText(map.get("label"), where + ".label");
+                    int weight = requireWeight(map.get("weight"), where + ".weight");
+                    list.add(new Prize(id, label, weight));
+                } else {
+                    throw new IllegalArgumentException(
+                            "gokujo prize entry must be a section/map: " + where + "=" + entry);
                 }
             }
         }
@@ -53,26 +73,55 @@ public final class GokujoPrizePool {
             for (String key : section.getKeys(false)) {
                 ConfigurationSection prize = section.getConfigurationSection(key);
                 if (prize != null) {
-                    addPrize(list, prize);
+                    addPrize(list, prize, "gokujo.prizes." + key);
                 }
             }
         }
         if (list.isEmpty()) {
-            list.add(new Prize("discord_nitro_1m", "Discord Nitro 1ヶ月", 1));
-            list.add(new Prize("amazon_gift_3000", "Amazonギフト券 3000円", 1));
-            list.add(new Prize("travel_voucher", "旅行券", 1));
-            list.add(new Prize("ssd_500gb", "500GB SSD", 1));
+            throw new IllegalArgumentException(
+                    "gokujo.prizes must not be empty (fail-closed; built-in fallback removed in B-279 A-6)");
         }
         return new GokujoPrizePool(chance, list);
     }
 
-    private static void addPrize(List<Prize> list, ConfigurationSection section) {
-        String id = section.getString("id");
-        String label = section.getString("label");
-        if (id == null || id.isBlank() || label == null || label.isBlank()) {
-            return;
+    private static double winChanceFromConfig(FileConfiguration config) {
+        Object raw = config.get("gokujo.win-chance-percent");
+        if (raw == null) {
+            return DEFAULT_WIN_CHANCE_PERCENT;
         }
-        list.add(new Prize(id.trim(), label.trim(), Math.max(1, section.getInt("weight", 1))));
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(
+                    "gokujo.win-chance-percent must be numeric: " + raw);
+        }
+        return number.doubleValue();
+    }
+
+    private static String requiredText(Object raw, String where) {
+        if (raw == null || String.valueOf(raw).isBlank()) {
+            throw new IllegalArgumentException("gokujo prize " + where + " must be non-blank");
+        }
+        return String.valueOf(raw).trim();
+    }
+
+    private static int requireWeight(Object raw, String where) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(
+                    "gokujo prize " + where + " must be a positive integer: " + raw);
+        }
+        double value = number.doubleValue();
+        if (!Double.isFinite(value) || value != Math.floor(value) || value < 1.0
+                || value > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "gokujo prize " + where + " must be a positive integer: " + raw);
+        }
+        return number.intValue();
+    }
+
+    private static void addPrize(List<Prize> list, ConfigurationSection section, String where) {
+        String id = requiredText(section.getString("id"), where + ".id");
+        String label = requiredText(section.getString("label"), where + ".label");
+        int weight = requireWeight(section.get("weight"), where + ".weight");
+        list.add(new Prize(id, label, weight));
     }
 
     public double winChancePercent() {

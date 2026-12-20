@@ -49,6 +49,33 @@ public final class BindingDeaths {
         }
     }
 
+    /**
+     * No-write remaining-deaths read (B-243a): never initializes PDC. {@code stack==null ||
+     * plugin==null || softLevel<=0} returns 0; missing/{@code <=0}/{@code >required} returns
+     * {@code required}; otherwise the raw stored value.
+     */
+    public static int remainingReadOnly(ItemStack stack, int softLevel, JavaPlugin plugin) {
+        if (stack == null || plugin == null || softLevel <= 0) {
+            return 0;
+        }
+        int required = deathsRequired(softLevel);
+        if (required <= 0) {
+            return 0;
+        }
+        if (!stack.hasItemMeta()) {
+            return required;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return required;
+        }
+        Integer v = meta.getPersistentDataContainer().get(key(plugin), PersistentDataType.INTEGER);
+        if (v == null || v <= 0 || v > required) {
+            return required;
+        }
+        return v;
+    }
+
     public static int remaining(ItemStack stack, int softLevel, JavaPlugin plugin) {
         if (stack == null || plugin == null || softLevel <= 0) {
             return 0;

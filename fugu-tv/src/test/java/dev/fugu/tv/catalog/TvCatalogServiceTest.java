@@ -91,6 +91,98 @@ class TvCatalogServiceTest {
                 catalog.classifyCommandSource("unknown-local-9", "").rejection());
     }
 
+    // ---------- B-275 pasted-URL command sources ----------
+
+    private void assertUrlAccepted(String url, TvMediaReference.ServiceCandidate candidate, String id,
+            boolean liveHint) {
+        var c = catalog.classifyCommandSource(url, "");
+        assertTrue(c.accepted(), url + " rejected: " + c.rejection());
+        assertFalse(c.knownDuration(), url);
+        assertEquals(candidate, c.view().serviceCandidate(), url);
+        assertEquals(id, c.view().normalizedId(), url);
+        assertEquals(0L, c.view().durationSec(), url);
+        assertEquals(TvMediaReference.AccessStatus.UNVERIFIED, c.view().accessStatus(), url);
+        assertEquals(TvMediaReference.Seekability.UNKNOWN, c.view().seekability(), url);
+        assertEquals(liveHint, c.view().liveHint(), url);
+        assertEquals("", c.view().thumbnailUrlOrEmpty(), url);
+        assertFalse(c.view().normalizedId().contains("://"), url);
+        assertFalse(c.view().title().contains("://"), url);
+    }
+
+    @Test
+    void pastedYouTubeWatchUrlAcceptedUnverified() {
+        assertUrlAccepted("https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                TvMediaReference.ServiceCandidate.YOUTUBE, "dQw4w9WgXcQ", false);
+    }
+
+    @Test
+    void pastedYouTubeShortUrlFormsAccepted() {
+        assertUrlAccepted("https://youtu.be/dQw4w9WgXcQ",
+                TvMediaReference.ServiceCandidate.YOUTUBE, "dQw4w9WgXcQ", false);
+        assertUrlAccepted("https://www.youtube.com/shorts/dQw4w9WgXcQ",
+                TvMediaReference.ServiceCandidate.YOUTUBE, "dQw4w9WgXcQ", false);
+    }
+
+    @Test
+    void pastedYouTubeLiveUrlKeepsLiveHint() {
+        assertUrlAccepted("https://www.youtube.com/live/dQw4w9WgXcQ",
+                TvMediaReference.ServiceCandidate.YOUTUBE, "dQw4w9WgXcQ", true);
+    }
+
+    @Test
+    void pastedNicoNicoUrlAccepted() {
+        assertUrlAccepted("https://www.nicovideo.jp/watch/sm9",
+                TvMediaReference.ServiceCandidate.NICO_NICO, "sm9", false);
+    }
+
+    @Test
+    void pastedUrlQueryDoesNotLeakIntoView() {
+        String url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=9";
+        var c = catalog.classifyCommandSource(url, "");
+        assertTrue(c.accepted(), url);
+        assertEquals("dQw4w9WgXcQ", c.view().normalizedId());
+        assertEquals("", c.view().title());
+        assertEquals("", c.view().thumbnailUrlOrEmpty());
+        assertFalse(c.view().normalizedId().contains(url));
+        assertFalse(c.view().title().contains(url));
+        assertFalse(c.view().thumbnailUrlOrEmpty().contains(url));
+    }
+
+    @Test
+    void pastedInvalidUrlsRejectedInvalidFrame() {
+        String[] rejected = {
+                "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "https://evil.example/watch?v=dQw4w9WgXcQ",
+                "https://www.youtube.com/watch?v=short",
+                "https://www.youtube.com:8443/watch?v=dQw4w9WgXcQ",
+                "https://user@www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "https://cdn.example.com/clip.mp4",
+                "https://cdn.example.com/stream.webm",
+                "youtube://dQw4w9WgXcQ",
+        };
+        for (String url : rejected) {
+            var c = catalog.classifyCommandSource(url, "");
+            assertFalse(c.accepted(), url);
+            assertEquals(TvRejectionCode.INVALID_FRAME, c.rejection(), url);
+            assertNull(c.view(), url);
+        }
+    }
+
+    @Test
+    void structuredCommandPrefixesStillAcceptedWithNormalizedIds() {
+        var yt = catalog.classifyCommandSource("youtube:dQw4w9WgXcQ", "");
+        assertTrue(yt.accepted());
+        assertEquals(TvMediaReference.ServiceCandidate.YOUTUBE, yt.view().serviceCandidate());
+        assertEquals("dQw4w9WgXcQ", yt.view().normalizedId());
+        assertFalse(yt.knownDuration());
+
+        var nico = catalog.classifyCommandSource("nico:sm999", "");
+        assertTrue(nico.accepted());
+        assertEquals(TvMediaReference.ServiceCandidate.NICO_NICO, nico.view().serviceCandidate());
+        assertEquals("sm999", nico.view().normalizedId());
+        assertFalse(nico.knownDuration());
+    }
+
     @Test
     void homeViewsOnlyApprovedPresetsAndQueryFilter() {
         assertEquals(1, catalog.homeViews("").size());

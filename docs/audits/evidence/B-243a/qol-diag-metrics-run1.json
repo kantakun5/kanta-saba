@@ -1,0 +1,59 @@
+{
+    "utc":  "2026-12-19T04:22:52.6132752Z",
+    "stage":  "qol-run1",
+    "metrics":  {
+                    "queue_depth":  0,
+                    "tx_count":  7444,
+                    "tx_p95_ms":  0.418,
+                    "tx_max_ms":  2.377,
+                    "dat_save_write_p95_ms":  7.240,
+                    "dat_save_write_max_ms":  7.240,
+                    "dat_snapshot_read_p95_ms":  7.980,
+                    "dat_snapshot_read_max_ms":  7.980,
+                    "active_loader_tickets":  0,
+                    "activating_ticketed_count":  0,
+                    "activating_pending_async_count":  0,
+                    "actual_plugin_tickets":  0,
+                    "peak_active_loader_tickets":  1,
+                    "peak_actual_plugin_tickets":  1,
+                    "creeper_new_chunk_load_count":  2043,
+                    "creeper_populate_event_count":  2043,
+                    "creeper_non_main_thread_event_count":  0,
+                    "creeper_sealed_chunk_count":  991,
+                    "db_health":  "healthy",
+                    "mending_total_ops":  1,
+                    "mending_committed_ops":  1,
+                    "mending_review_required_ops":  0,
+                    "mending_rolled_back_ops":  0,
+                    "mending_tx_count":  3,
+                    "mending_queue_depth":  0,
+                    "mending_tx_p95_ms":  0.498,
+                    "mending_tx_max_ms":  0.498,
+                    "mending_dat_save_write_p95_ms":  6.797,
+                    "mending_dat_save_write_max_ms":  6.797,
+                    "mending_dat_snapshot_read_p95_ms":  5.594,
+                    "mending_dat_snapshot_read_max_ms":  5.594,
+                    "mending_db_healthy":  true
+                },
+    "gate":  {
+                 "label":  "qol-run1",
+                 "pass":  true,
+                 "failures":  [
+
+                              ],
+                 "checks":  {
+                                "queue_depth":  0,
+                                "tx_count":  7444,
+                                "tx_p95_ms":  0.418,
+                                "tx_max_ms":  2.377,
+                                "mending_tx_count":  3,
+                                "mending_queue_depth":  0,
+                                "mending_tx_p95_ms":  0.498,
+                                "mending_tx_max_ms":  0.498,
+                                "peak_active_loader_tickets":  1,
+                                "peak_actual_plugin_tickets":  1,
+                                "actual_plugin_tickets":  0,
+                                "db_health":  "healthy"
+                            }
+             }
+}

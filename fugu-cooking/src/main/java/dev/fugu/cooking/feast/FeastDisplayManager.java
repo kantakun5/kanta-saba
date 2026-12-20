@@ -121,6 +121,8 @@ public final class FeastDisplayManager {
      * {@link #isLifecycleBlocked()}) instead of continuing with an empty set.
      */
     private boolean heldCollectionFailed;
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private BukkitTask ambientTask;
 
     public FeastDisplayManager(
@@ -2436,7 +2438,10 @@ public final class FeastDisplayManager {
                 feastsById.put(row.id(), row);
                 idByPos.put(new BlockPosKey(row.world(), row.x(), row.y(), row.z()), row.id());
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (SQLException ex) {
+            loadedSuccessfully = false;
             plugin.getLogger().log(Level.WARNING, "Failed to load placed_feasts from database", ex);
         }
 
@@ -2500,6 +2505,20 @@ public final class FeastDisplayManager {
             }
         }
         return count;
+    }
+
+    /** B-243a QoL bridge pure reads. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Feasts have no minigame session; always {@code false} (pure read). */
+    public boolean isPlayerMinigaming(UUID playerId) {
+        return false;
     }
 
     public Optional<PlacedFeastRow> findFeast(String feastId) {

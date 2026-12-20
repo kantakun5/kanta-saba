@@ -1,5 +1,6 @@
 package dev.fugu.market;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.trader.EquipmentRejectReason;
@@ -257,6 +258,7 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
     private BukkitTask heartbeatTask;
     private volatile boolean stopped;
     private volatile boolean storeLoadedSuccessfully;
+    private volatile long loadGeneration;
 
     public MarketBoardManager(
             JavaPlugin plugin,
@@ -281,6 +283,7 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
     public void start() {
         stopped = false;
         storeLoadedSuccessfully = false;
+        loadGeneration = 0L;
         renderExecutor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "fugu-market-board-render");
             t.setDaemon(true);
@@ -1604,7 +1607,7 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         runtime.lastCycleAtMs = now;
         runtime.dirty.set(true);
         scheduleRender(runtime, true);
-        player.sendActionBar(Component.text("株価ボード表示: " + label, NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguMarket", player, Component.text("株価ボード表示: " + label, NamedTextColor.GOLD));
     }
 
     // ======================== Heartbeat & Async Rendering ========================
@@ -1970,10 +1973,15 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         try {
             loaded = broker.store().listBoards();
         } catch (IOException ex) {
+            // B-243a section 1.6-4: a failed (re)load downgrades the whole store, never
+            // leaves a stale success generation behind.
+            storeLoadedSuccessfully = false;
+            loadGeneration = 0L;
             plugin.getLogger().log(Level.WARNING, "failed to load market boards from store", ex);
             return;
         }
         storeLoadedSuccessfully = true;
+        loadGeneration++;
         for (BoardRecord record : loaded) {
             World world = Bukkit.getWorld(record.world());
             if (world == null) {
@@ -1991,9 +1999,14 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         try {
             loaded = broker.store().listBoards();
         } catch (IOException ex) {
+            // B-243a section 1.6-4: a failed world reload downgrades the whole store.
+            storeLoadedSuccessfully = false;
+            loadGeneration = 0L;
             plugin.getLogger().log(Level.WARNING, "failed to load market boards for world " + world.getName(), ex);
             return;
         }
+        storeLoadedSuccessfully = true;
+        loadGeneration++;
         String worldName = world.getName();
         for (BoardRecord record : loaded) {
             if (worldName.equals(record.world()) && !boardsById.containsKey(record.id())) {
@@ -2327,12 +2340,67 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         return false;
     }
 
-    private boolean isProtectedBlock(Block b) {
-        if (b == null) {
+    /** Pure read (B-243a Wave 1b-2): whether the board store loaded successfully at least once. */
+    public boolean isStoreLoadedSuccessfully() {
+        return storeLoadedSuccessfully;
+    }
+
+    /** Pure read (B-243a Wave 1b-2): monotonic generation, incremented on each successful board load. */
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Pure read (B-243a Wave 1b-2): board space cell or backing wall cell, by coordinates. */
+    public boolean isProtectedBlock(String world, int x, int y, int z) {
+        if (world == null) {
             return false;
         }
-        PosKey key = new PosKey(b.getWorld().getName(), b.getX(), b.getY(), b.getZ());
+        PosKey key = new PosKey(world, x, y, z);
         return boardIdsByBackingPos.containsKey(key) || boardIdByAirPos.containsKey(key);
+    }
+
+    public boolean isProtectedBlock(Block b) {
+        if (b == null || b.getWorld() == null) {
+            return false;
+        }
+        return isProtectedBlock(b.getWorld().getName(), b.getX(), b.getY(), b.getZ());
+    }
+
+    /**
+     * Pure read (B-243a Wave 1b-2): whether the entity is a managed board frame, i.e. tracked in
+     * {@code boardIdByEntity} or carrying the {@code fugumarket:board_entity_id} PDC tag (orphan
+     * tagged frames included, fail-closed). Never mutates the tracking map.
+     */
+    public boolean isManagedBoardFrame(Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        if (boardIdByEntity.containsKey(entity.getUniqueId())) {
+            return true;
+        }
+        if (!(entity instanceof GlowItemFrame)) {
+            return false;
+        }
+        String taggedId =
+                entity.getPersistentDataContainer().get(keyEntityBoardId, PersistentDataType.STRING);
+        return taggedId != null && !taggedId.isBlank();
+    }
+
+    /** Pure read (B-243a Wave 1b-2): tracked managed board frame by entity id. */
+    public boolean isManagedBoardFrame(UUID entityId) {
+        return entityId != null && boardIdByEntity.containsKey(entityId);
+    }
+
+    /** Test hook (B-243a Wave 1b-2): indexes a protected cell without mounting a board. */
+    void indexProtectedCellForTest(String world, int x, int y, int z) {
+        PosKey key = new PosKey(world, x, y, z);
+        boardIdByAirPos.put(key, "test-board");
+        boardIdsByBackingPos.put(key, Set.of("test-board"));
+    }
+
+    /** Test hook (B-243a Wave 1b-2): tracks a managed frame entity id without mounting a board. */
+    void indexManagedFrameForTest(UUID entityId) {
+        boardIdByEntity.put(entityId, "test-board");
     }
 
     private static boolean boardIntersectsChunk(BoardRuntime rt, int chunkX, int chunkZ) {

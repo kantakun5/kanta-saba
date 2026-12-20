@@ -9,15 +9,25 @@ import dev.fugu.companion.client.gacha.GachaJuiceEngine.Particle;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.ParticleKind;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.Phase;
 import dev.fugu.companion.client.gacha.GachaSnapshot;
+import dev.fugu.companion.client.gacha.GachaSnapshot.BandHint;
+import dev.fugu.companion.client.gacha.GachaSnapshot.CodexEntry;
+import dev.fugu.companion.client.gacha.GachaSnapshot.HistoryEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.PullOutcome;
 import dev.fugu.companion.client.gacha.GachaSnapshot.TicketStock;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.function.ToIntFunction;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -42,6 +52,8 @@ import org.slf4j.LoggerFactory;
  * two-container stone &amp; spruce-wood design system ({@code docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md}).
  * Zero cyberpunk neon, crisp tactile Minecraft luxury, 11-rarity ticket shelf + pity dock + recessed
  * animated showcase stage + 5x2 multi-pull gallery + full {@code F9} {@code reduceMotion} compliance.
+ * B-279 adds the history/codex third tab (new servers only). Supported minimum logical size is
+ * 360x226; narrower windows (e.g. 320px) are unsupported by design.
  */
 public final class FuguGachaScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
@@ -73,7 +85,8 @@ public final class FuguGachaScreen extends Screen {
     private long lastFrameNanos;
     private float idlePulseSec;
     private boolean serverClosed;
-    private String demoNoticeOverride = "";
+    private String localNoticeOverride = "";
+    private long localNoticeExpiresAtMs;
     private boolean closeNotified;
     private boolean renderWarned;
 
@@ -87,11 +100,496 @@ public final class FuguGachaScreen extends Screen {
     private Button skipBtn;
     private Button closeBtn;
 
-    // Widgets — Right tab row (B-248, only when the server presents drop pities)
+    // Widgets — Right tab row (B-248 two tabs; B-279 adds the history/codex third tab)
     private Button gachaTabBtn;
     private Button dropPityTabBtn;
-    private boolean dropPityTabSelected;
+    private Button historyTabBtn;
     private boolean screenOpenBootstrapDone;
+
+    /** Right-panel stage tabs (B-279: replaces the B-248 drop-pity boolean). */
+    private enum StageTab {
+        GACHA,
+        DROP_PITY,
+        HISTORY_CODEX
+    }
+
+    private StageTab activeTab = StageTab.GACHA;
+    /** Within the history/codex tab: false = history page, true = codex page. */
+    private boolean codexPageSelected;
+    private int historyPage;
+    private int codexPage;
+
+    // B-279 B-1 (GUX03) / Fix-5: optimistic rarity selection awaiting the causally matching
+    // server echo (selectionEchoRequestId + rarity + connectionEpoch + screenGen; 2s timeout
+    // reverts to the last confirmed snapshot selection).
+    private String pendingRaritySelection;
+    private String pendingRarityRequestId;
+    private long pendingRarityEpoch;
+    private long pendingRarityScreenGen;
+    private long pendingRaritySinceMs;
+
+    private void clearPendingRaritySelection() {
+        pendingRaritySelection = null;
+        pendingRarityRequestId = null;
+        pendingRarityEpoch = 0L;
+        pendingRarityScreenGen = 0L;
+        pendingRaritySinceMs = 0L;
+    }
+
+    /**
+     * Pure B-1 / C-01 / C-06 decisions extracted from this screen (B-279 C-03) so they can be
+     * unit-tested without initializing the Minecraft {@code Screen} subclass. Only plain
+     * strings, longs and companion-client snapshot records are used here; the screen keeps
+     * owning the pending-field mutations and calls these functions for the judgments.
+     */
+    static final class PureRules {
+        static final long PENDING_RARITY_TIMEOUT_MS = 2_000L;
+
+        /**
+         * Fix-5: one-line reference-display note appended to history/codex hover tooltips
+         * only (no new on-screen text row): history/codex are reference views, not the
+         * authority for entitlement.
+         */
+        static final String REFERENCE_DISPLAY_NOTE_JA = "※参照表示（受領権の判断は権威台帳）";
+
+        private PureRules() {}
+
+        /**
+         * B-1: the server echo releases the pending selection only on an exact
+         * (case-insensitive) rarity match.
+         */
+        static boolean echoMatches(String pendingRarity, String snapshotSelectedRarity) {
+            return pendingRarity != null
+                    && !pendingRarity.isEmpty()
+                    && snapshotSelectedRarity != null
+                    && pendingRarity.equalsIgnoreCase(snapshotSelectedRarity);
+        }
+
+        /**
+         * B-1: pending expires strictly after {@link #PENDING_RARITY_TIMEOUT_MS} (old-server
+         * compat).
+         */
+        static boolean pendingExpired(long pendingSinceMs, long nowMs) {
+            return nowMs - pendingSinceMs > PENDING_RARITY_TIMEOUT_MS;
+        }
+
+        /**
+         * Fix-5 B-1: only the causally matching server echo releases a pending selection —
+         * the echoed request id must equal the pending request id (both non-empty), the
+         * echoed rarity must match the pending rarity case-insensitively, and the snapshot's
+         * connection epoch / screen generation must be the ones the press was sent under. A
+         * rarity-only match (e.g. from an old server that never echoes, or a stale snapshot
+         * from another connection/generation) never confirms.
+         */
+        static boolean selectionEchoConfirmed(
+                String pendingRequestId,
+                String pendingRarity,
+                long pendingEpoch,
+                long pendingScreenGen,
+                String snapshotSelectedRarity,
+                String snapshotSelectionEchoRequestId,
+                long snapshotConnectionEpoch,
+                long snapshotScreenGen) {
+            return pendingRequestId != null
+                    && !pendingRequestId.isEmpty()
+                    && pendingRequestId.equals(snapshotSelectionEchoRequestId)
+                    && echoMatches(pendingRarity, snapshotSelectedRarity)
+                    && pendingEpoch == snapshotConnectionEpoch
+                    && pendingScreenGen == snapshotScreenGen;
+        }
+
+        /**
+         * Fix-5 B-1: snapshot form of {@link #selectionEchoConfirmed(String, String, long, long,
+         * String, String, long, long)}.
+         */
+        static boolean selectionEchoConfirmed(
+                String pendingRequestId,
+                String pendingRarity,
+                long pendingEpoch,
+                long pendingScreenGen,
+                GachaSnapshot snapshot) {
+            if (snapshot == null) {
+                return false;
+            }
+            return selectionEchoConfirmed(
+                    pendingRequestId,
+                    pendingRarity,
+                    pendingEpoch,
+                    pendingScreenGen,
+                    snapshot.selectedRarity(),
+                    snapshot.selectionEchoRequestId(),
+                    snapshot.connectionEpoch(),
+                    snapshot.screenGen());
+        }
+
+        /**
+         * Fix-5 B-1: the pending press was sent under a different connection epoch or screen
+         * generation than {@code snapshot} — the pending selection is stale and must be
+         * discarded in favor of the snapshot's confirmed selection.
+         */
+        static boolean pendingGenerationMismatch(
+                long pendingEpoch, long pendingScreenGen, long snapshotEpoch, long snapshotGen) {
+            return pendingEpoch != snapshotEpoch || pendingScreenGen != snapshotGen;
+        }
+
+        /**
+         * Fix-5 B-7 (EC87): the server-confirmed coin price is known only on a real snapshot
+         * ({@code seq > 0}; {@code EMPTY} has seq 0) carrying a non-negative {@code
+         * pullCostMinor} and scale. Unknown price holds the paid coin operation — there is
+         * no fixed fallback price.
+         */
+        static boolean coinPriceKnown(GachaSnapshot snap) {
+            return snap != null
+                    && snap.seq() > 0L
+                    && snap.pullCostMinor() >= 0L
+                    && snap.scale() >= 0;
+        }
+
+        /**
+         * B-1: the optimistic rarity wins while pending; otherwise the snapshot rarity, else
+         * COMMON.
+         */
+        static String activeRarity(
+                String pendingRarity, boolean pendingActive, String snapshotSelectedRarity) {
+            if (pendingActive && pendingRarity != null && !pendingRarity.isEmpty()) {
+                return pendingRarity;
+            }
+            if (snapshotSelectedRarity != null && !snapshotSelectedRarity.isEmpty()) {
+                return snapshotSelectedRarity;
+            }
+            return "COMMON";
+        }
+
+        /** B-1: a failed SELECT_RARITY send clears the pending selection immediately. */
+        static boolean shouldClearPendingAfterSend(boolean sendOk) {
+            return !sendOk;
+        }
+
+        /**
+         * C-06: held count of exactly {@code rarity} (case-insensitive) in {@code tickets};
+         * {@code 0} when absent — never another rarity's count (no first-ticket fallback).
+         */
+        static int ticketCountFor(List<TicketStock> tickets, String rarity) {
+            if (tickets == null || rarity == null || rarity.isEmpty()) {
+                return 0;
+            }
+            for (TicketStock ticket : tickets) {
+                if (ticket != null && ticket.rarity().equalsIgnoreCase(rarity)) {
+                    return Math.max(0, ticket.count());
+                }
+            }
+            return 0;
+        }
+
+        /**
+         * C-01: collected-unique total on the server definition — rarity rows contribute their
+         * server-side {@code ownedCount} (distinct over the retained history of at most 300
+         * pulls, trusted as sent) and each won gokujo prize row contributes one. Gokujo prize
+         * rows carry {@code ownedCount=0} on the wire, so they are never counted twice. The
+         * GOKUJO rarity row (no prize id) is excluded from the {@code ownedCount} sum: since
+         * B-07 its {@code ownedCount} is the {@code gokujo_hit=1} distinct (1 once any gokujo
+         * prize was won), which duplicates the prize rows' {@code won} contributions below.
+         * GOKUJO collection is therefore counted only via won prize rows.
+         */
+        static int codexCollectedTotal(List<CodexEntry> codex) {
+            if (codex == null) {
+                return 0;
+            }
+            int total = 0;
+            for (CodexEntry entry : codex) {
+                if (entry == null) {
+                    continue;
+                }
+                boolean gokujoPrizeRow =
+                        entry.gokujoPrizeId() != null && !entry.gokujoPrizeId().isEmpty();
+                boolean gokujoRarityRow =
+                        !gokujoPrizeRow && "GOKUJO".equalsIgnoreCase(entry.rarity());
+                total +=
+                        gokujoPrizeRow
+                                ? (entry.won() ? 1 : 0)
+                                : gokujoRarityRow ? 0 : Math.max(0, entry.ownedCount());
+            }
+            return total;
+        }
+
+        // ---- B-279 Visual QA Fix-4: history/codex row text fitting (pure, font-width injected) ----
+        // The screen injects font.width as the measurer so these decisions stay unit-testable
+        // without initializing Minecraft. Guarantees: the source badge and the right-edge date
+        // are separate fixed columns (never truncated here); only the center segment shrinks,
+        // and inside it the enchant suffix (name + Lv.) is preserved ahead of the item name.
+
+        /** One-line source badge compressing the history source to 1-2 chars (tooltip keeps the full word). */
+        static String sourceBadgeJa(String source) {
+            if (source == null || source.isBlank()) {
+                return "?";
+            }
+            return switch (source.trim().toUpperCase(Locale.ROOT)) {
+                case "COIN" -> "金";
+                case "TICKET" -> "チケ";
+                case "MULTI" -> "連";
+                case "FREE" -> "無";
+                case "REROLL" -> "再";
+                case "GOKUJO" -> "極";
+                default -> "?";
+            };
+        }
+
+        /** Shortened enchant name for the history center column (full name stays in the tooltip). */
+        static String enchantShortLabelJa(String enchantNameJa) {
+            if (enchantNameJa == null || enchantNameJa.isBlank()) {
+                return "";
+            }
+            String name = enchantNameJa.trim();
+            return switch (name) {
+                case "ダメージ増加" -> "ダメ増";
+                case "射撃ダメージ増加" -> "射撃";
+                case "ダメージ軽減" -> "軽減";
+                case "効率強化" -> "効率";
+                case "耐久力" -> "耐久";
+                default -> {
+                    String s = name.replace(" ", "").replace("　", "");
+                    s = s.replace("ダメージ増加", "ダメ増").replace("ダメージ", "ダメ");
+                    if (s.endsWith("強化") && s.length() > 2) {
+                        s = s.substring(0, s.length() - 2);
+                    }
+                    if (s.length() > 4) {
+                        s = s.substring(0, 4);
+                    }
+                    yield s;
+                }
+            };
+        }
+
+        /** History center segment: rarity short + item name + shortened enchant suffix, fitted to {@code maxWidth}. */
+        static String historyCenterText(
+                HistoryEntry entry, int maxWidth, ToIntFunction<String> widthMeasurer) {
+            if (entry == null) {
+                return "";
+            }
+            String name =
+                    !entry.gokujoPrizeName().isEmpty() ? entry.gokujoPrizeName() : entry.itemNameJa();
+            String suffix =
+                    entry.enchantLevel() > 0 && !entry.enchantNameJa().isEmpty()
+                            ? " " + enchantShortLabelJa(entry.enchantNameJa()) + "Lv." + entry.enchantLevel()
+                            : "";
+            String rarityShort = GachaSnapshot.rarityShortLabelJa(entry.rarity(), entry.rarity());
+            return fitHistoryCenterText(rarityShort, name, suffix, maxWidth, widthMeasurer);
+        }
+
+        /**
+         * Fits {@code rarityShort itemName enchantSuffix} into {@code maxWidth}: prefer the full
+         * text, then drop the rarity prefix (item + enchant intact), then middle-truncate only
+         * the item name (keeping the enchant suffix visible). The ellipsis produced here is
+         * always medial, never trailing.
+         */
+        static String fitHistoryCenterText(
+                String rarityShort,
+                String itemName,
+                String enchantSuffix,
+                int maxWidth,
+                ToIntFunction<String> widthMeasurer) {
+            if (maxWidth <= 0) {
+                return "";
+            }
+            String name = itemName == null ? "" : itemName;
+            String suffix = enchantSuffix == null ? "" : enchantSuffix;
+            String rarityPrefix =
+                    rarityShort == null || rarityShort.isEmpty() ? "" : rarityShort + " ";
+            String withRarity = rarityPrefix + name + suffix;
+            if (widthMeasurer.applyAsInt(withRarity) <= maxWidth) {
+                return withRarity;
+            }
+            String withoutRarity = name + suffix;
+            if (widthMeasurer.applyAsInt(withoutRarity) <= maxWidth) {
+                return withoutRarity;
+            }
+            int nameBudget =
+                    maxWidth
+                            - widthMeasurer.applyAsInt(suffix)
+                            - widthMeasurer.applyAsInt("…");
+            if (nameBudget > 0) {
+                String truncated = middleTruncateToWidth(name, nameBudget, widthMeasurer);
+                if (!truncated.isEmpty()) {
+                    return truncated + suffix;
+                }
+            }
+            return endTruncateToWidth(withoutRarity, maxWidth, widthMeasurer);
+        }
+
+        /** Middle-truncates {@code text} to {@code maxWidth} (head kept at a 2:1 head:tail ratio). */
+        static String middleTruncateToWidth(
+                String text, int maxWidth, ToIntFunction<String> widthMeasurer) {
+            if (text == null || text.isEmpty() || maxWidth <= 0) {
+                return "";
+            }
+            if (widthMeasurer.applyAsInt(text) <= maxWidth) {
+                return text;
+            }
+            for (int kept = text.length() - 1; kept >= 1; kept--) {
+                int headLen = Math.min(kept, Math.max(1, (kept * 2 + 2) / 3));
+                int tailLen = kept - headLen;
+                String candidate =
+                        text.substring(0, headLen)
+                                + "…"
+                                + (tailLen > 0 ? text.substring(text.length() - tailLen) : "");
+                if (widthMeasurer.applyAsInt(candidate) <= maxWidth) {
+                    return candidate;
+                }
+            }
+            return "";
+        }
+
+        /** End-truncates {@code text} to {@code maxWidth} with a trailing ellipsis (last resort only). */
+        static String endTruncateToWidth(
+                String text, int maxWidth, ToIntFunction<String> widthMeasurer) {
+            if (text == null || text.isEmpty() || maxWidth <= 0) {
+                return "";
+            }
+            if (widthMeasurer.applyAsInt(text) <= maxWidth) {
+                return text;
+            }
+            int ellipsisW = widthMeasurer.applyAsInt("…");
+            if (ellipsisW > maxWidth) {
+                return "";
+            }
+            for (int keep = text.length() - 1; keep >= 0; keep--) {
+                String candidate = text.substring(0, keep) + "…";
+                if (widthMeasurer.applyAsInt(candidate) <= maxWidth) {
+                    return candidate;
+                }
+            }
+            return "…";
+        }
+
+        /** Fixed-width history date column text ({@code MM/dd HH:mm}, system zone). */
+        static String historyDateText(long createdMs) {
+            return historyDateText(createdMs, ZoneId.systemDefault());
+        }
+
+        /** Fixed-width history date column text ({@code MM/dd HH:mm}). */
+        static String historyDateText(long createdMs, ZoneId zone) {
+            return DateTimeFormatter.ofPattern("MM/dd HH:mm")
+                    .withZone(zone == null ? ZoneId.systemDefault() : zone)
+                    .format(Instant.ofEpochMilli(createdMs));
+        }
+
+        /** Level range with the {@code Lv.} prefix, e.g. {@code Lv.200-420} (single value when collapsed). */
+        static String codexBandRangeJa(int min, int max) {
+            return max <= min ? "Lv." + min : "Lv." + min + "-" + max;
+        }
+
+        /** Bare level range without the {@code Lv.} prefix, e.g. {@code 421-700}. */
+        static String codexBandRangeBare(int min, int max) {
+            return max <= min ? "" + min : min + "-" + max;
+        }
+
+        /** Three codex rarity-row label variants from most faithful to most compact. */
+        record CodexLeftVariants(String full, String compact, String bare) {}
+
+        /**
+         * Codex rarity-row labels: full example form ({@code 主 Lv.… / 上 Lv.…}), compact form
+         * keeping {@code Lv.} on the main band only ({@code 主Lv.…/上…}), and the bare form
+         * ({@code 主…/上…}). Picking per-row by measured width keeps every numeric band readable
+         * at 360px while preferring the faithful form wherever it fits. GOKUJO (no bands) uses
+         * one fixed label for all variants.
+         */
+        static CodexLeftVariants codexRarityLeftVariants(CodexEntry entry) {
+            String shortLabel = GachaSnapshot.rarityShortLabelJa(entry.rarity(), entry.labelJa());
+            if (entry.mainMax() <= 0 && entry.upsideMax() <= 0) {
+                String fixed = shortLabel + "（実物景品抽選）";
+                return new CodexLeftVariants(fixed, fixed, fixed);
+            }
+            String mainLv = codexBandRangeJa(entry.mainMin(), entry.mainMax());
+            String upsideLv = codexBandRangeJa(entry.upsideMin(), entry.upsideMax());
+            String mainBare = codexBandRangeBare(entry.mainMin(), entry.mainMax());
+            String upsideBare = codexBandRangeBare(entry.upsideMin(), entry.upsideMax());
+            return new CodexLeftVariants(
+                    shortLabel + " 主 " + mainLv + " / 上 " + upsideLv,
+                    shortLabel + " 主" + mainLv + "/上" + upsideBare,
+                    shortLabel + " 主" + mainBare + "/上" + upsideBare);
+        }
+
+        /** Picks the widest codex variant fitting {@code maxWidth} (bare variant is the floor). */
+        static String pickCodexLeftLabel(
+                String full, String compact, String bare, int maxWidth,
+                ToIntFunction<String> widthMeasurer) {
+            if (maxWidth <= 0) {
+                return "";
+            }
+            if (full != null && widthMeasurer.applyAsInt(full) <= maxWidth) {
+                return full;
+            }
+            if (compact != null && widthMeasurer.applyAsInt(compact) <= maxWidth) {
+                return compact;
+            }
+            return bare == null ? "" : bare;
+        }
+
+        /** Compressed codex right column for rarity rows (e.g. {@code 12回}). */
+        static String codexOwnedRightLabel(int ownedCount) {
+            return Math.max(0, ownedCount) + "回";
+        }
+
+        /** Collected-unique label: item name plus the shortened enchant in parentheses. */
+        static String collectedPrizeLabel(String itemNameJa, String enchantNameJa) {
+            String name = itemNameJa == null ? "" : itemNameJa;
+            String shortEnchant = enchantShortLabelJa(enchantNameJa);
+            return shortEnchant.isEmpty() ? name : name + "（" + shortEnchant + "）";
+        }
+
+        /**
+         * Rarity ribbon color for codex rows (ARGB token values mirroring the ticket-shelf
+         * colors in {@code effectiveTickets}; the screen brightens them for the dark stage).
+         */
+        static int rarityColorArgb(String rarity) {
+            if (rarity == null || rarity.isBlank()) {
+                return 0xFFB8C0CC;
+            }
+            return switch (rarity.trim().toUpperCase(Locale.ROOT)) {
+                case "DIRT" -> 0xFF8B7355;
+                case "POTETO" -> 0xFFE8C84A;
+                case "COMMON" -> 0xFFB8C0CC;
+                case "UNCOMMON" -> 0xFF55FF55;
+                case "RARE" -> 0xFF55FFFF;
+                case "EPIC" -> 0xFFE066FF;
+                case "ULTIMATE" -> 0xFFAA44FF;
+                case "LEGENDARY" -> 0xFFFFAA00;
+                case "GODLIKE" -> 0xFF00D4D4;
+                case "MORIMORI" -> 0xFF32CD32;
+                case "GOKUJO" -> 0xFFFF4455;
+                default -> 0xFFB8C0CC;
+            };
+        }
+
+        /**
+         * Multi-reveal header fitted to {@code maxWidth} without a trailing ellipsis: prefer the
+         * decorated form, then drop the leading/trailing {@code ✦} decorations (keeping the
+         * 昇格 marker), then the compact form. The tier name is always retained.
+         */
+        static String multiHeaderText(
+                int gridCount, String topTier, boolean fakeoutUpgrade, int maxWidth,
+                ToIntFunction<String> widthMeasurer) {
+            String tier =
+                    topTier == null || topTier.isBlank() ? "COMMON" : topTier.trim();
+            String suffix = fakeoutUpgrade ? "昇格!" : "";
+            String full =
+                    "✦ まとめ開封 ×" + gridCount + "連 — 最高 [" + tier + "]"
+                            + (fakeoutUpgrade ? " ✦昇格!" : "");
+            String stripped =
+                    "まとめ開封 ×" + gridCount + "連 — 最高 [" + tier + "]"
+                            + (suffix.isEmpty() ? "" : " " + suffix);
+            String compact =
+                    "まとめ開封×" + gridCount + "連 最高" + tier
+                            + (suffix.isEmpty() ? "" : " " + suffix);
+            if (maxWidth > 0 && widthMeasurer.applyAsInt(full) <= maxWidth) {
+                return full;
+            }
+            if (maxWidth > 0 && widthMeasurer.applyAsInt(stripped) <= maxWidth) {
+                return stripped;
+            }
+            return compact;
+        }
+    }
 
     // Widgets — Right action deck & conditional reroll row
     private Button coinPullBtn;
@@ -144,25 +642,57 @@ public final class FuguGachaScreen extends Screen {
         if (updated == null) {
             return;
         }
-        // Tab-row presence, the 3-vs-4 reroll split, and the confirm-vs-pulls primary mode are
-        // structural: rebuild widgets when the freshly accepted snapshot flips any of them (e.g.
-        // first new-server snapshot after EMPTY, or a Companion session appearing/clearing). The
-        // primary row is instantiated in exactly one mode at a time (see init()), so flipping the
-        // mode must rebuild rather than merely toggling visibility of overlapping widgets.
+        // Tab-row presence (2-vs-3 tabs), the 3-vs-4 reroll split, and the confirm-vs-pulls
+        // primary mode are structural: rebuild widgets when the freshly accepted snapshot
+        // flips any of them (e.g. first new-server snapshot after EMPTY, a Companion session
+        // appearing/clearing, or history becoming present/absent). The primary row is
+        // instantiated in exactly one mode at a time (see init()), so flipping the mode must
+        // rebuild rather than merely toggling visibility of overlapping widgets.
         boolean prevTabPresent = layout != null && layout.tabPresent();
+        boolean prevHistPresent = snapshot != null && snapshot.historyPresent();
         boolean prevFourReroll = layout != null && rerollFourButtonsShown();
         boolean prevConfirmMode = hasActiveCompanionSession(this.snapshot);
         this.snapshot = updated;
-        if (!updated.dropPitiesPresent()) {
-            dropPityTabSelected = false;
+        // B-279 B-1 (GUX03) / Fix-5: only the causally matching echo (request id + rarity +
+        // connection epoch + screen generation) releases the pending selection. A snapshot
+        // from another connection/generation discards the pending press and falls back to
+        // the snapshot's confirmed selection; a rarity-only match (old server, which never
+        // echoes) keeps the pending lock until the 2s timeout revert.
+        boolean pendingDiscardedByGeneration = false;
+        if (pendingRaritySelection != null && !pendingRaritySelection.isEmpty()) {
+            if (PureRules.selectionEchoConfirmed(
+                    pendingRarityRequestId,
+                    pendingRaritySelection,
+                    pendingRarityEpoch,
+                    pendingRarityScreenGen,
+                    updated)) {
+                clearPendingRaritySelection();
+            } else if (PureRules.pendingGenerationMismatch(
+                    pendingRarityEpoch,
+                    pendingRarityScreenGen,
+                    updated.connectionEpoch(),
+                    updated.screenGen())) {
+                clearPendingRaritySelection();
+                pendingDiscardedByGeneration = true;
+            }
         }
-        this.demoNoticeOverride = "";
+        if (!updated.dropPitiesPresent() && activeTab == StageTab.DROP_PITY) {
+            activeTab = StageTab.GACHA;
+        }
+        if (!updated.historyPresent() && activeTab == StageTab.HISTORY_CODEX) {
+            activeTab = StageTab.GACHA;
+        }
+        this.localNoticeOverride = "";
+        if (pendingDiscardedByGeneration) {
+            showLocalNotice("選択の確認が取れませんでした — 直前の選択に戻します");
+        }
         boolean triggered = juice.triggerEvent(updated, FovClientSettings.reduceMotion());
         if (triggered) {
             playUiSound("minecraft:ui.button.click", 0.55f, 1.30f);
         }
         if (layout != null
                 && (updated.dropPitiesPresent() != prevTabPresent
+                        || updated.historyPresent() != prevHistPresent
                         || rerollFourButtonsShown() != prevFourReroll
                         || hasActiveCompanionSession(updated) != prevConfirmMode)) {
             rebuildWidgets();
@@ -215,8 +745,9 @@ public final class FuguGachaScreen extends Screen {
                                 utilBtnH,
                                 Component.literal("購入×1"),
                                 b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.45f, 1.25f);
-                                    GachaNetworking.buyTicket(1);
+                                    dispatchPaidAction(
+                                            () -> GachaNetworking.buyTicket(1),
+                                            "minecraft:ui.button.click", 0.45f, 1.25f);
                                 }));
         buy5Btn =
                 addRenderableWidget(
@@ -231,8 +762,9 @@ public final class FuguGachaScreen extends Screen {
                                     if (batch <= 0) {
                                         return;
                                     }
-                                    playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
-                                    GachaNetworking.buyTicket(batch);
+                                    dispatchPaidAction(
+                                            () -> GachaNetworking.buyTicket(batch),
+                                            "minecraft:ui.button.click", 0.45f, 1.35f);
                                 }));
         claimBtn =
                 addRenderableWidget(
@@ -243,8 +775,9 @@ public final class FuguGachaScreen extends Screen {
                                 utilBtnH,
                                 Component.literal("未受取"),
                                 b -> {
-                                    playUiSound("minecraft:entity.experience_orb.pickup", 0.55f, 1.30f);
-                                    GachaNetworking.claim();
+                                    dispatchPaidAction(
+                                            GachaNetworking::claim,
+                                            "minecraft:entity.experience_orb.pickup", 0.55f, 1.30f);
                                 }));
         resumeBtn =
                 addRenderableWidget(
@@ -255,8 +788,9 @@ public final class FuguGachaScreen extends Screen {
                                 utilBtnH,
                                 Component.literal("再開"),
                                 b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.50f, 1.15f);
-                                    GachaNetworking.resume();
+                                    dispatchPaidAction(
+                                            GachaNetworking::resume,
+                                            "minecraft:ui.button.click", 0.50f, 1.15f);
                                 }));
 
         // Right wood header controls (スキップ + F9 badge + × close)
@@ -295,12 +829,18 @@ public final class FuguGachaScreen extends Screen {
                                 .bounds(closeX, ctrlY, closeW, ctrlH)
                                 .build());
 
-        // B-248 tab row (only for new servers presenting drop pities)
+        // B-248/B-279 tab row: two tabs on old servers (drop pities only); the third
+        // history/codex tab appears only when the B-279 tail presents history. tabRects(2) is
+        // byte-identical to the legacy gachaTabRect()/dropPityTabRect() (Wave 0 contract), so
+        // the old-server geometry and behavior are preserved exactly.
         gachaTabBtn = null;
         dropPityTabBtn = null;
+        historyTabBtn = null;
         if (layout != null && layout.tabPresent()) {
-            Rect gachaTab = layout.gachaTabRect();
-            Rect dropTab = layout.dropPityTabRect();
+            boolean histPresent = snapshot != null && snapshot.historyPresent();
+            List<Rect> tabs = layout.tabRects(histPresent ? 3 : 2);
+            Rect gachaTab = tabs.get(0);
+            Rect dropTab = tabs.get(1);
             gachaTabBtn =
                     addRenderableWidget(
                             new McLightDisabledButton(
@@ -310,7 +850,7 @@ public final class FuguGachaScreen extends Screen {
                                     gachaTab.h(),
                                     Component.literal("ガチャ"),
                                     b -> {
-                                        dropPityTabSelected = false;
+                                        activeTab = StageTab.GACHA;
                                         playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
                                         syncWidgets();
                                     }));
@@ -323,12 +863,24 @@ public final class FuguGachaScreen extends Screen {
                                     dropTab.h(),
                                     Component.literal("入手天井"),
                                     b -> {
-                                        dropPityTabSelected = true;
-                                        demoNoticeOverride = "";
+                                        activeTab = StageTab.DROP_PITY;
+                                        localNoticeOverride = "";
                                         juice.clearToIdle();
                                         playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
                                         syncWidgets();
                                     }));
+            if (histPresent) {
+                Rect historyTab = tabs.get(2);
+                historyTabBtn =
+                        addRenderableWidget(
+                                new McLightDisabledButton(
+                                        historyTab.x(),
+                                        historyTab.y(),
+                                        historyTab.w(),
+                                        historyTab.h(),
+                                        Component.literal("履歴・図鑑"),
+                                        b -> selectHistoryCodexTab(codexPageSelected)));
+            }
         }
 
         // Right action deck & conditional reroll row — rects come from the B-248 catalog in
@@ -359,8 +911,9 @@ public final class FuguGachaScreen extends Screen {
                                     confirmRect.h(),
                                     Component.literal("この結果で確定"),
                                     b -> {
-                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.20f);
-                                        GachaNetworking.confirmSession();
+                                        dispatchPaidAction(
+                                                GachaNetworking::confirmSession,
+                                                "minecraft:ui.button.click", 0.55f, 1.20f);
                                     }));
         } else {
             confirmSessionBtn = null;
@@ -373,8 +926,9 @@ public final class FuguGachaScreen extends Screen {
                                     primaryRects.get(0).h(),
                                     Component.literal("コイン1回"),
                                     b -> {
-                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.15f);
-                                        GachaNetworking.pullCoin();
+                                        dispatchPaidAction(
+                                                GachaNetworking::pullCoin,
+                                                "minecraft:ui.button.click", 0.55f, 1.15f);
                                     }));
             ticketPullBtn =
                     addRenderableWidget(
@@ -385,8 +939,9 @@ public final class FuguGachaScreen extends Screen {
                                     primaryRects.get(1).h(),
                                     Component.literal("チケ1回"),
                                     b -> {
-                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.25f);
-                                        GachaNetworking.openTicket(activeSelectedRarity());
+                                        dispatchPaidAction(
+                                                () -> GachaNetworking.openTicket(activeSelectedRarity()),
+                                                "minecraft:ui.button.click", 0.55f, 1.25f);
                                     }));
             multiPullBtn =
                     addRenderableWidget(
@@ -397,9 +952,20 @@ public final class FuguGachaScreen extends Screen {
                                     primaryRects.get(2).h(),
                                     Component.literal("まとめて10連"),
                                     b -> {
-                                        playUiSound("minecraft:entity.experience_orb.pickup", 0.65f, 1.35f);
-                                        int count = Math.min(GachaSnapshot.MAX_BATCH_COUNT, Math.max(1, snapshot.selectedTicketCount()));
-                                        GachaNetworking.openMulti(activeSelectedRarity(), count);
+                                        // C-06: count tickets of the pending-aware active rarity,
+                                        // not snapshot.selectedRarity (B-1 optimistic selection).
+                                        String rarity = activeSelectedRarity();
+                                        int held =
+                                                PureRules.ticketCountFor(
+                                                        snapshot == null ? null : snapshot.tickets(),
+                                                        rarity);
+                                        int count =
+                                                Math.min(
+                                                        GachaSnapshot.MAX_BATCH_COUNT,
+                                                        Math.max(1, held));
+                                        dispatchPaidAction(
+                                                () -> GachaNetworking.openMulti(rarity, count),
+                                                "minecraft:entity.experience_orb.pickup", 0.65f, 1.35f);
                                     }));
         }
 
@@ -412,8 +978,9 @@ public final class FuguGachaScreen extends Screen {
                                 rerollRects.get(0).h(),
                                 Component.literal("品目再抽選"),
                                 b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.50f, 1.20f);
-                                    GachaNetworking.reroll("ITEM");
+                                    dispatchPaidAction(
+                                            () -> GachaNetworking.reroll("ITEM"),
+                                            "minecraft:ui.button.click", 0.50f, 1.20f);
                                 }));
         rerollEnchantBtn =
                 addRenderableWidget(
@@ -424,8 +991,9 @@ public final class FuguGachaScreen extends Screen {
                                 rerollRects.get(1).h(),
                                 Component.literal("エンチャ"),
                                 b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.50f, 1.25f);
-                                    GachaNetworking.reroll("ENCHANT");
+                                    dispatchPaidAction(
+                                            () -> GachaNetworking.reroll("ENCHANT"),
+                                            "minecraft:ui.button.click", 0.50f, 1.25f);
                                 }));
         rerollLevelBtn =
                 addRenderableWidget(
@@ -436,8 +1004,9 @@ public final class FuguGachaScreen extends Screen {
                                 rerollRects.get(2).h(),
                                 Component.literal("Lv再抽選"),
                                 b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.50f, 1.30f);
-                                    GachaNetworking.reroll("LEVEL");
+                                    dispatchPaidAction(
+                                            () -> GachaNetworking.reroll("LEVEL"),
+                                            "minecraft:ui.button.click", 0.50f, 1.30f);
                                 }));
         if (rerollRects.size() > 3) {
             Rect fullRect = rerollRects.get(3);
@@ -450,8 +1019,9 @@ public final class FuguGachaScreen extends Screen {
                                     fullRect.h(),
                                     Component.literal("全部再抽選"),
                                     b -> {
-                                        playUiSound("minecraft:ui.button.click", 0.50f, 1.35f);
-                                        GachaNetworking.reroll("FULL");
+                                        dispatchPaidAction(
+                                                () -> GachaNetworking.reroll("FULL"),
+                                                "minecraft:ui.button.click", 0.50f, 1.35f);
                                     }));
         } else {
             rerollFullBtn = null;
@@ -461,6 +1031,10 @@ public final class FuguGachaScreen extends Screen {
     }
 
     private void computeLayout() {
+        // B-279 B-9 (GUX10): the supported minimum logical size is 360x226 (GachaLayoutMath
+        // clamps the panel to >= 360 wide / >= 226 high). Windows narrower than 360px are
+        // unsupported by design (320px-wide support is a non-goal); the panel just clamps to
+        // the 360 minimum there.
         boolean tabPresent = snapshot != null && snapshot.dropPitiesPresent();
         layout = GachaLayoutMath.compute(width, height, tabPresent);
         leftX = layout.leftX();
@@ -487,37 +1061,47 @@ public final class FuguGachaScreen extends Screen {
         boolean localBusy = clientState.hasInFlightRequest();
         boolean busy = snap.inFlight() || localBusy;
         boolean actionable = clientState.isActionable();
+        // B-279 B-1 (GUX03): while a rarity switch is pending its server echo, paid/session
+        // actions stay locked so nothing executes against the stale rarity context.
+        boolean rarityPending = raritySelectionPending();
         String selRarity = activeSelectedRarity();
-        int held = snap.selectedTicketCount();
+        // C-06: pending-aware held count for the active rarity (ticket / multi buttons).
+        int held = PureRules.ticketCountFor(snap.tickets(), selRarity);
         boolean isGokujo = "GOKUJO".equalsIgnoreCase(selRarity);
         boolean dailyFull = snap.dailyCap() > 0 && snap.dailyBought() >= snap.dailyCap();
 
         if (gachaTabBtn != null) {
             gachaTabBtn.setMessage(
-                    Component.literal(dropPityTabSelected ? "ガチャ" : "▶ガチャ"));
+                    Component.literal(activeTab == StageTab.GACHA ? "▶ガチャ" : "ガチャ"));
             gachaTabBtn.active = true;
         }
         if (dropPityTabBtn != null) {
             dropPityTabBtn.setMessage(
-                    Component.literal(dropPityTabSelected ? "▶入手天井" : "入手天井"));
+                    Component.literal(activeTab == StageTab.DROP_PITY ? "▶入手天井" : "入手天井"));
             dropPityTabBtn.active = true;
         }
+        if (historyTabBtn != null) {
+            historyTabBtn.setMessage(
+                    Component.literal(
+                            activeTab == StageTab.HISTORY_CODEX ? "▶履歴・図鑑" : "履歴・図鑑"));
+            historyTabBtn.active = true;
+        }
         if (buy1Btn != null) {
-            buy1Btn.active = actionable && !busy && !dailyFull;
+            buy1Btn.active = actionable && !busy && !rarityPending && !dailyFull;
         }
         if (buy5Btn != null) {
             int batch = buy5BatchCount(snap);
-            buy5Btn.active = actionable && !busy && batch > 0;
+            buy5Btn.active = actionable && !busy && !rarityPending && batch > 0;
             buy5Btn.setMessage(Component.literal(batch > 0 ? "購入×" + batch : "上限到達"));
         }
         if (claimBtn != null) {
-            claimBtn.active = actionable && !busy && snap.pendingCount() > 0;
+            claimBtn.active = actionable && !busy && !rarityPending && snap.pendingCount() > 0;
             claimBtn.setMessage(
                     Component.literal(
                             snap.pendingCount() > 0 ? "未受取(" + snap.pendingCount() + ")" : "未受取"));
         }
         if (resumeBtn != null) {
-            resumeBtn.active = actionable && !busy && snap.hasResumeSession();
+            resumeBtn.active = actionable && !busy && !rarityPending && snap.hasResumeSession();
         }
         if (skipBtn != null) {
             skipBtn.active = juice.isAnimating();
@@ -526,9 +1110,16 @@ public final class FuguGachaScreen extends Screen {
         boolean hasActiveSession = hasActiveCompanionSession(snap);
         boolean showPrimary = !hasActiveSession;
         if (coinPullBtn != null) {
+            // Fix-5 B-7: while the server-confirmed price is unknown the coin button stays
+            // inactive and shows 価格不明 instead of any fallback price.
+            boolean coinPriceKnown = PureRules.coinPriceKnown(snap);
             coinPullBtn.visible = showPrimary;
-            coinPullBtn.active = showPrimary && actionable && !busy;
-            String cost = GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale());
+            coinPullBtn.active =
+                    showPrimary && actionable && !busy && !rarityPending && coinPriceKnown;
+            String cost =
+                    coinPriceKnown
+                            ? GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale())
+                            : "価格不明";
             // Compact (360x226, 68px button): "コイン1回 ¥100" overflows and clips at the left edge.
             boolean compactLayout = layout != null && layout.compact();
             coinPullBtn.setMessage(
@@ -536,12 +1127,12 @@ public final class FuguGachaScreen extends Screen {
         }
         if (ticketPullBtn != null) {
             ticketPullBtn.visible = showPrimary;
-            ticketPullBtn.active = showPrimary && actionable && !busy && held > 0;
+            ticketPullBtn.active = showPrimary && actionable && !busy && !rarityPending && held > 0;
             ticketPullBtn.setMessage(Component.literal(held > 0 ? "チケ1回" : "チケなし"));
         }
         if (multiPullBtn != null) {
             multiPullBtn.visible = showPrimary;
-            multiPullBtn.active = showPrimary && actionable && !busy && !isGokujo && held >= 2;
+            multiPullBtn.active = showPrimary && actionable && !busy && !rarityPending && !isGokujo && held >= 2;
             String multiLabel =
                     isGokujo
                             ? "10連不可"
@@ -553,7 +1144,7 @@ public final class FuguGachaScreen extends Screen {
         if (confirmSessionBtn != null) {
             // Only for unconfirmed Companion sessions on new servers; never on legacy/classic.
             confirmSessionBtn.visible = hasActiveSession;
-            confirmSessionBtn.active = hasActiveSession && actionable && !busy;
+            confirmSessionBtn.active = hasActiveSession && actionable && !busy && !rarityPending;
         }
 
         // Per-button reroll presentation: -1L hides that button, 0L shows explicit 無料,
@@ -573,7 +1164,7 @@ public final class FuguGachaScreen extends Screen {
         boolean busy = snap.inFlight() || GachaClientState.get().hasInFlightRequest();
         boolean visible = canReroll && costMinor >= 0L;
         btn.visible = visible;
-        btn.active = visible && actionable && !busy;
+        btn.active = visible && actionable && !busy && !raritySelectionPending();
         if (visible) {
             String suffix =
                     costMinor == 0L
@@ -702,8 +1293,12 @@ public final class FuguGachaScreen extends Screen {
 
         // 2. Emerald balance pill
         int balH = compact ? 14 : 15;
-        McGuiChrome.drawBalancePillWithEmerald(
-                g, font, lx, y, lw, balH, GachaSnapshot.formatYen(snap.balanceMinor(), snap.scale()));
+        // B-279 B-4 (GUX06): a failed balance fetch is shown as such instead of a misleading 0.
+        String balanceText =
+                snap.balanceOk()
+                        ? GachaSnapshot.formatYen(snap.balanceMinor(), snap.scale())
+                        : "残高取得失敗";
+        McGuiChrome.drawBalancePillWithEmerald(g, font, lx, y, lw, balH, balanceText);
         y += balH + 3;
 
         // 3. 11-Rarity 2x6 compact ticket selector grid inside recessed #8B8B8B well
@@ -739,13 +1334,7 @@ public final class FuguGachaScreen extends Screen {
                                 cy,
                                 cw,
                                 rowH,
-                                () -> {
-                                    playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
-                                    if (juice.phase() == Phase.REVEAL) {
-                                        juice.clearToIdle();
-                                    }
-                                    GachaNetworking.selectRarity(targetRarity);
-                                }));
+                                () -> requestRaritySelection(targetRarity)));
                 hoverTips.add(new HoverTip(cx, cy, cw, rowH, buildTicketTooltip(t, selected)));
             } else {
                 // 12th slot: quick-jump to highest held rarity
@@ -776,13 +1365,7 @@ public final class FuguGachaScreen extends Screen {
                                     cy,
                                     cw,
                                     rowH,
-                                    () -> {
-                                        playUiSound("minecraft:ui.button.click", 0.45f, 1.45f);
-                                        if (juice.phase() == Phase.REVEAL) {
-                                            juice.clearToIdle();
-                                        }
-                                        GachaNetworking.selectRarity(highest);
-                                    }));
+                                    () -> requestRaritySelection(highest)));
                 }
                 hoverTips.add(
                         new HoverTip(
@@ -1032,17 +1615,19 @@ public final class FuguGachaScreen extends Screen {
         McGuiChrome.drawDarkCounter(g, rx, noticeY, rw, noticeH);
         String noticeMsg;
         int noticeCol;
-        if (!demoNoticeOverride.isEmpty()) {
-            noticeMsg = demoNoticeOverride;
+        if (!localNoticeOverride.isEmpty()
+                && System.currentTimeMillis() < localNoticeExpiresAtMs) {
+            noticeMsg = localNoticeOverride;
             noticeCol = McUiPalette.DARK_YELLOW;
         } else if (!snap.notice().isEmpty()) {
-            noticeMsg =
-                    font.width(snap.notice()) <= rw - 8
-                            ? snap.notice()
-                            : (!snap.outcomes().isEmpty()
-                                    ? "★ " + snap.outcomes().size() + "連 開封完了！ホバーで詳細"
-                                    : snap.notice());
+            // B-279 B-2 (GUX04): the server notice is shown verbatim (trimmed to width below);
+            // a failure notice is never replaced by a success-style "開封完了" summary just
+            // because previous outcomes are still present.
+            noticeMsg = snap.notice();
             noticeCol = McUiPalette.DARK_YELLOW;
+        } else if (raritySelectionPending()) {
+            noticeMsg = "券種を切替中… 少しお待ちください";
+            noticeCol = McUiPalette.DARK_TEXT_MUTED;
         } else {
             noticeMsg =
                     juice.isAnimating()
@@ -1083,7 +1668,19 @@ public final class FuguGachaScreen extends Screen {
 
         g.enableScissor(stageX + 1, stageY + 1, stageX + stageW - 1, stageY + stageH - 1);
         try {
-            if (dropPityTabSelected && snapshot != null && snapshot.dropPitiesPresent()) {
+            if (activeTab == StageTab.HISTORY_CODEX
+                    && snapshot != null
+                    && snapshot.historyPresent()) {
+                // Fix-4 P2-4: the stage-well floor shadow (drawn for the idle pedestal) crosses
+                // the footer pager top on this tab and reads as a stray floating dark band.
+                // Repaint exactly that rect with the stage gradient before drawing rows/footer.
+                eraseStageFloorShadow(g);
+                renderStageHistoryCodex(g, mouseX, mouseY);
+                return;
+            }
+            if (activeTab == StageTab.DROP_PITY
+                    && snapshot != null
+                    && snapshot.dropPitiesPresent()) {
                 renderStageDropPity(g);
                 return;
             }
@@ -1189,6 +1786,610 @@ public final class FuguGachaScreen extends Screen {
                 true);
     }
 
+    // ======================== B-279 History / Codex Stage (3rd tab) ========================
+
+    // C-08: page size is shared with FuguGachaLayoutTest via GachaLayoutMath.
+    private static final int HISTORY_PAGE_SIZE = GachaLayoutMath.HISTORY_CODEX_PAGE_SIZE;
+    private static final DateTimeFormatter HISTORY_DATETIME_FMT =
+            DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm").withZone(ZoneId.systemDefault());
+
+    /** One collected-unique prize aggregated from the newest-30 history window. */
+    private record CollectedPrize(String label, String rarity, int count) {}
+
+    /**
+     * One codex display row: left label variants (full / compact / bare, picked per measured
+     * width at render) + right-aligned value + left rarity ribbon color + hover tooltip lines.
+     * Non-rarity rows carry the same string in all three left slots.
+     */
+    private record CodexDisplayRow(
+            String left,
+            String leftCompact,
+            String leftBare,
+            String right,
+            int rightColorArgb,
+            int ribbonArgb,
+            List<Component> tooltip) {}
+
+    private static CodexDisplayRow codexRow(
+            String left, String right, int rightColorArgb, int ribbonArgb, List<Component> tooltip) {
+        return new CodexDisplayRow(left, left, left, right, rightColorArgb, ribbonArgb, tooltip);
+    }
+
+    /**
+     * Repaints the stage-well floor-shadow rect ({@link GachaLayoutMath#stageFloorShadowRect})
+     * with the same vertical stage gradient, removing the stray dark band above the footer
+     * pager on the history/codex tab (Fix-4 P2-4). Other stages keep the pedestal shadow.
+     */
+    private void eraseStageFloorShadow(GuiGraphicsExtractor g) {
+        Rect shadow = GachaLayoutMath.stageFloorShadowRect(stageX, stageY, stageW, stageH);
+        if (shadow.w() <= 0 || shadow.h() <= 0) {
+            return;
+        }
+        int topColor = stageGradientColorAt(shadow.y());
+        int bottomColor = stageGradientColorAt(shadow.bottom() - 1);
+        g.fillGradient(shadow.x(), shadow.y(), shadow.right(), shadow.bottom(), topColor, bottomColor);
+    }
+
+    private int stageGradientColorAt(int y) {
+        float t = stageH <= 0 ? 0f : (y - stageY) / (float) stageH;
+        return blendArgb(McUiPalette.STAGE_BG_TOP, McUiPalette.STAGE_BG_BOTTOM, t);
+    }
+
+    /**
+     * History/codex stage: header (title + 履歴/図鑑 toggle boxes), paged rows (10 per page),
+     * and a footer pager. This screen has no scroll implementation, so paging uses the stone
+     * small-button boxes below; geometry mirrors {@code FuguGachaLayoutTest} pager assertions.
+     */
+    private void renderStageHistoryCodex(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        GachaSnapshot snap = snapshot;
+        if (snap == null) {
+            return;
+        }
+        List<CollectedPrize> collected = collectUniquePrizes(snap.history());
+        // C-01: the title / collection total follows the server codex definition (retained
+        // history of at most 300 pulls), while the list below is only the newest-30 window.
+        int codexCollectedTotal = PureRules.codexCollectedTotal(snap.codex());
+        List<CodexDisplayRow> codexRows =
+                codexPageSelected ? buildCodexRows(snap, collected) : List.of();
+        int totalRows = codexPageSelected ? codexRows.size() : snap.history().size();
+        int pages = pageCount(totalRows, HISTORY_PAGE_SIZE);
+        if (codexPageSelected) {
+            codexPage = GachaLayoutMath.clamp(codexPage, 0, pages - 1);
+        } else {
+            historyPage = GachaLayoutMath.clamp(historyPage, 0, pages - 1);
+        }
+        int page = codexPageSelected ? codexPage : historyPage;
+        // C-08: stride / rows-top / footer-Y are shared with the layout test via GachaLayoutMath.
+        int stride = GachaLayoutMath.historyCodexStride(stageH);
+        int rowsY = GachaLayoutMath.historyCodexRowsY(stageY);
+        int footerY = GachaLayoutMath.historyCodexFooterY(stageY, stageH);
+
+        // Header: title left, 履歴/図鑑 toggle boxes right (inside the stage well).
+        int headerY = stageY + 4;
+        int toggleW = 36;
+        int toggleH = 12;
+        int codexToggleX = stageX + stageW - 6 - toggleW;
+        int historyToggleX = codexToggleX - 2 - toggleW;
+        boolean historyToggleHovered =
+                mouseX >= historyToggleX
+                        && mouseX < historyToggleX + toggleW
+                        && mouseY >= headerY
+                        && mouseY < headerY + toggleH;
+        boolean codexToggleHovered =
+                mouseX >= codexToggleX
+                        && mouseX < codexToggleX + toggleW
+                        && mouseY >= headerY
+                        && mouseY < headerY + toggleH;
+        drawStageSmallButton(
+                g, historyToggleX, headerY, toggleW, toggleH, "履歴",
+                !codexPageSelected, true, historyToggleHovered);
+        drawStageSmallButton(
+                g, codexToggleX, headerY, toggleW, toggleH, "図鑑",
+                codexPageSelected, true, codexToggleHovered);
+        clickBoxes.add(
+                new ClickBox(
+                        historyToggleX,
+                        headerY,
+                        toggleW,
+                        toggleH,
+                        () -> {
+                            if (codexPageSelected) {
+                                codexPageSelected = false;
+                                playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
+                            }
+                        }));
+        clickBoxes.add(
+                new ClickBox(
+                        codexToggleX,
+                        headerY,
+                        toggleW,
+                        toggleH,
+                        () -> {
+                            if (!codexPageSelected) {
+                                codexPageSelected = true;
+                                playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
+                            }
+                        }));
+        String title =
+                codexPageSelected
+                        ? "景品図鑑（収集 " + codexCollectedTotal + "種）"
+                        : "抽選履歴（直近 " + snap.history().size() + "件）";
+        int titleMaxW = Math.max(16, historyToggleX - (stageX + 6) - 6);
+        g.text(
+                font,
+                trim(title, titleMaxW),
+                stageX + 6,
+                headerY + 2,
+                McUiPalette.DARK_GOLD,
+                true);
+
+        if (codexPageSelected) {
+            renderCodexPage(g, codexRows, page, rowsY, stride);
+        } else {
+            renderHistoryPage(g, snap, page, rowsY, stride);
+        }
+
+        // Footer pager: prev / 「N / M頁」 / next (button paging; this screen has no scroll).
+        int pagerW = 42;
+        int pagerH = GachaLayoutMath.HISTORY_CODEX_FOOTER_H;
+        int prevX = stageX + 6;
+        int nextX = stageX + stageW - 6 - pagerW;
+        boolean canPrev = page > 0;
+        boolean canNext = page < pages - 1;
+        boolean prevHovered =
+                canPrev
+                        && mouseX >= prevX
+                        && mouseX < prevX + pagerW
+                        && mouseY >= footerY
+                        && mouseY < footerY + pagerH;
+        boolean nextHovered =
+                canNext
+                        && mouseX >= nextX
+                        && mouseX < nextX + pagerW
+                        && mouseY >= footerY
+                        && mouseY < footerY + pagerH;
+        drawStageSmallButton(g, prevX, footerY, pagerW, pagerH, "< 前", false, canPrev, prevHovered);
+        drawStageSmallButton(g, nextX, footerY, pagerW, pagerH, "次 >", false, canNext, nextHovered);
+        if (canPrev) {
+            clickBoxes.add(
+                    new ClickBox(
+                            prevX,
+                            footerY,
+                            pagerW,
+                            pagerH,
+                            () -> {
+                                if (stepActivePage(-1)) {
+                                    playUiSound("minecraft:ui.button.click", 0.45f, 1.25f);
+                                }
+                            }));
+        }
+        if (canNext) {
+            clickBoxes.add(
+                    new ClickBox(
+                            nextX,
+                            footerY,
+                            pagerW,
+                            pagerH,
+                            () -> {
+                                if (stepActivePage(1)) {
+                                    playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
+                                }
+                            }));
+        }
+        String pageLabel = (codexPageSelected ? "図鑑 " : "履歴 ") + (page + 1) + " / " + pages + "頁";
+        int labelMaxW = Math.max(16, nextX - (prevX + pagerW) - 8);
+        drawCenteredText(
+                g,
+                trim(pageLabel, labelMaxW),
+                (prevX + pagerW + nextX) / 2,
+                footerY + 2,
+                McUiPalette.DARK_TEXT_MUTED,
+                true);
+    }
+
+    private void renderHistoryPage(
+            GuiGraphicsExtractor g, GachaSnapshot snap, int page, int rowsY, int stride) {
+        List<HistoryEntry> history = snap.history();
+        int innerX = stageX + 6;
+        int innerW = stageW - 12;
+        if (history.isEmpty()) {
+            drawCenteredText(
+                    g,
+                    "まだ抽選履歴がありません",
+                    stageX + stageW / 2,
+                    rowsY + 20,
+                    McUiPalette.DARK_TEXT_MUTED,
+                    true);
+            return;
+        }
+        int from = page * HISTORY_PAGE_SIZE;
+        int to = Math.min(history.size(), from + HISTORY_PAGE_SIZE);
+        for (int i = from; i < to; i++) {
+            HistoryEntry entry = history.get(i);
+            int rowY = rowsY + (i - from) * stride;
+            // Fix-4 P1-1: fixed columns — [tier ribbon][source badge][center][date at right edge].
+            // The badge and date are drawn in full on every row; only the center segment shrinks
+            // (see PureRules.fitHistoryCenterText), and the full row stays in the hover tooltip.
+            g.fill(
+                    innerX,
+                    rowY + 1,
+                    innerX + GachaLayoutMath.HISTORY_ROW_RIBBON_W,
+                    rowY + stride - 1,
+                    GachaSnapshot.tierColorArgb(entry.tier()));
+            String badgeText = "[" + PureRules.sourceBadgeJa(entry.source()) + "]";
+            int badgeX = innerX + GachaLayoutMath.historyRowBadgeXOffset();
+            g.text(font, badgeText, badgeX, rowY, McUiPalette.DARK_GOLD, true);
+            String dateText = PureRules.historyDateText(entry.createdMs());
+            int dateW = font.width(dateText);
+            int centerMaxW =
+                    GachaLayoutMath.historyCenterMaxWidth(innerW, font.width(badgeText), dateW);
+            String centerText =
+                    PureRules.historyCenterText(entry, centerMaxW, s -> font.width(s));
+            int centerX = badgeX + font.width(badgeText) + GachaLayoutMath.HISTORY_ROW_CENTER_GAP;
+            g.text(font, centerText, centerX, rowY, McUiPalette.DARK_TEXT_PRIMARY, true);
+            g.text(
+                    font,
+                    dateText,
+                    innerX + innerW - dateW,
+                    rowY,
+                    McUiPalette.DARK_TEXT_MUTED,
+                    true);
+            hoverTips.add(new HoverTip(innerX, rowY, innerW, stride, buildHistoryTooltip(entry)));
+        }
+    }
+
+    private void renderCodexPage(
+            GuiGraphicsExtractor g, List<CodexDisplayRow> rows, int page, int rowsY, int stride) {
+        int innerX = stageX + 6;
+        int innerW = stageW - 12;
+        if (rows.isEmpty()) {
+            drawCenteredText(
+                    g,
+                    "図鑑データがありません",
+                    stageX + stageW / 2,
+                    rowsY + 20,
+                    McUiPalette.DARK_TEXT_MUTED,
+                    true);
+            return;
+        }
+        int from = page * HISTORY_PAGE_SIZE;
+        int to = Math.min(rows.size(), from + HISTORY_PAGE_SIZE);
+        for (int i = from; i < to; i++) {
+            CodexDisplayRow row = rows.get(i);
+            int rowY = rowsY + (i - from) * stride;
+            // Fix-4 P1-2/P3-6: left rarity ribbon + per-row variant pick so every numeric band
+            // fits the left budget next to the compressed right column (trim is only a last
+            // resort for custom over-long server labels; the full text stays in the tooltip).
+            if (row.ribbonArgb() != 0) {
+                g.fill(
+                        innerX,
+                        rowY + 1,
+                        innerX + GachaLayoutMath.CODEX_ROW_RIBBON_W,
+                        rowY + stride - 1,
+                        row.ribbonArgb());
+            }
+            int rightTextW = row.right().isEmpty() ? 0 : font.width(row.right());
+            int leftBudget = GachaLayoutMath.codexLeftMaxWidth(innerW, rightTextW);
+            String leftText =
+                    PureRules.pickCodexLeftLabel(
+                            row.left(),
+                            row.leftCompact(),
+                            row.leftBare(),
+                            leftBudget,
+                            s -> font.width(s));
+            g.text(
+                    font,
+                    trim(leftText, Math.max(12, leftBudget)),
+                    innerX + GachaLayoutMath.CODEX_ROW_TEXT_OFFSET,
+                    rowY,
+                    McUiPalette.DARK_TEXT_PRIMARY,
+                    true);
+            int rightW = rightTextW == 0 ? 0 : rightTextW + GachaLayoutMath.CODEX_ROW_RIGHT_GAP;
+            if (rightW > 0) {
+                int rwText = font.width(row.right());
+                g.text(
+                        font,
+                        row.right(),
+                        innerX + innerW - rwText,
+                        rowY,
+                        row.rightColorArgb(),
+                        true);
+            }
+            if (row.tooltip() != null && !row.tooltip().isEmpty()) {
+                hoverTips.add(new HoverTip(innerX, rowY, innerW, stride, row.tooltip()));
+            }
+        }
+    }
+
+    private static List<CodexDisplayRow> buildCodexRows(
+            GachaSnapshot snap, List<CollectedPrize> collected) {
+        List<CodexDisplayRow> rows = new ArrayList<>();
+        // Rarity band rows (server order), then gokujo won-mark rows, then collected uniques.
+        // Fix-4 P1-2: short rarity label + 主/上 short band variants + compressed "N回" right
+        // column, so all 11 bands fit at 360px (full wording stays in the hover tooltip).
+        for (CodexEntry c : snap.codex()) {
+            if (!c.gokujoPrizeId().isEmpty()) {
+                continue;
+            }
+            PureRules.CodexLeftVariants variants = PureRules.codexRarityLeftVariants(c);
+            rows.add(
+                    new CodexDisplayRow(
+                            variants.full(),
+                            variants.compact(),
+                            variants.bare(),
+                            PureRules.codexOwnedRightLabel(c.ownedCount()),
+                            c.ownedCount() > 0
+                                    ? McUiPalette.DARK_GREEN
+                                    : McUiPalette.DARK_TEXT_MUTED,
+                            brightenForDark(PureRules.rarityColorArgb(c.rarity())),
+                            codexRarityTooltip(c)));
+        }
+        for (CodexEntry c : snap.codex()) {
+            if (c.gokujoPrizeId().isEmpty()) {
+                continue;
+            }
+            rows.add(
+                    codexRow(
+                            (c.won() ? "★ " : "") + c.labelJa(),
+                            c.won() ? "当選済み" : "未当選",
+                            c.won() ? McUiPalette.DARK_GOLD : McUiPalette.DARK_TEXT_MUTED,
+                            brightenForDark(PureRules.rarityColorArgb(c.rarity())),
+                            gokujoCodexTooltip(c)));
+        }
+        // C-01: summary total = server codex definition (ownedCount over the retained history
+        // of at most 300 pulls + won gokujo prize rows); the list below is scoped to the
+        // newest-30 history window and labelled as such so the two counts are not conflated.
+        int collectedTotal = PureRules.codexCollectedTotal(snap.codex());
+        rows.add(
+                codexRow(
+                        "収集済みユニーク景品",
+                        collectedTotal + "種",
+                        McUiPalette.DARK_GOLD,
+                        McUiPalette.CREATIVE_TAB_GOLD,
+                        List.of(
+                                Component.literal("サーバーの図鑑集計（保持最大300件）による収集数です")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal("極上景品の当選済み種数を含みます")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal("下の一覧は直近30件のみ表示します")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                                        .withStyle(ChatFormatting.GRAY))));
+        rows.add(
+                codexRow(
+                        "直近30件から抽出した収集景品",
+                        collected.size() + "種",
+                        McUiPalette.DARK_TEXT_MUTED,
+                        McUiPalette.CREATIVE_TAB_GOLD,
+                        List.of(
+                                Component.literal("直近30件の抽選履歴から抽出した収集景品です")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal("上の収集数は保持最大300件のサーバー集計です")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                                        .withStyle(ChatFormatting.GRAY))));
+        for (CollectedPrize p : collected) {
+            rows.add(
+                    codexRow(
+                            "・" + p.label(),
+                            p.count() + "回",
+                            McUiPalette.DARK_TEXT_PRIMARY,
+                            brightenForDark(PureRules.rarityColorArgb(p.rarity())),
+                            List.of(
+                                    Component.literal(p.label())
+                                            .withStyle(ChatFormatting.GOLD),
+                                    Component.literal(
+                                                    "券種: "
+                                                            + GachaSnapshot.rarityShortLabelJa(
+                                                                    p.rarity(), p.rarity()))
+                                            .withStyle(ChatFormatting.GRAY),
+                                    Component.literal("直近30件中 " + p.count() + " 回入手")
+                                            .withStyle(ChatFormatting.GRAY),
+                                    Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                                            .withStyle(ChatFormatting.GRAY))));
+        }
+        return rows;
+    }
+
+    private static List<Component> codexRarityTooltip(CodexEntry c) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(
+                Component.literal(c.labelJa())
+                        .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+        if (c.mainMax() > 0 || c.upsideMax() > 0) {
+            lines.add(
+                    Component.literal(
+                                    "主帯 "
+                                            + PureRules.codexBandRangeJa(c.mainMin(), c.mainMax())
+                                            + " / 上振れ "
+                                            + PureRules.codexBandRangeJa(c.upsideMin(), c.upsideMax()))
+                            .withStyle(ChatFormatting.AQUA));
+        }
+        lines.add(
+                Component.literal("当選数: " + c.ownedCount() + " 件")
+                        .withStyle(c.ownedCount() > 0 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    private static List<Component> gokujoCodexTooltip(CodexEntry c) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(
+                Component.literal(c.labelJa())
+                        .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        lines.add(
+                Component.literal(c.won() ? "★ 当選済みです" : "まだ当選していません")
+                        .withStyle(c.won() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    /** Unique prizes (item name x enchant name) aggregated from the history window, newest first. */
+    private static List<CollectedPrize> collectUniquePrizes(List<HistoryEntry> history) {
+        Map<String, CollectedPrize> byKey = new LinkedHashMap<>();
+        if (history == null) {
+            return List.of();
+        }
+        for (HistoryEntry e : history) {
+            String name =
+                    !e.gokujoPrizeName().isEmpty() ? e.gokujoPrizeName() : e.itemNameJa();
+            String key = name + "\n" + e.enchantNameJa();
+            CollectedPrize prev = byKey.get(key);
+            // Fix-4 P1-2: shortened enchant in the unique list label (full name in tooltip via key).
+            String label = PureRules.collectedPrizeLabel(name, e.enchantNameJa());
+            if (prev == null) {
+                byKey.put(key, new CollectedPrize(label, e.rarity(), 1));
+            } else {
+                byKey.put(key, new CollectedPrize(prev.label(), prev.rarity(), prev.count() + 1));
+            }
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    private static List<Component> buildHistoryTooltip(HistoryEntry e) {
+        List<Component> lines = new ArrayList<>();
+        String name = !e.gokujoPrizeName().isEmpty() ? e.gokujoPrizeName() : e.itemNameJa();
+        lines.add(
+                Component.literal(name).withStyle(tierChatColor(e.tier()), ChatFormatting.BOLD));
+        lines.add(
+                Component.literal(
+                                "券種: "
+                                        + GachaSnapshot.rarityShortLabelJa(e.rarity(), e.rarity())
+                                        + " / ランク: ["
+                                        + e.tier()
+                                        + "] "
+                                        + GachaSnapshot.tierLabelJa(e.tier()))
+                        .withStyle(tierChatColor(e.tier())));
+        if (e.enchantLevel() > 0 && !e.enchantNameJa().isEmpty()) {
+            lines.add(
+                    Component.literal(
+                                    "エンチャント: " + e.enchantNameJa() + " Lv." + e.enchantLevel())
+                            .withStyle(ChatFormatting.AQUA));
+        }
+        if (!e.gokujoPrizeName().isEmpty()) {
+            lines.add(
+                    Component.literal("★ 極上当選: " + e.gokujoPrizeName())
+                            .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        }
+        lines.add(
+                Component.literal("入手元: " + sourceLabelJa(e.source()))
+                        .withStyle(ChatFormatting.GRAY));
+        lines.add(
+                Component.literal(
+                                "日時: "
+                                        + HISTORY_DATETIME_FMT.format(
+                                                Instant.ofEpochMilli(e.createdMs())))
+                        .withStyle(ChatFormatting.GRAY));
+        if (e.upside()) {
+            lines.add(Component.literal("✦ 上振れ").withStyle(ChatFormatting.GOLD));
+        }
+        if (e.pity()) {
+            lines.add(Component.literal("✦ 天井発動（上振れ確定）").withStyle(ChatFormatting.GOLD));
+        }
+        if (e.freeSpin()) {
+            lines.add(Component.literal("✦ 無料スピン").withStyle(ChatFormatting.GREEN));
+        }
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    private static String sourceLabelJa(String source) {
+        if (source == null || source.isBlank()) {
+            return "不明";
+        }
+        return switch (source.trim().toUpperCase(Locale.ROOT)) {
+            case "COIN" -> "コイン抽選";
+            case "TICKET" -> "チケット開封";
+            case "MULTI" -> "まとめて開封";
+            case "FREE" -> "無料スピン";
+            case "REROLL" -> "再抽選";
+            case "GOKUJO" -> "極上抽選";
+            default -> source;
+        };
+    }
+
+    private static int pageCount(int total, int pageSize) {
+        return Math.max(1, (Math.max(0, total) + pageSize - 1) / pageSize);
+    }
+
+    private boolean stepActivePage(int delta) {
+        return codexPageSelected ? stepCodexPage(delta) : stepHistoryPage(delta);
+    }
+
+    private boolean stepHistoryPage(int delta) {
+        if (snapshot == null) {
+            return false;
+        }
+        int pages = pageCount(snapshot.history().size(), HISTORY_PAGE_SIZE);
+        int next = GachaLayoutMath.clamp(historyPage + delta, 0, pages - 1);
+        if (next == historyPage) {
+            return false;
+        }
+        historyPage = next;
+        return true;
+    }
+
+    private boolean stepCodexPage(int delta) {
+        if (snapshot == null) {
+            return false;
+        }
+        int total = buildCodexRows(snapshot, collectUniquePrizes(snapshot.history())).size();
+        int pages = pageCount(total, HISTORY_PAGE_SIZE);
+        int next = GachaLayoutMath.clamp(codexPage + delta, 0, pages - 1);
+        if (next == codexPage) {
+            return false;
+        }
+        codexPage = next;
+        return true;
+    }
+
+    /** Small light-stone button drawn inside the dark stage well (pager / sub-page toggle). */
+    private void drawStageSmallButton(
+            GuiGraphicsExtractor g,
+            int x,
+            int y,
+            int w,
+            int h,
+            String label,
+            boolean selected,
+            boolean enabled,
+            boolean hovered) {
+        int bg;
+        if (!enabled) {
+            bg = McUiPalette.DISABLED_BTN_BG;
+        } else if (selected) {
+            bg = SELECTED_PILL_BG;
+        } else {
+            bg = hovered ? McUiPalette.CARD_BG_HOVER : McUiPalette.CARD_BG;
+        }
+        int outline;
+        if (selected) {
+            outline = McUiPalette.CREATIVE_TAB_GOLD;
+        } else if (!enabled) {
+            outline = McUiPalette.DISABLED_BTN_OUTLINE;
+        } else {
+            outline = hovered ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.CARD_OUTLINE;
+        }
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        if (selected || enabled) {
+            g.fill(x + 1, y + 1, x + w - 2, y + 2, McUiPalette.CARD_BEVEL_LIGHT);
+            g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, McUiPalette.CARD_BEVEL_DARK);
+        }
+        g.outline(x, y, w, h, outline);
+        int ink =
+                !enabled
+                        ? McUiPalette.TEXT_ON_DISABLED
+                        : (selected ? McUiPalette.TEXT_PRICE_GOLD : McUiPalette.TEXT_PRIMARY);
+        int tw = font.width(label);
+        g.text(font, label, x + Math.max(1, (w - tw) / 2), y + Math.max(1, (h - 8) / 2), ink, false);
+    }
+
     private void renderStageIdle(GuiGraphicsExtractor g, int sx, int sy) {
         GachaSnapshot snap = snapshot;
         String selRarity = activeSelectedRarity();
@@ -1242,16 +2443,19 @@ public final class FuguGachaScreen extends Screen {
         g.text(font, trim(l1, maxLineW), lineX, ly, McUiPalette.PARCHMENT_TEXT, false);
         ly += stepY;
 
-        String l2 = "排出目安: " + GachaSnapshot.rarityBandHintJa(selRarity);
+        String l2 = "排出目安: " + bandHintJa(selRarity);
         g.text(font, trim(l2, maxLineW), lineX, ly, McUiPalette.TEXT_SECONDARY, false);
         ly += stepY;
 
-        String coinPrice = GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale());
-        String pityTxt =
-                "GOKUJO".equalsIgnoreCase(selRarity)
-                        ? "天井対象外"
-                        : "天井 " + snap.pityCount() + "/" + Math.max(1, snap.pityThreshold());
-        String l3 = "コイン1回: " + coinPrice + "  ·  " + pityTxt;
+        // B-279 B-7 (EC87) / Fix-5: coin pulls are always COMMON; the selected ticket's pity
+        // stays on the ticket shelf / pity meter, not on this price line. The price is the
+        // server-confirmed pullCostMinor; while it is unknown, show 価格不明 (no fallback).
+        String l3 =
+                PureRules.coinPriceKnown(snap)
+                        ? "コイン1回: "
+                                + GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale())
+                                + "（コモン）"
+                        : "コイン1回: 価格不明（コモン）";
         g.text(font, trim(l3, maxLineW), lineX, ly, McUiPalette.PARCHMENT_THINKING, false);
         ly += stepY;
 
@@ -1559,9 +2763,11 @@ public final class FuguGachaScreen extends Screen {
         // 1. Opaque top summary header (design rect y=stageY+4 h=10; blocks particles)
         Rect headerRect = GachaLayoutMath.multiHeaderRect(layout);
         g.fill(headerRect.x(), headerRect.y(), headerRect.right(), headerRect.bottom(), 0xFF191816);
+        // Fix-4 P2-5: pick a header variant that fits the stage width (no trailing "✦..." at
+        // narrow sizes); trim() below is only a safety net for unexpected tier strings.
         String headerTxt =
-                "✦ まとめ開封 ×" + gridCount + "連 — 最高 [" + topTier + "]"
-                        + (juice.fakeoutUpgrade() ? " ✦昇格!" : "");
+                PureRules.multiHeaderText(
+                        gridCount, topTier, juice.fakeoutUpgrade(), stageW - 18, s -> font.width(s));
         drawCenteredText(
                 g, trim(headerTxt, stageW - 18), stageX + stageW / 2, headerRect.y() + 1, topTierCol, true);
 
@@ -1749,7 +2955,8 @@ public final class FuguGachaScreen extends Screen {
     private void registerButtonHoverTips() {
         GachaSnapshot snap = snapshot;
         String selRarity = activeSelectedRarity();
-        int held = snap.selectedTicketCount();
+        // C-06: tooltip counts follow the pending-aware active rarity, like the multi button.
+        int held = PureRules.ticketCountFor(snap.tickets(), selRarity);
         boolean isGokujo = "GOKUJO".equalsIgnoreCase(selRarity);
         String unitCost = GachaSnapshot.formatYen(snap.ticketCostMinor(), snap.scale());
 
@@ -1887,6 +3094,18 @@ public final class FuguGachaScreen extends Screen {
                                                             ? ChatFormatting.GRAY
                                                             : ChatFormatting.YELLOW))));
         }
+        if (historyTabBtn != null && historyTabBtn.visible) {
+            hoverTips.add(
+                    new HoverTip(
+                            historyTabBtn.getX(),
+                            historyTabBtn.getY(),
+                            historyTabBtn.getWidth(),
+                            historyTabBtn.getHeight(),
+                            List.of(
+                                    Component.literal("履歴・図鑑ビュー").withStyle(ChatFormatting.GOLD),
+                                    Component.literal("抽選履歴（直近30件・10件/頁）と景品図鑑（レベル帯・極上当選・収集品）")
+                                            .withStyle(ChatFormatting.GRAY))));
+        }
         if (confirmSessionBtn != null && confirmSessionBtn.visible) {
             hoverTips.add(
                     new HoverTip(
@@ -1933,8 +3152,7 @@ public final class FuguGachaScreen extends Screen {
                 Component.literal("所持数: " + t.count() + " 枚")
                         .withStyle(t.count() > 0 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
         lines.add(
-                Component.literal(GachaSnapshot.rarityBandHintJa(t.rarity()))
-                        .withStyle(ChatFormatting.AQUA));
+                Component.literal(bandHintJa(t.rarity())).withStyle(ChatFormatting.AQUA));
         lines.add(
                 Component.literal(selected ? "現在選択中" : "クリックしてこのレアを選択")
                         .withStyle(selected ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
@@ -2005,8 +3223,7 @@ public final class FuguGachaScreen extends Screen {
             return true;
         }
         if (key == GLFW.GLFW_KEY_F8) {
-            playUiSound("minecraft:ui.button.click", 0.45f, 1.10f);
-            GachaNetworking.classic();
+            dispatchPaidAction(GachaNetworking::classic, "minecraft:ui.button.click", 0.50f, 1.10f);
             return true;
         }
         if (key == GLFW.GLFW_KEY_SPACE
@@ -2099,7 +3316,15 @@ public final class FuguGachaScreen extends Screen {
                             snapshot.lastAckStatus(),
                             snapshot.activeSessionId(),
                             snapshot.activeSessionVersion(),
-                            snapshot.rerollFullCostMinor());
+                            snapshot.rerollFullCostMinor(),
+                            snapshot.historyPresent(),
+                            snapshot.history(),
+                            snapshot.codex(),
+                            snapshot.balanceOk(),
+                            snapshot.enchantMaxLevel(),
+                            snapshot.bandHints(),
+                            snapshot.selectionEchoRequestId());
+            clearPendingRaritySelection();
             syncWidgets();
         }
     }
@@ -2122,8 +3347,8 @@ public final class FuguGachaScreen extends Screen {
                                 "MYTHIC".equals(normTier),
                                 false,
                                 "");
-        demoNoticeOverride = "★ " + GachaSnapshot.tierLabelJa(normTier) + " 昇格確定！ ★";
-        dropPityTabSelected = false;
+        showLocalNotice("★ " + GachaSnapshot.tierLabelJa(normTier) + " 昇格確定！ ★");
+        activeTab = StageTab.GACHA;
         juice.triggerDemo(normTier, fakeout, List.of(), List.of(demo), true);
         syncWidgets();
     }
@@ -2142,8 +3367,8 @@ public final class FuguGachaScreen extends Screen {
                         new PullOutcome("MACE", "メイス", "重撃", 720, "LEGENDARY", "LEGENDARY", false, false, false, ""),
                         new PullOutcome("ELYTRA", "エリトラ", "耐久力", 180, "RARE", "EPIC", false, false, false, ""),
                         new PullOutcome("TOTEM_OF_UNDYING", "不死のトーテム", "幸運", 880, "LEGENDARY", "LEGENDARY", false, true, false, ""));
-        demoNoticeOverride = "★ 10連+無料1枠 開封完了！ホバーで詳細";
-        dropPityTabSelected = false;
+        showLocalNotice("★ 10連+無料1枠 開封完了！ホバーで詳細");
+        activeTab = StageTab.GACHA;
         juice.triggerDemo("MYTHIC", true, List.of(), demoList, true);
         syncWidgets();
     }
@@ -2164,8 +3389,8 @@ public final class FuguGachaScreen extends Screen {
 
     /** Switches to the B-248 drop-pity tab (demo/visual-QA hook; no server traffic). */
     public void showDropPityTabForTest() {
-        dropPityTabSelected = true;
-        demoNoticeOverride = "";
+        activeTab = StageTab.DROP_PITY;
+        localNoticeOverride = "";
         juice.clearToIdle();
         syncWidgets();
     }
@@ -2188,11 +3413,114 @@ public final class FuguGachaScreen extends Screen {
                                 new GachaSnapshot.DropPity("FISHING", 21, 24),
                                 new GachaSnapshot.DropPity("CRAZY_MOB", 9, 10),
                                 new GachaSnapshot.DropPity("SLOT", 34, 35)));
-        dropPityTabSelected = true;
-        demoNoticeOverride = "";
+        activeTab = StageTab.DROP_PITY;
+        localNoticeOverride = "";
         juice.clearToIdle();
-        demoNoticeOverride = "★ 入手天井デモ表示（DEMO_VISUAL_ONLY）";
+        showLocalNotice("★ 入手天井デモ表示（DEMO_VISUAL_ONLY）");
         if (layout != null && !layout.tabPresent()) {
+            rebuildWidgets();
+            return;
+        }
+        syncWidgets();
+    }
+
+    /** B-279: switches to the history/codex tab on its history sub-page, page 1 (no server traffic). */
+    public void showHistoryTabForTest() {
+        selectHistoryCodexTab(false);
+        historyPage = 0;
+    }
+
+    /** B-279: switches to the history/codex tab on its codex sub-page, page 1 (no server traffic). */
+    public void showCodexTabForTest() {
+        selectHistoryCodexTab(true);
+        codexPage = 0;
+    }
+
+    /** B-279: advances the history sub-page by one (clamped; bot/visual-QA hook). */
+    public void nextHistoryPageForTest() {
+        stepHistoryPage(1);
+    }
+
+    /** B-279: returns the history sub-page by one (clamped; bot/visual-QA hook). */
+    public void prevHistoryPageForTest() {
+        stepHistoryPage(-1);
+    }
+
+    /** B-279: advances the codex sub-page by one (clamped; bot/visual-QA hook). */
+    public void nextCodexPageForTest() {
+        stepCodexPage(1);
+    }
+
+    /** B-279: returns the codex sub-page by one (clamped; bot/visual-QA hook). */
+    public void prevCodexPageForTest() {
+        stepCodexPage(-1);
+    }
+
+    public int historyPageForTest() {
+        return historyPage;
+    }
+
+    public int codexPageForTest() {
+        return codexPage;
+    }
+
+    /**
+     * Demo-only history/codex hook (DEMO_VISUAL_ONLY): injects 12 demo history rows (two pages)
+     * and demo codex rows (11 rarity bands incl. GOKUJO + 4 gokujo won marks) into the local
+     * snapshot copy so the 11/12/13 shots can render the new tab. Never used for live values.
+     */
+    public void triggerDemoHistoryCodexForTest() {
+        if (snapshot == null) {
+            snapshot = GachaSnapshot.EMPTY;
+        }
+        long now = System.currentTimeMillis();
+        long hour = 3_600_000L;
+        List<HistoryEntry> demoHistory =
+                List.of(
+                        new HistoryEntry("EPIC", "ダイヤモンドの剣", "ダメージ増加", 145, "RARE", "TICKET", now - hour, false, false, false, ""),
+                        new HistoryEntry("LEGENDARY", "ネザライトの剣", "ダメージ増加", 1280, "LEGENDARY", "REROLL", now - 2 * hour, false, true, false, ""),
+                        new HistoryEntry("COMMON", "石の剣", "ダメージ増加", 7, "COMMON", "COIN", now - 3 * hour, false, false, false, ""),
+                        new HistoryEntry("GOKUJO", "ネザースター", "", 0, "GOKUJO", "GOKUJO", now - 4 * hour, false, false, false, "極上限定グッズ"),
+                        new HistoryEntry("MORIMORI", "ネザライトの斧", "効率強化", 1900, "MYTHIC", "TICKET", now - 5 * hour, true, false, false, ""),
+                        new HistoryEntry("RARE", "ダイヤモンドのツルハシ", "効率強化", 66, "RARE", "MULTI", now - 6 * hour, false, false, true, ""),
+                        new HistoryEntry("UNCOMMON", "弓", "射撃ダメージ増加", 30, "UNCOMMON", "MULTI", now - 7 * hour, false, false, false, ""),
+                        new HistoryEntry("EPIC", "ダイヤモンドのチェストプレート", "ダメージ軽減", 210, "EPIC", "TICKET", now - 8 * hour, false, false, false, ""),
+                        new HistoryEntry("GODLIKE", "トライデント", "忠誠", 1200, "LEGENDARY", "TICKET", now - 9 * hour, false, false, false, ""),
+                        new HistoryEntry("POTETO", "焼きジャガイモ", "", 0, "COMMON", "FREE", now - 10 * hour, false, false, false, ""),
+                        new HistoryEntry("RARE", "エリトラ", "耐久力", 45, "RARE", "COIN", now - 11 * hour, false, false, false, ""),
+                        new HistoryEntry("ULTIMATE", "メイス", "重撃", 500, "EPIC", "MULTI", now - 12 * hour, true, false, false, ""));
+        List<CodexEntry> demoCodex =
+                List.of(
+                        new CodexEntry("DIRT", "ダート", 1, 4, 5, 5, 12, "", false),
+                        new CodexEntry("POTETO", "ポテト", 1, 6, 7, 7, 8, "", false),
+                        new CodexEntry("COMMON", "コモン", 1, 9, 10, 10, 20, "", false),
+                        new CodexEntry("UNCOMMON", "アンコモン", 12, 30, 31, 45, 6, "", false),
+                        new CodexEntry("RARE", "レア", 28, 58, 59, 95, 4, "", false),
+                        new CodexEntry("EPIC", "エピック", 70, 150, 151, 280, 3, "", false),
+                        new CodexEntry("ULTIMATE", "アルティメット", 200, 420, 421, 700, 2, "", false),
+                        new CodexEntry("LEGENDARY", "レジェンダリー", 500, 1000, 1001, 1550, 1, "", false),
+                        new CodexEntry("GODLIKE", "ゴッド", 1000, 1550, 1551, 1900, 0, "", false),
+                        new CodexEntry("MORIMORI", "かんたもりもり", 1500, 1850, 1851, 2048, 0, "", false),
+                        new CodexEntry("GOKUJO", "極上", 0, 0, 0, 0, 1, "", false),
+                        new CodexEntry("GOKUJO", "極上限定グッズ", 0, 0, 0, 0, 0, "demo_gokujo_goods", true),
+                        new CodexEntry("GOKUJO", "極上限定フィギュア", 0, 0, 0, 0, 0, "demo_gokujo_figure", true),
+                        new CodexEntry("GOKUJO", "極上限定ポスター", 0, 0, 0, 0, 0, "demo_gokujo_poster", false),
+                        new CodexEntry("GOKUJO", "極上限定タペストリー", 0, 0, 0, 0, 0, "demo_gokujo_tapestry", false));
+        List<BandHint> demoHints = new ArrayList<>();
+        for (CodexEntry c : demoCodex) {
+            if (c.gokujoPrizeId().isEmpty() && c.mainMax() > 0) {
+                demoHints.add(
+                        new BandHint(c.rarity(), c.mainMin(), c.mainMax(), c.upsideMin(), c.upsideMax()));
+            }
+        }
+        snapshot = snapshot.withB279Tail(true, demoHistory, demoCodex, true, 2048, demoHints);
+        activeTab = StageTab.HISTORY_CODEX;
+        codexPageSelected = false;
+        historyPage = 0;
+        codexPage = 0;
+        juice.clearToIdle();
+        showLocalNotice("★ 履歴・図鑑デモ表示（DEMO_VISUAL_ONLY）");
+        if (layout != null && (historyTabBtn == null || !layout.tabPresent())) {
             rebuildWidgets();
             return;
         }
@@ -2213,10 +3541,118 @@ public final class FuguGachaScreen extends Screen {
     }
 
     private String activeSelectedRarity() {
-        if (snapshot != null && !snapshot.selectedRarity().isEmpty()) {
-            return snapshot.selectedRarity();
+        // Evaluate pending first: raritySelectionPending() may expire/clear the field.
+        boolean pendingActive = raritySelectionPending();
+        String snapshotSelected = snapshot == null ? "" : snapshot.selectedRarity();
+        return PureRules.activeRarity(pendingRaritySelection, pendingActive, snapshotSelected);
+    }
+
+    /**
+     * B-279 B-1 (GUX03) / Fix-5: true while an optimistic rarity switch awaits its causally
+     * matching server echo. On the {@code PureRules.PENDING_RARITY_TIMEOUT_MS} timeout the
+     * pending selection is explicitly reverted to the last confirmed snapshot {@code
+     * selectedRarity} (the paid actions stay locked until then, never released by the
+     * unconfirmed rarity) and the revert notice is shown once; old servers never echo, so
+     * their pending selection always ends here and only the confirmed selection stays valid.
+     */
+    private boolean raritySelectionPending() {
+        if (pendingRaritySelection == null || pendingRaritySelection.isEmpty()) {
+            return false;
         }
-        return "COMMON";
+        if (PureRules.pendingExpired(pendingRaritySinceMs, System.currentTimeMillis())) {
+            // Revert only applies while the same connection/generation the press was sent
+            // under is still current; a generation change already discards via snapshot.
+            GachaClientState clientState = GachaClientState.get();
+            boolean sameGeneration =
+                    !PureRules.pendingGenerationMismatch(
+                            pendingRarityEpoch,
+                            pendingRarityScreenGen,
+                            clientState.activeConnectionEpoch(),
+                            clientState.actionScreenGen());
+            clearPendingRaritySelection();
+            if (sameGeneration) {
+                showLocalNotice("選択の確認が取れませんでした — 直前の選択に戻します");
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * B-279 B-1 (GUX03) / Fix-5: ticket-pill click sends {@code SELECT_RARITY} carrying a
+     * fresh request id and records the pending selection (rarity + request id + connection
+     * epoch + screen generation captured before the send) only when the send succeeded.
+     * Paid/session actions stay locked (see {@link #syncWidgets()}) until the causally
+     * matching server echo arrives ({@link #onSnapshotUpdated}) or the 2s timeout reverts to
+     * the last confirmed snapshot selection. A failed send clears any pending selection and
+     * shows the reason.
+     */
+    private void requestRaritySelection(String rarity) {
+        if (rarity == null || rarity.isBlank()) {
+            return;
+        }
+        if (juice.phase() == Phase.REVEAL) {
+            juice.clearToIdle();
+        }
+        GachaClientState clientState = GachaClientState.get();
+        long pressEpoch = clientState.activeConnectionEpoch();
+        long pressScreenGen = clientState.actionScreenGen();
+        GachaNetworking.SelectSendResult sent = GachaNetworking.selectRarityWithRequestId(rarity);
+        GachaNetworking.SendResult result = sent == null ? null : sent.result();
+        boolean sendOk = result != null && result.isOk();
+        if (sendOk) {
+            pendingRaritySelection = rarity;
+            pendingRarityRequestId = sent.requestId();
+            pendingRarityEpoch = pressEpoch;
+            pendingRarityScreenGen = pressScreenGen;
+            pendingRaritySinceMs = System.currentTimeMillis();
+            playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
+        } else {
+            if (PureRules.shouldClearPendingAfterSend(sendOk)) {
+                clearPendingRaritySelection();
+            }
+            showLocalNotice(result == null ? "送信に失敗しました" : result.noticeJa());
+        }
+        syncWidgets();
+    }
+
+    /**
+     * B-279 B-6 (GUX09): plays the operation sound only when the send actually succeeded; on
+     * failure shows the Japanese reason in the notice strip instead of sounding as if the
+     * operation worked.
+     */
+    private void dispatchPaidAction(
+            Supplier<GachaNetworking.SendResult> send, String soundId, float volume, float pitch) {
+        GachaNetworking.SendResult result = send.get();
+        if (result != null && result.isOk()) {
+            playUiSound(soundId, volume, pitch);
+        } else {
+            showLocalNotice(result == null ? "送信に失敗しました" : result.noticeJa());
+        }
+    }
+
+    /** Shows a screen-local notice (send failures etc.) above the server notice for a few seconds. */
+    private void showLocalNotice(String message) {
+        localNoticeOverride = message == null ? "" : message;
+        localNoticeExpiresAtMs = System.currentTimeMillis() + 4_000L;
+    }
+
+    /** B-279 B-8 (EC94): band hint from the live server config when sent, legacy wording otherwise. */
+    private String bandHintJa(String rarity) {
+        if (snapshot == null) {
+            return GachaSnapshot.rarityBandHintJa(rarity);
+        }
+        return snapshot.rarityBandHintJaFromConfig(rarity);
+    }
+
+    /** Switches to the history/codex tab on the given sub-page (false = history, true = codex). */
+    private void selectHistoryCodexTab(boolean codexPage) {
+        activeTab = StageTab.HISTORY_CODEX;
+        codexPageSelected = codexPage;
+        localNoticeOverride = "";
+        juice.clearToIdle();
+        playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
+        syncWidgets();
     }
 
     private static List<TicketStock> effectiveTickets(GachaSnapshot snap) {

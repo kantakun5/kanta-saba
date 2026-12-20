@@ -16,6 +16,7 @@ import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import java.util.List;
 import java.util.Locale;
@@ -240,14 +241,12 @@ public final class RaidHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud() || externalEditorSuppressed) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
-                return;
-            }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_RAID,
+                    client,
+                    CombatStudioOverlay.isCutinHidingOtherHud(),
+                    externalEditorSuppressed)) {
                 return;
             }
             if (client.gameDirectory != null) {

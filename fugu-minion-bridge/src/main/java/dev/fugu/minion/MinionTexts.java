@@ -76,7 +76,7 @@ public final class MinionTexts {
     }
 
     public static String usage() {
-        return "使い方: /minionsell [on|off|status]";
+        return "使い方: /minionsell [on|off|status|run]";
     }
 
     private static String middle(boolean more) {

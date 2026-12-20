@@ -1,0 +1,163 @@
+{
+  "schema": "b267-effort-comparison/v1",
+  "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+  "resolution": "R16",
+  "workerJar": "FuguBlockGenWorker-0.1.0-S9.jar (379,385 bytes; isolated build output)",
+  "workerCli": "default (no --ai-effort/--ai-model); per-request effort via API",
+  "results": [
+    {
+      "effort": "low",
+      "expectedModel": "gemini-helium-low",
+      "httpStatus": 200,
+      "elapsedMs": 21541,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797645175532,
+          "model": "gemini-helium-low",
+          "actual_model": "gemini-helium-low",
+          "status": "ok",
+          "elapsed_ms": 18062,
+          "output_tokens": 4335,
+          "error_code": null
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 88,
+      "polygons": 66,
+      "materials": 4,
+      "materialIds": [
+        "top_steel",
+        "leg_steel",
+        "panel_dark",
+        "accent_chrome"
+      ],
+      "previewBytes": 32988,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "88fa0cf2d761ea86b7e6dcc4d604622afb03c5ca57b18cf8dd548006cb8d4575",
+      "responseSha": "88fa0cf2d761ea86b7e6dcc4d604622afb03c5ca57b18cf8dd548006cb8d4575"
+    },
+    {
+      "effort": "medium",
+      "expectedModel": "gemini-helium-medium",
+      "httpStatus": 200,
+      "elapsedMs": 37873,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797645193772,
+          "model": "gemini-helium-medium",
+          "actual_model": "gemini-helium-medium",
+          "status": "ok",
+          "elapsed_ms": 37843,
+          "output_tokens": 10528,
+          "error_code": null
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 128,
+      "polygons": 96,
+      "materials": 4,
+      "materialIds": [
+        "top",
+        "leg",
+        "panel",
+        "accent"
+      ],
+      "previewBytes": 33619,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "c4a1d95b205b11db9d30987cc003f1a35e44ac12421fff9d2fba8e4da835427c",
+      "responseSha": "c4a1d95b205b11db9d30987cc003f1a35e44ac12421fff9d2fba8e4da835427c"
+    },
+    {
+      "effort": "high",
+      "expectedModel": "gemini-helium-high",
+      "httpStatus": 200,
+      "elapsedMs": 83539,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797645231649,
+          "model": "gemini-helium-high",
+          "actual_model": "gemini-helium-high",
+          "status": "ok",
+          "elapsed_ms": 83500,
+          "output_tokens": 28781,
+          "error_code": null
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 232,
+      "polygons": 137,
+      "materials": 5,
+      "materialIds": [
+        "top",
+        "leg",
+        "panel",
+        "accent",
+        "trim"
+      ],
+      "previewBytes": 34534,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "a7e546a714789a8574197f9d8e315150592554e4533a5b4cfa38662a4eb59f3a",
+      "responseSha": "a7e546a714789a8574197f9d8e315150592554e4533a5b4cfa38662a4eb59f3a"
+    },
+    {
+      "effort": "xhigh",
+      "expectedModel": "gemini-helium-xhigh",
+      "httpStatus": 200,
+      "elapsedMs": 146958,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797645315192,
+          "model": "gemini-helium-xhigh",
+          "actual_model": "gemini-helium-xhigh",
+          "status": "ok",
+          "elapsed_ms": 146922,
+          "output_tokens": 46373,
+          "error_code": null
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 214,
+      "polygons": 148,
+      "materials": 5,
+      "materialIds": [
+        "top_steel",
+        "frame_steel",
+        "panel_steel",
+        "accent_chrome",
+        "foot_pad"
+      ],
+      "previewBytes": 35822,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "bfb55d29ba09baee93cefe1ddc01575cf2412197307378db24f06065e6b5b05e",
+      "responseSha": "bfb55d29ba09baee93cefe1ddc01575cf2412197307378db24f06065e6b5b05e"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.CooldownMath;
@@ -152,7 +153,7 @@ final class AssassinSkillExecutor {
         }
         player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, origin.clone().add(dir.multiply(2.0)).add(0, 1, 0), 3, 0.5, 0.2, 0.5, 0);
         player.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.9f, 1.45f);
-        player.sendActionBar(Component.text(comboEnhanced ? "影閃貫通（連携）！" : "影突重撃！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(comboEnhanced ? "影閃貫通（連携）！" : "影突重撃！", NamedTextColor.DARK_PURPLE));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
     }
 
@@ -161,7 +162,7 @@ final class AssassinSkillExecutor {
         double range = 12.0 + (tier >= 1 ? 2.0 : 0.0) + skills.effectiveSkillRange(player, stats);
         LivingEntity target = skills.raycastEntity(player, range);
         if (target == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         boolean evolved = item.evolved();
@@ -203,7 +204,7 @@ final class AssassinSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "幽影連閃！" : "影歩・背後襲撃！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "幽影連閃！" : "影歩・背後襲撃！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -236,7 +237,7 @@ final class AssassinSkillExecutor {
         Location fx = origin.clone().add(dir.multiply(2.0)).add(0, 1.0, 0);
         player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, fx, 16, 1.0, 0.3, 1.0, 0.02);
         player.playSound(origin, Sound.ENTITY_SPIDER_AMBIENT, 0.9f, 1.4f);
-        player.sendActionBar(Component.text(evolved ? "劇毒紫煙！" : "猛毒の刃！", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "劇毒紫煙！" : "猛毒の刃！", NamedTextColor.GREEN));
         return true;
     }
 
@@ -287,7 +288,7 @@ final class AssassinSkillExecutor {
                             },
                             i * step);
         }
-        player.sendActionBar(Component.text(evolved ? "雷光七連刃！" : "千刃乱舞！", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "雷光七連刃！" : "千刃乱舞！", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -315,7 +316,7 @@ final class AssassinSkillExecutor {
         player.getWorld()
                 .spawnParticle(Particle.LARGE_SMOKE, player.getLocation().add(0, 1, 0), 32, 1.8, 0.6, 1.8, 0.03);
         player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXTINGUISH_FIRE, 0.8f, 1.2f);
-        player.sendActionBar(Component.text(evolved ? "霧隠の極意！" : "煙幕隠身！", NamedTextColor.GRAY));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "霧隠の極意！" : "煙幕隠身！", NamedTextColor.GRAY));
         return true;
     }
 
@@ -380,7 +381,7 @@ final class AssassinSkillExecutor {
             }
         }
         player.playSound(eye, Sound.ENTITY_ARROW_SHOOT, 0.9f, 1.6f);
-        player.sendActionBar(Component.text(evolved ? "五連雷手裏剣！" : "影手裏剣！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "五連雷手裏剣！" : "影手裏剣！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -390,7 +391,7 @@ final class AssassinSkillExecutor {
         double radius = (evolved ? 10.0 : 7.0) + (tier >= 1 ? 1.0 : 0.0) + skills.effectiveAoeBonus(player, stats);
         List<LivingEntity> hostiles = skills.nearbyHostiles(player, player.getLocation(), radius);
         if (hostiles.isEmpty()) {
-            player.sendActionBar(Component.text("範囲内に敵がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("範囲内に敵がいません", NamedTextColor.RED));
             return false;
         }
         double base = WeaponPowerMath.weaponBase(player);
@@ -425,7 +426,7 @@ final class AssassinSkillExecutor {
             skills.souls().add(player, 5);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_GENERIC_EXPLODE, 0.9f, 1.3f);
-        player.sendActionBar(Component.text(evolved ? "厄災連鎖爆破！" : "毒刃起爆！", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "厄災連鎖爆破！" : "毒刃起爆！", NamedTextColor.GREEN));
         return true;
     }
 
@@ -450,7 +451,7 @@ final class AssassinSkillExecutor {
             }
         }
         if (target == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         AttributeInstance maxAttr = target.getAttribute(Attribute.MAX_HEALTH);
@@ -478,7 +479,7 @@ final class AssassinSkillExecutor {
                                 () -> skills.cooldowns().reduce(player.getUniqueId(), CombatSkills.ASSASSIN_CULL, cdMillis));
             }
         }
-        player.sendActionBar(Component.text(evolved ? "断罪の死神！" : "処刑の一閃！", NamedTextColor.DARK_RED));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "断罪の死神！" : "処刑の一閃！", NamedTextColor.DARK_RED));
         return true;
     }
 
@@ -536,7 +537,7 @@ final class AssassinSkillExecutor {
                             },
                             i * step);
         }
-        player.sendActionBar(Component.text(evolved ? "絶影・百花繚乱斬！" : "無影・幻影斬！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "絶影・百花繚乱斬！" : "無影・幻影斬！", NamedTextColor.GOLD));
         return true;
     }
 

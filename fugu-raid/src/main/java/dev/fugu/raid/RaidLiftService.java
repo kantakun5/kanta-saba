@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -358,7 +359,7 @@ public final class RaidLiftService implements Listener {
             return;
         }
         if (isCooldownActive(player.getUniqueId())) {
-            player.sendActionBar(Component.text("リフト再起動中...", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("リフト再起動中...", NamedTextColor.YELLOW));
             return;
         }
         String runId = activeRunIdSupplier.get();
@@ -384,7 +385,7 @@ public final class RaidLiftService implements Listener {
                         loc.getZ(),
                         startedRunId);
         if (charge == null) {
-            player.sendActionBar(Component.text("リフト盤に近づいて右クリックしてください", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("リフト盤に近づいて右クリックしてください", NamedTextColor.YELLOW));
             return;
         }
         if (samePadAndDir) {
@@ -409,7 +410,7 @@ public final class RaidLiftService implements Listener {
                 || !worldName.equals(to.getWorld().getName())
                 || !isWithinChargeRange(charge.padKey(), to.getX(), to.getY(), to.getZ())) {
             activeCharges.remove(player.getUniqueId(), charge);
-            player.sendActionBar(Component.text("リフト盤から離れたためキャンセルしました", NamedTextColor.RED));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("リフト盤から離れたためキャンセルしました", NamedTextColor.RED));
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
         }
     }
@@ -462,7 +463,7 @@ public final class RaidLiftService implements Listener {
                 case CANCELLED_DISTANCE -> {
                     activeCharges.remove(uuid, charge);
                     if (valid) {
-                        player.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", player,
                                 Component.text("リフト盤から離れたためキャンセルしました", NamedTextColor.RED));
                         player.playSound(loc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.8f);
                     }
@@ -498,7 +499,7 @@ public final class RaidLiftService implements Listener {
                             ? (charge.up() ? " (Shiftで下降)" : " (通常で上昇)")
                             : "";
             NamedTextColor color = charge.up() ? NamedTextColor.AQUA : NamedTextColor.YELLOW;
-            player.sendActionBar(
+            RaidActionBarCompat.show("FuguRaid", player,
                     Component.text(
                             String.format(
                                     Locale.ROOT,
@@ -534,7 +535,7 @@ public final class RaidLiftService implements Listener {
         Block destFeet = world.getBlockAt(destination.x(), destination.y() + 1, destination.z());
         Block destHead = world.getBlockAt(destination.x(), destination.y() + 2, destination.z());
         if (!isSafeDestination(destPad, destFeet, destHead)) {
-            player.sendActionBar(
+            RaidActionBarCompat.show("FuguRaid", player,
                     Component.text("着地先のリフト安全確認に失敗したため移動を中断しました", NamedTextColor.RED));
             return;
         }
@@ -558,7 +559,7 @@ public final class RaidLiftService implements Listener {
         world.spawnParticle(Particle.END_ROD, to, 14, 0.35, 0.6, 0.35, 0.03);
         String directionLabel = charge.up() ? "▲ 上階へ" : "▼ 下階へ";
         int displayFloor = destination.targetFloor() + 1;
-        player.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", player,
                 Component.text(directionLabel + " (" + displayFloor + "F)", NamedTextColor.AQUA));
     }
 

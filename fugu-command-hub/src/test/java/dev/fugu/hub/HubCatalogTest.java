@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyEightEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyNineEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(88, entries.size());
+        assertEquals(89, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -104,7 +104,7 @@ class HubCatalogTest {
         assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
         assertEquals(10, HubCatalog.entriesIn("social").size());
-        assertEquals(4, HubCatalog.entriesIn("settings").size());
+        assertEquals(5, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
         Set<String> validBackgrounds =
@@ -203,7 +203,8 @@ class HubCatalogTest {
                     "hud",
                     "hud layout",
                     "chatsound",
-                    "onboarding guide"
+                    "onboarding guide",
+                    "guide"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
@@ -267,6 +268,41 @@ class HubCatalogTest {
         assertTrue(
                 HubGui.matchesAnyPlugin(name -> "FuguPlayerUx".equals(name), guide.plugin()),
                 "onboarding_guide must be visible when FuguPlayerUx is enabled");
+    }
+
+    @Test
+    void adventureGuideEntryInSettingsMatchesB287Contract() {
+        HubCatalog.Entry guide = HubCatalog.byId("adventure_guide").orElseThrow();
+        assertEquals("settings", guide.categoryId());
+        assertEquals("COMPASS", guide.material());
+        assertEquals("ITEM", guide.iconKind());
+        assertEquals("minecraft:compass", guide.icon());
+        assertEquals("冒険ガイド", guide.title());
+        assertEquals("7章のチュートリアルと次の一歩", guide.summary());
+        assertEquals("全7章の冒険ガイドで次にやることを確認できます。達成は実績報酬つき", guide.detail());
+        assertEquals(
+                "ぼうけん がいど ちゅーとりある guide tutorial つぎの いっぽ じっせき",
+                guide.keywords());
+        assertEquals("guide", guide.command());
+        assertEquals("/guide", guide.commandHint());
+        assertEquals("FuguPlayerUx", guide.plugin());
+        assertEquals("fugu.guide.use", guide.permission());
+        assertFalse(guide.keepOpen());
+        assertFalse(guide.defaultPinned());
+        assertFalse(guide.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("settings").stream()
+                        .anyMatch(entry -> "adventure_guide".equals(entry.id())),
+                "adventure_guide must be listed in settings");
+        assertFalse(
+                HubCatalog.HOME_RECOMMENDED.contains("adventure_guide"),
+                "HOME_RECOMMENDED must stay unchanged (B-287)");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, guide.plugin()),
+                "adventure_guide must be hidden when FuguPlayerUx is absent");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguPlayerUx".equals(name), guide.plugin()),
+                "adventure_guide must be visible when FuguPlayerUx is enabled");
     }
 
     @Test
@@ -432,6 +468,31 @@ class HubCatalogTest {
         HubCatalog.Entry bukka = HubCatalog.byId("bukka").orElseThrow();
         assertEquals("bukka", HubGuiListener.effectiveCommand(bukka));
         assertEquals("", HubGuiListener.effectiveCommand(null));
+    }
+
+    @Test
+    void minionsellEntryMatchesB302ManagementContract() {
+        HubCatalog.Entry minionsell = HubCatalog.byId("minionsell").orElseThrow();
+        assertEquals("economy", minionsell.categoryId());
+        assertEquals("HOPPER", minionsell.material());
+        assertEquals("ITEM", minionsell.iconKind());
+        assertEquals("ミニオン管理", minionsell.title());
+        assertEquals("一覧・自動売却・受取・強化", minionsell.summary());
+        assertEquals(
+                "全職Lv10ごとに1体受取（最大10体・配置5体まで）。5分ごとの自動売却、受取・強化は /menu から",
+                minionsell.detail());
+        assertEquals("みにおん かんり うけとり きょうか ばいきゃく minionsell", minionsell.keywords());
+        assertEquals("minionsell", minionsell.command());
+        assertEquals("/minionsell", minionsell.commandHint());
+        assertEquals("FuguMinionBridge", minionsell.plugin());
+        assertEquals("fugu.minion.sell", minionsell.permission());
+        assertTrue(minionsell.keepOpen());
+        assertFalse(minionsell.defaultPinned());
+        assertFalse(minionsell.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("economy").stream()
+                        .anyMatch(entry -> "minionsell".equals(entry.id())),
+                "minionsell must be listed in economy");
     }
 
     @Test

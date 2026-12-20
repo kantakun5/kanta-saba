@@ -67,6 +67,9 @@ if (-not (Test-Path -LiteralPath $InfraCommonScript)) {
   throw "Missing $InfraCommonScript (B-221 infra-common contract)"
 }
 . $InfraCommonScript
+$ProposalWorkerOpsScript = Join-Path $PSScriptRoot "lib\proposal-worker-ops.ps1"
+if (-not (Test-Path -LiteralPath $ProposalWorkerOpsScript)) { throw "Missing $ProposalWorkerOpsScript (B-295 proposal worker ops)" }
+. $ProposalWorkerOpsScript
 $PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
 if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "Missing $PaperJvmScript (B-256 Paper JVM helper)" }
 . $PaperJvmScript
@@ -501,13 +504,27 @@ function Invoke-StageIsolatedSimplePackBuild {
 }
 
 function Get-StageManagedPatterns {
+  # B-302 FuguMinionBridge ledger names mirror the final FuguMinionBridgePlugin constants:
+  # upgrades/<intentId>.json + upgrades/apply-evidence.jsonl, milestones/<claimId>.json,
+  # life-xp-journal.jsonl, placement-generations.jsonl, restore-generation.json,
+  # generation-pins.json, fail-closed-economy-audit.jsonl.
+  # restore-generation.json must carry generationId + axBackupGenerationId; a missing or
+  # blank axBackupGenerationId makes RestoreCoordinator fail closed (A/B/F OFF).
+  # The restore anchor default is <serverRoot>/fugu-restore-anchor/restore-anchor.jsonl,
+  # OUTSIDE the plugins folder and outside the restore scope, so it is deliberately
+  # NOT a managed pattern here (stage snapshot/rollback must never carry it).
   return @(
     "paper.jar", "eula.txt", "server.properties", "start.bat", "start.ps1", "README.txt",
     "plugins/*.jar", "plugins/*.jar.disabled",
     "plugins/FuguCore/config.yml", "plugins/FuguMap/config.yml", "plugins/FuguAuction/config.yml", "plugins/FuguTv/config.yml",
     "plugins/FuguVillagerBridge/traders.yml", "plugins/TAB/groups.yml",
     "plugins/LevelledMobs/rules.yml", "plugins/LevelledMobs/rules-fugu-day.yml",
-    "plugins/AxMinions/config.yml", "plugins/AxMinions/minions/*.yml",
+    "plugins/AxMinions/config.yml", "plugins/AxMinions/messages.yml", "plugins/AxMinions/minions/*.yml",
+    "plugins/FuguMinionBridge/upgrades/*.json", "plugins/FuguMinionBridge/upgrades/apply-evidence.jsonl",
+    "plugins/FuguMinionBridge/milestones/*.json",
+    "plugins/FuguMinionBridge/life-xp-journal.jsonl", "plugins/FuguMinionBridge/placement-generations.jsonl",
+    "plugins/FuguMinionBridge/restore-generation.json", "plugins/FuguMinionBridge/generation-pins.json",
+    "plugins/FuguMinionBridge/fail-closed-economy-audit.jsonl",
     "plugins/QuickShop-Hikari/interaction.yml", "plugins/QuickShop-Hikari/config.yml",
     "plugins/DiscordSRV/messages.yml",
     "client-mods/FuguCompanion.jar",
@@ -948,7 +965,9 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-cooking:jar"
     $buildTasks += ":fugu-map:jar"
     $buildTasks += ":fugu-map-gateway:jar"
+    $buildTasks += ":fugu-qol:jar"
     $buildTasks += ":fugu-tv:jar"
+    $buildTasks += ":fugu-chat-ai:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -1392,28 +1411,49 @@ if ($StageS5) {
     throw "FuguJobsBridge jar missing — build :fugu-jobs-bridge:jar"
   }
 
-  # S5-4: seed AxMinions type configs. AxMinions re-extracts seller.yml from its jar on boot,
-  # so file rename alone is not durable — FuguJobsBridge AxSellerDenyListener is the hard gate.
-  $AxMinionsDir = Join-Path $Plugins "AxMinions\minions"
+  # S5-4 (B-302): AxMinions configs are never wholesale-overwritten. Seed only
+  # files that are absent, then run the case-fixed B-302 migration
+  # (money staircase 63 keys, place-permissions=false, hooks.economy=custom,
+  # gui.items.upgrade removal, messages.yml JP seed). AxMinions re-extracts
+  # seller.yml from its jar on boot, so file rename alone is not durable —
+  # FuguJobsBridge AxSellerDenyListener is the hard gate.
+  $AxPluginDir = Join-Path $Plugins "AxMinions"
+  $AxMinionsDir = Join-Path $AxPluginDir "minions"
   $AxSeedDir = Join-Path $Root "distribution\configs\axminions\minions"
   if (Test-Path $AxSeedDir) {
     New-Item -ItemType Directory -Force -Path $AxMinionsDir | Out-Null
-    Copy-Item (Join-Path $AxSeedDir "*") $AxMinionsDir -Force
+    foreach ($seedFile in @(Get-ChildItem -LiteralPath $AxSeedDir -File)) {
+      $liveFile = Join-Path $AxMinionsDir $seedFile.Name
+      if (-not (Test-Path -LiteralPath $liveFile -PathType Leaf)) {
+        Copy-Item -LiteralPath $seedFile.FullName -Destination $liveFile
+        Write-Host "Seeded missing AxMinions minions/$($seedFile.Name) (B-302)"
+      }
+    }
     $SellerLive = Join-Path $AxMinionsDir "seller.yml"
     if (Test-Path $SellerLive) {
       Remove-Item $SellerLive -Force
       Write-Host "Removed AxMinions seller.yml (will be re-extracted by AxMinions; deny listener blocks use)"
     }
-    Write-Host "Seeded AxMinions minions/ (seller.yml.disabled-mvp kept as reference)"
   } else {
     Write-Host "WARN: missing distribution/configs/axminions/minions"
   }
   $AxConfigSeed = Join-Path $Root "distribution\configs\axminions\config.yml"
-  $AxConfigOut = Join-Path $Plugins "AxMinions\config.yml"
-  if (Test-Path $AxConfigSeed) {
-    New-Item -ItemType Directory -Force -Path (Join-Path $Plugins "AxMinions") | Out-Null
-    Copy-Item $AxConfigSeed $AxConfigOut -Force
-    Write-Host "Seeded AxMinions config.yml (place-permissions=true)"
+  $AxConfigOut = Join-Path $AxPluginDir "config.yml"
+  if ((Test-Path $AxConfigSeed) -and -not (Test-Path -LiteralPath $AxConfigOut -PathType Leaf)) {
+    New-Item -ItemType Directory -Force -Path $AxPluginDir | Out-Null
+    Copy-Item -LiteralPath $AxConfigSeed -Destination $AxConfigOut
+    Write-Host "Seeded missing AxMinions config.yml (B-302 migration follows)"
+  }
+  $AxApplyScript = Join-Path $Root "distribution\scripts\apply-axminions-minion-config.ps1"
+  if (Test-Path -LiteralPath $AxApplyScript -PathType Leaf) {
+    try {
+      & $AxApplyScript -Target $AxPluginDir
+    } catch {
+      throw "AxMinions B-302 config migration failed (stage aborted): $($_.Exception.Message)"
+    }
+    Write-Host "Applied AxMinions B-302 config migration (place-permissions=false)"
+  } else {
+    Write-Host "WARN: missing apply-axminions-minion-config.ps1; AxMinions B-302 migration skipped"
   }
 } else {
   $JobsBridgePath = Join-Path $Plugins "FuguJobsBridge.jar"
@@ -1504,7 +1544,9 @@ if ($StageNext) {
     @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
     @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" },
     @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" },
-    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" }
+    @{ Module = "fugu-qol"; Name = "FuguQoL.jar"; Pattern = "FuguQoL*.jar" },
+    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" },
+    @{ Module = "fugu-chat-ai"; Name = "FuguChatAi.jar"; Pattern = "FuguChatAi*.jar" }
   )
   foreach ($entry in $nextJars) {
     $candidates = @(Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue)
@@ -1779,7 +1821,7 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguTv.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguQoL.jar", "FuguTv.jar", "FuguChatAi.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -1872,6 +1914,8 @@ if ($StageS10) {
   if ($WorkerJar) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
     $workerGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
+    $workerDeploymentId = Get-FuguProposalWorkerDeploymentId -TargetPath $Target -Fallback "deploy-s3-paper-26.2-87"
+    $null = Assert-FuguProposalDeploymentIdSafe -Value $workerDeploymentId -Label "worker deployment-id"
     $startW = @"
 @echo off
 setlocal
@@ -1885,7 +1929,7 @@ if not exist "%SECRET_FILE%" (
   exit /b 1
 )
 rem Optional: place typesafe-api-key.txt next to this bat (never commit). Or set TYPESAFE_API_KEY.
-java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
+java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "$workerDeploymentId" --jev-key-file "%~dp0typesafe-api-key.txt"
 "@
     Set-Content -Path (Join-Path $AiDir "start-worker.bat") -Value $startW -Encoding ascii
     $gitignoreKey = Join-Path $AiDir "typesafe-api-key.txt.example"

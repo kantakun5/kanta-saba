@@ -1,8 +1,15 @@
 package dev.fugu.crafting;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.skill.BossProcessingRewards;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.block.Crafter;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -11,23 +18,29 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * 王殺しの道具の作業台クラフト判定（B-251）。
+ * 王殺しの道具の作業台クラフト判定（B-251 / B-268）。
  *
  * <p>受け皿レシピ（{@link BossToolRecipes}）の結果表示・確定時に PDC 精錬残滓を
  * 厳密検証する。ゲート OFF 時は結果を出さず、既存レシピには触れない。
+ * ゲート ON 時は鍛冶職人 Lv10 未満のプレイヤーに結果を出さず（未登録時は Lv1 として fail-closed）、
+ * 確定時に鍛冶職人 XP（20 XP/個・コイン 0）を非同期で記録する。
  * シフトクリックは取り消して次tickに手動で回数分だけ作成する（素の鉄インゴットへの
  * すり抜けを防ぐ）。付加効果は付かない（道具のベース素材は装備対象外）。
- * 自動作業台（{@link CrafterCraftEvent}）も同じ検証を通し、OFF・不一致は取り消し、
- * 一致のみ正しい道具へ差し替える。</p>
+ * 自動作業台（{@link CrafterCraftEvent}）はプレイヤーを特定できないため fail-closed で取り消す。</p>
  */
 final class BossToolCraftListener implements Listener {
+    private static final long LOCKED_NOTIFY_COOLDOWN_MS = 2_000L;
+    private static final int MAX_TRACKED_PLAYERS = 2048;
+
     private final JavaPlugin plugin;
     private final BossToolConfig config;
+    private final Map<UUID, Long> lastLockedNotifyMs = new ConcurrentHashMap<>();
 
     BossToolCraftListener(JavaPlugin plugin, BossToolConfig config) {
         this.plugin = plugin;
@@ -45,13 +58,19 @@ final class BossToolCraftListener implements Listener {
                 config.enabled()
                         ? BossToolCatalog.matchesMatrix(slotsOf(crafting))
                         : Optional.empty();
-        if (!shim && !toolResult) {
-            matched.ifPresent(
-                    definition -> crafting.setResult(BossToolItems.createTool(definition)));
+        boolean bossIntent = shim || toolResult || matched.isPresent();
+        if (!bossIntent) {
             return;
         }
-        if (!config.enabled() || matched.isEmpty()) {
+        Player player = viewerPlayer(event);
+        boolean unlocked =
+                player != null
+                        && BossProcessingAccess.isBlacksmithUnlocked(player.getUniqueId());
+        if (!toolCraftAllowed(config.enabled(), unlocked, matched.isPresent())) {
             crafting.setResult(null);
+            if (player != null && config.enabled() && matched.isPresent() && !unlocked) {
+                notifyLocked(player);
+            }
             return;
         }
         crafting.setResult(BossToolItems.createTool(matched.get()));
@@ -77,9 +96,13 @@ final class BossToolCraftListener implements Listener {
                 config.enabled()
                         ? BossToolCatalog.matchesMatrix(slotsOf(crafting))
                         : Optional.empty();
-        if (!config.enabled() || matched.isEmpty()) {
+        boolean unlocked = BossProcessingAccess.isBlacksmithUnlocked(player.getUniqueId());
+        if (!toolCraftAllowed(config.enabled(), unlocked, matched.isPresent())) {
             event.setCancelled(true);
             event.setCurrentItem(null);
+            if (config.enabled() && matched.isPresent() && !unlocked) {
+                notifyLocked(player);
+            }
             return;
         }
         if (event.isShiftClick()) {
@@ -93,6 +116,8 @@ final class BossToolCraftListener implements Listener {
             return;
         }
         event.setCurrentItem(BossToolItems.createTool(matched.get()));
+        BossProcessingAccess.record(
+                plugin, BossProcessingRewards.ACTION_BOSS_TOOL, player, 1);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -112,8 +137,9 @@ final class BossToolCraftListener implements Listener {
         } else {
             gridSlots = crafterGridSlots(slotsOfStacks(crafter.getInventory().getContents()));
         }
+        // 自動作業台はプレイヤーを特定できないため常時 fail-closed（unlocked=false）。
         CrafterDecision decision =
-                decideCrafter(config.enabled(), bossRecipe, toolResult, gridSlots);
+                decideCrafter(config.enabled(), false, bossRecipe, toolResult, gridSlots);
         switch (decision.action()) {
             case PASS_THROUGH -> {
                 // 既存レシピ・無関係な自動作業台には触れない。
@@ -133,18 +159,28 @@ final class BossToolCraftListener implements Listener {
     record CrafterDecision(CrafterAction action, Optional<BossToolCatalog.Definition> matched) {}
 
     /**
-     * 自動作業台の判定（純関数）。道具レシピでも結果道具でもなければ素通し、
-     * OFF・不一致は取り消し、一致のみ差し替え対象を返す。
+     * 道具クラフトの許可条件（純関数）。ゲート ON・鍛冶職人 Lv10 解禁・マトリクス一致の全てが必要。
+     * プレイヤーが特定できない文脈（自動作業台）は解禁扱いにせず fail-closed にする。
+     */
+    static boolean toolCraftAllowed(boolean enabled, boolean unlocked, boolean matchedPresent) {
+        return enabled && unlocked && matchedPresent;
+    }
+
+    /**
+     * 自動作業台の判定（純関数）。道具レシピでも結果道具でもなければ素通し、OFF・未解禁・不一致は
+     * 取り消し、一致のみ差し替え対象を返す。イベント側はプレイヤーを特定できないため
+     * 常に {@code unlocked=false} を渡し、ボス道具レシピは fail-closed で取り消される。
      */
     static CrafterDecision decideCrafter(
             boolean enabled,
+            boolean unlocked,
             boolean bossRecipe,
             boolean resultIsTool,
             List<BossToolCatalog.MatrixSlot> gridSlots) {
         if (!bossRecipe && !resultIsTool) {
             return new CrafterDecision(CrafterAction.PASS_THROUGH, Optional.empty());
         }
-        if (!enabled) {
+        if (!enabled || !unlocked) {
             return new CrafterDecision(CrafterAction.CANCEL, Optional.empty());
         }
         Optional<BossToolCatalog.Definition> matched = BossToolCatalog.matchesMatrix(gridSlots);
@@ -168,6 +204,10 @@ final class BossToolCraftListener implements Listener {
     private void finishShift(
             Player player, List<ItemStack> matrixSnapshot, BossToolCatalog.Definition definition) {
         if (!player.isOnline()) {
+            return;
+        }
+        if (!BossProcessingAccess.isBlacksmithUnlocked(player.getUniqueId())) {
+            notifyLocked(player);
             return;
         }
         if (!(player.getOpenInventory().getTopInventory() instanceof CraftingInventory crafting)) {
@@ -196,6 +236,48 @@ final class BossToolCraftListener implements Listener {
         if (crafted > 0) {
             crafting.setResult(null);
             player.updateInventory();
+            BossProcessingAccess.record(
+                    plugin, BossProcessingRewards.ACTION_BOSS_TOOL, player, crafted);
+        }
+    }
+
+    private static Player viewerPlayer(PrepareItemCraftEvent event) {
+        try {
+            if (event.getView() != null && event.getView().getPlayer() instanceof Player player) {
+                return player;
+            }
+        } catch (RuntimeException ignored) {
+            // 判定不能時は未解禁として fail-closed。
+        }
+        return null;
+    }
+
+    /** 未解禁の提示（ActionBar・節流つき。既存の非ネオン文言体系に合わせる）。 */
+    private void notifyLocked(Player player) {
+        if (player == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        Long last = lastLockedNotifyMs.get(player.getUniqueId());
+        if (last != null && now - last < LOCKED_NOTIFY_COOLDOWN_MS) {
+            return;
+        }
+        if (lastLockedNotifyMs.size() >= MAX_TRACKED_PLAYERS
+                && !lastLockedNotifyMs.containsKey(player.getUniqueId())) {
+            lastLockedNotifyMs.clear();
+        }
+        lastLockedNotifyMs.put(player.getUniqueId(), now);
+        try {
+            ActionBarOutbox.show("FuguCrafting", player, Component.text(BossToolCatalog.LOCKED_MESSAGE, NamedTextColor.YELLOW));
+        } catch (RuntimeException | LinkageError ignored) {
+            // Core API不在(LinkageError含む)・通知の失敗でクラフト判定を妨げない。
+        }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (event.getPlayer() != null) {
+            lastLockedNotifyMs.remove(event.getPlayer().getUniqueId());
         }
     }
 

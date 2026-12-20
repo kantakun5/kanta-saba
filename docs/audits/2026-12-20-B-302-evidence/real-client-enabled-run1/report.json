@@ -1,0 +1,33 @@
+{
+  "scenario": "minion-overhaul-enabled-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797732597847,
+  "finishedAtMs": 1797732894544,
+  "elapsedMs": 296697,
+  "metrics": {
+    "screenshotCount": 6,
+    "milestoneExistingState": true,
+    "panelSummary": "activeTab=economy visibleEntries=[fugu_balance, kabu, kabu_news, kasegi, bukka, tax, baltop, life] panel=view=null"
+  },
+  "steps": [
+    { "name": "01_enabled_panel", "status": "PASS", "detail": "HubMenuScreen economy tab minionsell overhaul panel; entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_5th5hvawqwczxlkjxdn5pew4oa] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択] problem=null", "durationMs": 292004 },
+    { "name": "02_selected_upgrade", "status": "PASS", "detail": "sl_ sl_5th5hvawqwczxlkjxdn5pew4oa selected the minion (選択中 shown) and up_ 強化する appeared as up_ealrq77m3hti2xiqhjaqnxk6vm", "durationMs": 591 },
+    { "name": "03_upgrade_confirm", "status": "PASS", "detail": "up_ confirm notice (確認: この強化を実行しますか) shown; execute up_=up_imr2mkf7uhfnwvrtnzuwmc6d7q", "durationMs": 609 },
+    { "name": "04_upgrade_accepted", "status": "PASS", "detail": "up_ execute accepted (notice contains 強化を受け付けました)", "durationMs": 591 },
+    { "name": "06_milestone_existing_state", "status": "PASS", "detail": "No 報酬受取を開始 mt_ action (second-run awaiting/delivered state); milestone section shows 達成段階 and 受取状況 rows: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_ry4lit5n4wcsb6osxic7lrxhpm, up_yuko66loallbphhoc3iu3jpdj4, cl_tu2seweqjwzfyekrqd3dr3avku] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 強化する, 選択を解除]", "durationMs": 409 },
+    { "name": "07_permission_denied", "status": "PASS", "detail": "After /lp permission set fugu.minion.sell false + deop, reopened /menu no longer lists the minionsell entry (permission gating): activeTab=economy visibleEntries=[fugu_balance, kabu, kabu_news, kasegi, bukka, tax, baltop, life] panel=view=null", "durationMs": 2103 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "All required screenshots verified (>=10KB) and /lp permission unset cleanup sent", "durationMs": 390 }
+  ],
+  "screenshots": [
+    { "name": "01-enabled-panel.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\01-enabled-panel.png", "bytes": 173338 },
+    { "name": "02-selected-upgrade.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\02-selected-upgrade.png", "bytes": 168680 },
+    { "name": "03-upgrade-confirm.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\03-upgrade-confirm.png", "bytes": 171863 },
+    { "name": "04-upgrade-accepted.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\04-upgrade-accepted.png", "bytes": 169315 },
+    { "name": "06-milestone-existing-state.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\06-milestone-existing-state.png", "bytes": 169249 },
+    { "name": "07-permission-denied.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-110928-slot-3-p39072-minion-overhaul-enabled-ui\\07-permission-denied.png", "bytes": 157923 }
+  ]
+}

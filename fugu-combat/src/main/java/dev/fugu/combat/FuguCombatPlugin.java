@@ -20,6 +20,8 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import dev.fugu.api.qol.PlayerActionGuardSpi;
+import dev.fugu.api.qol.ProtectedBlockQuerySpi;
 
 /** FuguCombat: job-linked Hunter skills, virtual storage, modes, training dummies, and Companion HUD bridge. */
 public final class FuguCombatPlugin extends JavaPlugin {
@@ -52,6 +54,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private RuneTreeBridge runeTreeBridge;
     private LifeRuneListener lifeRuneListener;
     private CombatTargetTracker targetTracker;
+    private CombatQolQueryBridge qolBridge;
     private BossPrepServiceImpl bossPrepService;
     private BossPrepListener bossPrepListener;
     private CombatTabSource tabSource;
@@ -62,6 +65,9 @@ public final class FuguCombatPlugin extends JavaPlugin {
         config = new CombatConfig(this);
         enabled = config.enabled();
         if (!enabled) {
+            // B-243a: register an explicitly-disabled bridge so callers can distinguish a
+            // deliberate config-off from a missing/broken registration.
+            registerQolBridges(CombatQolQueryBridge.explicitlyDisabled());
             getLogger().info("FuguCombat disabled by config.");
             return;
         }
@@ -339,6 +345,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
         lifeRuneListener.start();
         studioService.start();
         motionBroadcaster.start();
+        registerQolBridges(
+                new CombatQolQueryBridge(store, skills, minionManager, damage, modeService, dummyService));
         getServer().getScheduler().runTaskTimer(this, store::flush, 400L, 400L);
         getServer().getScheduler().runTaskTimer(this, elementalReactions::cleanup, 1200L, 1200L);
         getServer()
@@ -357,6 +365,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // B-243a: explicit QoL bridge removal must happen before the disabled early return.
+        unregisterQolBridges();
         if (!enabled) {
             return;
         }
@@ -424,6 +434,30 @@ public final class FuguCombatPlugin extends JavaPlugin {
         tabSource = null;
         if (store != null) {
             store.saveAll();
+        }
+    }
+
+    private void registerQolBridges(CombatQolQueryBridge bridge) {
+        unregisterQolBridges();
+        qolBridge = bridge;
+        qolBridge.markRegistered();
+        Bukkit.getServicesManager()
+                .register(ProtectedBlockQuerySpi.class, qolBridge, this, ServicePriority.Normal);
+        Bukkit.getServicesManager()
+                .register(PlayerActionGuardSpi.class, qolBridge, this, ServicePriority.Normal);
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager().unregister(ProtectedBlockQuerySpi.class, qolBridge);
+            Bukkit.getServicesManager().unregister(PlayerActionGuardSpi.class, qolBridge);
+        } catch (RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
         }
     }
 

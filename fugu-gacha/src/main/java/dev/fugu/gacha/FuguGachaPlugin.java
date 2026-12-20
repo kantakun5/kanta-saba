@@ -1,10 +1,17 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.currency.CurrencyService;
 import java.io.File;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.bukkit.Location;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
@@ -19,12 +26,16 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private BlackjackService blackjackService;
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
+    private SlotMachineStore slotMachineStore;
+    private GachaQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
     private CasinoWagerBook casinoWagers;
     private CasinoStatsStore casinoStats;
     private CrashService crashService;
     private RouletteService rouletteService;
     private CasinoCompanionBridge casinoBridge;
     private GachaCompanionBridge gachaBridge;
+    private GachaReelGui reelGui;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
     private Runnable hubPanelCleanup;
@@ -107,9 +118,36 @@ public final class FuguGachaPlugin extends JavaPlugin {
         int jpContribEarly = getConfig().getInt("casino-jackpot-contrib-bps", CasinoStatsStore.DEFAULT_JACKPOT_CONTRIB_BPS);
         casinoStats = CasinoStatsStore.open(new File(getDataFolder(), "casino.db"), getLogger(), jpCapEarly, jpContribEarly);
         final CasinoStatsStore statsForHooks = casinoStats;
+        // B-279 D-5 phase 1 (design §3.6): Core charge lookup BEFORE runStartupRecovery/stage3a
+        // freezes PENDING_CHARGE rows. Read-only; UNSUPPORTED/ERROR/timeout simply keep the
+        // legacy CHARGE_UNKNOWN_FROZEN outcome. The same service backs the RecoveryHooks
+        // lookupPendingCharge consulted again (cached) inside runStartupRecovery.
+        GachaRecoveryService recoveryService =
+                new GachaRecoveryService(
+                        gachaLedgerDb,
+                        () -> {
+                            var rsp =
+                                    getServer().getServicesManager().getRegistration(CurrencyService.class);
+                            return rsp == null ? null : rsp.getProvider();
+                        },
+                        getLogger());
+        try {
+            recoveryService.runPendingChargeLookupPhase();
+        } catch (RuntimeException ex) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.WARNING,
+                            "gacha pending-charge lookup phase failed (rows keep legacy freeze)",
+                            ex);
+        }
         GachaLedgerDb.RecoveryReport recovery =
                 gachaLedgerDb.runStartupRecovery(
                         new GachaLedgerDb.RecoveryHooks() {
+                            @Override
+                            public GachaLedgerDb.PendingChargeDecision lookupPendingCharge(
+                                    GachaLedgerDb.PaymentAttemptRow row) {
+                                return recoveryService.lookupPendingCharge(row);
+                            }
                             @Override
                             public GachaLedgerDb.SlotStatsRedriveResult redriveRoundStats(
                                     String spinId, RoundStatsSnapshot snapshot) {
@@ -151,7 +189,32 @@ public final class FuguGachaPlugin extends JavaPlugin {
         }
         dropPityPolicy = GachaDropPityPolicy.fromConfig(getConfig());
         JaLang.load(getResource("lang/ja_jp.json"), getLogger());
-        pullService = new GachaPullService(this);
+        // B-279 A-6/D-8 startup fail-closed (design §3.5): invalid gokujo/level-band/reroll/
+        // free-spin config disables the plugin with a clear log, exactly like
+        // delivery.core-mail-transfer-enabled above, instead of escaping onEnable.
+        try {
+            validateStartupConfig(getConfig());
+        } catch (RuntimeException ex) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "FuguGacha fail-closed: invalid gacha config (B-279 A-6/D-8): "
+                                    + ex.getMessage(),
+                            ex);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        try {
+            pullService = new GachaPullService(this);
+        } catch (RuntimeException ex) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "FuguGacha fail-closed: gacha core construction rejected invalid config (B-279 A-6/D-8)",
+                            ex);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         pullService.bindLedger(gachaLedgerDb, loginEpochRegistry);
         pullService.pity().bindLedger(gachaLedgerDb);
         GachaDropPityService dropPityService =
@@ -160,14 +223,32 @@ public final class FuguGachaPlugin extends JavaPlugin {
         setSilkChestTicketResolver(dropPityService);
         setFishingTicketResolver(dropPityService);
         getServer().getPluginManager().registerEvents(loginEpochRegistry, this);
+        // B-279 D-5 login recovery: ticket-consumption re-verification on join (S1 entry point).
+        // Registered right after LoginEpochRegistry so the login epoch exists for its capture.
+        getServer()
+                .getPluginManager()
+                .registerEvents(new GachaLoginRecoveryListener(pullService, getLogger()), this);
         getServer()
                 .getServicesManager()
                 .register(GachaTicketShopService.class, pullService, this, ServicePriority.Normal);
         chestClaims = new GachaChestClaimStore(getDataFolder(), getLogger());
         resourcePackService = new GachaResourcePackService(this);
         resourcePackService.start();
-        GachaReelGui reelGui = new GachaReelGui(this, pullService);
+        reelGui = new GachaReelGui(this, pullService);
         pullService.setReelGui(reelGui);
+        // B-279 D-5 phase 2: auto-refulfill charge-confirmed attempts without a completion row
+        // (S1 refulfill entry point re-checks completion in its TX). Runs during onEnable,
+        // before listeners/commands are live; failures keep the frozen state.
+        try {
+            recoveryService.refulfillConfirmedAttempts(
+                    attemptId -> pullService.refulfillPaymentAttemptFromRecovery(attemptId));
+        } catch (RuntimeException ex) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.WARNING,
+                            "gacha startup refulfill phase failed (attempts stay frozen)",
+                            ex);
+        }
         casinoWagers = CasinoWagerBook.load(new File(getDataFolder(), "casino-wagers.yml"), getLogger());
         CasinoWagerGate wagerGate =
                 new CasinoWagerGate(
@@ -213,8 +294,10 @@ public final class FuguGachaPlugin extends JavaPlugin {
         coinflipService.setEventSink(casinoBridge);
         casinoBridge.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
+        slotMachineStore = slotStore;
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
         slotMachineManager.start();
+        registerQolSpi();
         ticketUpgradeRecipeKey = GachaTicketCraftListener.registerUpgradeRecipe(this);
         ticketDowngradeRecipeKey = GachaTicketCraftListener.registerDowngradeRecipe(this);
         getServer()
@@ -222,10 +305,16 @@ public final class FuguGachaPlugin extends JavaPlugin {
                 .registerEvents(
                         new GachaTicketCraftListener(this, ticketUpgradeRecipeKey, ticketDowngradeRecipeKey),
                         this);
-        getServer().getPluginManager().registerEvents(new GachaTicketListener(pullService), this);
-        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(pullService, reelGui), this);
+        GachaTicketListener ticketListener = new GachaTicketListener(pullService);
+        SlotMachineListener slotMachineListener = new SlotMachineListener(slotMachineManager);
+        // B-279 A-1 (EC105): wire the slot<->gacha mutual-exclusion ports the S1 listeners
+        // expose (interface setters). Detection is name/interface based so this compiles and
+        // runs against either the pre-S1 listeners (port absent, logged) or the S1 ports.
+        wireMutualBusyExclusion(ticketListener, slotMachineListener);
+        getServer().getPluginManager().registerEvents(ticketListener, this);
+        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(reelGui), this);
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
-        getServer().getPluginManager().registerEvents(new SlotMachineListener(slotMachineManager), this);
+        getServer().getPluginManager().registerEvents(slotMachineListener, this);
         getServer().getPluginManager().registerEvents(new SlotFxListener(this), this);
         getServer()
                 .getPluginManager()
@@ -296,7 +385,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 casinoCmd),
                         this);
         if (getCommand("gacha") != null) {
-            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge);
+            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge, reelGui);
             getCommand("gacha").setExecutor(gacha);
             getCommand("gacha").setTabCompleter(gacha);
         }
@@ -329,8 +418,46 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 + ")");
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (slotMachineManager == null || slotMachineStore == null) {
+            return;
+        }
+        try {
+            qolBridge =
+                    new GachaQolQueryBridge(
+                            slotMachineManager, slotMachineStore, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         shuttingDown = true;
         if (hubPanelCleanup != null) {
             try {
@@ -362,6 +489,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         // (state-check only), then pull service; casino.db closes (checkpoint-verified) before
         // gacha-ledger.db closes last.
         SlotFx.cleanupAll();
+        if (reelGui != null) reelGui.cleanupAll();
         if (slotMachineManager != null) {
             slotMachineManager.shutdown();
         }
@@ -629,6 +757,281 @@ public final class FuguGachaPlugin extends JavaPlugin {
 
     public GachaCompanionBridge gachaBridge() {
         return gachaBridge;
+    }
+
+    /**
+     * B-279 A-6/D-8 startup config validation (design §3.5). Runs the same constructors
+     * {@code GachaPullService} uses (so S1's stricter fail-closed checks apply) plus explicit
+     * range checks that also hold against the pre-S1 clamping constructors. Every bundled
+     * {@code config.yml} default is inside all ranges. Package-private static for unit tests.
+     */
+    static void validateStartupConfig(FileConfiguration config) {
+        Objects.requireNonNull(config, "config");
+        double freeSpin = config.getDouble("free-spin-chance-percent", 3.0);
+        if (!Double.isFinite(freeSpin) || freeSpin < 0.0 || freeSpin > 100.0) {
+            throw new IllegalArgumentException(
+                    "free-spin-chance-percent must be finite 0..100: " + freeSpin);
+        }
+        int mainWeight = config.getInt("level-band-main-weight", GachaLevelBands.DEFAULT_MAIN_WEIGHT);
+        int upsideWeight =
+                config.getInt("level-band-upside-weight", GachaLevelBands.DEFAULT_UPSIDE_WEIGHT);
+        if (mainWeight <= 0 || upsideWeight <= 0) {
+            throw new IllegalArgumentException(
+                    "level-band weights must be > 0: main=" + mainWeight + " upside=" + upsideWeight);
+        }
+        // Throws on enchant-max-level < 1 (and, after S1 D-8, on either weight <= 0).
+        GachaLevelBands.fromConfig(config);
+
+        double winChance =
+                config.getDouble("gokujo.win-chance-percent", GokujoPrizePool.DEFAULT_WIN_CHANCE_PERCENT);
+        if (!Double.isFinite(winChance) || winChance < 0.0 || winChance > 100.0) {
+            throw new IllegalArgumentException(
+                    "gokujo.win-chance-percent must be finite 0..100: " + winChance);
+        }
+        validateGokujoPrizes(config);
+        // Throws after S1 A-6 on empty prizes / blank id-label / weight <= 0.
+        GokujoPrizePool pool = GokujoPrizePool.fromConfig(config);
+        if (!Double.isFinite(pool.winChancePercent())
+                || pool.winChancePercent() < 0.0
+                || pool.winChancePercent() > 100.0) {
+            throw new IllegalArgumentException(
+                    "gokujo.win-chance-percent must be finite 0..100: " + pool.winChancePercent());
+        }
+
+        long dirtItem = config.getLong("reroll-cost-dirt-item-minor", GachaRerollCosts.DEFAULT_DIRT_ITEM);
+        long dirtEnchant =
+                config.getLong("reroll-cost-dirt-enchant-minor", GachaRerollCosts.DEFAULT_DIRT_ENCHANT);
+        long dirtLevel =
+                config.getLong("reroll-cost-dirt-level-minor", GachaRerollCosts.DEFAULT_DIRT_LEVEL);
+        if (dirtItem < 0L || dirtEnchant < 0L || dirtLevel < 0L) {
+            throw new IllegalArgumentException(
+                    "reroll dirt costs must be >= 0: item="
+                            + dirtItem
+                            + " enchant="
+                            + dirtEnchant
+                            + " level="
+                            + dirtLevel);
+        }
+        GachaRerollCosts costs = GachaRerollCosts.fromConfig(config);
+        // Force the largest FULL computation (S1 EC398): overflow/int-cap violations throw here
+        // instead of surfacing at player reroll time.
+        long fullMorimori = costs.cost(GachaTicketItems.Rarity.MORIMORI, GachaRerollMode.FULL);
+        if (fullMorimori < 0L) {
+            throw new IllegalArgumentException("reroll FULL cost overflowed for MORIMORI");
+        }
+    }
+
+    private static void validateGokujoPrizes(FileConfiguration config) {
+        java.util.List<?> rawList = config.getList("gokujo.prizes");
+        var section = config.getConfigurationSection("gokujo.prizes");
+        boolean hasList = rawList != null && !rawList.isEmpty();
+        boolean hasSection = section != null && !section.getKeys(false).isEmpty();
+        if (!hasList && !hasSection) {
+            throw new IllegalArgumentException("gokujo.prizes must not be empty");
+        }
+        if (hasList) {
+            for (Object entry : rawList) {
+                String id = null;
+                String label = null;
+                Object weight = null;
+                if (entry instanceof java.util.Map<?, ?> map) {
+                    id = map.get("id") == null ? null : String.valueOf(map.get("id"));
+                    label = map.get("label") == null ? null : String.valueOf(map.get("label"));
+                    weight = map.get("weight");
+                } else if (entry instanceof org.bukkit.configuration.ConfigurationSection entrySection) {
+                    id = entrySection.getString("id");
+                    label = entrySection.getString("label");
+                    weight = entrySection.get("weight");
+                }
+                if (id == null || id.isBlank() || label == null || label.isBlank()) {
+                    throw new IllegalArgumentException("gokujo prize id/label must not be blank");
+                }
+                if (weight instanceof Number number && number.longValue() <= 0L) {
+                    throw new IllegalArgumentException("gokujo prize weight must be > 0: " + id);
+                }
+            }
+        }
+        if (hasSection) {
+            for (String key : section.getKeys(false)) {
+                var prize = section.getConfigurationSection(key);
+                if (prize == null) {
+                    continue;
+                }
+                String id = prize.getString("id");
+                String label = prize.getString("label");
+                if (id == null || id.isBlank() || label == null || label.isBlank()) {
+                    throw new IllegalArgumentException("gokujo prize id/label must not be blank");
+                }
+                if (prize.isSet("weight") && prize.getLong("weight", 1L) <= 0L) {
+                    throw new IllegalArgumentException("gokujo prize weight must be > 0: " + id);
+                }
+            }
+        }
+    }
+
+    /**
+     * B-279 A-1 wiring: inject the mutual busy predicates into the S1 listener ports. The slot
+     * predicate is seated-or-spinning; the gacha predicate prefers the S1 {@code isBusyFor}
+     * entry point when present and otherwise falls back to {@code isBusy} plus a live session.
+     * Port detection is reflective (single-arg setter with a functional-interface parameter) so
+     * the wiring compiles before the S1 port lands and activates automatically once it does; a
+     * missing port is logged, never fatal.
+     */
+    private void wireMutualBusyExclusion(GachaTicketListener ticketListener, SlotMachineListener slotListener) {
+        Predicate<UUID> slotBusy =
+                playerId -> {
+                    if (playerId == null) {
+                        return false;
+                    }
+                    Player player = getServer().getPlayer(playerId);
+                    if (player != null && slotMachineManager != null) {
+                        try {
+                            if (slotMachineManager.liveForSeated(player) != null) {
+                                return true;
+                            }
+                        } catch (RuntimeException ignored) {
+                            // fall through to the spinning check below
+                        }
+                    }
+                    return slotService != null && slotService.isSpinning(playerId);
+                };
+        Method gachaBusyFor = null;
+        if (pullService != null) {
+            try {
+                gachaBusyFor = pullService.getClass().getMethod("isBusyFor", UUID.class);
+            } catch (NoSuchMethodException ignored) {
+                gachaBusyFor = null;
+            }
+        }
+        final Method busyForMethod = gachaBusyFor;
+        Predicate<UUID> gachaBusy =
+                playerId -> {
+                    if (playerId == null || pullService == null) {
+                        return false;
+                    }
+                    if (busyForMethod != null) {
+                        try {
+                            Object result = busyForMethod.invoke(pullService, playerId);
+                            if (result instanceof Boolean bool) {
+                                return bool;
+                            }
+                        } catch (ReflectiveOperationException ignored) {
+                            // fall through to the legacy check
+                        }
+                    }
+                    return pullService.isBusy(playerId)
+                            || (pullService.sessions() != null
+                                    && pullService.sessions().get(playerId) != null);
+                };
+        boolean ticketWired =
+                wireBusyChecker(
+                        ticketListener,
+                        new String[] {
+                            "setSlotBusyChecker",
+                            "setSlotBusyCheck",
+                            "setSlotBusyPredicate",
+                            "setSlotMachineBusyChecker",
+                            "setBusyChecker",
+                            "setExternalBusyChecker"
+                        },
+                        slotBusy);
+        boolean slotWired =
+                wireBusyChecker(
+                        slotListener,
+                        new String[] {
+                            "setGachaBusyChecker",
+                            "setGachaBusyCheck",
+                            "setGachaBusyPredicate",
+                            "setGachaBusyFor",
+                            "setBusyChecker",
+                            "setExternalBusyChecker"
+                        },
+                        gachaBusy);
+        getLogger()
+                .info(
+                        "B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)="
+                                + ticketWired
+                                + " slotListener(gachaBusy)="
+                                + slotWired);
+        if (!ticketWired || !slotWired) {
+            getLogger()
+                    .warning(
+                            "B-279 A-1: busy-checker port not found on an S1 listener; mutual exclusion relies on the S1 listener-internal check");
+        }
+    }
+
+    private boolean wireBusyChecker(Object target, String[] candidateNames, Predicate<UUID> busy) {
+        if (target == null || busy == null) {
+            return false;
+        }
+        // Named candidates first, then any other single-arg *busy* setter the S1 listener may
+        // expose (its parameter must still be a functional interface / Predicate alike).
+        java.util.List<String> names = new java.util.ArrayList<>(java.util.List.of(candidateNames));
+        for (Method method : target.getClass().getMethods()) {
+            String methodName = method.getName();
+            if (method.getParameterCount() == 1
+                    && methodName.toLowerCase(java.util.Locale.ROOT).contains("busy")
+                    && !names.contains(methodName)) {
+                names.add(methodName);
+            }
+        }
+        for (String name : names) {
+            for (Method method : target.getClass().getMethods()) {
+                if (!method.getName().equals(name) || method.getParameterCount() != 1) {
+                    continue;
+                }
+                Class<?> param = method.getParameterTypes()[0];
+                Object argument;
+                if (param.isInstance(busy)) {
+                    argument = busy;
+                } else if (param.isInterface()) {
+                    InvocationHandler handler =
+                            (proxy, invoked, callArgs) -> {
+                                if ("toString".equals(invoked.getName())) {
+                                    return "B279BusyCheckerProxy";
+                                }
+                                UUID id = null;
+                                if (callArgs != null) {
+                                    for (Object callArg : callArgs) {
+                                        if (callArg instanceof UUID uuid) {
+                                            id = uuid;
+                                        } else if (callArg instanceof Player playerArg) {
+                                            id = playerArg.getUniqueId();
+                                        }
+                                    }
+                                }
+                                if (id == null) {
+                                    Class<?> returnType = invoked.getReturnType();
+                                    if (returnType == boolean.class || returnType == Boolean.class) {
+                                        return Boolean.FALSE;
+                                    }
+                                    return null;
+                                }
+                                return busy.test(id);
+                            };
+                    try {
+                        argument =
+                                Proxy.newProxyInstance(
+                                        param.getClassLoader(), new Class<?>[] {param}, handler);
+                    } catch (RuntimeException ex) {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+                try {
+                    method.invoke(target, argument);
+                    return true;
+                } catch (ReflectiveOperationException ex) {
+                    getLogger()
+                            .log(
+                                    java.util.logging.Level.WARNING,
+                                    "B-279 A-1 busy-checker injection failed method=" + name,
+                                    ex);
+                }
+            }
+        }
+        return false;
     }
 
     private Runnable registerHubPanels() {

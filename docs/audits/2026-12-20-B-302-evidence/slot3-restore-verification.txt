@@ -1,0 +1,8 @@
+﻿B-302 slot-3 restore verification (2026-12-20, executed after all slot-3 verification runs)
+backup: C:\Users\12100f\AppData\Local\fugu-verify\b302-backups\slot-3-20261220-093926
+pre-files: 806  restored-files-now: 806  differing-lines: 0
+tree-sha256 (sorted rel|bytes|sha256 lines joined by LF, then SHA-256): 9f66bc9f9099037dde5ff9e170a493f813c5a517db6b568c822f3e2f8bc95750
+expected-pre-tree-sha256: 9f66bc9f9099037dde5ff9e170a493f813c5a517db6b568c822f3e2f8bc95750
+match-pre: True
+removed-after-restore: slot-3/fugu-backups, slot-3/fugu-restore-anchor (created by verification migration/runtime)
+note: MANIFEST.sha256.txt is the manifest text file itself (not included in the tree lines); its own SHA-256 differs from the tree hash by design.

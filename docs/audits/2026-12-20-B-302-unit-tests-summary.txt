@@ -1,0 +1,6 @@
+﻿fugu-core-api : tests=329 failures=0 errors=0 skipped=0 suites=42
+fugu-core-paper : tests=192 failures=0 errors=0 skipped=0 suites=30
+fugu-core-plugin : tests=383 failures=0 errors=0 skipped=1 suites=62
+fugu-minion-bridge : tests=140 failures=0 errors=0 skipped=0 suites=25
+fugu-life : tests=515 failures=0 errors=0 skipped=1 suites=60
+fugu-command-hub : tests=83 failures=0 errors=0 skipped=0 suites=14

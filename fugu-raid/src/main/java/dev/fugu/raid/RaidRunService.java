@@ -1,10 +1,13 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.raid.RaidMailboxFallback.DeliveryOutcome;
 import dev.fugu.raid.RaidRecoveryReconciler.PutResult;
 import dev.fugu.raid.RaidRecoveryReconciler.ReconcileResult;
 import dev.fugu.raid.RaidRecoveryStore.StoredPendingItem;
 import dev.fugu.raid.RaidRecoveryStore.StoredRecoveryEntry;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -1154,6 +1157,76 @@ public final class RaidRunService {
         return session.isPendingStarter(uuid);
     }
 
+    /** Local (Wave 1a, pre-SPI) respawn-override decision mirroring ALLOWED / DENIED / UNKNOWN. */
+    public enum RespawnOverrideDecision {
+        ALLOWED,
+        DENIED,
+        UNKNOWN
+    }
+
+    public boolean hasPendingRecovery(UUID uuid) {
+        return uuid != null && pendingRecoveries.containsKey(uuid);
+    }
+
+    public boolean isRecoveryStoreLoaded() {
+        return recoveryStore.loadedSuccessfully();
+    }
+
+    public long recoveryLoadGeneration() {
+        return recoveryStore.loadGeneration();
+    }
+
+    /**
+     * Pure-read respawn-override pre-check implementing the seven raid conditions of B-243a
+     * section 3.1 (Q-17): (1) store not loaded / player (or uuid) null -&gt; UNKNOWN, (2) placing
+     * into the raid world -&gt; DENIED, (3) pending recovery -&gt; DENIED, (4) saved return location
+     * -&gt; DENIED, (5) raid respawn/death world or active participant -&gt; DENIED, (6) non-placing
+     * non-participant whose recovery strip would overflow to the overworld -&gt; DENIED, (7)
+     * otherwise -&gt; ALLOWED. No inventory, pending-recovery, session, or return-location state
+     * is mutated: {@code captureSlots} only clones stacks and {@code planStrip} is a pure
+     * planner. Wave 1b adapts the future SPI {@code RespawnContext} onto this local signature.
+     */
+    public RespawnOverrideDecision willOverrideRespawn(
+            UUID uuid, Player player, World respawnWorld, World deathWorld) {
+        try {
+            if (uuid == null
+                    || player == null
+                    || !uuid.equals(player.getUniqueId())
+                    || !isRecoveryStoreLoaded()) {
+                return RespawnOverrideDecision.UNKNOWN;
+            }
+            if (worldService.isPlacing() && worldService.isRaidWorld(respawnWorld)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (pendingRecoveries.containsKey(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (worldService.hasReturnLocation(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (worldService.isRaidWorld(respawnWorld)
+                    || worldService.isRaidWorld(deathWorld)
+                    || session.isParticipant(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (!worldService.isPlacing() && !session.isParticipant(uuid)) {
+                try {
+                    CapturedSlots captured = captureSlots(player, "__none__", false);
+                    if (!RaidSettlementPlanner.planStrip("recovery", captured.inputs(), null)
+                            .overworldOverflow()
+                            .isEmpty()) {
+                        return RespawnOverrideDecision.DENIED;
+                    }
+                } catch (RuntimeException ex) {
+                    return RespawnOverrideDecision.UNKNOWN;
+                }
+            }
+            return RespawnOverrideDecision.ALLOWED;
+        } catch (RuntimeException ex) {
+            return RespawnOverrideDecision.UNKNOWN;
+        }
+    }
+
     public boolean isExtractionInProgress(UUID uuid) {
         return extractionTracker.isInProgress(uuid);
     }
@@ -1165,7 +1238,7 @@ public final class RaidRunService {
         boolean wasActive = extractionTracker.reset(player.getUniqueId());
         endPrimaryDefenseAttempt(player.getUniqueId());
         if (wasActive) {
-            player.sendActionBar(Component.text(reason, NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text(reason, NamedTextColor.YELLOW));
         }
     }
 
@@ -1924,6 +1997,13 @@ public final class RaidRunService {
                 notifyConfirmed(onConfirmed, false);
                 return;
             }
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                plugin.getLogger()
+                        .log(Level.FINE, "adventure guide CH4_RAID_ENTER markStep skipped", ignored);
+            }
             long rem = session.remainingSeconds();
             player.sendMessage(
                     "§aレイドランに参加しました！runId="
@@ -2160,6 +2240,13 @@ public final class RaidRunService {
                                     "§e入場しましたが入場記録の確定が保留されました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
                         }
                         return;
+                    }
+                    try {
+                        AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+                    } catch (Throwable ignored) {
+                        // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                        plugin.getLogger()
+                                .log(Level.FINE, "adventure guide CH4_RAID_ENTER markStep skipped", ignored);
                     }
                     long rem = session.remainingSeconds();
                     player.sendMessage(
@@ -2604,6 +2691,13 @@ public final class RaidRunService {
                 thisConfirmed = entryConfirmed;
             }
             if (thisConfirmed) {
+                try {
+                    AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                    plugin.getLogger()
+                            .log(Level.FINE, "adventure guide CH4_RAID_ENTER markStep skipped", ignored);
+                }
                 player.sendMessage(
                         "§aレイドラン開始！runId="
                                 + buildRunId
@@ -3253,7 +3347,7 @@ public final class RaidRunService {
                     secondaryGateWarnUntilNanos.put(uuid, nowNanos + 3_000_000_000L);
                     player.sendMessage(
                             "§e予備脱出は未解放です（ブレーカー起動、または予備脱出を右クリックしてレイド鍵を消費）。通過だけでは鍵は消費されません。");
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("予備脱出未解放（右クリックで鍵消費可）", NamedTextColor.YELLOW));
                 }
                 continue;
@@ -3265,12 +3359,12 @@ public final class RaidRunService {
                 case IN_PROGRESS -> {
                     if (update.point() != null && !update.point().isSecondary()) {
                         handlePrimaryDefenseTick(player, update, nowNanos);
-                        player.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", player,
                                 Component.text(
                                         "防衛抽出中… 残り " + update.remainingSeconds() + " 秒",
                                         NamedTextColor.RED));
                     } else {
-                        player.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", player,
                                 Component.text(
                                         "抽出中… 残り " + update.remainingSeconds() + " 秒",
                                         NamedTextColor.GREEN));
@@ -3278,7 +3372,7 @@ public final class RaidRunService {
                 }
                 case INTERRUPTED -> {
                     endPrimaryDefenseAttempt(uuid);
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("抽出エリアから離れたため中断しました", NamedTextColor.YELLOW));
                 }
                 case COMPLETED -> settleExtract(player, update.point());
@@ -5715,7 +5809,7 @@ public final class RaidRunService {
                         if (warnLoc.getWorld() != null) {
                             warnLoc.getWorld().spawnParticle(Particle.SMOKE, warnLoc.clone().add(0, 0.2, 0), 12, 0.8, 0.1, 0.8, 0.02);
                         }
-                        p.sendActionBar(Component.text("足元に不安定な衝撃予兆！回避せよ！", NamedTextColor.GOLD));
+                        RaidActionBarCompat.show("FuguRaid", p, Component.text("足元に不安定な衝撃予兆！回避せよ！", NamedTextColor.GOLD));
                         break;
                     }
                 }

@@ -590,13 +590,15 @@ public final class TvCommand implements CommandExecutor {
             return handlePlayback(sender, TvPlaybackManager.Operation.PLAY_OR_RESUME, args);
         }
         // Explicit media is command-only (FTC1 PLAY carries no media selection).
-        var prepared = prepareMutation(sender, args.length > 1 ? args[1] : null);
-        if (prepared == null) {
-            return true;
-        }
+        // Classify before prepareMutation so a rejected source (e.g. an
+        // invalid pasted URL) never triggers TV discovery or a lease.
         var classification = context.catalogService().classifyCommandSource(args[0], "");
         if (!classification.accepted()) {
             sender.sendMessage("tv play: rejected " + classification.rejection());
+            return true;
+        }
+        var prepared = prepareMutation(sender, args.length > 1 ? args[1] : null);
+        if (prepared == null) {
             return true;
         }
         submitPlayback(sender, prepared, TvPlaybackManager.Operation.PLAY_EXPLICIT, classification.view(), 0L, 1.0d, 0L);

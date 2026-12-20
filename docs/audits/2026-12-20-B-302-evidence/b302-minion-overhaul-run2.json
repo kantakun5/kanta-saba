@@ -1,0 +1,86 @@
+{
+  "scenario": "b302-minion-overhaul",
+  "startedAt": "2026-12-19T23:33:19.422Z",
+  "finishedAt": "2026-12-19T23:34:15.795Z",
+  "durationMs": 56373,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin enabled with intervalMinutes=5 and capCoins=0",
+      "pass": true,
+      "durationMs": 109,
+      "detail": "FuguMinionBridge enabled intervalMinutes=5 capCoins=0"
+    },
+    {
+      "name": "join",
+      "pass": true,
+      "durationMs": 833,
+      "detail": "fugubot1"
+    },
+    {
+      "name": "toggle defaults off",
+      "pass": true,
+      "durationMs": 4,
+      "detail": "ミニオンの自動売却はオフです（今日 0.00、上限なし）"
+    },
+    {
+      "name": "turn on then off",
+      "pass": true,
+      "durationMs": 22005,
+      "detail": "ミニオンの自動売却をオンにしました。つないだチェストの中の売れる物は、自分で入れた物も売れます | ミニオンの自動売却をオフにしました"
+    },
+    {
+      "name": "seller give still denied",
+      "pass": true,
+      "durationMs": 10998,
+      "detail": "Fugu MVP: seller minion is disabled (deferred Bridge)."
+    },
+    {
+      "name": "run sells nothing while disabled",
+      "pass": true,
+      "durationMs": 115,
+      "detail": "売れる荷物はありません\n"
+    },
+    {
+      "name": "no new chat subcommand while overhaul flags default off",
+      "pass": true,
+      "durationMs": 21884,
+      "detail": "使い方: /minionsell [on|off|status|run] | ミニオンの自動売却はオフです（今日 0.00、上限なし）"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "not covered: a placed minion, a linked chest, or a real ledger credit. Linking is a sneak interaction.",
+    "not covered: Companion /menu panel tokens, upgrade charge/apply, milestone claim, and life-XP grants. Those need the Fabric Companion real client (scenario minion-overhaul-ui, V-14) and stay disabled by default (minion-overhaul.*-enabled=false in the bundled FuguMinionBridge config); this Mineflayer bot has no Companion session, so panel actions are unreachable here."
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[08:33:17] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+    "coordLeaseId": "lease-ba9a95b8dc53",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b302-minion-overhaul",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+  }
+}

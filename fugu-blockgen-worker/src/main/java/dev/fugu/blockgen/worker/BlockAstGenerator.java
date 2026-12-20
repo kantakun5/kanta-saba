@@ -1,13 +1,13 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
-import dev.fugu.contracts.blocks.BlockTextureAst;
+import dev.fugu.contracts.blocks.CustomModelAst;
 
-/** Generates a validated {@link BlockTextureAst} for a generate/edit request. */
+/** Generates a validated {@link CustomModelAst} for a generate/edit request. */
 public interface BlockAstGenerator {
-    BlockTextureAst generate(BlockGenDtos.GenerateRequest request);
+    CustomModelAst generate(BlockGenDtos.GenerateRequest request);
 
-    default BlockTextureAst generateForEdit(BlockGenDtos.EditRegionRequest request) {
+    default CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
         throw new WorkerException(dev.fugu.contracts.blocks.CustomBlockErrorCode.WORKER_UNAVAILABLE);
     }
 }

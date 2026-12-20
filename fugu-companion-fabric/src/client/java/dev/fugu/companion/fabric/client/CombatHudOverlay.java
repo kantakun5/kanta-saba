@@ -26,7 +26,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
@@ -52,6 +51,7 @@ public final class CombatHudOverlay {
     static final int TARGET_DEBUFF_ROW_Y = 25;
     static final int TARGET_DEBUFF_POP_OUTLINE_H = 10;
     static final int TARGET_BAR_BASE_H = 35;
+    static final int TARGET_BAR_STANCE_BAR_H = 2;
     private static final long ACTIVE_CAST_HIGHLIGHT_MS = 450L;
     static final long CD_READY_FLASH_MS = 260L;
     static final long CD_READY_AUDIO_DEBOUNCE_MS = 80L;
@@ -108,20 +108,16 @@ public final class CombatHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud()) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_COMBAT, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
                 return;
             }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen) {
-                return;
-            }
+            // Pure rendering from here: session/cooldown/target state advances only in
+            // advanceLiveState (client tick), never during drawing.
             CombatHudState state = CombatHudState.get();
             CombatStateSnapshot snap = state.snapshot().orElse(null);
             if (snap == null) {
-                resetSessionState();
                 return;
             }
             if (client.gameDirectory != null) {
@@ -135,11 +131,10 @@ public final class CombatHudOverlay {
             long now = System.currentTimeMillis();
 
             if (!snap.isCombatMode()) {
-                resetSessionState();
                 // FLH1 received: LifeHudOverlay draws instead of the legacy chip.
-                // Unreceived / cleared / disconnected: legacy chip returns.
-                if (!(client.gui.screen() instanceof ChatScreen)
-                        && !LifeClientState.get().isHudOpen()) {
+                // Unreceived / cleared / disconnected: legacy chip returns. (The common
+                // gate above already hides this in any open screen, incl. chat.)
+                if (!LifeClientState.get().isHudOpen()) {
                     renderLifeChip(graphics, font, sh, snap);
                 }
                 if (snap.dummy().active()) {
@@ -162,7 +157,8 @@ public final class CombatHudOverlay {
                     sw,
                     sh,
                     now,
-                    settings.hudLayout(HudPart.SKILL_BAR));
+                    settings.hudLayout(HudPart.SKILL_BAR),
+                    true);
             renderHintPanelAt(
                     graphics,
                     font,
@@ -171,7 +167,7 @@ public final class CombatHudOverlay {
                     settings.hintMode(),
                     settings.hudLayout(HudPart.HINT_PANEL),
                     false);
-            if (settings.showReticleHud() && client.gui.screen() == null) {
+            if (settings.showReticleHud()) {
                 renderPeripheralReticle(graphics, state, snap, sw, sh, now);
             }
             if (snap.target().active()) {
@@ -182,9 +178,8 @@ public final class CombatHudOverlay {
                         sh,
                         snap.target(),
                         settings.hudLayout(HudPart.TARGET_BAR),
-                        now);
-            } else {
-                resetTargetTracking();
+                        now,
+                        true);
             }
             if (snap.dummy().active()) {
                 renderDummyPanelAt(
@@ -250,6 +245,11 @@ public final class CombatHudOverlay {
         return new int[] {panelW, panelH};
     }
 
+    /**
+     * Draws the skill bar. {@code live=true} reads interpolated remainders from {@code state}
+     * and the tick-advanced transition stamps (see {@link #advanceLiveState}); {@code live=false}
+     * (layout preview) draws the snapshot values directly and mutates nothing.
+     */
     static ScreenRect renderSkillBarAt(
             GuiGraphicsExtractor g,
             Font font,
@@ -258,13 +258,14 @@ public final class CombatHudOverlay {
             int sw,
             int sh,
             long now,
-            HudPartConfig cfg) {
+            HudPartConfig cfg,
+            boolean live) {
         HudPartConfig safeCfg = cfg != null ? cfg : HudPart.SKILL_BAR.defaultConfig();
         CombatStateSnapshot safeSnap = snap != null ? snap : previewSnapshot();
         int[] base = measureSkillBarBase();
         ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], safeCfg);
         float op = safeCfg.opacity();
-        boolean live = state != null && state.snapshot().orElse(null) == safeSnap;
+        live = live && state != null;
 
         var pose = g.pose();
         pose.pushMatrix();
@@ -444,6 +445,108 @@ public final class CombatHudOverlay {
         }
     }
 
+    /**
+     * Read-only elapsed computation over the stamps written by {@link #recordCooldownTransition}
+     * (tick side). Never mutates tracking state, so drawing and preview cannot advance it.
+     */
+    static CooldownTransition peekCooldownTransition(int slotIndex, long rem, long nowMs) {
+        if (slotIndex < 0 || slotIndex >= LAST_CD_START_MS.length) {
+            return new CooldownTransition(Long.MAX_VALUE, Long.MAX_VALUE, false);
+        }
+        synchronized (ANIM_LOCK) {
+            if (LAST_CD_SKILL_IDS[slotIndex] == null) {
+                return new CooldownTransition(Long.MAX_VALUE, Long.MAX_VALUE, false);
+            }
+            long started = LAST_CD_START_MS[slotIndex];
+            long castElapsed = (started <= 0L || nowMs < started) ? Long.MAX_VALUE : (nowMs - started);
+            long readyAt = LAST_CD_READY_MS[slotIndex];
+            long readyElapsed =
+                    (readyAt <= 0L || nowMs < readyAt || rem > 0L) ? Long.MAX_VALUE : (nowMs - readyAt);
+            return new CooldownTransition(castElapsed, readyElapsed, false);
+        }
+    }
+
+    /** Tick entry (via {@code FuguHudStateTicker}): derives suppression for the ready sound now. */
+    public static void advanceLiveState(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        if (client.gameDirectory != null) {
+            CombatClientSettings.get().ensureLoaded(client.gameDirectory.toPath());
+            FovClientSettings.ensureLoaded(client.gameDirectory.toPath());
+        }
+        CombatHudState state = CombatHudState.get();
+        CombatStateSnapshot snap = state.snapshot().orElse(null);
+        long now = System.currentTimeMillis();
+        // Ready-audio suppression is judged at the moment the transition is consumed.
+        boolean readyAudioAllowed =
+                FuguHudGate.allowLiveHud(client, CombatStudioOverlay.isCutinHidingOtherHud(), false);
+        advanceLiveState(snap, state, now, readyAudioAllowed, FovClientSettings.reduceMotion());
+    }
+
+    /**
+     * Tick-side live-state advance: cooldown transition recording, empty-slot tracking
+     * clears, target HP animation, and debuff first-seen tracking. Rendering and preview
+     * only read the results. A ready transition consumed while suppressed is gone for
+     * good — it never replays its sound after suppression lifts.
+     */
+    static void advanceLiveState(
+            CombatStateSnapshot snap,
+            CombatHudState state,
+            long nowMs,
+            boolean readyAudioAllowed,
+            boolean reduceMotion) {
+        if (snap == null || state == null || !snap.isCombatMode()) {
+            resetSessionState();
+            return;
+        }
+        for (int visual = 0; visual < 7; visual++) {
+            if (visual == 5) {
+                continue; // dodge slot: no cooldown-transition tracking (unchanged)
+            }
+            int slotIndex = visual == 6 ? 5 : visual;
+            SkillSlotState s = snap.slot(slotIndex).orElse(null);
+            if (s == null || s.name().isEmpty()) {
+                clearSlotCooldownTracking(slotIndex);
+                continue;
+            }
+            long rem = state.remainingCdMs(slotIndex, nowMs);
+            CooldownTransition transition =
+                    recordCooldownTransition(slotIndex, snap.job(), s.id(), rem, nowMs);
+            if (transition.justBecameReady() && readyAudioAllowed) {
+                playCdReadyAudioIfEnabled(nowMs);
+            }
+        }
+        TargetSnapshot target = snap.target();
+        if (target == null || !target.active()) {
+            resetTargetTracking();
+            return;
+        }
+        double maxHp = Math.max(1.0, target.maxHp());
+        double hp = Math.max(0.0, Math.min(maxHp, target.hp()));
+        String key = target.name() + "|" + Math.round(maxHp * 10.0) + "|" + target.boss();
+        updateTargetDebuffPopIns(key, true, target.debuffs(), nowMs);
+        synchronized (ANIM_LOCK) {
+            if (!key.equals(lastTargetKey) || targetLastAnimMs <= 0L || reduceMotion) {
+                lastTargetKey = key;
+                targetDisplayHp = hp;
+                targetTrailHp = hp;
+                targetLastAnimMs = nowMs;
+            } else {
+                double dt = Math.max(0.0, Math.min(0.25, (nowMs - targetLastAnimMs) / 1000.0));
+                targetLastAnimMs = nowMs;
+                double fillAlpha = 1.0 - Math.exp(-18.0 * dt);
+                targetDisplayHp += (hp - targetDisplayHp) * fillAlpha;
+                if (targetTrailHp < targetDisplayHp) {
+                    targetTrailHp = targetDisplayHp;
+                } else {
+                    double trailAlpha = 1.0 - Math.exp(-4.5 * dt);
+                    targetTrailHp += (targetDisplayHp - targetTrailHp) * trailAlpha;
+                }
+            }
+        }
+    }
+
     private static void clearSlotCooldownTracking(int slotIndex) {
         if (slotIndex < 0 || slotIndex >= PREV_CD_MS.length) {
             return;
@@ -504,9 +607,7 @@ public final class CombatHudOverlay {
         SkillSlotState s = snap.slot(slotIndex).orElse(null);
         String key = CombatKeyBindings.skillKeyLabel(slotIndex);
         if (s == null || s.name().isEmpty()) {
-            if (live) {
-                clearSlotCooldownTracking(slotIndex);
-            }
+            // Empty-slot tracking clear happens in advanceLiveState (tick), never here.
             g.fill(x, y, x + w, y + h, CombatHudLayout.applyOpacity(0xE80E131D, op));
             g.outline(x, y, w, h, CombatHudLayout.applyOpacity(0xFF334155, op));
             g.text(font, key, x + 2, y + 2, CombatHudLayout.applyOpacity(0xFF94A3B8, op), true);
@@ -518,13 +619,12 @@ public final class CombatHudOverlay {
         boolean ready = rem <= 0L && !lowSoul;
         boolean isUlt = s.ult() || slotIndex == 5;
         boolean ultReadyPulse = isUlt && ready;
+        // Read-only peek of the tick-recorded transition: drawing (live or preview)
+        // never records transitions and never plays the ready sound.
         CooldownTransition cdTransition =
                 live
-                        ? recordCooldownTransition(slotIndex, snap.job(), s.id(), rem, now)
+                        ? peekCooldownTransition(slotIndex, rem, now)
                         : new CooldownTransition(Long.MAX_VALUE, Long.MAX_VALUE, false);
-        if (cdTransition.justBecameReady()) {
-            playCdReadyAudioIfEnabled(now);
-        }
         long castElapsed = cdTransition.castElapsedMs();
         long cdReadyElapsed = cdTransition.readyElapsedMs();
         boolean activeCast = castElapsed >= 0L && castElapsed <= ACTIVE_CAST_HIGHLIGHT_MS;
@@ -726,6 +826,11 @@ public final class CombatHudOverlay {
         return rect;
     }
 
+    /**
+     * Draws the target bar. {@code live=true} reads the HP animation and debuff ages advanced
+     * by {@link #advanceLiveState}; {@code live=false} (layout preview) draws current values
+     * directly and mutates nothing (inactive targets never reset live tracking here).
+     */
     static ScreenRect renderTargetBarAt(
             GuiGraphicsExtractor g,
             Font font,
@@ -733,10 +838,10 @@ public final class CombatHudOverlay {
             int sh,
             TargetSnapshot target,
             HudPartConfig cfg,
-            long nowMs) {
+            long nowMs,
+            boolean live) {
         TargetSnapshot safeTarget = target != null ? target : TargetSnapshot.EMPTY;
         if (!safeTarget.active()) {
-            resetTargetTracking();
             return null;
         }
         int[] base = measureTargetBarBase();
@@ -751,27 +856,16 @@ public final class CombatHudOverlay {
         double animTrailHp;
         boolean reduceMotion = FovClientSettings.reduceMotion();
         String key = safeTarget.name() + "|" + Math.round(maxHp * 10.0) + "|" + safeTarget.boss();
-        Map<String, Long> debuffAges = updateTargetDebuffPopIns(key, true, safeTarget.debuffs(), nowMs);
+        Map<String, Long> debuffAges =
+                live ? peekTargetDebuffAges(key, safeTarget.debuffs(), nowMs) : Map.of();
         synchronized (ANIM_LOCK) {
-            if (!key.equals(lastTargetKey) || targetLastAnimMs <= 0L || reduceMotion) {
-                lastTargetKey = key;
-                targetDisplayHp = hp;
-                targetTrailHp = hp;
-                targetLastAnimMs = nowMs;
+            if (!live || !key.equals(lastTargetKey) || targetLastAnimMs <= 0L) {
+                animDisplayHp = hp;
+                animTrailHp = hp;
             } else {
-                double dt = Math.max(0.0, Math.min(0.25, (nowMs - targetLastAnimMs) / 1000.0));
-                targetLastAnimMs = nowMs;
-                double fillAlpha = 1.0 - Math.exp(-18.0 * dt);
-                targetDisplayHp += (hp - targetDisplayHp) * fillAlpha;
-                if (targetTrailHp < targetDisplayHp) {
-                    targetTrailHp = targetDisplayHp;
-                } else {
-                    double trailAlpha = 1.0 - Math.exp(-4.5 * dt);
-                    targetTrailHp += (targetDisplayHp - targetTrailHp) * trailAlpha;
-                }
+                animDisplayHp = targetDisplayHp;
+                animTrailHp = targetTrailHp;
             }
-            animDisplayHp = targetDisplayHp;
-            animTrailHp = targetTrailHp;
         }
 
         var pose = g.pose();
@@ -835,9 +929,32 @@ public final class CombatHudOverlay {
             String hpText = formatHp(hp) + " / " + formatHp(maxHp);
             g.centeredText(font, hpText, w / 2, barY + 1, CombatHudLayout.applyOpacity(0xFFF8FAFC, op));
 
+            // B-275 §2.6: 弱点・体勢ゲージ（既存矩形内・サーバー値のみ使用し残り時間は推測しない）。
+            // F9 低モーション時も点滅・脈動は行わず静止表示する。弱点も体勢も無ければ従来描画と完全同一。
+            int debuffRowX = 4;
+            boolean stanceBarDrawn = hasBossStanceInfo(safeTarget) && safeTarget.stanceMax() > 0.0;
+            if (hasBossStanceInfo(safeTarget)) {
+                if (safeTarget.stanceMax() > 0.0) {
+                    int stanceBarY = TARGET_BAR_HP_Y + TARGET_BAR_HP_H;
+                    int stanceBarH = TARGET_BAR_STANCE_BAR_H;
+                    g.fill(barX, stanceBarY, barX + barW, stanceBarY + stanceBarH, CombatHudLayout.applyOpacity(0xD8070B12, op));
+                    int stanceFillW =
+                            Math.max(0, Math.min(innerW, (int) Math.round(innerW * bossStanceRatio(safeTarget))));
+                    if (stanceFillW > 0) {
+                        g.fill(
+                                barX + 1,
+                                stanceBarY,
+                                barX + 1 + stanceFillW,
+                                stanceBarY + stanceBarH,
+                                CombatHudLayout.applyOpacity(bossStanceBarColorArgb(safeTarget), op));
+                    }
+                }
+                debuffRowX = drawBossWeaknessAndStanceChips(g, font, safeTarget, w, op);
+            }
+
             List<String> debuffs = safeTarget.debuffs();
             if (!debuffs.isEmpty()) {
-                int cx = 4;
+                int cx = debuffRowX;
                 int count = Math.min(TargetSnapshot.MAX_DEBUFFS, debuffs.size());
                 for (int i = 0; i < count; i++) {
                     String code = debuffs.get(i);
@@ -849,8 +966,11 @@ public final class CombatHudOverlay {
                         break;
                     }
                     long popElapsed = debuffAges.getOrDefault(code, Long.MAX_VALUE);
-                    boolean popping = popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS;
-                    int chipY = targetDebuffChipY(popElapsed, reduceMotion);
+                    // P3-1: 体勢細バーを描く対象ではポップリフト/輪郭を止め、既存デバフ行へ固定する
+                    //（細バーとの1px重なり防止。F9時と同様に静止表示）。
+                    boolean popping =
+                            popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS && !stanceBarDrawn;
+                    int chipY = targetDebuffChipYFor(popElapsed, reduceMotion, stanceBarDrawn);
                     g.fill(cx, chipY, cx + chipW, chipY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
                     CombatSkillIcons.drawDebuff(g, code, cx + 1, chipY, 8, op);
                     g.text(
@@ -880,6 +1000,137 @@ public final class CombatHudOverlay {
             pose.popMatrix();
         }
         return rect;
+    }
+
+    /**
+     * 弱点チップと体勢状態チップを既存デバフ行（{@link #TARGET_DEBUFF_ROW_Y}）へ描画し、
+     * デバフチップの開始 X を返す（B-275 §2.6）。矩形サイズ・レイアウトは変えない。
+     */
+    private static int drawBossWeaknessAndStanceChips(
+            GuiGraphicsExtractor g, Font font, TargetSnapshot target, int w, float op) {
+        int cx = 4;
+        int rowY = TARGET_DEBUFF_ROW_Y;
+        String weaknessLabel = bossWeaknessLabelJa(target.weakness());
+        if (!weaknessLabel.isEmpty()) {
+            int chipW = 10 + font.width(weaknessLabel);
+            if (cx + chipW <= w - 4) {
+                int elementColor = bossElementColorArgb(target.weakness());
+                g.fill(cx, rowY, cx + chipW, rowY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
+                // 小さな元素記号（菱形）の簡易形状。色は既存パレット系の落ち着いた色のみ。
+                g.fill(cx + 3, rowY + 1, cx + 5, rowY + 2, CombatHudLayout.applyOpacity(elementColor, op));
+                g.fill(cx + 2, rowY + 2, cx + 6, rowY + 4, CombatHudLayout.applyOpacity(elementColor, op));
+                g.fill(cx + 3, rowY + 4, cx + 5, rowY + 5, CombatHudLayout.applyOpacity(elementColor, op));
+                g.text(
+                        font,
+                        weaknessLabel,
+                        cx + 8,
+                        rowY,
+                        CombatHudLayout.applyOpacity(elementColor, op),
+                        true);
+                cx += chipW + 2;
+            }
+        }
+        String statusLabel = bossStanceStatusLabel(target);
+        if (!statusLabel.isEmpty() && cx < w - 4) {
+            int chipW = 6 + font.width(statusLabel);
+            if (cx + chipW <= w - 4) {
+                int statusColor = target.stanceBroken() ? 0xFFFFD84D : 0xFFCBD5E1;
+                g.fill(cx, rowY, cx + chipW, rowY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
+                g.text(
+                        font,
+                        statusLabel,
+                        cx + 3,
+                        rowY,
+                        CombatHudLayout.applyOpacity(statusColor, op),
+                        true);
+                cx += chipW + 2;
+            }
+        }
+        return cx;
+    }
+
+    /** 弱点・体勢の追加情報があるか（無ければ従来描画と完全同一にする）。 */
+    static boolean hasBossStanceInfo(TargetSnapshot target) {
+        return target != null
+                && (!target.weakness().isBlank() || target.stanceMax() > 0.0);
+    }
+
+    /** 体勢ゲージ比率（0..1）。上限が無効なら 0。 */
+    static double bossStanceRatio(TargetSnapshot target) {
+        if (target == null || !Double.isFinite(target.stanceMax()) || target.stanceMax() <= 0.0) {
+            return 0.0;
+        }
+        double stance = Double.isFinite(target.stance()) ? target.stance() : 0.0;
+        return Math.max(0.0, Math.min(1.0, stance / target.stanceMax()));
+    }
+
+    /** 弱点ラベル（例: 「弱点 雷」）。弱点なしは空文字、未知コードはコード併記。 */
+    static String bossWeaknessLabelJa(String weakness) {
+        if (weakness == null || weakness.isBlank()) {
+            return "";
+        }
+        String code = weakness.trim().toUpperCase(Locale.ROOT);
+        String ja =
+                switch (code) {
+                    case "FIRE" -> "炎";
+                    case "ICE" -> "氷";
+                    case "LIGHTNING" -> "雷";
+                    case "NATURE" -> "自然";
+                    case "LIGHT" -> "光";
+                    case "DARK" -> "闇";
+                    default -> null;
+                };
+        return ja == null ? "弱点 " + code : "弱点 " + ja;
+    }
+
+    /** 元素別の落ち着いた表示色（非ネオン・既存パレット系）。 */
+    static int bossElementColorArgb(String weakness) {
+        if (weakness == null || weakness.isBlank()) {
+            return 0xFFCBD5E1;
+        }
+        return switch (weakness.trim().toUpperCase(Locale.ROOT)) {
+            case "FIRE" -> 0xFFB85C38;
+            case "ICE" -> 0xFF5E8FB8;
+            case "LIGHTNING" -> 0xFFD69B24;
+            case "NATURE" -> 0xFF62A84F;
+            case "LIGHT" -> 0xFFF0D98A;
+            case "DARK" -> 0xFF9A7BC0;
+            default -> 0xFFCBD5E1;
+        };
+    }
+
+    /** 体勢バーの色（崩し中は既存ボス金、ロック中は控えめな灰青、通常は元素色）。 */
+    static int bossStanceBarColorArgb(TargetSnapshot target) {
+        if (target != null && target.stanceBroken()) {
+            return 0xFFFFD84D;
+        }
+        if (target != null && target.stanceLockedMs() > 0L) {
+            return 0xFF8E9AAF;
+        }
+        return bossElementColorArgb(target == null ? "" : target.weakness());
+    }
+
+    /**
+     * 体勢状態ラベル。サーバー送信の残り時間をそのまま表示し、クライアントで推測・減算しない。
+     * 崩し中が優先され、どちらでもなければ空文字。
+     */
+    static String bossStanceStatusLabel(TargetSnapshot target) {
+        if (target == null) {
+            return "";
+        }
+        if (target.stanceBroken()) {
+            return target.staggerRemainMs() > 0L
+                    ? "崩し中 " + formatRemainSec(target.staggerRemainMs())
+                    : "崩し中";
+        }
+        if (target.stanceLockedMs() > 0L) {
+            return "体勢ロック中 " + formatRemainSec(target.stanceLockedMs());
+        }
+        return "";
+    }
+
+    private static String formatRemainSec(long remainMs) {
+        return String.format(Locale.ROOT, "%.1f", Math.max(0L, remainMs) / 1000.0) + "秒";
     }
 
     private static String formatHp(double value) {
@@ -1200,6 +1451,13 @@ public final class CombatHudOverlay {
         }
     }
 
+    /**
+     * デバフチップ Y（純 Java 補助）。体勢細バー描画時はポップリフトを無効化して既存行へ固定する。
+     */
+    static int targetDebuffChipYFor(long popElapsedMs, boolean reduceMotion, boolean stanceBarDrawn) {
+        return targetDebuffChipY(popElapsedMs, reduceMotion || stanceBarDrawn);
+    }
+
     static int targetDebuffChipY(long popElapsedMs, boolean reduceMotion) {
         boolean popping = popElapsedMs >= 0L && popElapsedMs <= DEBUFF_POP_TTL_MS;
         int liftY = (popping && !reduceMotion && popElapsedMs <= DEBUFF_POP_LIFT_MS) ? -1 : 0;
@@ -1223,6 +1481,29 @@ public final class CombatHudOverlay {
 
     static void resetAnimationStateForTests() {
         resetSessionState();
+    }
+
+    /** Read-only debuff ages from tick-recorded first-seen stamps; inserts/clears nothing. */
+    static Map<String, Long> peekTargetDebuffAges(String targetKey, List<String> debuffs, long nowMs) {
+        if (targetKey == null || targetKey.isEmpty() || debuffs == null || debuffs.isEmpty()) {
+            return Map.of();
+        }
+        synchronized (ANIM_LOCK) {
+            if (!targetKey.equals(lastDebuffTargetKey)) {
+                return Map.of();
+            }
+            Map<String, Long> ages = new HashMap<>();
+            for (String code : debuffs) {
+                if (code == null || code.isEmpty()) {
+                    continue;
+                }
+                Long firstSeen = TARGET_DEBUFF_FIRST_SEEN_MS.get(code);
+                if (firstSeen != null) {
+                    ages.put(code, nowMs >= firstSeen ? (nowMs - firstSeen) : 0L);
+                }
+            }
+            return ages;
+        }
     }
 
     static Map<String, Long> updateTargetDebuffPopIns(

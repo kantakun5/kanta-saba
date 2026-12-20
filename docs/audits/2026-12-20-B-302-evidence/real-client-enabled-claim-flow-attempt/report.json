@@ -1,0 +1,33 @@
+{
+  "scenario": "minion-overhaul-enabled-ui",
+  "pass": false,
+  "status": "FAIL",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": "IllegalStateException: Permission-denied view (権限なし/権限不足) did not appear within 1200 ticks: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_c6knyvwvoev6tqaf4gvcprgigi, up_qizjhzrtycl5zhb2gvwo5sfm2q, mt_7ert7vcj42acllohu77lmjhapy, cl_kbunowyn62ez42jaohray3cety] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 強化する, 報酬受取を開始, 選択を解除]",
+  "startedAtMs": 1797730603223,
+  "finishedAtMs": 1797730957450,
+  "elapsedMs": 354227,
+  "metrics": {
+    "screenshotCount": 6,
+    "milestoneExistingState": false,
+    "panelSummary": "chatHit=郵便に届いています。`/menu` の郵便から受け取ってください"
+  },
+  "steps": [
+    { "name": "01_enabled_panel", "status": "PASS", "detail": "HubMenuScreen economy tab minionsell overhaul panel; entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_3gs7lhzhnz3hrs7pkuaajpk5fu, mt_2k5qj5ouaoarkcoaf6h5fvdn5a] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 報酬受取を開始] problem=null", "durationMs": 289860 },
+    { "name": "02_selected_upgrade", "status": "PASS", "detail": "sl_ sl_3gs7lhzhnz3hrs7pkuaajpk5fu selected the minion (選択中 shown) and up_ 強化する appeared as up_kevqfg3ai7l2m4iaxoarbeeny4", "durationMs": 608 },
+    { "name": "03_upgrade_confirm", "status": "PASS", "detail": "up_ confirm notice (確認: この強化を実行しますか) shown; execute up_=up_tjomc4x5yak6gqgyari77ebnmy", "durationMs": 600 },
+    { "name": "04_upgrade_accepted", "status": "PASS", "detail": "up_ execute accepted (notice contains 強化を受け付けました)", "durationMs": 594 },
+    { "name": "05_milestone_types", "status": "PASS", "detail": "Milestone type selection shown (受け取る種類を選んでください, 7 mt_ + cl_); first option mt_=mt_lqrelr5a27pt5qb5u4hw6acwl4", "durationMs": 760 },
+    { "name": "06_milestone_issued", "status": "PASS", "detail": "Milestone type mt_ dispatched; chat mail notice received: chatHit=郵便に届いています。`/menu` の郵便から受け取ってください", "durationMs": 592 },
+    { "name": "perm_deny_wait", "status": "FAIL", "detail": "IllegalStateException: Permission-denied view (権限なし/権限不足) did not appear within 1200 ticks: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_c6knyvwvoev6tqaf4gvcprgigi, up_qizjhzrtycl5zhb2gvwo5sfm2q, mt_7ert7vcj42acllohu77lmjhapy, cl_kbunowyn62ez42jaohray3cety] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 強化する, 報酬受取を開始, 選択を解除]", "durationMs": 61213 }
+  ],
+  "screenshots": [
+    { "name": "01-enabled-panel.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\01-enabled-panel.png", "bytes": 171663 },
+    { "name": "02-selected-upgrade.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\02-selected-upgrade.png", "bytes": 170196 },
+    { "name": "03-upgrade-confirm.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\03-upgrade-confirm.png", "bytes": 172791 },
+    { "name": "04-upgrade-accepted.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\04-upgrade-accepted.png", "bytes": 169848 },
+    { "name": "05-milestone-types.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\05-milestone-types.png", "bytes": 170179 },
+    { "name": "06-milestone-issued.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-103612-slot-3-p33444-minion-overhaul-enabled-ui\\06-milestone-issued.png", "bytes": 171002 }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "scenario": "b243c-external-plugins",
+  "split": "B-243c-3",
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-3-logistics-vehicle\\distribution\\manifests\\b243c-external-plugins.json",
+  "startedAt": "2026-12-20T00:56:11.821Z",
+  "externalPluginNames": [
+    "VillagerInABukkit",
+    "SilkSpawners_v2",
+    "Hopplet",
+    "Bookshelf",
+    "MinecartTrains",
+    "PuddingAPI"
+  ],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (55):\nPaper Plugins (4):\n - FuguSoundboard, magnetic, Veinminer, Veinminer_Enchantment\nBukkit Plugins (51):\n - AxMinions, Bookshelf, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking\n FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge\n FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge, FuguQoL, FuguRaid\n FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, Hopplet, ImageFrame, InteractionVisualizer, Jobs, LevelledMobs\n LuckPerms, MinecartTrains, PlaceholderAPI, PuddingAPI, SilkSpawners_v2, TAB, TreeRecovery, Vault, ViaBackwards, ViaVersion\n VillagerInABukkit\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "probes": {
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 1,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": []
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 6,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "55",
+    ":",
+    "Paper Plugins",
+    "4",
+    "- FuguSoundboard",
+    "magnetic",
+    "Veinminer",
+    "Veinminer_Enchantment",
+    "Bukkit Plugins",
+    "51",
+    "- AxMinions",
+    "Bookshelf",
+    "CMILib",
+    "DiscordSRV",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "Hopplet",
+    "ImageFrame",
+    "InteractionVisualizer",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "MinecartTrains",
+    "PlaceholderAPI",
+    "PuddingAPI",
+    "SilkSpawners_v2",
+    "TAB",
+    "TreeRecovery",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion",
+    "VillagerInABukkit"
+  ],
+  "probeCommands": [
+    "papi version"
+  ]
+}

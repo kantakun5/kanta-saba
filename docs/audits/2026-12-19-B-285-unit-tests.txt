@@ -1,0 +1,39 @@
+B-285 単体テスト・ビルド・合成スクリプト検証結果（2026-12-19）
+実行: 指揮官（DeepSeek V4.1 Flash 1214） / worktree: wt-b285-discord-whitelist-bot-tidy
+
+[単体テスト・ビルド]
+$env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-home-fugu'
+.\gradlew.bat :fugu-discord-hub:test :fugu-discord-hub:jar --no-daemon
+.\gradlew.bat :fugu-discord-hub:discordSrvJdaTest --no-daemon
+.\gradlew.bat :fugu-gacha:test :fugu-gacha:jar --no-daemon
+
+- fugu-discord-hub: 37 suites / 323 tests / failures 0 / errors 0 / skipped 1
+  - skipped 1 は標準 :test での JDA 不在による JdaEventLogSenderTest（Assumptions）。専用タスクで別途実行。
+- fugu-discord-hub discordSrvJdaTest: JdaEventLogSenderTest 3 tests / failures 0 / errors 0 / skipped 0
+- fugu-gacha: 49 suites / 344 tests / failures 0 / errors 0 / skipped 0
+- 合計: 670 tests / 失敗 0
+- JAR: :fugu-discord-hub:jar / :fugu-gacha:jar BUILD SUCCESSFUL
+- ログ: docs/audits/2026-12-19-B-285-evidence/gradle-discord-hub-test.log
+       docs/audits/2026-12-19-B-285-evidence/gradle-discord-hub-jda-test.log
+       docs/audits/2026-12-19-B-285-evidence/gradle-gacha-test.log
+
+[L3 スクリプト合成検証（隔離した一時ディレクトリ、外部操作なし）]
+- PowerShell パースエラー 0 / 非 ASCII バイト 0（ASCII-only 制約 PASS）
+- 正常系:
+  - 初回適用 EXIT=0、DiscordChatChannelBlockBots: false -> true、BotToken 等の非対象キー不変
+  - 2 回目適用 EXIT=0、already true（書込みなし）、manifest 件数 1 のまま（冪等）
+  - -Restore -RestoreManifest で原本バイト一致復元 EXIT=0
+- 異常系（すべて REFUSAL・対象ファイル無変更・messages.yml も不変）:
+  - 重複キー: B285_CONFIG_DUPLICATE_KEY duplicate-top-level-key
+  - 型異常（引用符付き false）: B285_CONFIG_TYPE_ANOMALY DiscordChatChannelBlockBots
+  - BOM 付き UTF-8: B285_CONFIG_ENCODING_ANOMALY utf8-bom
+  - 改行混在: B285_CONFIG_SYNTAX_ANOMALY mixed-line-endings
+  - トップレベル 0 件: B285_CONFIG_SYNTAX_ANOMALY no-top-level-entries
+  - 先頭インデント: B285_CONFIG_SYNTAX_ANOMALY indented-before-first-top-level-entry
+  - config.yml が非 Leaf（ディレクトリ）: B285_CONFIG_SYNTAX_ANOMALY not-a-leaf-file
+- 世代変更後の復元拒否:
+  - 適用後に config.yml を手動変更して -Restore: EXIT=1、B285_RESTORE_REFUSED generation-differs-later-changes-preserved、後続変更を保持
+- 既存 distribution テスト（test-b221c-installer.mjs）:
+  - main 時点の既存不整合（テスト 11 の live-test.ps1 に B-239 の警告文字列 'falling back to' が含まれる件。live-test.ps1 は本バッチで未変更）のみ一時コピーでスキップして全 15 テスト PASS（テスト 13 apply-discordsrv-chat-formats を含む）。
+  - 元の test-b221c-installer.mjs はテスト 11 で失敗（本バッチの変更とは無関係）。
+- 詳細: docs/audits/2026-12-19-B-285-evidence/script-synthetic-verification.txt

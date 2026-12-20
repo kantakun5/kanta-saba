@@ -2,13 +2,13 @@ package dev.fugu.blockgen.worker;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import dev.fugu.contracts.blocks.BlockFace6;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockResolution;
-import dev.fugu.contracts.blocks.BlockTextureAst;
 import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -28,12 +28,13 @@ final class BlockGenWorkerServer {
     static final String SECRET_HEADER = "X-Fugu-Blockgen-Secret";
 
     private static final Set<String> GENERATE_KEYS = Set.of(
-            "requestId", "draftId", "playerKey", "draftRev", "prompt", "resolution", "physics", "deadlineEpochMs");
+            "requestId", "draftId", "playerKey", "draftRev", "prompt", "resolution", "physics", "deadlineEpochMs",
+            "effort", "itemCatalog");
     private static final Set<String> PHYSICS_KEYS = Set.of(
             "renderLayer", "lightLevel", "redstoneConductive", "toolKind", "hardnessTier", "blastTier", "pistonPolicy");
     private static final Set<String> EDIT_KEYS = Set.of(
-            "requestId", "draftId", "playerKey", "draftRev", "baseSha256", "basePngBase64",
-            "face", "x0", "y0", "x1", "y1", "resolution", "prompt", "deadlineEpochMs");
+            "requestId", "draftId", "playerKey", "draftRev", "baseModelSha256", "baseModelJson",
+            "prompt", "resolution", "deadlineEpochMs", "effort", "itemCatalog");
     private static final Set<String> CANCEL_KEYS = Set.of("requestId", "reason");
 
     private final WorkerConfig config;
@@ -134,7 +135,7 @@ final class BlockGenWorkerServer {
         }
         switch (path) {
             case "/v1/blockgen/generate" -> handleGenerate(ex, json);
-            case "/v1/blockgen/edit-region" -> handleEdit(ex, json);
+            case "/v1/blockgen/edit" -> handleEdit(ex, json);
             case "/v1/blockgen/cancel" -> handleCancel(ex, json);
             case "/v1/blockgen/validate-script" -> handleValidateScript(ex, json);
             default -> sendJson(ex, 404, errorJson(CustomBlockErrorCode.BLOCK_NOT_FOUND));
@@ -242,14 +243,14 @@ final class BlockGenWorkerServer {
     }
 
     private void handleEdit(HttpExchange ex, String json) throws IOException {
-        BlockGenDtos.EditRegionRequest req;
+        BlockGenDtos.EditRequest req;
         try {
             req = parseEdit(json);
         } catch (IllegalArgumentException e) {
             sendJson(ex, 400, errorJson(CustomBlockErrorCode.INVALID_ARGUMENT));
             return;
         }
-        BlockGenDtos.BlockGenResult result = coordinator.editRegion(req, generator);
+        BlockGenDtos.BlockGenResult result = coordinator.edit(req, generator);
         sendResult(ex, result);
     }
 
@@ -309,8 +310,10 @@ final class BlockGenWorkerServer {
         String draftId = m.get("draftId") == null ? null : StrictJson.asString(m.get("draftId"), "draftId");
         BlockPhysicsSpec physics = parsePhysics(StrictJson.asObject(StrictJson.required(m, "physics"), "physics"));
         BlockResolution resolution = parseResolution(m.get("resolution"));
+        BlockGenEffort effort = parseEffort(m);
+        BlockGenEffort effectiveEffort = effort != null ? effort : config.aiEffort();
         long deadline = m.get("deadlineEpochMs") == null
-                ? System.currentTimeMillis() + CustomBlockContract.WORKER_TOTAL_DEADLINE_MS
+                ? System.currentTimeMillis() + effectiveEffort.requestDeadlineMs()
                 : StrictJson.asLong(m.get("deadlineEpochMs"), "deadlineEpochMs");
         long draftRev = m.get("draftRev") == null ? 0L : StrictJson.asLong(m.get("draftRev"), "draftRev");
         return new BlockGenDtos.GenerateRequest(
@@ -319,33 +322,29 @@ final class BlockGenWorkerServer {
                 StrictJson.asString(StrictJson.required(m, "playerKey"), "playerKey"),
                 draftRev,
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
-                resolution, physics, deadline);
+                resolution, physics, deadline, effort, parseItemCatalog(m.get("itemCatalog")));
     }
 
-    private BlockGenDtos.EditRegionRequest parseEdit(String json) {
+    private BlockGenDtos.EditRequest parseEdit(String json) {
         Map<String, Object> m = StrictJson.parseObject(json);
         StrictJson.rejectUnknownKeys(m, EDIT_KEYS);
-        BlockFace6 face = BlockFace6.fromWireName(StrictJson.asString(StrictJson.required(m, "face"), "face"));
-        BlockResolution resolution = parseResolution(m.get("resolution"));
+        BlockResolution resolution = parseResolution(StrictJson.required(m, "resolution"));
+        BlockGenEffort effort = parseEffort(m);
+        BlockGenEffort effectiveEffort = effort != null ? effort : config.aiEffort();
         long deadline = m.get("deadlineEpochMs") == null
-                ? System.currentTimeMillis() + CustomBlockContract.WORKER_TOTAL_DEADLINE_MS
+                ? System.currentTimeMillis() + effectiveEffort.requestDeadlineMs()
                 : StrictJson.asLong(m.get("deadlineEpochMs"), "deadlineEpochMs");
         long draftRev = m.get("draftRev") == null ? 0L : StrictJson.asLong(m.get("draftRev"), "draftRev");
-        return new BlockGenDtos.EditRegionRequest(
+        return new BlockGenDtos.EditRequest(
                 StrictJson.asString(StrictJson.required(m, "requestId"), "requestId"),
                 StrictJson.asString(StrictJson.required(m, "draftId"), "draftId"),
                 StrictJson.asString(StrictJson.required(m, "playerKey"), "playerKey"),
                 draftRev,
-                StrictJson.asString(StrictJson.required(m, "baseSha256"), "baseSha256"),
-                StrictJson.asString(StrictJson.required(m, "basePngBase64"), "basePngBase64"),
-                face,
-                StrictJson.asInt(StrictJson.required(m, "x0"), "x0"),
-                StrictJson.asInt(StrictJson.required(m, "y0"), "y0"),
-                StrictJson.asInt(StrictJson.required(m, "x1"), "x1"),
-                StrictJson.asInt(StrictJson.required(m, "y1"), "y1"),
-                resolution,
+                StrictJson.asString(StrictJson.required(m, "baseModelSha256"), "baseModelSha256"),
+                StrictJson.asString(StrictJson.required(m, "baseModelJson"), "baseModelJson"),
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
-                deadline);
+                resolution,
+                deadline, effort, parseItemCatalog(m.get("itemCatalog")));
     }
 
     private static BlockPhysicsSpec parsePhysics(Map<String, Object> m) {
@@ -358,6 +357,19 @@ final class BlockGenWorkerServer {
                 enumValue(dev.fugu.contracts.blocks.BlockHardnessTier.class, m.get("hardnessTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockBlastTier.class, m.get("blastTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockPistonPolicy.class, m.get("pistonPolicy")));
+    }
+
+    /** Optional catalog: absent/null means empty; entries must be exactly {id,name,colorRgb}. */
+    private static List<ModelItemHint> parseItemCatalog(Object v) {
+        if (v == null) return List.of();
+        return WorkerItemCatalog.parseList(StrictJson.asArray(v, "itemCatalog"));
+    }
+
+    /** Optional effort: absent/null means the Worker default; only exact lowercase wire names pass. */
+    private static BlockGenEffort parseEffort(Map<String, Object> m) {
+        Object v = m.get("effort");
+        if (v == null) return null;
+        return BlockGenEffort.fromWireName(StrictJson.asString(v, "effort"));
     }
 
     private static BlockResolution parseResolution(Object v) {
@@ -392,49 +404,13 @@ final class BlockGenWorkerServer {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("requestId", r.requestId());
         m.put("status", r.status().name());
-        m.put("textureSha256", r.textureSha256());
+        m.put("previewSha256", r.previewSha256());
         m.put("resolution", r.resolution() == null ? null : r.resolution().name());
-        m.put("textureAst", r.textureAst() == null ? null : astJson(r.textureAst()));
+        m.put("modelAst", r.modelAst() == null ? null : ModelAstParser.toJsonMap(r.modelAst()));
         m.put("pngBase64", r.pngBase64());
         m.put("errorCode", r.errorCode() == null ? null : r.errorCode().name());
         m.put("errorMessage", r.errorMessage());
         return StrictJson.stringify(m);
-    }
-
-    static Map<String, Object> astJson(BlockTextureAst ast) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("astVersion", (long) ast.astVersion());
-        m.put("resolution", ast.resolution() == null ? null : ast.resolution().name());
-        List<Object> faces = new java.util.ArrayList<>();
-        for (var fo : ast.faces()) {
-            Map<String, Object> fm = new LinkedHashMap<>();
-            fm.put("face", fo.face().name());
-            List<Object> ops = new java.util.ArrayList<>();
-            for (var op : fo.ops()) {
-                Map<String, Object> om = new LinkedHashMap<>();
-                om.put("kind", op.kind().name());
-                if (op.x0() != null) om.put("x0", op.x0().longValue());
-                if (op.y0() != null) om.put("y0", op.y0().longValue());
-                if (op.x1() != null) om.put("x1", op.x1().longValue());
-                if (op.y1() != null) om.put("y1", op.y1().longValue());
-                if (op.colorRgb() != null) om.put("colorRgb", op.colorRgb().longValue());
-                if (op.color2Rgb() != null) om.put("color2Rgb", op.color2Rgb().longValue());
-                if (op.seed() != null) om.put("seed", op.seed());
-                if (op.cellSize() != null) om.put("cellSize", op.cellSize().longValue());
-                if (op.thickness() != null) om.put("thickness", op.thickness().longValue());
-                if (op.sourceFace() != null) om.put("sourceFace", op.sourceFace().name());
-                if (op.kind() == BlockTextureAst.TextureOpKind.COPY_FACE) {
-                    om.put("flipX", op.flipX());
-                    om.put("flipY", op.flipY());
-                    om.put("rotate90", op.rotate90());
-                }
-                ops.add(om);
-            }
-            fm.put("ops", ops);
-            faces.add(fm);
-        }
-        m.put("faces", faces);
-        return m;
     }
 
     private static void sendJson(HttpExchange ex, int status, String body) throws IOException {

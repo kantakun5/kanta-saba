@@ -18,6 +18,16 @@ hunt:
   enabled: true
   # Observation only. true writes info lines. Combat ignores this. Default off.
   debug-log: false
+  # B-275 共通体勢ゲージ（未設定時は既定値。範囲外・NaNは既定へクランプ）
+  stance:
+    gain-normal: 2.0
+    gain-weak: 4.0
+    gain-just-dodge: 12.0
+    gain-counter: 12.0
+    gain-part-break: 25.0
+    break-duration-ms: 3000
+    break-damage-multiplier: 1.5
+    lock-duration-ms: 20000
   min-players: 1
   currency-id: fugu_coin
   currency-scale: 2

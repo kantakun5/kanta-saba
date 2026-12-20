@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import dev.fugu.api.life.AttributedActivityRequest;
+import dev.fugu.api.life.AttributedActivityResult;
 
 /**
  * Pure-Java life-skill SPI (no Bukkit/Paper types).
@@ -474,6 +476,29 @@ public interface LifeSkillService {
                 ActivityRecordStatus.UNCONNECTED,
                 "SOURCE_NOT_REGISTERED",
                 request.parentId().canonicalString(),
+                outcomes);
+    }
+
+    /**
+     * Records an attributed activity with an authority-side attribution-day check (B-302
+     * R4-F/R5-F). The default implementation (used by {@link #NOOP} and any provider that has not
+     * implemented the strict path) applies nothing and reports {@link
+     * AttributedActivityResult.Status#UNSUPPORTED}; callers must treat {@code UNSUPPORTED} as
+     * unconfirmed and stop granting. Implementations must decide acceptance, the accepted-day
+     * comparison and the XP grant in one transaction, must write nothing at all on {@code
+     * DAY_MISMATCH}, and must return the saved parent's accepted day for duplicate outcomes.
+     */
+    default AttributedActivityResult recordAttributedActivity(AttributedActivityRequest request) {
+        Objects.requireNonNull(request, "request");
+        EnumMap<RewardBranch, BranchOutcome> outcomes = new EnumMap<>(RewardBranch.class);
+        outcomes.put(
+                RewardBranch.JOB_XP,
+                new BranchOutcome(RewardBranch.JOB_XP, BranchState.PENDING_NOT_APPLIED, null));
+        return new AttributedActivityResult(
+                AttributedActivityResult.Status.UNSUPPORTED,
+                "UNSUPPORTED",
+                request.parentId().canonicalString(),
+                null,
                 outcomes);
     }
 }

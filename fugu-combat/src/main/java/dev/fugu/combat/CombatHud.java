@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatPlayer;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.SkillDefinition;
@@ -52,7 +53,7 @@ public final class CombatHud {
             if (data == null || data.job() == null) {
                 continue;
             }
-            player.sendActionBar(Component.text(line(player, data), NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguCombat", player, Component.text(line(player, data), NamedTextColor.GOLD));
         }
     }
 

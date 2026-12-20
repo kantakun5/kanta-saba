@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import dev.fugu.api.combat.BossStanceSignals;
 import dev.fugu.api.tab.TabDataSource;
 import dev.fugu.rpg.catchup.CatchUpActivity;
 import dev.fugu.rpg.catchup.CatchUpBonus;
@@ -38,6 +39,7 @@ import dev.fugu.rpg.tab.JobsTabCache;
 import dev.fugu.rpg.tab.RpgTabSource;
 import dev.fugu.rpg.tab.TabRpgControl;
 import dev.fugu.rpg.tab.TabRpgPreferences;
+import java.util.UUID;
 import java.util.function.Predicate;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
@@ -54,9 +56,11 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private JobSkillCooldownStore jobSkillCd;
     private JobSkillModes jobSkillModes;
     private HuntService hunt;
+    private BossStanceSignals.Listener huntStanceSignalListener;
     private HuntModelPack huntPack;
     private HuntLobbyCompanionBridge huntLobbyBridge;
     private CatchUpBonus catchUp;
+    private RpgQolQueryBridge qolBridge;
     private JobsMembership jobs;
     private TabRpgPreferences tabPreferences;
     private AfkTracker afk;
@@ -145,6 +149,18 @@ public final class FuguRpgPlugin extends JavaPlugin {
         jobSkills.setCombatModeChecker(combatModeChecker);
         jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
+        // B-275: カウンター成功シグナルを受けてハント体勢へ +12（ソース一致時のみ）。
+        // ジャスト回避は既存パリィ経路を使うため onJustDodge では何もしない（二重計上防止）。
+        huntStanceSignalListener =
+                new BossStanceSignals.Listener() {
+                    @Override
+                    public void onCounter(UUID playerId, UUID sourceEntityId) {
+                        if (hunt != null) {
+                            hunt.onBossCounter(playerId, sourceEntityId);
+                        }
+                    }
+                };
+        BossStanceSignals.register(huntStanceSignalListener);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         huntPack = new HuntModelPack(this);
@@ -213,10 +229,12 @@ public final class FuguRpgPlugin extends JavaPlugin {
                                 + " mobCut="
                                 + (catchUpSettings.mobDamageReduction() ? "on" : "off"));
         registerMapEventProvider();
+        registerQolBridges();
     }
 
     @Override
     public void onDisable() {
+        unregisterQolBridges();
         if (tabTask != null) {
             tabTask.cancel();
             tabTask = null;
@@ -237,6 +255,10 @@ public final class FuguRpgPlugin extends JavaPlugin {
             hubPanelCleanup = null;
         }
         unregisterMapEventProvider();
+        if (huntStanceSignalListener != null) {
+            BossStanceSignals.unregister(huntStanceSignalListener);
+            huntStanceSignalListener = null;
+        }
         if (huntPack != null) {
             huntPack.stop();
         }
@@ -380,6 +402,45 @@ public final class FuguRpgPlugin extends JavaPlugin {
         this.combatModeChecker = checker == null ? p -> false : checker;
         if (jobSkills != null) {
             jobSkills.setCombatModeChecker(this.combatModeChecker);
+        }
+    }
+
+    /** B-243a QoL SPI registration (depend on FuguCore): old bridge is unregistered first. */
+    private void registerQolBridges() {
+        unregisterQolBridges();
+        qolBridge = new RpgQolQueryBridge(attackTree, hunt);
+        qolBridge.markRegistered();
+        getServer()
+                .getServicesManager()
+                .register(
+                        dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+        getServer()
+                .getServicesManager()
+                .register(
+                        dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
         }
     }
 

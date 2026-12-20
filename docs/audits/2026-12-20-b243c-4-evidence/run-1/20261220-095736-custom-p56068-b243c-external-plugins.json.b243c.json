@@ -1,0 +1,150 @@
+{
+  "scenario": "b243c-external-plugins",
+  "split": "B-243c-4",
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-4-admin-chat\\distribution\\manifests\\b243c-external-plugins.json",
+  "startedAt": "2026-12-20T00:58:17.308Z",
+  "externalPluginNames": [
+    "InteractiveChat",
+    "InteractiveChatDiscordSrvAddon",
+    "Maintenance",
+    "MiniMOTD",
+    "Plan"
+  ],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (56):\nPaper Plugins (5):\n - FuguSoundboard, magnetic, MiniMOTD, Veinminer, Veinminer_Enchantment\nBukkit Plugins (51):\n - AxMinions, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking, FuguCore\n FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge, FuguMap\n FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge, FuguQoL, FuguRaid, FuguRpg\n FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, ImageFrame, InteractionVisualizer, InteractiveChat, InteractiveChat-PacketEvents, InteractiveChatDiscordSrvAddon, Jobs\n LevelledMobs, LuckPerms, Maintenance, packetevents, PlaceholderAPI, Plan, TAB, TreeRecovery, Vault, ViaBackwards\n ViaVersion\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "runtimeSupportPluginNames": [
+    "InteractiveChat-PacketEvents",
+    "packetevents"
+  ],
+  "missingRuntimeSupport": [],
+  "probes": {
+    "bot:/plan info": {
+      "ok": true,
+      "reply": "> プレイヤーの分析結果 バージョン: 5.9 build 3945 利用可能なアップデート: いいえ 現在のデータベース: SQLite (OPEN) データベースキューサイズ: 0 BungeeCordに接続済み: いいえ サーバーUUID: 4ed1dade-5726-414b-b17d-be23ac467095 >",
+      "lines": [
+        "> プレイヤーの分析結果",
+        "",
+        "  バージョン: 5.9 build 3945",
+        "  利用可能なアップデート: いいえ",
+        "  現在のデータベース: SQLite (OPEN)",
+        "  データベースキューサイズ: 0",
+        "  BungeeCordに接続済み: いいえ",
+        "  サーバーUUID: 4ed1dade-5726-414b-b17d-be23ac467095",
+        "",
+        ">"
+      ]
+    },
+    "bot:chat [pos]": {
+      "ok": true,
+      "reply": "fugubot1: fugu-ic-pos-1797728322826 [座標: Overworld 10001 150 10001]"
+    },
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    },
+    "interactivechat": {
+      "ok": true,
+      "unknown": false,
+      "reply": "InteractiveChat written by LOOHP! You are running InteractiveChat version: 2026.1.3.0"
+    },
+    "maintenance status": {
+      "ok": true,
+      "unknown": false,
+      "reply": "[メンテナンス] メンテナンスモードは現在無効です。"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 1,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": []
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 5,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "56",
+    ":",
+    "Paper Plugins",
+    "5",
+    "- FuguSoundboard",
+    "magnetic",
+    "MiniMOTD",
+    "Veinminer",
+    "Veinminer_Enchantment",
+    "Bukkit Plugins",
+    "51",
+    "- AxMinions",
+    "CMILib",
+    "DiscordSRV",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "ImageFrame",
+    "InteractionVisualizer",
+    "InteractiveChat",
+    "InteractiveChat-PacketEvents",
+    "InteractiveChatDiscordSrvAddon",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "Maintenance",
+    "packetevents",
+    "PlaceholderAPI",
+    "Plan",
+    "TAB",
+    "TreeRecovery",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion"
+  ],
+  "probeCommands": [
+    "papi version",
+    "interactivechat",
+    "maintenance status"
+  ]
+}

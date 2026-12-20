@@ -11,9 +11,10 @@ import dev.fugu.companion.client.life.LifeHudLayoutMath.HudRects;
 import dev.fugu.companion.client.life.LifeScreenModel;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.Rect;
 import dev.fugu.companion.client.ui.McUiPalette;
-import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
+import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.FuguCompanionClient;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -54,10 +55,8 @@ public final class LifeHudOverlay {
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
-                return;
-            }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_LIFE, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
                 return;
             }
             LifeClientState state = LifeClientState.get();

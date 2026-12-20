@@ -792,7 +792,7 @@ public final class CookingCommand implements CommandExecutor, TabCompleter {
                 resourcePackService.isDelegatedToUnified(),
                 stations,
                 smokers,
-                DishCatalog.allDishes().size(),
+                DishCatalog.visibleDishes(config.bossDishesEnabled()).size(),
                 dailyRequestStatusLine(config));
         sender.sendMessage(Component.text(statusLine));
         CookingTexts.sendInfo(

@@ -185,7 +185,18 @@ public final class EarningGuideCatalog {
                                     "未受取の郵便は /fugu claim で一括受取できます",
                                     "看板店の売上は /fugushop sales で履歴確認できます"),
                             "matome",
-                            "FuguDiscordHub"));
+                            "FuguDiscordHub"),
+                    new Card(
+                            37,
+                            "COMPASS",
+                            "冒険ガイド：次の一歩",
+                            "チュートリアル",
+                            List.of(
+                                    "7章で基本操作〜やり込みを案内",
+                                    "各ステップ達成で実績報酬（コイン＋チケット）",
+                                    "次の一歩は /guide で確認"),
+                            "guide",
+                            "FuguPlayerUx"));
 
     private static final List<Card> BEGINNER_CARDS =
             List.of(
@@ -273,12 +284,14 @@ public final class EarningGuideCatalog {
                     new Card(
                             21,
                             "HOPPER",
-                            "ミニオン自動売却で不労収入",
-                            "放置中も稼ぐ",
+                            "ミニオンで自動売却＆受取・強化",
+                            "5分ごとに自動売却",
                             List.of(
-                                    "/minionsell でミニオンの収穫物を自動換金ON/OFF",
-                                    "冒険や建築をしている間も自動でコイン化",
-                                    "本日の自動売却累計もその場でチェック可能"),
+                                    "生活職7職すべてがLv10到達で1体、Lv20…Lv100まで最大10体（受取時に7種から選択）",
+                                    "受取とアップグレード（強化）は /menu のミニオン管理から（対応Companion＋売却権限が必要）",
+                                    "自動売却は5分ごと。ONにすると自分で入れた保護対象外の物も売れることがあります",
+                                    "受取の最大10体と、同時に置ける配置上限5体は別の上限です",
+                                    "/minionsell で自動売却のON/OFFと本日の売却累計を確認できます"),
                             "minionsell",
                             "FuguMinionBridge"),
                     new Card(

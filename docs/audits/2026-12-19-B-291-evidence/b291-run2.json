@@ -1,0 +1,72 @@
+{
+  "scenario": "b290-held-ticket-reel",
+  "startedAt": "2026-12-19T13:18:40.744Z",
+  "finishedAt": "2026-12-19T13:18:55.158Z",
+  "durationMs": 14414,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "FuguGacha稼働確認",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguGacha enabled"
+    },
+    {
+      "name": "参加＆サバイバル準備",
+      "pass": true,
+      "durationMs": 2090,
+      "detail": "joined fugubot1 survival clear ok"
+    },
+    {
+      "name": "common手持ち開封（3段階停止順 slot11→13→15・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3332,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | reelStop item=505ms enchant=1131ms level=1625ms claim=2130ms | bossbarSpinning=true stageBar=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (waxed_lightning_rod)"
+    },
+    {
+      "name": "common手持ち開封（スピン中断→/gacha resume再開・受け取る）",
+      "pass": true,
+      "durationMs": 4187,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | aborted during spin (bossbarBeforeClose=true clearedAfterAbort=true) | resumed reelStop item=510ms enchant=1132ms level=1631ms claim=2252ms | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (pumpkin)"
+    },
+    {
+      "name": "legendary手持ち開封（最高峰 tick59≒2.95秒・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 4148,
+      "detail": "give=レジェンダリー×1 を fugubot1 に付与\n | reelStop item=503ms enchant=1122ms level=1619ms claim=2988ms | bossbarSpinning=true stageBar=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (mangrove_planks)"
+    }
+  ],
+  "notes": [
+    "タイトル（大きな文字3段階開示）・音等の演出は Mineflayer では観測しない（スロット遷移＋ボスバー＋受取で判定・ユーザー実機確認）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[22:18:38] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-82648d78a247",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b290-held-ticket-reel",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

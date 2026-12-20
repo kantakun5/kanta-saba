@@ -44,18 +44,55 @@ if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -
 if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui" -or $Scenario -eq "chat-voice-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
-if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui" -or $Scenario -eq "boss-wave-b" -or $Scenario -eq "minion-overhaul-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
-if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if ($Scenario -eq "minion-overhaul-enabled-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-302 enabled run: bot-side HARD_TIMEOUT_MS is 660s (overhaul panel fills only at the
+  # 2nd probe, ~5 min after plugin enable; client waits up to 6 min for the panel shape).
+  $TimeoutSec = 780
+}
+if ($Scenario -eq "minion-overhaul-native-stop" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-302 native-stop run: bot-side HARD_TIMEOUT_MS is 200s.
   $TimeoutSec = 300
+}
+if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-279 D1: base 300s covered cuts 01-10; C1 extension cuts (11+ history/codex tabs)
+  # need headroom. An explicit -TimeoutSec still wins. Bot-side HARD_TIMEOUT_MS in
+  # AuctionGachaUiBotScenario is C1-owned (see verification plan dependency note).
+  $TimeoutSec = 420
 }
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if ($Scenario -eq "chat-ai-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-270: clientBot hard timeout 300s; slow-mock stages and 11.5s command gaps included.
+  $TimeoutSec = 420
+}
+if ($Scenario -eq "chat-input-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-288: clientBot hard timeout 180s; sent-line wait (25s) and image-upload notice wait (20s) included.
+  $TimeoutSec = 300
+}
+if ($Scenario -eq "gacha-held-ticket-reveal" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) { $TimeoutSec = 300 }
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
+  $TimeoutSec = 600
+}
+if ($Scenario -eq "adventure-guide-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-287: single real client (default BotUser fugubot1) via the generic launcher
+  # (-PfuguBotScenario=$Scenario); AdventureGuideUiBotScenario captures several
+  # cuts (/guide chest GUI + chapter detail + Companion screen + /menu + /kasegi),
+  # so 300s mirrors b238-trader-ui headroom. An explicit -TimeoutSec still wins.
+  $TimeoutSec = 300
+}
+if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-243A showcase: bot-side HARD_TIMEOUT_MS is 540s (Q-17 31s cooldown, Q-18 <=85s
+  # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).
+  $TimeoutSec = 600
+}
+if ($Scenario -eq "ui-overlap-wave1" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-296: bot-side hard timeout 540000ms; PS default 600s. An explicit -TimeoutSec wins.
   $TimeoutSec = 600
 }
 
@@ -160,6 +197,16 @@ $script:B248AuctionGacha = @{
   responses = @()
   seedError = ""
 }
+# B-279 D1: evidence gate for C1 extension cuts in auction-gacha-ui (see
+# Test-B279AuctionGachaEvidence). Only this scenario is gated; all others pass $true.
+$script:B279AuctionGacha = @{
+  attempted = $false
+  ok = $false
+  screenshots = ""
+  missingCuts = ""
+  reportStepHits = ""
+  note = ""
+}
 # B-239 navigation-wave-d: fresh-player state items (backed up before Paper start to an
 # EXTERNAL folder under %LOCALAPPDATA%\fugu-verify\b239-real-backups\ — deliberately outside
 # the slot backup dir so marker-restore can never delete them — also registered in the live
@@ -190,6 +237,18 @@ $script:MapGwInternalPort = 8790
 $script:MapGwDataDir = ""
 $script:MapGwDevToken = ""
 $script:MapGwStarted = $false
+# B-296 ui-overlap-wave1 only: canonical run id / startedAt / independent candidate snapshot.
+# Populated for the new scenario before client launch; inert for every existing scenario.
+$script:B296RunId = ""
+$script:B296StartedAt = (Get-Date).ToUniversalTime().ToString("o")
+$script:B296CandidateManifestPath = ""
+$script:B296CandidateManifestSha256 = $null
+$script:B296Candidate = $null
+$script:B296CandidateError = $null
+$script:B296ClientLogScan = $null
+$script:B296Head = ""
+$script:B296HeadError = $null
+$script:B296WorktreeDirtyBeforeLaunch = $null
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -819,6 +878,43 @@ function Invoke-B248AuctionGachaPitySeed {
   Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
 }
 
+function Test-B279AuctionGachaEvidence {
+  # B-279 D1 gate (auction-gacha-ui only): C1 extension cuts must actually be captured.
+  # Assumed contract: screenshots numbered 11-* (history tab) and 12-* (codex tab);
+  # suffixes are free so C1 naming inside the number is not pinned here. An optional
+  # 13-* page-switch cut is recorded in summary screenshots but not gated (its existence
+  # depends on C1's cut split). Report step hits (history/codex) are informational only.
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B279AuctionGacha.attempted = $true
+  $names = @()
+  foreach ($shot in @($script:Screenshots)) {
+    if ($shot -and $shot.name) { $names += [string]$shot.name }
+  }
+  if ($script:ReportObj -and $script:ReportObj.screenshots) {
+    foreach ($shot in @($script:ReportObj.screenshots)) {
+      if ($shot -and $shot.name -and ($names -notcontains [string]$shot.name)) { $names += [string]$shot.name }
+    }
+  }
+  $found = @()
+  $missing = @()
+  foreach ($prefix in @("11-", "12-")) {
+    $hit = @($names | Where-Object { $_ -like "$prefix*" })
+    if ($hit.Count -gt 0) { $found += $hit } else { $missing += $prefix }
+  }
+  $stepHits = @()
+  if ($script:ReportObj -and $script:ReportObj.steps) {
+    foreach ($step in @($script:ReportObj.steps)) {
+      if ($step -and $step.name -and ([string]$step.name -match "history|codex")) { $stepHits += [string]$step.name }
+    }
+  }
+  $script:B279AuctionGacha.screenshots = ($found -join ",")
+  $script:B279AuctionGacha.missingCuts = ($missing -join ",")
+  $script:B279AuctionGacha.reportStepHits = ($stepHits -join ",")
+  $script:B279AuctionGacha.ok = ($missing.Count -eq 0)
+  $script:B279AuctionGacha.note = "gates on screenshot prefixes 11-/12- (assumed C1 history/codex cuts, B-279 D1); suffixes free; 13- page-switch cut optional"
+  Write-Host "B279 evidence ok=$($script:B279AuctionGacha.ok) found=[$($script:B279AuctionGacha.screenshots)] missing=[$($script:B279AuctionGacha.missingCuts)] steps=[$($script:B279AuctionGacha.reportStepHits)]"
+}
+
 function Get-FileHead([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { return "" }
   $stream = [System.IO.File]::Open($Path, "Open", "Read", "ReadWrite")
@@ -1349,6 +1445,21 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
     }
   }
+  if ($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") {
+    $showcasePack = $env:FUGU_TV_SHOWCASE_PACK
+    if ([string]::IsNullOrWhiteSpace($showcasePack)) {
+      $showcasePack = Join-Path $env:LOCALAPPDATA "Temp\opencode\tv-showcase\tv-showcase-pack.zip"
+    }
+    if (-not (Test-Path -LiteralPath $showcasePack)) {
+      throw "$Scenario showcase pack not found: $showcasePack (set FUGU_TV_SHOWCASE_PACK)"
+    }
+    $rpDir = Join-Path $RunDir "resourcepacks"
+    New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
+    $rpDst = Join-Path $rpDir "fugu-tv-showcase.zip"
+    Copy-Item -LiteralPath $showcasePack -Destination $rpDst -Force
+    $lines += 'resourcePacks:["vanilla","file/fugu-tv-showcase.zip"]'
+    Write-Host "RESOURCEPACK copied tv showcase pack $showcasePack -> $rpDst"
+  }
   Write-Utf8 $optionsPath (($lines -join "`n") + "`n")
   Write-Host "OPTIONS prepared $optionsPath"
 }
@@ -1548,6 +1659,15 @@ function New-ClientBotArgFile {
   if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
     [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
   }
+  # B-296 ui-overlap-wave1 (or FUGU_BOT_RUN_ID already exported): compatibility -D channel.
+  # The canonical channel is the FUGU_BOT_RUN_ID environment variable inherited by the
+  # bot JVM; this token keeps the direct-java argfile path carrying the same value.
+  if ($BotScenario -eq "ui-overlap-wave1" -or -not [string]::IsNullOrWhiteSpace([string]$env:FUGU_BOT_RUN_ID)) {
+    $b296RunIdToken = if (-not [string]::IsNullOrWhiteSpace([string]$script:B296RunId)) { [string]$script:B296RunId } else { [string]$env:FUGU_BOT_RUN_ID }
+    if (-not [string]::IsNullOrWhiteSpace($b296RunIdToken)) {
+      [void]$tokens.Add("-Dfugu.bot.runId=$b296RunIdToken")
+    }
+  }
   if ($BotScenario -eq "chat-voice-ui") {
     # B-261: strict gateway gate + deterministic test tone (no microphone).
     [void]$tokens.Add("-Dfugu.voice.requireGateway=true")
@@ -1589,6 +1709,493 @@ function New-ClientBotArgFile {
   return $ArgFilePath
 }
 
+# ---- B-296 ui-overlap-wave1 helpers (new scenario only; inert for existing scenarios) ----
+# Candidate snapshot: every classpath entry of clientbot-launch-spec.json is hashed BEFORE
+# client launch and written to <EvidenceDir>/candidate-modules.json (independent snapshot).
+# File = byte SHA-256. Directory = SHA-256 of the UTF-8 concatenation, over all regular
+# files sorted by '/'-separated relative path (ordinal), of relPath + "\n" + fileSha256 + "\n".
+# pathHash = SHA-256 of the normalized absolute path (GetFullPath, trim trailing separators,
+# '\' -> '/', lower-cased). Labels carry only the trailing path segments (never absolute).
+
+function Get-B296Sha256Hex {
+  param([AllowNull()][byte[]]$Bytes)
+  if ($null -eq $Bytes) { $Bytes = New-Object byte[] 0 }
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $hash = $sha.ComputeHash($Bytes)
+    return (-join ($hash | ForEach-Object { $_.ToString("x2") }))
+  } finally {
+    $sha.Dispose()
+  }
+}
+
+function Get-B296EntrySha256 {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  if (Test-Path -LiteralPath $PathText -PathType Container) {
+    $rootFull = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/')
+    $byRel = @{}
+    $files = @(Get-ChildItem -LiteralPath $PathText -Recurse -File -Force -ErrorAction Stop)
+    foreach ($fileItem in $files) {
+      $rel = $fileItem.FullName.Substring($rootFull.Length).TrimStart('\', '/').Replace('\', '/')
+      $byRel[$rel] = $fileItem.FullName
+    }
+    $rels = @($byRel.Keys)
+    [System.Array]::Sort($rels, [System.StringComparer]::Ordinal)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($relPath in $rels) {
+      [void]$sb.Append($relPath).Append("`n").Append((Get-Sha256 $byRel[$relPath])).Append("`n")
+    }
+    return Get-B296Sha256Hex ([System.Text.Encoding]::UTF8.GetBytes($sb.ToString()))
+  }
+  if (Test-Path -LiteralPath $PathText -PathType Leaf) {
+    return Get-Sha256 $PathText
+  }
+  return ""
+}
+
+function Get-B296PathHash {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  $normalized = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/').Replace('\', '/').ToLowerInvariant()
+  return Get-B296Sha256Hex ([System.Text.Encoding]::UTF8.GetBytes($normalized))
+}
+
+function Get-B296PathLabel {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  $normalized = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/').Replace('\', '/')
+  $parts = @($normalized -split '/' | Where-Object { $_ -ne "" })
+  if ($parts.Count -eq 0) { return "" }
+  $take = [Math]::Min(3, $parts.Count)
+  return (($parts[($parts.Count - $take)..($parts.Count - 1)]) -join '/')
+}
+
+function Protect-B296Text {
+  param([AllowNull()][string]$Value)
+  if ([string]::IsNullOrEmpty($Value)) { return $Value }
+  $text = [string]$Value
+  $replacements = @()
+  if ($script:EvidenceDir) { $replacements += @([string]$script:EvidenceDir, "<evidence>") }
+  if ($script:TargetFull) { $replacements += @([string]$script:TargetFull, "<target>") }
+  if ($script:B239BackupDir) { $replacements += @([string]$script:B239BackupDir, "<backup>") }
+  if ($script:BackupDir) { $replacements += @([string]$script:BackupDir, "<backup>") }
+  $replacements += @($Root, "<repo>")
+  if ($env:LOCALAPPDATA) { $replacements += @([string]$env:LOCALAPPDATA, "<user>") }
+  if ($env:USERPROFILE) { $replacements += @([string]$env:USERPROFILE, "<user>") }
+  for ($ri = 0; $ri -lt $replacements.Count; $ri += 2) {
+    $from = [string]$replacements[$ri]
+    $to = [string]$replacements[$ri + 1]
+    if (-not [string]::IsNullOrEmpty($from)) {
+      $text = $text.Replace($from, $to)
+      $fromSlash = $from.Replace('\', '/')
+      if ($fromSlash -ne $from) { $text = $text.Replace($fromSlash, $to) }
+    }
+  }
+  $text = [regex]::Replace($text, '[A-Za-z]:\\[^\s"\]]+', '<abs-path>')
+  return $text
+}
+
+function ConvertTo-B296SanitizedObject {
+  param([AllowNull()][object]$Value)
+  if ($null -eq $Value) { return $null }
+  if ($Value -is [string]) { return Protect-B296Text $Value }
+  if ($Value -is [System.Collections.IDictionary]) {
+    $map = [ordered]@{}
+    foreach ($key in $Value.Keys) { $map[[string]$key] = ConvertTo-B296SanitizedObject $Value[$key] }
+    return $map
+  }
+  if ($Value -is [System.Management.Automation.PSCustomObject]) {
+    $map = [ordered]@{}
+    foreach ($prop in $Value.PSObject.Properties) { $map[$prop.Name] = ConvertTo-B296SanitizedObject $prop.Value }
+    return $map
+  }
+  if ($Value -is [System.Collections.IEnumerable]) {
+    $arr = @()
+    foreach ($item in $Value) { $arr += ConvertTo-B296SanitizedObject $item }
+    return $arr
+  }
+  return $Value
+}
+
+function Get-B296Prop {
+  param(
+    [AllowNull()][object]$Value,
+    [Parameter(Mandatory = $true)][string]$Name
+  )
+  if ($null -eq $Value) { return $null }
+  if ($Value -is [System.Collections.IDictionary]) {
+    if ($Value.Contains($Name)) { return $Value[$Name] }
+    return $null
+  }
+  $prop = $Value.PSObject.Properties[$Name]
+  if ($null -ne $prop) { return $prop.Value }
+  return $null
+}
+
+function Invoke-B296CaptureGitHead {
+  # B-296: fix HEAD (and pre-launch dirty state) independently, read-only, before launch.
+  # Only the first successful capture sticks (fixed at snapshot time); failures are recorded
+  # in $script:B296HeadError and fail the new scenario's gates instead of throwing here.
+  if (-not [string]::IsNullOrWhiteSpace([string]$script:B296Head)) { return }
+  $script:B296Head = ""
+  $script:B296HeadError = $null
+  $script:B296WorktreeDirtyBeforeLaunch = $null
+  try {
+    $headLines = @(& git -C $Root rev-parse HEAD 2>&1)
+    $headExit = $LASTEXITCODE
+    if ($headExit -ne 0) { throw "git rev-parse HEAD failed (exit=$headExit): $(($headLines | ForEach-Object { "$_" }) -join ' ')" }
+    $headValue = ([string]($headLines | Select-Object -First 1)).Trim()
+    if ([string]::IsNullOrWhiteSpace($headValue)) { throw "git rev-parse HEAD returned empty output" }
+    $script:B296Head = $headValue
+    $statusLines = @(& git -C $Root status --porcelain 2>&1)
+    $statusExit = $LASTEXITCODE
+    if ($statusExit -ne 0) { throw "git status --porcelain failed (exit=$statusExit): $(($statusLines | ForEach-Object { "$_" }) -join ' ')" }
+    $script:B296WorktreeDirtyBeforeLaunch = (@($statusLines | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count -gt 0)
+  } catch {
+    $script:B296Head = ""
+    $script:B296HeadError = [string]$_.Exception.Message
+    $script:B296WorktreeDirtyBeforeLaunch = $null
+  }
+}
+
+function New-B296CandidateManifest {
+  param([Parameter(Mandatory = $true)]$Spec)
+  if (-not $script:EvidenceDir) { throw "B296 candidate manifest: EvidenceDir is not set" }
+  Invoke-B296CaptureGitHead
+  $entries = @()
+  foreach ($cpEntry in @($Spec.classpath)) {
+    $entryPath = [string]$cpEntry
+    if ([string]::IsNullOrWhiteSpace($entryPath)) { continue }
+    $kind = "file"
+    if (Test-Path -LiteralPath $entryPath -PathType Container) { $kind = "dir" }
+    elseif ($entryPath -match '\.jar$') { $kind = "jar" }
+    $entrySha = ""
+    if (Test-Path -LiteralPath $entryPath) { $entrySha = Get-B296EntrySha256 $entryPath }
+    $entries += [ordered]@{
+      pathHash = Get-B296PathHash $entryPath
+      sha256 = $entrySha
+      kind = $kind
+      label = Get-B296PathLabel $entryPath
+    }
+  }
+  $manifest = [ordered]@{
+    schema = 1
+    runId = $script:B296RunId
+    head = $script:B296Head
+    source = "pre_launch_launch_spec"
+    entries = @($entries)
+  }
+  $manifestPath = Join-Path $script:EvidenceDir "candidate-modules.json"
+  Write-Utf8 $manifestPath (($manifest | ConvertTo-Json -Depth 6) + "`n")
+  $script:B296CandidateManifestPath = $manifestPath
+  # SHA-256 of the manifest file itself (distinct from each entries[].sha256 content hash),
+  # recorded in the summary as candidate.manifestSha256 for L6 evidence cross-checks.
+  $script:B296CandidateManifestSha256 = Get-Sha256 $manifestPath
+  $script:B296Candidate = $manifest
+  return $manifest
+}
+
+function Get-B296CandidateSummary {
+  $manifest = $script:B296Candidate
+  if ($null -eq $manifest -and $script:B296CandidateManifestPath -and (Test-Path -LiteralPath $script:B296CandidateManifestPath -PathType Leaf)) {
+    try { $manifest = Get-Content -LiteralPath $script:B296CandidateManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $manifest = $null }
+  }
+  $errValue = $null
+  if ($script:B296CandidateError) { $errValue = Protect-B296Text ([string]$script:B296CandidateError) }
+  # Manifest file's own SHA-256 (not an entries[] content hash). Prefer the value captured
+  # right after writing the file; when this summary re-reads the file, recompute it there.
+  $manifestSha = $script:B296CandidateManifestSha256
+  if ([string]::IsNullOrWhiteSpace([string]$manifestSha) -and $script:B296CandidateManifestPath -and (Test-Path -LiteralPath $script:B296CandidateManifestPath -PathType Leaf)) {
+    try { $manifestSha = Get-Sha256 $script:B296CandidateManifestPath } catch { $manifestSha = $null }
+  }
+  if ($null -eq $manifest) {
+    return [ordered]@{
+      schema = $null
+      runId = $script:B296RunId
+      head = $script:B296Head
+      manifestSha256 = $manifestSha
+      sha256 = $manifestSha
+      source = "unavailable"
+      entryCount = 0
+      entries = @()
+      error = $errValue
+    }
+  }
+  $safeEntries = @()
+  foreach ($entryItem in @((Get-B296Prop $manifest "entries"))) {
+    if ($null -eq $entryItem) { continue }
+    $safeEntries += [ordered]@{
+      pathHash = [string](Get-B296Prop $entryItem "pathHash")
+      sha256 = [string](Get-B296Prop $entryItem "sha256")
+      kind = [string](Get-B296Prop $entryItem "kind")
+      label = [string](Get-B296Prop $entryItem "label")
+    }
+  }
+  $manifestHead = [string](Get-B296Prop $manifest "head")
+  if ([string]::IsNullOrWhiteSpace($manifestHead)) { $manifestHead = [string]$script:B296Head }
+  return [ordered]@{
+    schema = Get-B296Prop $manifest "schema"
+    runId = [string](Get-B296Prop $manifest "runId")
+    head = $manifestHead
+    manifestSha256 = $manifestSha
+    sha256 = $manifestSha
+    source = [string](Get-B296Prop $manifest "source")
+    entryCount = @($safeEntries).Count
+    entries = @($safeEntries)
+    error = $errValue
+  }
+}
+
+function Get-B296BotFuguErrorCount {
+  if ($null -eq $script:ReportObj) { return $null }
+  foreach ($fieldName in @("fuguErrors", "fuguErrorCount", "fuguErrorsCount")) {
+    $fieldValue = Get-B296Prop $script:ReportObj $fieldName
+    if ($null -eq $fieldValue) { continue }
+    if ($fieldValue -is [bool]) { continue }
+    try { return [int]$fieldValue } catch { }
+    $countValue = Get-B296Prop $fieldValue "count"
+    if ($null -ne $countValue) {
+      try { return [int]$countValue } catch { }
+    }
+    return $null
+  }
+  return $null
+}
+
+function Get-B296ClientLogScan {
+  if ($null -ne $script:B296ClientLogScan) { return $script:B296ClientLogScan }
+  $result = [ordered]@{
+    total = 0
+    fuguErrorCount = 0
+    excludedKnownVerifyErrorCount = 0
+    lines = @()
+  }
+  if ($script:EvidenceDir) {
+    $errorRe = '\bERROR\b|\bSEVERE\b|Exception'
+    $fuguRe = '\bFugu[A-Za-z]|dev\.fugu|\[Fugu|fugu-companion|ViaVersion|ViaBackwards'
+    $expectedRe = 'FuguProposalBridge is using the DEVELOPMENT shared secret'
+    $safeLines = @()
+    foreach ($logName in @("client.stdout.log", "client.stderr.log")) {
+      $logPath = Join-Path $script:EvidenceDir $logName
+      if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) { continue }
+      $logText = Read-Utf8Shared $logPath
+      if ([string]::IsNullOrEmpty($logText)) { continue }
+      foreach ($logLine in @($logText -split "\r?\n")) {
+        if ($logLine -cnotmatch $errorRe) { continue }
+        if ($logLine -match $expectedRe) {
+          $result.excludedKnownVerifyErrorCount = [int]$result.excludedKnownVerifyErrorCount + 1
+          continue
+        }
+        $result.total = [int]$result.total + 1
+        if ($logLine -match $fuguRe) {
+          $result.fuguErrorCount = [int]$result.fuguErrorCount + 1
+          if ($safeLines.Count -lt 50) {
+            $snippet = $logLine
+            if ($snippet.Length -gt 400) { $snippet = $snippet.Substring(0, 400) }
+            $safeLines += Protect-B296Text $snippet
+          }
+        }
+      }
+    }
+    $result.lines = @($safeLines)
+  }
+  $script:B296ClientLogScan = $result
+  return $result
+}
+
+function Get-B296ConfigSummary {
+  $summary = [ordered]@{
+    source = "run-bot/options.txt"
+    guiScale = $null
+    overrideWidth = $null
+    overrideHeight = $null
+    logicalWidth = $null
+    logicalHeight = $null
+    physicalWidth = $null
+    physicalHeight = $null
+    renderDistance = $null
+    simulationDistance = $null
+    resourcePacks = $null
+    fov = $null
+    maxFps = $null
+  }
+  $rawOptions = @{}
+  $optionsPath = Join-Path $BotRunDir "options.txt"
+  if (Test-Path -LiteralPath $optionsPath -PathType Leaf) {
+    foreach ($optLine in @((Read-Utf8 $optionsPath) -split "\r?\n")) {
+      $colonIdx = $optLine.IndexOf(':')
+      if ($colonIdx -gt 0) {
+        $rawOptions[$optLine.Substring(0, $colonIdx).Trim()] = $optLine.Substring($colonIdx + 1).Trim()
+      }
+    }
+  }
+  foreach ($intKey in @("guiScale", "overrideWidth", "overrideHeight", "renderDistance", "simulationDistance", "maxFps")) {
+    if ($rawOptions.ContainsKey($intKey)) {
+      try { $summary[$intKey] = [int]$rawOptions[$intKey] } catch { $summary[$intKey] = Protect-B296Text ([string]$rawOptions[$intKey]) }
+    }
+  }
+  foreach ($strKey in @("resourcePacks", "fov")) {
+    if ($rawOptions.ContainsKey($strKey)) { $summary[$strKey] = Protect-B296Text ([string]$rawOptions[$strKey]) }
+  }
+  try {
+    if ($null -ne $summary.guiScale -and [int]$summary.guiScale -gt 0 -and $null -ne $summary.overrideWidth -and $null -ne $summary.overrideHeight) {
+      $summary.physicalWidth = [int]$summary.overrideWidth
+      $summary.physicalHeight = [int]$summary.overrideHeight
+      $summary.logicalWidth = [int][Math]::Floor([double]$summary.overrideWidth / [double]$summary.guiScale)
+      $summary.logicalHeight = [int][Math]::Floor([double]$summary.overrideHeight / [double]$summary.guiScale)
+    }
+  } catch { }
+  return $summary
+}
+
+function Get-B296TargetProperties {
+  $items = @()
+  $candidates = @(
+    @{ Name = "server.properties"; Path = $script:PropsFile },
+    @{ Name = "ops.json"; Path = $script:OpsFile },
+    @{ Name = "plugins/FuguCore/config.yml"; Path = $(if ($script:TargetFull) { Join-Path $script:TargetFull "plugins\FuguCore\config.yml" } else { "" }) }
+  )
+  foreach ($cand in $candidates) {
+    $candPath = [string]$cand.Path
+    if ([string]::IsNullOrWhiteSpace($candPath) -or -not (Test-Path -LiteralPath $candPath -PathType Leaf)) { continue }
+    $candSha = $null
+    try { $candSha = Get-Sha256 $candPath } catch { $candSha = $null }
+    $items += [ordered]@{ name = [string]$cand.Name; sha256 = $candSha }
+  }
+  return @($items)
+}
+
+function Get-B296GateResults {
+  $reportObj = $script:ReportObj
+  $moduleAudit = Get-B296Prop $reportObj "moduleAudit"
+  $reportRunId = Get-B296Prop $reportObj "runId"
+  $runIdMatch = ($null -ne $reportObj -and -not [string]::IsNullOrWhiteSpace([string]$reportRunId) -and ([string]$reportRunId -eq [string]$script:B296RunId))
+  $moduleAuditPassed = ($null -ne $moduleAudit -and ((Get-B296Prop $moduleAudit "passed") -eq $true))
+  $candidateSourceRaw = Get-B296Prop $reportObj "candidateSource"
+  if ($null -eq $candidateSourceRaw) { $candidateSourceRaw = Get-B296Prop $moduleAudit "candidateSource" }
+  $candidateSourceText = if ($null -eq $candidateSourceRaw) { $null } else { [string]$candidateSourceRaw }
+  $candidateSourceIndependent = ($candidateSourceText -eq "independent")
+  $hardTimeoutRaw = Get-B296Prop $reportObj "hardTimeoutMs"
+  $hardTimeoutMs = $null
+  if ($null -ne $hardTimeoutRaw) {
+    try { $hardTimeoutMs = [long]$hardTimeoutRaw } catch { $hardTimeoutMs = $null }
+  }
+  $hardTimeoutPositiveOk = ($null -ne $hardTimeoutMs -and $hardTimeoutMs -gt 0)
+  $hardTimeoutOk = ($hardTimeoutPositiveOk -and $hardTimeoutMs -lt ([long]$TimeoutSec * 1000))
+  $botFuguCount = Get-B296BotFuguErrorCount
+  $botFuguOk = ($null -eq $botFuguCount -or $botFuguCount -eq 0)
+  # Head fixation: HEAD must have been captured before launch and recorded in the manifest.
+  $manifestHeadRaw = $null
+  if ($null -ne $script:B296Candidate) { $manifestHeadRaw = Get-B296Prop $script:B296Candidate "head" }
+  $headOk = (-not [string]::IsNullOrWhiteSpace([string]$script:B296Head) -and -not $script:B296HeadError -and $null -ne $manifestHeadRaw -and -not [string]::IsNullOrWhiteSpace([string]$manifestHeadRaw) -and ([string]$manifestHeadRaw -eq [string]$script:B296Head))
+  # Candidate usability: manifest exists, matches this run, pre-launch source, every entry hashed.
+  $candidateUsable = $false
+  $candidateEntriesRaw = @()
+  if ($null -ne $script:B296Candidate -and -not $script:B296CandidateError) {
+    $candRunId = [string](Get-B296Prop $script:B296Candidate "runId")
+    $candSource = [string](Get-B296Prop $script:B296Candidate "source")
+    $candidateEntriesRaw = @((Get-B296Prop $script:B296Candidate "entries"))
+    $allHashed = ($candidateEntriesRaw.Count -gt 0)
+    foreach ($candEntry in $candidateEntriesRaw) {
+      if ([string](Get-B296Prop $candEntry "sha256") -notmatch '^[0-9a-fA-F]{64}$') { $allHashed = $false; break }
+    }
+    $candidateUsable = ($candRunId -eq [string]$script:B296RunId -and $candSource -eq "pre_launch_launch_spec" -and $allHashed -and $headOk)
+  }
+  # Actual-vs-candidate: flatten every actual entry the bot exposes and resolve each to a
+  # candidate entry with an equal content hash. Two exposed shapes are supported: flat lists
+  # directly under moduleAudit (entries/actualEntries/classpathEntries/actual) and the L5A
+  # nested form modules[].actual[] (modules[].candidate[] is candidate-side and is NEVER
+  # treated as actual). If modules[] is present but the flattened actual total is 0, the
+  # check fails (no vacuous pass). Only when the bot exposes no entry source at all does
+  # moduleAudit.passed remain authoritative with a vacuous subset check.
+  $actualSubsetOk = $true
+  $actualEntries = @()
+  $modulesSeen = $false
+  $modulesActualEntryCount = 0
+  foreach ($actualField in @("entries", "actualEntries", "classpathEntries", "actual")) {
+    $actualValue = Get-B296Prop $moduleAudit $actualField
+    if ($null -ne $actualValue) {
+      foreach ($flatEntry in @($actualValue)) {
+        if ($null -ne $flatEntry) { $actualEntries += $flatEntry }
+      }
+      break
+    }
+  }
+  $modulesValue = Get-B296Prop $moduleAudit "modules"
+  if ($null -ne $modulesValue) {
+    $modulesSeen = $true
+    foreach ($moduleEntry in @($modulesValue)) {
+      if ($null -eq $moduleEntry) { continue }
+      $moduleActual = Get-B296Prop $moduleEntry "actual"
+      if ($null -eq $moduleActual) { continue }
+      foreach ($modActualEntry in @($moduleActual)) {
+        if ($null -ne $modActualEntry) {
+          $actualEntries += $modActualEntry
+          $modulesActualEntryCount++
+        }
+      }
+    }
+    if ($modulesActualEntryCount -eq 0) { $actualSubsetOk = $false }
+  }
+  $actualEntryCount = @($actualEntries).Count
+  $moduleAuditRunId = Get-B296Prop $moduleAudit "runId"
+  if ($null -ne $moduleAuditRunId -and [string]$moduleAuditRunId -ne [string]$script:B296RunId) { $actualSubsetOk = $false }
+  if ($actualEntryCount -gt 0) {
+    $byPathHash = @{}
+    $bySha = @{}
+    $byLabel = @{}
+    foreach ($candEntry in $candidateEntriesRaw) {
+      $cPathHash = [string](Get-B296Prop $candEntry "pathHash")
+      $cSha = ([string](Get-B296Prop $candEntry "sha256")).ToLowerInvariant()
+      $cLabel = [string](Get-B296Prop $candEntry "label")
+      if ($cPathHash) { $byPathHash[$cPathHash] = $candEntry }
+      if ($cSha) { $bySha[$cSha] = $candEntry }
+      if ($cLabel) { $byLabel[$cLabel] = $candEntry }
+    }
+    foreach ($actualEntry in $actualEntries) {
+      $aPathHash = [string](Get-B296Prop $actualEntry "pathHash")
+      $aSha = ([string](Get-B296Prop $actualEntry "sha256")).ToLowerInvariant()
+      $aLabel = [string](Get-B296Prop $actualEntry "label")
+      $matchedCand = $null
+      if ($aPathHash) {
+        if ($byPathHash.ContainsKey($aPathHash)) { $matchedCand = $byPathHash[$aPathHash] } else { $actualSubsetOk = $false }
+      } elseif ($aSha) {
+        if ($bySha.ContainsKey($aSha)) { $matchedCand = $bySha[$aSha] } else { $actualSubsetOk = $false }
+      } elseif ($aLabel) {
+        if ($byLabel.ContainsKey($aLabel)) { $matchedCand = $byLabel[$aLabel] } else { $actualSubsetOk = $false }
+      } else {
+        $actualSubsetOk = $false
+      }
+      if ($null -ne $matchedCand -and $aSha) {
+        $candShaForActual = ([string](Get-B296Prop $matchedCand "sha256")).ToLowerInvariant()
+        if ($candShaForActual -and $candShaForActual -ne $aSha) { $actualSubsetOk = $false }
+      }
+    }
+  }
+  $candidateVersusActualPass = ($candidateUsable -and $actualSubsetOk)
+  $allOk = ($runIdMatch -and $moduleAuditPassed -and $candidateSourceIndependent -and $hardTimeoutOk -and $headOk -and $candidateVersusActualPass -and $botFuguOk)
+  $headErrorSafe = $null
+  if ($script:B296HeadError) { $headErrorSafe = Protect-B296Text ([string]$script:B296HeadError) }
+  return [ordered]@{
+    runIdMatch = [bool]$runIdMatch
+    moduleAuditPassed = [bool]$moduleAuditPassed
+    candidateSource = $candidateSourceText
+    candidateSourceIndependent = [bool]$candidateSourceIndependent
+    hardTimeoutMs = $hardTimeoutMs
+    hardTimeoutPositiveOk = [bool]$hardTimeoutPositiveOk
+    hardTimeoutOk = [bool]$hardTimeoutOk
+    head = [string]$script:B296Head
+    headOk = [bool]$headOk
+    headError = $headErrorSafe
+    candidateUsable = [bool]$candidateUsable
+    candidateVersusActualPass = [bool]$candidateVersusActualPass
+    actualEntryCount = [int]$actualEntryCount
+    modulesSeen = [bool]$modulesSeen
+    modulesActualEntryCount = [int]$modulesActualEntryCount
+    botFuguErrorCount = $botFuguCount
+    botFuguOk = [bool]$botFuguOk
+    allOk = [bool]$allOk
+  }
+}
+
 function Stop-ClientProcessTree {
   foreach ($entry in @(
     @{ Label = "CLIENT"; Proc = $script:ClientProc },
@@ -1621,6 +2228,33 @@ function Invoke-Cleanup {
   # B-238 -NoAutoOp: never granted OP, so cleanup deop is suppressed too (RCON stop still runs).
   if ($NoAutoOp) { $botsToDeop = @() }
   Stop-MapGatewayForRealClient
+  # B-234b supplement: remove the TV showroom stage while Paper is still up (best-effort).
+  if (($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") -and -not [string]::IsNullOrWhiteSpace([string]$script:RconPassword)) {
+    $tvCleanupCmds = if ($Scenario -eq "tv-playback") {
+      @(
+        "kill @e[tag=fugu_tv_showcase]",
+        "kill @e[tag=fugu_tv_playback]",
+        "fill 59998 150 59998 60020 157 60018 minecraft:air",
+        "fill 59998 149 59998 60020 149 60018 minecraft:air",
+        "forceload remove 59997 59997 60020 60018"
+      )
+    } else {
+      @(
+        "kill @e[tag=fugu_tv_showcase]",
+        "fill 59998 150 59998 60024 158 60014 minecraft:air",
+        "fill 59998 149 59998 60024 149 60014 minecraft:air",
+        "forceload remove 59997 59997 60017 60015"
+      )
+    }
+    foreach ($tvCleanupCmd in $tvCleanupCmds) {
+      try {
+        $tvCleanupResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $tvCleanupCmd
+        Write-Host "RCON tv cleanup $tvCleanupCmd => $tvCleanupResp"
+      } catch {
+        Write-Host "WARN tv cleanup failed ($tvCleanupCmd): $($_.Exception.Message)"
+      }
+    }
+  }
   try {
     if ($script:PaperProc) {
       Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
@@ -1742,6 +2376,117 @@ function Read-PeerReport {
 function Write-SummaryJson([bool]$OverallPass) {
   if (-not $script:EvidenceDir -or -not (Test-Path -LiteralPath $script:EvidenceDir)) { return }
   $summaryPath = Join-Path $script:EvidenceDir "summary.json"
+  if ($Scenario -eq "ui-overlap-wave1") {
+    # B-296 ui-overlap-wave1 summary (PS single owner). report.json stays bot-owned: only a
+    # {path, sha256, pass} reference is recorded (never the whole report), candidate (pre-launch
+    # snapshot) and actualLoad (report.moduleAudit copy) are kept separate, and every path is
+    # slot-relative (no absolute user paths). Existing scenarios keep the legacy shape below.
+    $b296Gates = Get-B296GateResults
+    $b296ClientScan = Get-B296ClientLogScan
+    $b296ReportSha256 = $null
+    $b296ReportPathFull = Join-Path $script:EvidenceDir "report.json"
+    if (Test-Path -LiteralPath $b296ReportPathFull -PathType Leaf) {
+      try { $b296ReportSha256 = Get-Sha256 $b296ReportPathFull } catch { $b296ReportSha256 = $null }
+    }
+    $b296ModuleAudit = Get-B296Prop $script:ReportObj "moduleAudit"
+    $b296ActualLoad = ConvertTo-B296SanitizedObject $b296ModuleAudit
+    $b296SlotName = if ($script:CoordSlot) { [string]$script:CoordSlot } else { "custom" }
+    $b296ServerLines = @()
+    foreach ($errLine in @($script:LogScan.lines)) {
+      if ($null -eq $errLine) { continue }
+      $errText = [string](Get-B296Prop $errLine "text")
+      if ($errText.Length -gt 1500) { $errText = $errText.Substring(0, 1500) }
+      $b296ServerLines += [ordered]@{
+        fuguError = [bool](Get-B296Prop $errLine "fuguError")
+        text = Protect-B296Text $errText
+      }
+    }
+    $b296Screenshots = @()
+    foreach ($shotItem in @($script:Screenshots)) {
+      if ($null -eq $shotItem) { continue }
+      $b296Screenshots += [ordered]@{
+        name = [string](Get-B296Prop $shotItem "name")
+        relativePath = Protect-B296Text ([string](Get-B296Prop $shotItem "relativePath"))
+        bytes = [long](Get-B296Prop $shotItem "bytes")
+      }
+    }
+    $b296FatalSafe = $null
+    if ($script:FatalError) { $b296FatalSafe = Protect-B296Text ([string]$script:FatalError) }
+    $b296ReportErrorSafe = $null
+    if ($script:ReportError) { $b296ReportErrorSafe = Protect-B296Text ([string]$script:ReportError) }
+    $b296B239InfoSafe = ""
+    if ($script:B239FreshInfo) { $b296B239InfoSafe = Protect-B296Text ([string]$script:B239FreshInfo) }
+    $b296HeadErrorSafe = $null
+    if ($script:B296HeadError) { $b296HeadErrorSafe = Protect-B296Text ([string]$script:B296HeadError) }
+    $b296Doc = [ordered]@{
+      scenario = $Scenario
+      runId = $script:B296RunId
+      startedAt = $script:B296StartedAt
+      finishedAt = (Get-Date).ToUniversalTime().ToString("o")
+      head = $script:B296Head
+      headError = $b296HeadErrorSafe
+      worktreeDirtyBeforeLaunch = $script:B296WorktreeDirtyBeforeLaunch
+      slot = $b296SlotName
+      target = $b296SlotName
+      serverPort = $script:ServerPort
+      rconPort = $script:RconPort
+      botUser = $BotUser
+      timeoutSec = $TimeoutSec
+      pass = $OverallPass
+      timedOut = $script:TimedOut
+      clientExitCode = $script:ClientExitCode
+      botPrepared = $script:BotPrepared
+      botJoinedAt = $script:BotJoinedAt
+      report = [ordered]@{
+        path = "report.json"
+        sha256 = $b296ReportSha256
+        pass = [bool]$script:ReportPass
+      }
+      reportFound = $script:ReportFound
+      reportPass = $script:ReportPass
+      reportError = $b296ReportErrorSafe
+      candidate = Get-B296CandidateSummary
+      actualLoad = $b296ActualLoad
+      candidateVersusActualPass = [bool]$b296Gates.candidateVersusActualPass
+      b296Gates = $b296Gates
+      configSummary = Get-B296ConfigSummary
+      targetProperties = @(Get-B296TargetProperties)
+      companionGateVerified = [bool]$script:CompanionGateVerified
+      companionGateNote = Protect-B296Text ([string]$script:CompanionGateNote)
+      fuguErrorCounts = [ordered]@{
+        botReport = $b296Gates.botFuguErrorCount
+        clientLog = [int]$b296ClientScan.fuguErrorCount
+        serverLog = [int]$script:LogScan.fuguErrorCount
+        clientLogTotal = [int]$b296ClientScan.total
+        serverLogTotal = [int]$script:LogScan.total
+        clientExcludedKnownVerifyErrorCount = [int]$b296ClientScan.excludedKnownVerifyErrorCount
+        serverExcludedKnownVerifyErrorCount = [int]$script:LogScan.excludedKnownVerifyErrorCount
+        excludedKnownNote = "FuguProposalBridge DEVELOPMENT shared secret lines are excluded (see excludedKnownVerifyErrorCount per stream)"
+      }
+      screenshotCount = @($b296Screenshots).Count
+      screenshots = @($b296Screenshots)
+      serverErrorCount = [int]$script:LogScan.total
+      serverFuguErrorCount = [int]$script:LogScan.fuguErrorCount
+      excludedKnownVerifyErrorCount = [int]$script:LogScan.excludedKnownVerifyErrorCount
+      serverErrorLines = @($b296ServerLines)
+      logOffset = $script:LogOffset
+      restoredFromPrevious = $script:RestoredFromPrevious
+      previousRestoreOk = $script:PreviousRestoreOk
+      restoredFromCurrent = [bool]$script:RestoreResult.restoreOk
+      restore = ConvertTo-B296SanitizedObject $script:RestoreResult
+      b239FreshState = $b296B239InfoSafe
+      b239FreshRestoreOk = [bool]$script:B239FreshOk
+      requireCompanion = [bool]$RequireCompanion
+      noAutoOp = [bool]$NoAutoOp
+      fatalError = $b296FatalSafe
+      candidateManifest = "candidate-modules.json"
+      summaryOwner = "ps"
+      reportOwner = "bot"
+    }
+    $b296Json = ($b296Doc | ConvertTo-Json -Depth 8)
+    Write-Utf8 $summaryPath ($b296Json + "`n")
+    return
+  }
   $doc = [ordered]@{
     scenario = $Scenario
     slot = $script:CoordSlot
@@ -1780,6 +2525,7 @@ function Write-SummaryJson([bool]$OverallPass) {
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
     b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    b279AuctionGachaEvidence = $script:B279AuctionGacha
     b239FreshState = $script:B239FreshInfo
     b239FreshRestoreOk = [bool]$script:B239FreshOk
     noAutoOp = [bool]$NoAutoOp
@@ -1806,6 +2552,9 @@ try {
   }
   if ($BotUser -notin @("fugubot1", "fugubot2", "fugubot3")) {
     throw "REFUSAL: bot user must be fugubot1..fugubot3 (got $BotUser)"
+  }
+  if ($Scenario -eq "ui-overlap-wave1" -and $BotUser -ne "fugubot1") {
+    throw "REFUSAL: ui-overlap-wave1 requires fugubot1 (got $BotUser)"
   }
   if ($TimeoutSec -lt 1) {
     throw "REFUSAL: TimeoutSec must be >= 1 (got $TimeoutSec)"
@@ -1953,6 +2702,8 @@ try {
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
   $slotTag = if ($script:CoordSlot) { $script:CoordSlot } else { "custom" }
   $runId = "$stamp-$slotTag-p$PID"
+  $script:B296RunId = $runId
+  if ($Scenario -eq "ui-overlap-wave1") { Invoke-B296CaptureGitHead }
   $evidenceBase = Join-Path $Root "distribution\spikes\evidence\real-client"
   $script:EvidenceDir = Join-Path $evidenceBase "$runId-$Scenario"
   New-Item -ItemType Directory -Force -Path $script:EvidenceDir | Out-Null
@@ -1991,6 +2742,25 @@ try {
       throw "backup hash does not match FuguCore config.yml"
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
+  }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: point FuguChatAi at the clientBot-hosted loopback mock LLM (127.0.0.1:28999)
+    # for this run only; the original config is restored byte-for-byte on exit (marker-safe
+    # via ConfigItems). The mock lives/dies with the clientBot JVM, so no extra process.
+    $chatAiCfgFile = Join-Path $script:TargetFull "plugins\FuguChatAi\config.yml"
+    Assert-NotProduction $chatAiCfgFile
+    if (-not (Test-Path -LiteralPath $chatAiCfgFile)) {
+      throw "missing FuguChatAi config for chat-ai-ui: $chatAiCfgFile (stage FuguChatAi.jar into the verify slot first)"
+    }
+    $chatAiCfgSha = Get-Sha256 $chatAiCfgFile
+    $chatAiCfgIndex = @($script:ConfigItems).Count
+    $chatAiCfgBackup = Join-Path $script:BackupDir ("config-" + $chatAiCfgIndex + "-FuguChatAi-config.yml")
+    Copy-Item -LiteralPath $chatAiCfgFile -Destination $chatAiCfgBackup -Force
+    if ((Get-Sha256 $chatAiCfgBackup) -ne $chatAiCfgSha) {
+      throw "backup hash does not match FuguChatAi config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $chatAiCfgFile; Backup = $chatAiCfgBackup; Sha = $chatAiCfgSha }
+    Write-Host "CHATAI temp FuguChatAi config backup registered (restored byte-for-byte on exit)"
   }
   if ($NeedsMapGateway) {
     $mapSlotName = $script:CoordSlot
@@ -2226,6 +2996,69 @@ try {
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
   }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: rewrite only the routing/gate keys; all other lines, comments and the
+    # newline style are preserved. Restored byte-for-byte via ConfigItems on exit.
+    $chatAiItem = @($script:ConfigItems) | Where-Object { $_.Target -like "*FuguChatAi*config.yml" } | Select-Object -First 1
+    if (-not $chatAiItem) { throw "chat-ai-ui: FuguChatAi config item was not registered" }
+    $chatAiCfg = [string]$chatAiItem.Target
+    $chatAiText = Read-Utf8 $chatAiCfg
+    if ($chatAiText.Length -gt 0 -and $chatAiText[0] -eq [char]0xFEFF) { $chatAiText = $chatAiText.Substring(1) }
+    $chatAiNl = if ($chatAiText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $chatAiTrailingNl = $chatAiText.EndsWith("`n")
+    $chatAiLines = @($chatAiText -split "\r?\n")
+    if ($chatAiTrailingNl) { $chatAiLines = @($chatAiLines[0..($chatAiLines.Count - 2)]) }
+    $chatAiWanted = [ordered]@{
+      "enabled" = "true"
+      "provider" = "local"
+      "local.base-url" = '"http://127.0.0.1:28999/v1"'
+      "local.model" = "mock-gemini"
+      "local.allow-verified-local" = "true"
+      "budget.enabled" = "true"
+    }
+    foreach ($chatAiKey in $chatAiWanted.Keys) {
+      $chatAiVal = [string]$chatAiWanted[$chatAiKey]
+      $chatAiParts = @($chatAiKey -split "\.")
+      if ($chatAiParts.Count -eq 1) {
+        $chatAiField = $chatAiParts[0]
+        $chatAiDone = $false
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) { throw "chat-ai-ui: config key $chatAiKey not found in FuguChatAi config.yml" }
+      } else {
+        $chatAiSection = $chatAiParts[0]
+        $chatAiField = $chatAiParts[1]
+        $chatAiSecAt = -1
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^" + [regex]::Escape($chatAiSection) + ":\s*(#.*)?$")) { $chatAiSecAt = $chatAiIdx; break }
+        }
+        if ($chatAiSecAt -lt 0) { throw "chat-ai-ui: config section $chatAiSection not found in FuguChatAi config.yml" }
+        $chatAiSecEnd = $chatAiLines.Count
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match "^[A-Za-z0-9_-]+:\s") { $chatAiSecEnd = $chatAiIdx; break }
+        }
+        $chatAiDone = $false
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiSecEnd; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) {
+          $chatAiLines = @($chatAiLines[0..$chatAiSecAt]) + @("  ${chatAiField}: $chatAiVal") + @($chatAiLines[($chatAiSecAt + 1)..($chatAiLines.Count - 1)])
+        }
+      }
+    }
+    $chatAiOut = [string]::Join($chatAiNl, $chatAiLines) + $(if ($chatAiTrailingNl) { $chatAiNl } else { "" })
+    Write-Host "TEMP FuguChatAi config -> loopback mock 127.0.0.1:28999 (restored byte-for-byte on exit)"
+    Write-Utf8 $chatAiCfg $chatAiOut
+  }
   if ($NeedsMapGateway) {
     foreach ($mapItem in @($script:ConfigItems)) {
       if ($mapItem -and $mapItem.MapGatewayInternalPort) {
@@ -2250,6 +3083,22 @@ try {
   if ((Get-ServerProp $check "enforce-secure-profile") -ne "false") { throw "enforce-secure-profile was not set to false" }
   if ((Get-ServerProp $check "enable-rcon") -ne "true") { throw "enable-rcon was not set to true" }
   Write-Host "TEMP properties bound to 127.0.0.1 offline-mode with rcon on port $($script:RconPort)"
+
+  if (($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") -and -not [string]::IsNullOrWhiteSpace($env:FUGU_TV_FIXTURE_DB)) {
+    $tvFixtureDb = $env:FUGU_TV_FIXTURE_DB
+    if (-not (Test-Path -LiteralPath $tvFixtureDb -PathType Leaf)) {
+      throw "$Scenario TV fixture DB not found: $tvFixtureDb (set FUGU_TV_FIXTURE_DB)"
+    }
+    Assert-NotProduction $script:TargetFull
+    $tvPluginDir = Join-Path $script:TargetFull "plugins\FuguTv"
+    New-Item -ItemType Directory -Force -Path $tvPluginDir | Out-Null
+    foreach ($tvSidecarName in @("tv.db-wal", "tv.db-shm")) {
+      $tvSidecar = Join-Path $tvPluginDir $tvSidecarName
+      if (Test-Path -LiteralPath $tvSidecar) { Remove-Item -LiteralPath $tvSidecar -Force }
+    }
+    Copy-Item -LiteralPath $tvFixtureDb -Destination (Join-Path $tvPluginDir "tv.db") -Force
+    Write-Host "TV FIXTURE DB applied ($Scenario)"
+  }
 
   $latest = Join-Path $script:TargetFull "logs\latest.log"
   $headBeforePaper = Get-FileHead $latest
@@ -2328,6 +3177,90 @@ try {
       "time set noon",
       "weather clear"
     )
+  } elseif ($Scenario -eq "b234b-tv-showcase") {
+    # B-234b supplement: Fugu TV showroom at ~60000 (see TvShowcaseBotScenario teleports).
+    # Stage-only RCON build; Invoke-Cleanup removes it (kill/air fill/forceload remove).
+    @(
+      "forceload add 59997 59997 60017 60015",
+      "kill @e[tag=fugu_tv_showcase]",
+      "fill 59998 150 59998 60024 158 60014 minecraft:air",
+      "fill 59998 149 59998 60024 149 60014 minecraft:deepslate_tiles",
+      "fill 59998 150 60003 60024 158 60003 minecraft:dark_oak_planks",
+      "fill 59998 150 60003 60024 151 60003 minecraft:polished_blackstone_bricks",
+      "fill 59998 157 60003 60024 158 60003 minecraft:polished_blackstone",
+      "fill 59998 150 59998 59998 158 60003 minecraft:dark_oak_planks",
+      "fill 60016 150 59998 60016 158 60003 minecraft:dark_oak_planks",
+      "fill 60000 150 60003 60001 151 60003 minecraft:bookshelf",
+      "fill 60014 150 60003 60015 151 60003 minecraft:bookshelf",
+      "fill 60005 150 60004 60008 150 60004 minecraft:polished_blackstone_bricks",
+      "setblock 60003 150 60004 minecraft:polished_blackstone_bricks",
+      "fill 60003 149 60006 60012 149 60009 minecraft:red_concrete",
+      'summon minecraft:item_display 60003.5 151.5 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_small_1x1_stand"}}}',
+      'summon minecraft:item_display 60007.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}}',
+      'summon minecraft:item_display 60009.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}}',
+      'summon minecraft:item_display 60007.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}}',
+      'summon minecraft:item_display 60009.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
+      'summon minecraft:item_display 60012.75 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_left"}}}',
+      'summon minecraft:item_display 60014.25 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_right"}}}',
+      "time set noon",
+      "weather clear"
+    )
+  } elseif ($Scenario -eq "tv-playback") {
+    # B-280: fixture DB uses world_uuid=00000000-0000-0000-0000-000000000000 to suppress
+    # plugin respawn, so RCON explicitly summons the 4 TV display parts (origin
+    # (60007,150,60010) THEATER_4X3 WALL/SOUTH, TvFurnitureGeometry.parts values; TV
+    # plane z=60010.219 sits in front of the z=60009 wall) plus the dark room around
+    # it. Vision volume x60003..60015/y150..155/z60010..60018 stays block-air;
+    # Invoke-Cleanup removes the room and the fugu_tv_playback displays.
+    @(
+      "forceload add 59997 59997 60020 60018",
+      "kill @e[tag=fugu_tv_showcase]",
+      "kill @e[tag=fugu_tv_playback]",
+      "fill 59998 150 59998 60020 157 60018 minecraft:air",
+      "fill 59998 149 59998 60020 149 60018 minecraft:deepslate_tiles",
+      "fill 60004 149 60011 60016 149 60017 minecraft:red_concrete",
+      "fill 59998 150 60009 60020 157 60009 minecraft:dark_oak_planks",
+      "fill 59998 150 60009 60020 151 60009 minecraft:polished_blackstone_bricks",
+      "fill 59998 157 60009 60020 157 60009 minecraft:polished_blackstone",
+      "fill 59998 150 60009 59998 157 60018 minecraft:dark_oak_planks",
+      "fill 60020 150 60009 60020 157 60018 minecraft:dark_oak_planks",
+      "fill 59998 150 60018 60020 157 60018 minecraft:dark_oak_planks",
+      "fill 60000 150 60009 60001 151 60009 minecraft:bookshelf",
+      "fill 60014 150 60009 60015 151 60009 minecraft:bookshelf",
+      'summon minecraft:item_display 60008.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}}',
+      'summon minecraft:item_display 60010.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}}',
+      'summon minecraft:item_display 60008.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}}',
+      'summon minecraft:item_display 60010.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
+      "time set noon",
+      "weather clear"
+    )
+  } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
+    # B-302 enabled run: standard 10000 arena plus forceload over the commander-placed
+    # lumber minion fixture at (10030,150,10000) so its chunk stays loaded for the probes.
+    # The trailing unset clears the explicit false node a previous run left behind (the bot
+    # deops itself in the permission-denied stage, so its own cleanup unset cannot run);
+    # RCON console has full rights. The standard "op $BotUser" grant below still applies.
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear",
+      "forceload add 10012 9990 10045 10010",
+      "lp user $BotUser permission unset fugu.minion.sell"
+    )
+  } elseif ($Scenario -eq "minion-overhaul-native-stop") {
+    # B-302 native-stop run: standard 10000 arena plus AxMinions reset for the bot user.
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear",
+      "axminions reset $BotUser"
+    )
   } else {
     @(
       "forceload add 9990 9990 10010 10010",
@@ -2364,6 +3297,27 @@ try {
     # The argfile (peer) path receives the same settings as -D tokens above.
     $env:FUGU_VOICE_REQUIRE_GATEWAY = "true"
     $env:FUGU_VOICE_TEST_SOURCE = "tone"
+  }
+  if ($Scenario -eq "ui-overlap-wave1") {
+    # B-296: canonical run id and the independent pre-launch candidate snapshot must be
+    # fixed BEFORE the client starts (direct-java and runClientBot/Gradle paths alike).
+    # Both children inherit this process environment; New-ClientBotArgFile additionally
+    # carries -Dfugu.bot.runId on the direct-java path. Without the manifest the bot
+    # reports candidateSource=fallback and its moduleAudit fails, so generation errors
+    # are recorded (summary candidate.error) and abort the run instead of launching.
+    $env:FUGU_BOT_RUN_ID = $script:B296RunId
+    try {
+      $b296LaunchSpec = Invoke-BuildClientBotLaunchSpec
+      $b296Manifest = New-B296CandidateManifest -Spec $b296LaunchSpec
+      Write-Host "B296 candidate manifest ready runId=$($script:B296RunId) entries=$(@($b296Manifest.entries).Count) file=candidate-modules.json"
+    } catch {
+      $script:B296CandidateError = [string]$_.Exception.Message
+      $script:B296Candidate = $null
+      throw "B296 candidate manifest generation failed: $($_.Exception.Message)"
+    }
+    if ($script:B296CandidateManifestPath) {
+      $env:FUGU_BOT_CANDIDATE_MANIFEST = $script:B296CandidateManifestPath
+    }
   }
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
@@ -2549,6 +3503,58 @@ try {
               $joinTpCmd,
               "execute at $BotUser run kill @e[type=!player,distance=..30]"
             )
+          } elseif ($Scenario -eq "b234b-tv-showcase") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 60009.0 150 60012.3 180 -4",
+              "item replace entity $BotUser hotbar.0 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_small_1x1_item`",minecraft:custom_name={text:`"Fugu TV 1x1`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.1 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_wide_3x2_item`",minecraft:custom_name={text:`"Fugu TV 3x2`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.2 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_theater_4x3_item`",minecraft:custom_name={text:`"Fugu TV 4x3`",italic:false}] 1"
+            )
+          } elseif ($Scenario -eq "tv-playback") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 60009.0 150 60015.0 180 0"
+            )
+          } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
+            # B-302 enabled run: all 7 life jobs at level 10 (milestone achievement source).
+            # No entity kill here: the commander-placed lumber minion fixture must survive.
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              $joinTpCmd,
+              "lifeadmin setlevel $BotUser MINER 10",
+              "lifeadmin setlevel $BotUser HARVESTER_CHEF 10",
+              "lifeadmin setlevel $BotUser ANGLER 10",
+              "lifeadmin setlevel $BotUser BLACKSMITH 10",
+              "lifeadmin setlevel $BotUser ALCHEMIST 10",
+              "lifeadmin setlevel $BotUser ARCHITECT 10",
+              "lifeadmin setlevel $BotUser EXPLORER 10"
+            )
+          } elseif ($Scenario -eq "minion-overhaul-native-stop") {
+            # B-302 native-stop run: kill stray entities BEFORE the give so the granted
+            # miner head item can never be swept away by the kill sweep.
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              $joinTpCmd,
+              "execute at $BotUser run kill @e[type=!player,distance=..30]",
+              "axminions give $BotUser miner 1"
+            )
           } else {
             @(
               "gamemode survival $BotUser",
@@ -2608,6 +3614,7 @@ try {
 
   Read-PeerReport
   $script:Screenshots = @(Collect-Screenshots $script:EvidenceDir)
+  Test-B279AuctionGachaEvidence
   $script:LogScan = Scan-ServerLogErrors -LogPath $latest -Offset $script:LogOffset -ExpectedHead $logHeadBeforeClient
   if ($RequireCompanion) {
     $paperLogText = ""
@@ -2642,6 +3649,8 @@ try {
   Remove-Item Env:\FUGU_MAP_GW_DEV_TOKEN -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_MAP_SHOTS_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_BOT_RUN_ID -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_BOT_CANDIDATE_MANIFEST -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_VOICE_REQUIRE_GATEWAY -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_VOICE_TEST_SOURCE -ErrorAction SilentlyContinue
   if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
@@ -2703,6 +3712,7 @@ try {
       $true
     }
     $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $b279EvidenceGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B279AuctionGacha.ok } else { $true }
     $b239FieldGateOk = $true
     if ($Scenario -eq "navigation-wave-d") {
       # Strict evidence gate (mirrors NavigationWaveDBotScenario.requiredFieldsOk):
@@ -2722,7 +3732,17 @@ try {
       Write-Host "B239 field gate ok=$b239FieldGateOk welcome=$($rep239.welcomeShown) hub=$($rep239.hubShown) toast=$($rep239.toastShown) celebrate=$($rep239.celebrateChatSeen) kasegi=$($rep239.kasegiShown) quickShown=$($rep239.quickActionShown) quickExec=$($rep239.quickActionExecuted) screenshots=$($rep239.screenshotCount)"
     }
     $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
+    $b296GateOk = $true
+    if ($Scenario -eq "ui-overlap-wave1") {
+      # B-296 additional gates (new scenario only): report runId == PS runId,
+      # report.moduleAudit.passed, candidateSource=independent, report.hardTimeoutMs
+      # below the PS timeout, candidate/actual consistency, and a clean client-log scan.
+      $b296FinalGates = Get-B296GateResults
+      $b296FinalClientScan = Get-B296ClientLogScan
+      $b296GateOk = [bool]$b296FinalGates.allOk -and ([int]$b296FinalClientScan.fuguErrorCount -eq 0)
+      Write-Host "B296 gates ok=$b296GateOk runIdMatch=$($b296FinalGates.runIdMatch) moduleAuditPassed=$($b296FinalGates.moduleAuditPassed) candidateSource=$($b296FinalGates.candidateSource) hardTimeoutOk=$($b296FinalGates.hardTimeoutOk) candidateVersusActualPass=$($b296FinalGates.candidateVersusActualPass) clientFuguErrors=$($b296FinalClientScan.fuguErrorCount)"
+    }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b279EvidenceGateOk -and $b239FieldGateOk -and $noAutoOpGateOk -and $b296GateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

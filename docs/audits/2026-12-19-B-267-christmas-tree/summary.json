@@ -1,0 +1,138 @@
+{
+  "schema": "b267-christmas-tree/v1",
+  "prompt": "2x2x6のクリスマスツリーを作って　足元にはランダムサイズのプレゼントボックス このサーバーでしか見られないアイテムをたちをオーナメント風に飾り付け　てっぺんには光る星とエフェクトを、そしてツリーに巻き付けるようにライティングを色んな色でチカチカするLEDをつけて",
+  "resolution": "R16",
+  "workerJar": "FuguBlockGenWorker-0.1.0-S9.jar (379,385 bytes; isolated build output)",
+  "result": {
+    "httpStatus": 200,
+    "elapsedMs": 52926,
+    "status": "SUCCEEDED",
+    "errorCode": null,
+    "errorMessage": null,
+    "bridgeCalls": [
+      {
+        "created_at_ms": 1797645867675,
+        "model": "gemini-helium-medium",
+        "actual_model": "gemini-helium-medium",
+        "status": "ok",
+        "elapsed_ms": 49640,
+        "output_tokens": 16883,
+        "error_code": null
+      }
+    ],
+    "footprint": {
+      "widthCells": 2,
+      "depthCells": 2
+    },
+    "resolution": "R16",
+    "vertices": 231,
+    "polygons": 270,
+    "materials": 13,
+    "materialSummary": [
+      {
+        "id": "trunk",
+        "colorRgb": 6172185,
+        "metallic": 0,
+        "roughness": 220,
+        "textureOps": 4
+      },
+      {
+        "id": "pine",
+        "colorRgb": 1143326,
+        "metallic": 0,
+        "roughness": 190,
+        "textureOps": 2
+      },
+      {
+        "id": "star",
+        "colorRgb": 16766720,
+        "metallic": 220,
+        "roughness": 35,
+        "textureOps": 2
+      },
+      {
+        "id": "gift_red",
+        "colorRgb": 13378082,
+        "metallic": 20,
+        "roughness": 110,
+        "textureOps": 3
+      },
+      {
+        "id": "gift_blue",
+        "colorRgb": 2248908,
+        "metallic": 20,
+        "roughness": 110,
+        "textureOps": 3
+      },
+      {
+        "id": "gift_green",
+        "colorRgb": 2667844,
+        "metallic": 20,
+        "roughness": 110,
+        "textureOps": 3
+      },
+      {
+        "id": "gift_gold",
+        "colorRgb": 16044070,
+        "metallic": 170,
+        "roughness": 60,
+        "textureOps": 3
+      },
+      {
+        "id": "led_red",
+        "colorRgb": 16724787,
+        "metallic": 90,
+        "roughness": 30,
+        "textureOps": 2
+      },
+      {
+        "id": "led_cyan",
+        "colorRgb": 3407871,
+        "metallic": 90,
+        "roughness": 30,
+        "textureOps": 2
+      },
+      {
+        "id": "led_pink",
+        "colorRgb": 16724991,
+        "metallic": 90,
+        "roughness": 30,
+        "textureOps": 2
+      },
+      {
+        "id": "led_lime",
+        "colorRgb": 6750054,
+        "metallic": 90,
+        "roughness": 30,
+        "textureOps": 2
+      },
+      {
+        "id": "led_gold",
+        "colorRgb": 16773222,
+        "metallic": 60,
+        "roughness": 20,
+        "textureOps": 2
+      },
+      {
+        "id": "ribbon_w",
+        "colorRgb": 15790320,
+        "metallic": 80,
+        "roughness": 80,
+        "textureOps": 1
+      }
+    ],
+    "bounds": {
+      "minX": 2,
+      "maxX": 30,
+      "minY": 0,
+      "maxY": 96,
+      "minZ": 1,
+      "maxZ": 31
+    },
+    "previewBytes": 31206,
+    "previewWidth": 384,
+    "previewHeight": 384,
+    "previewSha256": "03b755c845420d66db52928b8cf15a90e2f7c42839ea9931d21886557dbd3adb",
+    "responseSha": "03b755c845420d66db52928b8cf15a90e2f7c42839ea9931d21886557dbd3adb"
+  }
+}

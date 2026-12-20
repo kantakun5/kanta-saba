@@ -1,0 +1,25 @@
+{
+  "enable": true,
+  "filter": {
+    "disable_hopper_on_compilation_error": true,
+    "transfer_next_applicable_item": false,
+    "edit": {
+      "dialog": {
+        "title_text": "<gold><bold>Hopplet",
+        "show_item": true,
+        "show_credits": false,
+        "show_documentation": true,
+        "documentation_url": "https://github.com/jwkerr/Hopplet/wiki",
+        "show_discord": false,
+        "discord_url": "https://discord.lupine.au",
+        "max_input_length": 256,
+        "input_width": 300,
+        "input_height": 100
+      }
+    },
+    "function": {
+      "disable": []
+    },
+    "magic_style": "<gold>"
+  }
+}

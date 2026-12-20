@@ -105,9 +105,18 @@ public final class VoiceMessages {
     }
 
     /**
-     * Scans the newest {@code scanCount} entries (newest-first) for our own
-     * voice line or a server rejection. Newest-first order means the most
-     * recent outcome wins when both a rejection and a line are present.
+     * Two-pass scan of the newest {@code scanCount} entries (newest-first):
+     * pass 1 searches the whole range for our own confirm line
+     * ({@link #isOwnConfirmLine}); only when none is found does pass 2 search
+     * the same range for the newest rejection line ({@link #isSendRejection}).
+     * An own line therefore wins even when a rejection line is newer; entries
+     * at or beyond {@code scanCount} (pre-send, behind the anchor) are never
+     * seen by either pass.
+     *
+     * <p>Dot addendum note 1 (2026-12-20): the assetId-exact own line only
+     * identifies a candidate. Production must not treat this result as a
+     * definitive SENT (the production gate stays UNKNOWN); this pure function
+     * survives for B-261 regression, diagnostics and the fake oracle.
      */
     public static ConfirmResult scanConfirm(List<ConfirmEntry> newestFirst, int scanCount, String assetId) {
         if (newestFirst == null || newestFirst.isEmpty() || scanCount <= 0 || assetId == null) {
@@ -121,6 +130,12 @@ public final class VoiceMessages {
             }
             if (isOwnConfirmLine(entry.text(), entry.runCommand(), assetId)) {
                 return new ConfirmResult(true, null);
+            }
+        }
+        for (int i = 0; i < limit; i++) {
+            ConfirmEntry entry = newestFirst.get(i);
+            if (entry == null || entry.text() == null || entry.text().isBlank()) {
+                continue;
             }
             if (isSendRejection(entry.text())) {
                 return new ConfirmResult(false, entry.text());

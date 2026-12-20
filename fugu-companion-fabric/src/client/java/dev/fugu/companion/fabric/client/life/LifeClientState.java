@@ -854,6 +854,9 @@ public final class LifeClientState {
         LifeWireCodec.QuestBonusStatus bonus = null;
         List<LifeWireCodec.MilestoneRow> milestoneRows = new ArrayList<>();
         LifeWireCodec.SettingsAndFlags settings = null;
+        LifeWireCodec.MasteryList masteryList = null;
+        LifeWireCodec.WeeklyTrialList weeklyTrialList = null;
+        LifeWireCodec.CodexList codexList = null;
         for (LifeWireCodec.SectionEntry entry : sections) {
             switch (entry.sectionKind()) {
                 case 1 -> {
@@ -865,6 +868,9 @@ public final class LifeClientState {
                 case 4 -> bonus = (LifeWireCodec.QuestBonusStatus) entry.payload();
                 case 5 -> milestoneRows.addAll(((LifeWireCodec.MilestoneList) entry.payload()).rows());
                 case 6 -> settings = (LifeWireCodec.SettingsAndFlags) entry.payload();
+                case 7 -> masteryList = (LifeWireCodec.MasteryList) entry.payload();
+                case 8 -> weeklyTrialList = (LifeWireCodec.WeeklyTrialList) entry.payload();
+                case 9 -> codexList = (LifeWireCodec.CodexList) entry.payload();
                 default -> {
                     // Unknown sections cannot occur in adopted pages (codec-validated).
                 }
@@ -932,6 +938,43 @@ public final class LifeClientState {
                                 settings.autoConsentDeny(), settings.pinnedQuestSlot(),
                                 settings.featureFlagsMask());
 
+        // B-283 sections 7/8/9 (missing on old servers -> empty/EMPTY fallback).
+        List<LifeScreenModel.MasteryView> mastery = new ArrayList<>();
+        if (masteryList != null && masteryList.rows() != null) {
+            List<LifeWireCodec.MasteryRow> sortedMastery = new ArrayList<>(masteryList.rows());
+            sortedMastery.sort(Comparator.comparingInt(LifeWireCodec.MasteryRow::jobId));
+            for (LifeWireCodec.MasteryRow row : sortedMastery) {
+                mastery.add(LifeScreenModel.MasteryView.of(
+                        row.jobId(), row.masteryXp(), row.masteryRank(), row.proofCount()));
+            }
+        }
+
+        LifeScreenModel.WeeklyTrialView weeklyTrial = LifeScreenModel.WeeklyTrialView.EMPTY;
+        if (weeklyTrialList != null) {
+            List<LifeScreenModel.WeeklyTrialRowView> weeklyRows = new ArrayList<>();
+            if (weeklyTrialList.rows() != null) {
+                List<LifeWireCodec.WeeklyTrialRow> sortedWeekly =
+                        new ArrayList<>(weeklyTrialList.rows());
+                sortedWeekly.sort(Comparator.comparingInt(LifeWireCodec.WeeklyTrialRow::jobId));
+                for (LifeWireCodec.WeeklyTrialRow row : sortedWeekly) {
+                    weeklyRows.add(LifeScreenModel.WeeklyTrialRowView.of(
+                            row.jobId(), row.choice(), row.status(), row.progressXp(), row.eligible()));
+                }
+            }
+            weeklyTrial = new LifeScreenModel.WeeklyTrialView(
+                    weeklyTrialList.weekKey() == null ? "" : weeklyTrialList.weekKey(),
+                    List.copyOf(weeklyRows));
+        }
+
+        List<LifeScreenModel.CodexJobView> codex = new ArrayList<>();
+        if (codexList != null && codexList.rows() != null) {
+            List<LifeWireCodec.CodexRow> sortedCodex = new ArrayList<>(codexList.rows());
+            sortedCodex.sort(Comparator.comparingInt(LifeWireCodec.CodexRow::jobId));
+            for (LifeWireCodec.CodexRow row : sortedCodex) {
+                codex.add(LifeScreenModel.CodexJobView.of(row.jobId(), row.slotMask()));
+            }
+        }
+
         return new LifeScreenModel(
                 List.copyOf(roster),
                 List.copyOf(skillSlots),
@@ -940,7 +983,10 @@ public final class LifeClientState {
                 List.copyOf(milestones),
                 settingsView,
                 dayKey == null ? "" : dayKey,
-                Math.max(0L, stateVersion));
+                Math.max(0L, stateVersion),
+                List.copyOf(mastery),
+                weeklyTrial,
+                List.copyOf(codex));
     }
 
     // ---------- queries ----------
@@ -1119,6 +1165,20 @@ public final class LifeClientState {
         return new LifeWireCodec.MilestoneClaim(
                 pageKnownSession, pageKnownWorld, newRequestId(), expectedVersion(), 0L,
                 jobId, milestoneLevel);
+    }
+
+    /**
+     * B-283 weekly-trial action (0=deliver boss item, 1=select JOB_XP, 2=claim).
+     * Mirrors the other FLK1 builders: requires an adopted page generation and
+     * rejects out-of-range job/action instead of clamping (null when invalid).
+     */
+    public synchronized LifeWireCodec.WeeklyTrialAction buildWeeklyTrialAction(int jobId, int action) {
+        if (jobId < 0 || jobId > 6 || action < 0 || action > 2 || !hasPageGeneration()) {
+            return null;
+        }
+        return new LifeWireCodec.WeeklyTrialAction(
+                pageKnownSession, pageKnownWorld, newRequestId(), expectedVersion(), 0L,
+                jobId, action);
     }
 
     /** settingKey 1..4 with wire value ranges mirroring the codec (null when invalid). */

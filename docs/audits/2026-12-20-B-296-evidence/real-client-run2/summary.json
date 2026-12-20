@@ -1,0 +1,1534 @@
+{
+    "scenario":  "ui-overlap-wave1",
+    "runId":  "20261220-112450-slot-2-p55092",
+    "startedAt":  "2026-12-20T02:24:49.2418708Z",
+    "finishedAt":  "2026-12-20T02:26:55.3703929Z",
+    "head":  "9505ee186910470c629f1abda5a8a11acb6753ed",
+    "headError":  null,
+    "worktreeDirtyBeforeLaunch":  false,
+    "slot":  "slot-2",
+    "target":  "slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  600,
+    "pass":  true,
+    "timedOut":  false,
+    "clientExitCode":  0,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-20T02:25:31.4864371Z",
+    "report":  {
+                   "path":  "report.json",
+                   "sha256":  "055a4f3aeda0be260745f530e6a86b1233ade50c04e776a3d81bf78354d6918d",
+                   "pass":  true
+               },
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "candidate":  {
+                      "schema":  1,
+                      "runId":  "20261220-112450-slot-2-p55092",
+                      "head":  "9505ee186910470c629f1abda5a8a11acb6753ed",
+                      "manifestSha256":  "7e2bf7b178d8d790b2ab0e8763a27c0daa248f9f9baecbee48414eec72c0a552",
+                      "sha256":  "7e2bf7b178d8d790b2ab0e8763a27c0daa248f9f9baecbee48414eec72c0a552",
+                      "source":  "pre_launch_launch_spec",
+                      "entryCount":  165,
+                      "entries":  [
+                                      {
+                                          "pathHash":  "926dc5ae7b28ad99931dc5f0ee8dc7a8bf801d5a613a367dc1b3ca33ceb907a9",
+                                          "sha256":  "c6699f3c7e83e4a506471ee8e6d9d88ed637c0b116bda0f6df55e8748a743e52",
+                                          "kind":  "dir",
+                                          "label":  "classes/java/clientBot"
+                                      },
+                                      {
+                                          "pathHash":  "488da5ffc1e6a5630d0a9e18721eb79c1575972c90abc08a354ed2aefc450620",
+                                          "sha256":  "c5fe639e64f798cacad67f2844313f8a4b7ac3f2546dbfd05619f0127501627c",
+                                          "kind":  "dir",
+                                          "label":  "fugu-companion-fabric/resources/clientBot"
+                                      },
+                                      {
+                                          "pathHash":  "3e620266d66b5da0b2febdb3994da213963797955e5db66050c696a0ff8a6ef0",
+                                          "sha256":  "28a4ac85c2be0693d3500627269929f009816a8ff8e3886edc5fc0ad6123daa3",
+                                          "kind":  "dir",
+                                          "label":  "classes/java/main"
+                                      },
+                                      {
+                                          "pathHash":  "c7113a6bd0b6345ed42e085606439879deb0940169948f006370a79b7596090b",
+                                          "sha256":  "2a6223dd9c1b41308e173815f657d983df68f69c1268ba5c9fd57a707f849040",
+                                          "kind":  "dir",
+                                          "label":  "fugu-companion-fabric/resources/main"
+                                      },
+                                      {
+                                          "pathHash":  "309c1c335b4f129de372f4dbe2a2714aca90296da7794a1e65825c124a5d5a47",
+                                          "sha256":  "b2b0104e56805a92fa52774cda15e2df197792e953cd77daeabf5f5c8288568a",
+                                          "kind":  "dir",
+                                          "label":  "classes/java/client"
+                                      },
+                                      {
+                                          "pathHash":  "29d72bd36223732df67151646f2d247edfecd3d3bcd8776b7b3da7b5aff39e4e",
+                                          "sha256":  "a24c600b3bc1a603e2cf39a4a4e88ca00d15bc7ea00819dd91e658f9e750a4f6",
+                                          "kind":  "dir",
+                                          "label":  "fugu-companion-fabric/resources/client"
+                                      },
+                                      {
+                                          "pathHash":  "13603c603aca2fb13af4b5eb156be912d7828c4180c8d0d319ce5ff89d35f12a",
+                                          "sha256":  "73eed8c34bbad0320a2a3cba5346351e822f74f82b3f3c060574068474132958",
+                                          "kind":  "jar",
+                                          "label":  "0.19.3/354dfaa02d0552e11867f85dff7cdbfaf813ba3e/fabric-loader-0.19.3.jar"
+                                      },
+                                      {
+                                          "pathHash":  "b4467f7d8cd34664984cc5cfc445e61c42fbaf93c4c1bdc14c94eb38d6983e5e",
+                                          "sha256":  "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99",
+                                          "kind":  "jar",
+                                          "label":  "0.156.0+26.2/d96e0d9ef8ea3604fac4ca7495d7c6148f3ac816/fabric-api-0.156.0+26.2.jar"
+                                      },
+                                      {
+                                          "pathHash":  "c5c5edf85016dd6dc3e355587cb6b0e41b455b563c738647237e44044ce7c1ed",
+                                          "sha256":  "6fe3d3218bb3a85ec4ff7f213f1884f52afa403413cfd52b4e351f397623f1b2",
+                                          "kind":  "jar",
+                                          "label":  "fugu-companion-client/libs/FuguCompanionClient-0.1.0-S0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "2f1e9e841d964aeab78ec780674382a05c17179629d70086d82de2221a34f9bd",
+                                          "sha256":  "2c91c8702c27874aba35e9d97e97b3dac5cfdb244be9137549f7500bc306939d",
+                                          "kind":  "jar",
+                                          "label":  "fugu-jukebox-core/libs/fugu-jukebox-core-0.1.0-JUKEBOX.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9c076cfc01528220fdde3727dcb6b75f5d5c2a2a644972073fbf298328182cc6",
+                                          "sha256":  "136b778f78b37cb02227e1a632cc194905f964fafadde5c01ca9194b26fc72cd",
+                                          "kind":  "jar",
+                                          "label":  "fugu-companion-bridge/libs/fugu-companion-bridge-0.1.0-S0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "408c46e4ab12a352cdec610c36c639f01af7c650fb0ab71495375efc59142723",
+                                          "sha256":  "8ebc3d34fad27d38b7eac30bd63abca2cb30b9af48ed4aaf84e7f2f8f68d33a8",
+                                          "kind":  "jar",
+                                          "label":  "fugu-map-core/libs/fugu-map-core-0.1.0-MAP.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a4bdaae6b9f51b5fd4ce005047f03a40d9c1daba0f269421ef76d64e591a5521",
+                                          "sha256":  "b1ad61938c861e84f87beb2eb981ecb597cdc0d597573220c1b0671a382b48a7",
+                                          "kind":  "jar",
+                                          "label":  "fugu-life-core/libs/fugu-life-core-0.1.0-LIFE.jar"
+                                      },
+                                      {
+                                          "pathHash":  "93aaa9b984949338b97ca9871b0a1f3ae9e51b561f626536c1f47fea22e32629",
+                                          "sha256":  "68aed1b5fb051c5506c94071916c50209e743f5ca06418a39dd1687a423ea6ba",
+                                          "kind":  "jar",
+                                          "label":  "fugu-tv-core/libs/fugu-tv-core-0.1.0-TV.jar"
+                                      },
+                                      {
+                                          "pathHash":  "fabde77825aabb9eb386df4234402eb9efac85b70d650f8611f83210898f0734",
+                                          "sha256":  "3584da8a1ac7e0814a03ce3c1b1e70250bf7b07668bc39eea1048796d6471ce3",
+                                          "kind":  "jar",
+                                          "label":  "1.0.2/3658ef53df76c1fb635617c03320cd56dfdd49f3/concentus-1.0.2.jar"
+                                      },
+                                      {
+                                          "pathHash":  "462c476f7b532aff0b99dee79525be640dd4d32d20b3e22fd5f665c151b78e35",
+                                          "sha256":  "ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb",
+                                          "kind":  "jar",
+                                          "label":  "9.10.1/ada2141c0cc52ee8f5c48cd5fa4ce0e794f22236/asm-9.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d080c18cdda3d4d3522412f343fe8564181fa39bee239df8837523f2e9ac9322",
+                                          "sha256":  "dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc",
+                                          "kind":  "jar",
+                                          "label":  "9.10.1/8d49f14d51f632cb1d87c88d1ceaf50db0d8af1b/asm-analysis-9.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "8efbd1fb932f7535e2d47e6e72db2fcd95f40c97b0bb09f58541f45b26f97f89",
+                                          "sha256":  "6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895",
+                                          "kind":  "jar",
+                                          "label":  "9.10.1/4229e4c55fd8e01c23f9fe9884075cc628aacc50/asm-commons-9.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a14738852263776c5cef8402ecbeb04109b9f0d359611dc96f39d912c9107d82",
+                                          "sha256":  "3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b",
+                                          "kind":  "jar",
+                                          "label":  "9.10.1/e244332a17564c1d1572449399a842de35881be2/asm-tree-9.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "33bf9e333c390a0ecf154700f8cdcd2b924d3d3b687cf6a762e495c7652e7cf0",
+                                          "sha256":  "1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c",
+                                          "kind":  "jar",
+                                          "label":  "9.10.1/7bb9d450e8d4cbf9f9e04096c44bbfe7fba80b15/asm-util-9.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "31cc1a2be82352f32a5478e766056315691895bf51980c6dea18dd0a6719fbd3",
+                                          "sha256":  "9e90efec71d2bad5b96c9089f019d14a8603227d3c5f408d12f53fae89d99d41",
+                                          "kind":  "jar",
+                                          "label":  "0.17.3+mixin.0.8.7/41c4a3984a80f4679e759fb9f495587acc5cdac7/sponge-mixin-0.17.3+mixin.0.8.7.jar"
+                                      },
+                                      {
+                                          "pathHash":  "54a6f17a9d092ef80b7a3108678bcea947eb144e94a9f437ac65b859b3e75a25",
+                                          "sha256":  "bd79ddb2f54b39a08deeb50cb12439bba01481264dd5a9f5ea830551bfef31ff",
+                                          "kind":  "jar",
+                                          "label":  "0.5.4/5e167154bcb9942111313a5e186e16cd7265f858/mixinextras-fabric-0.5.4.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7666a6b8830663d73ec4e6900f4af4f5aebbdd894a8b338424ea230ea45530ce",
+                                          "sha256":  "63bebba2a134d891ac9ac1fec6746ae055cbb19a187e2e2e05a0b9ea857952d8",
+                                          "kind":  "jar",
+                                          "label":  "0.2.1+build.8/da8bef7e6e2f952da707f282bdb46882a0fce5e3/dev-launch-injector-0.2.1+build.8.jar"
+                                      },
+                                      {
+                                          "pathHash":  "996a4830e0a2a023928bc850f9296d2455eaa1be92a073cef4f2c6f7e419212d",
+                                          "sha256":  "538e845a086d58301b7dfb2135db52213666374ee9a23f0d9dc776c6e37c25b2",
+                                          "kind":  "jar",
+                                          "label":  "1.0.2/ef0b3fb613356feb75a67d54f2fad6f03a006648/fabric-log4j-util-1.0.2.jar"
+                                      },
+                                      {
+                                          "pathHash":  "dbb66023febd977968ddfe04d67d25eb2dca3354ed9f271304a8bc5b993096df",
+                                          "sha256":  "a58a84c4271e50df4c96ed916ccb7e48a869f8ed9cdcda1ad5d3d4c33b0214a3",
+                                          "kind":  "jar",
+                                          "label":  "1.10.1/f541d7f910fe3d76f38f799c507c48cc81b12ecb/lz4-java-1.10.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f2c9521e897517c16fd1481e6c02ee4831b80a96fa269789650f9c3c1104fcd3",
+                                          "sha256":  "c50bc998cd1a6c689f8644b51c206217bf2da09d5b949e777490a60290cc3a0d",
+                                          "kind":  "jar",
+                                          "label":  "1.4.0/fcc1d354dbc3e0300e5276b1bf124d0247799cd8/azure-json-1.4.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "6af2680b707bb3fb948bdd963d8d3adccf6c70c0e5187edd3f5c554c6c5bef88",
+                                          "sha256":  "b29ba9bce041e6ea822203d5b5a692660c87551241510ebc76eedffe684844c7",
+                                          "kind":  "jar",
+                                          "label":  "6.9.0/3224870731860cfcd7744581a05b559e94291e7/oshi-core-6.9.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "62e2821c56718480d2e0e5146db32adb54dc5db68aa3271303181b9cd53a4b1b",
+                                          "sha256":  "2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f",
+                                          "kind":  "jar",
+                                          "label":  "2.14.0/efc0e34ede4e3204eaefb84a00e55e8c86634382/gson-2.14.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7115ae34c5385ca01639e074da3749631175827699b95f6c2da2d4c2b1f7bd48",
+                                          "sha256":  "cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb",
+                                          "kind":  "jar",
+                                          "label":  "1.0.3/aeaffd00d57023a2c947393ed251f0354f0985fc/failureaccess-1.0.3.jar"
+                                      },
+                                      {
+                                          "pathHash":  "5a7bd8992955803a613310266d279e7445fc669319bab4b9d4f851dcc2325d0a",
+                                          "sha256":  "dc573e1fca4fd5454f4a5fd3d7da2df03002876a4175bafc14a95980dd7713b3",
+                                          "kind":  "jar",
+                                          "label":  "33.6.0-jre/c376b13067cc99a5774403530953f7b05a91e218/guava-33.6.0-jre.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7fce337c0c8ce2f14707227c96f80241e6050ff254f58a0901c220cc92c5bc14",
+                                          "sha256":  "e962c1758d9659ea1e1fbab99c58683f654d304e1126ace19aaabfe39e0edb25",
+                                          "kind":  "jar",
+                                          "label":  "78.3/6a851a53bb1f25689fc418dcc8935b0d93580adf/icu4j-78.3.jar"
+                                      },
+                                      {
+                                          "pathHash":  "53ead81ab8ce16736b4dc5ca0fdfa8bac8471ebcddbea4fb57118a8e920f1e0c",
+                                          "sha256":  "12e62f79d1a71d176a41c168c0587f8167f0add99b78f006f39595bd7242aebe",
+                                          "kind":  "jar",
+                                          "label":  "1.24.1/c233f2d047b9755f7041adf21a858c680e4c9242/msal4j-1.24.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "1d9b4dbdb25e14a3efdf5d1260faf0f03e9bfb4e26977ae3cf416000f81b27b0",
+                                          "sha256":  "1f77e70240548b9cd233da0e12938bbbe5597ac9e94f6c6b07577faf1461a951",
+                                          "kind":  "jar",
+                                          "label":  "9.0.75/d61056a234d5e4b272e09d59b0713f80d6c0b6af/authlib-9.0.75.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d537c331653e5cee23f37730420269c54629a12b80277d54993b1a9780b403c6",
+                                          "sha256":  "830bfd639c8db49236bbd8e45d3a2b8c96c56ff654a10118654958a6235d4c44",
+                                          "kind":  "jar",
+                                          "label":  "1.0.10/5c685c5ffa94c4cd39496c7184c1d122e515ecef/blocklist-1.0.10.jar"
+                                      },
+                                      {
+                                          "pathHash":  "20323c39a33f32c0cf5d7f2651fd5b5b3d8127913e18f38584f84253bfae8e57",
+                                          "sha256":  "c8ee4136e474ac7723ca2b432ec8d1a2bc88ef7d1ec57c314ba9e33cdc83dd75",
+                                          "kind":  "jar",
+                                          "label":  "1.3.10/d15b53a14cf20fdcaa98f731af5dda654452c010/brigadier-1.3.10.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7fcc48ff09bbadb85b6c5fa13ec253e54a044bd5b2ed994fe21ffa5bf6270631",
+                                          "sha256":  "3547cb1da8993fb7ebd42494d0e78997d2cfbe90c421f5efd022863e6909941e",
+                                          "kind":  "jar",
+                                          "label":  "10.0.21/b6b2ae770c02e0c1eb90f9985b151e9085a38d0b/datafixerupper-10.0.21.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a6fb6f4c5431ae93f0636ce1daadedb7d90a312f642104f124fa1816c5b25ebb",
+                                          "sha256":  "8bb68d0b65e8eceb92de2bd1d9e1443a8c9a9dd1b5818a5e54870b0f8253672a",
+                                          "kind":  "jar",
+                                          "label":  "1.0.37/a3fb649b2e2b2288d2978f0b0bc3d83f62809d1e/jtracy-1.0.37.jar"
+                                      },
+                                      {
+                                          "pathHash":  "43bbaaf98038e30b2e969670d8c27bb07bac0cf56d2e54bf5264c6cacc118d93",
+                                          "sha256":  "219c2aab0f1453901df8cd39886659dc5159a9c1139264c14f06baebf49b9730",
+                                          "kind":  "jar",
+                                          "label":  "1.0.37/6ff6d710fd4ffd470f2799653fab57e27fed0c9d/jtracy-1.0.37-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "da3b816a9b150ae946ef57459ae870f8417c7c2f64f89daa7285b1cb169eb20d",
+                                          "sha256":  "3c7ac9742fa98c773275379eb1046c048b5d2ee989152a8c69e7ba696c3f8538",
+                                          "kind":  "jar",
+                                          "label":  "1.7.12/351cea64a5233361327d8d54c44277041beed97f/logging-1.7.12.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9aa80098bacb914ff46b3ce6bd0d72015e5932d3cf87aa9b48fc2dca1435b314",
+                                          "sha256":  "16d70e7968b45caffc81576268eb000f473fb60bf257182d3447dea8ec919d5a",
+                                          "kind":  "jar",
+                                          "label":  "2.2.10/da05971b07cbb379d002cf7eaec6a2048211fefc/patchy-2.2.10.jar"
+                                      },
+                                      {
+                                          "pathHash":  "5124f835a54bc44e127bbcf81e6c267c5dd65634040f64d580c2475fe72d2838",
+                                          "sha256":  "63769a6f662ad8943adf6be14a45e375d76a567d7ba50c2a7f1f95082c93b816",
+                                          "kind":  "jar",
+                                          "label":  "1.19.12/2e517a75c79d34d32de2b5d68422150836c2133e/text2speech-1.19.12.jar"
+                                      },
+                                      {
+                                          "pathHash":  "26a1d8511f0ff5dd8ef15daf07a39bc6315b4cb04046fc35b69cf9abc02361df",
+                                          "sha256":  "d164fe79f262c32d9b18a0b5b2d317d1c27653d5e98fd2b998c24bf901c72ce4",
+                                          "kind":  "jar",
+                                          "label":  "1.22.0/6b3eb4beb7058c2a638f5f17bcb388649fd339dd/commons-codec-1.22.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "fca5afa29fa3b2478362c0408f0fa5650b1c7afc0337120dbcb984727734b60a",
+                                          "sha256":  "df90bba0fe3cb586b7f164e78fe8f8f4da3f2dd5c27fa645f888100ccc25dd72",
+                                          "kind":  "jar",
+                                          "label":  "2.20.0/36f3474daec2849c149e877614e7f979b2082cd2/commons-io-2.20.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "c1e262f9739f8fce1f85acd58f13996e070e46abc59cddc82bb2c87290517261",
+                                          "sha256":  "1361fd9c9ba85b9831cf54a1b2e45ddc3ce34a768931726c099d3f5ef0efe4a3",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/2beb620803bf871cda2dd5d46b8f831e8015dd34/netty-buffer-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d0e53ebe180279b09c6c58b2d8f0840f73bf8f8dc9d26c1ad755b887cfb61833",
+                                          "sha256":  "2c6d39d7270628b8cfc3166fbd7a93d595958e59c461bc32ddb383c8c91bf811",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/e97149fdd5fb04858efa90e314651c8d700dc68b/netty-codec-base-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f36158039db919c4ba297d95feb5dee59fd0816324dc5edb0f60179d0259c997",
+                                          "sha256":  "4adaa5cdd4d2e9b50b23e4c3eff42e73de6eb40848718b3aa84cd5b454da6ce8",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/89fc4a20b7ae6af974304b1695405e62c4f9b16d/netty-codec-compression-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "ae9d92104b055babe548e271f19183da72d85b76dfad78124fb903ed40477a7a",
+                                          "sha256":  "76ae57e87af37b3c4107140f50b9244b1456163a6a225510838f7c5a4458ec22",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/e611826aa054371bb9a17f27bdb05755a4cac5f0/netty-codec-http-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "2709735d62be8a086c0fee9dfce97a0be314265abe2a5e6977a7abd19cf4a26a",
+                                          "sha256":  "78206aa7f6d197caa926291408c01889b6b910ca0f74017d3fcbdaccf9562959",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/7222492c1af9c2d4d78d521eea340a619e242fda/netty-common-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "19020aeab23175d07e09ddc942696ba2f4bef20ec9bc6f93d80197ed25befbbc",
+                                          "sha256":  "99b59e4bea72220d2aed52df8baf37d97431b06ade0b135226cdf73168975eab",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/d5344afd1148e3b9927a74be019605ebb0937a93/netty-handler-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "22768883c33d77d4339fed26d3591e3a44beb672d8ee3df0bfa8e080e44a5905",
+                                          "sha256":  "24318497f2a3a645964fed418f48879ba11365cab8e1f8d66c47fa7da15ef19a",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/b961a16d379b508b473e064ba06842bba280f4e3/netty-resolver-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "81d5e41cee95cdbfd8b45760ae72c72e468e57f7e6435566c5cc0609d21d05f8",
+                                          "sha256":  "be509407fd71a4b83378567c613420db544d659bb522df7b253a1dbe8ca297fe",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/44bafba9c9993800e955b365bba4981326f3f3b1/netty-transport-classes-epoll-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "414703029f1e7bea617cc8102ed2e2b07937a39a13cf695cd0f6ea49b1793841",
+                                          "sha256":  "2a15e2213a1fe49e73b4bb39bc746e7196dba8c1b182bc0d21a719a4d1be2c00",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/f248656bb907607c5a41c7b61fd918a97db79250/netty-transport-classes-kqueue-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9e9f27033a9b36cd230b6a096678cd6e2eebd286a6402b27691ed35653c72006",
+                                          "sha256":  "b9ea9fc5ad5eba04e99afdff75b2eb97b5ddfb2ad772e2f2ef5d8f277f3cbd76",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/efb6943b4de9e0226a5ac35330f232605424af02/netty-transport-native-unix-common-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "92233eeea741096f987e6574bff6288e21efc00b7821a3e3de4d392ad52051ee",
+                                          "sha256":  "9fb671e96651066cf1a28dad3f1382c7c99df5b8326d4a214d9a375b311f8dc1",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/a000c3a6196ee40207b73ac619dcb339409dd62f/netty-transport-4.2.15.Final.jar"
+                                      },
+                                      {
+                                          "pathHash":  "3be876743239db7f2383bb6a1c81db69b46a928a96f18482c3fbfe8e1538923f",
+                                          "sha256":  "9094ae67d01d0ad246f886f11ad557fc2e79c72cbf3feed83e1512a8ae90a74a",
+                                          "kind":  "jar",
+                                          "label":  "8.5.18/a6cff377eecc19c2037bf31568a6d7106b50ba1f/fastutil-8.5.18.jar"
+                                      },
+                                      {
+                                          "pathHash":  "abd5a021e2da8c963bcac2164769e56a647648358130198c89ca619426452f61",
+                                          "sha256":  "b7e3d46c87bad2eb409b0e704916bcd81206168e357312dfddd0e253679cd9e0",
+                                          "kind":  "jar",
+                                          "label":  "5.17.0/a4934c44d25a9d8c2ddf4203affd20330cb3426f/jna-platform-5.17.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e31072093dd9b6851caadf6d26fe4ea042627a284226f41a5f6bafd68010db6a",
+                                          "sha256":  "b3a9408e7c51e08ef0e3bfcc08f443f6ec0f6191ba8cd7c18d53d2b22e5bdbc0",
+                                          "kind":  "jar",
+                                          "label":  "5.17.0/33d12735bef894440780fce64f9758d420c7bae2/jna-5.17.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e40430d0a4f73f8d531f859aeddeb076e9c46c7d9265f3c441dbdc80b01e8f97",
+                                          "sha256":  "df26cc58f235f477db07f753ba5a3ab243ebe5789d9f89ecf68dd62ea9a66c28",
+                                          "kind":  "jar",
+                                          "label":  "5.0.4/4fdac2fbe92dfad86aa6e9301736f6b4342a3f5c/jopt-simple-5.0.4.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d458fe7a4ee5bfb7aa0dd46d964137996af3cfc6bfb32534baa806c4d883fe82",
+                                          "sha256":  "e1522945218456f3649a39bc4afd70ce4bd466221519dba7d378f2141a4642ca",
+                                          "kind":  "jar",
+                                          "label":  "1.28.0/e482f2c7a88dac3c497e96aa420b6a769f59c8d7/commons-compress-1.28.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7fc33e82edc83ebd27d8778553935e463a4d10324ee49b3b54ad88e44c05b1fe",
+                                          "sha256":  "69e5c9fa35da7a51a5fd2099dfe56a2d8d32cf233e2f6d770e796146440263f4",
+                                          "kind":  "jar",
+                                          "label":  "3.20.0/65897b3e5731220962e659e001904af3c3cbeba9/commons-lang3-3.20.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "662be6169e4472991da90a85aa632cd1c0c5ff58ffb3d100546d11e34cd6943a",
+                                          "sha256":  "820de7bbaf430eaf2e3e5ccb92f23e2085797c5ac4d4f7fc6c8b660fbefa1dbc",
+                                          "kind":  "jar",
+                                          "label":  "2.26.0/ad52af0ecf054a7e3f275a2e180ee06d9c490951/log4j-api-2.26.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "cf83127db87ebdba27fa8e4c893eb155ff61a830ed94cf8e5bfb8f14b703b34e",
+                                          "sha256":  "406bb3132c47a5d322e5c571feb0787ca84496469f346eb51f1ef2ee45499902",
+                                          "kind":  "jar",
+                                          "label":  "2.26.0/d267ca60b27ddb075e0b4e75e7875859717bf85f/log4j-core-2.26.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "5f3435b688c6e11dc7d749d8f0fe6ec24d603d54b3e58b5effdf2bbbee9eff62",
+                                          "sha256":  "cfc1bddbd39e684b698ae968291d8a3b3a55ee0ec2ef3d3ea5c2336a9e151598",
+                                          "kind":  "jar",
+                                          "label":  "2.26.0/668c0f0e813d83f00a7182533aa658ec7e7a0a0d/log4j-slf4j2-impl-2.26.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "314ea3357929b534ea5ca967bb5184f1ca48bcfb5d7b24e70d92fc5f046fdd58",
+                                          "sha256":  "e067f29a3701426b67ed973036949c6e58ca5bb53eef7240b2e71e286d252a9e",
+                                          "kind":  "jar",
+                                          "label":  "0.0.17/8872d22b293e8f5d7d56ff92be966e6dc28ebdc6/jorbis-0.0.17.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a447744630f8b8db2e072b60f139797ebece474c8154026baae2600385153a01",
+                                          "sha256":  "bf19510145178df82cd3bd37edd514c13f411531ec5545299fd3abcbc98fe7c2",
+                                          "kind":  "jar",
+                                          "label":  "1.10.8/fc0a71dad90a2cf41d82a76156a0e700af8e4f8d/joml-1.10.8.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f8441c7d0ea82f79be73c255df4a61c6353894c19a481cf22f6079e67ad537ae",
+                                          "sha256":  "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab",
+                                          "kind":  "jar",
+                                          "label":  "1.0.0/7425a601c1c7ec76645a78d22b8c6a627edee507/jspecify-1.0.0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "3e46d3cb2acabe993a8805e7a2e65403e139153d69f1f3d506299cd72a31631d",
+                                          "sha256":  "a58281f0c3513615b0a5dbfc573a62aa2a29f9c66cdd8753e71c6d4f6281d773",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1-mojang-2.15.0.3/adc701da456af7e4efd08385e55428ce986739e8/lwjgl-freetype-3.4.1-mojang-2.15.0.3.jar"
+                                      },
+                                      {
+                                          "pathHash":  "5c24bad8af9fac4cdcd6f7e39c3192a4e3d436f01d1520c6cccbc85626c7f0a1",
+                                          "sha256":  "fd96af6301a49d6421decf695f46d251db5e0ad452b7f3d832ae3adf1e903336",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1-mojang-2.15.0.3/c9d78fd1df6e7ff7eff4db0126786755a6a19cd9/lwjgl-freetype-3.4.1-mojang-2.15.0.3-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "85d024e4af2cbadbcee6dbf72b50057044e187bb3a27fd19099b0b5aee1e7551",
+                                          "sha256":  "61333b68d9384eb56fd9cc2f9f63132071eaf383e09e7f86572c5f6bf5bedebc",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1-mojang-2.15.0.3/c97ff519f79011208e5fb8be9bed7743d3b6da51/lwjgl-freetype-3.4.1-mojang-2.15.0.3-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "446e48e2f1298e2cb9b81b75f94ec261f428080395fe89764299059102608ecc",
+                                          "sha256":  "5fe4d48a604721c022ff8d99876ebaaf7ce82b590ca4dc028ce53423adfc1454",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1-mojang-2.15.0.3/cae34fec6b4622218af1e3b14af90fef58df3013/lwjgl-freetype-3.4.1-mojang-2.15.0.3-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e5d0555b0ce7a70795a43b9ef385261b7729e6e2f3554860b3e37b2310e697bd",
+                                          "sha256":  "c2d93964f0a8b2a846708c7fb1b0a095e7d79dce8ea4c543969ffef508027190",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/a782b1ddd175c9107bf300fd92920579ea65e2a4/lwjgl-glfw-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "4bb96c9db4c5c5a438c359f3f2bf459fda0b5dcb6cab87b8c7401ae1d2c315a4",
+                                          "sha256":  "20adab06c8f5bf1e3515a7e64db261cd83ca8131d674dc5f0af93b514deedac8",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/2eb4aa895ea190ba8cf4356f8cea24d3ebb40ea1/lwjgl-glfw-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "c5e8239595df2b5ffe69e9ef354743ae373c375eedd84bc7a5ca9b61acd37c47",
+                                          "sha256":  "a4ba37d3ed241371c8e83f71acbea81d690e0784b22086d98486ec02363250a6",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/196101d96d9b2aa73264a96ae1dc8944a1446cee/lwjgl-glfw-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "1cff12a3b1e2a76b0db4ac68427258517367cd7c437aabc1a42077cec75a0c7b",
+                                          "sha256":  "ca0270e9a6fb66f7877d5edcb1a7aa939d07a5bc1d781bfa7af38ffa47fe27ef",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/a48bbdd544f00c88f8906e9d09e3f31bc1c17fac/lwjgl-glfw-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e1f34789fc27f9b1c5befcc8495475e08ed9af39a3000474ac80ea3d19e65ec1",
+                                          "sha256":  "184866f4dcb444666e9062f690c389d69e4a62dd7fd9e2bb13ab7bdf3d03bd1e",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/16b663092854fc6adfe0a941e61cae2bb2e437b6/lwjgl-jemalloc-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d4d07abe46c4d4b3533a7f3a0ac919d16443df0dd5a7c2d91662ab074c5e4a54",
+                                          "sha256":  "71785f161a015a1a8941a1a3ed7bb007570bb0ef7d95d8725f6acb0634ec577e",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/70db8048d1aca8a6365f46f9963b8d6cd77b9e94/lwjgl-jemalloc-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "881d52c69b87e05863f75e42176b947a55abe02ac05acf27e7172d9a1cf0b316",
+                                          "sha256":  "9da797a1957442e37b1eeba503a099a47c859cab17e0b3d222cfb03d0d3bfce9",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/662e0926dd990f679e1cfb31d710d22d175bdabc/lwjgl-jemalloc-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9ba860cd8192f1be2fa19cfb97cbb33d233eb2c8d7c6264b86290454b99e0440",
+                                          "sha256":  "710d97b446e88ca1ee5a1af8335f3c06b60cb49e29f2c9ce4c49bf1a49d4a4a1",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/d8cf69e1155df83260f9bbe01944fe91f8ca3955/lwjgl-jemalloc-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "cce820f6f0db73a38d1ff97a87d1906792d476733251d554a10830f61980e47e",
+                                          "sha256":  "824a68b6f22220feb45cdaf06ebd5496b96e38c50e2588fc3ea0e819f910cf28",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/8508bd60589de0539aa465b78fcf838efd07ae9a/lwjgl-openal-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "3891f2703fadc395b85742bc2357785f7ac5344ddf5c2cf845f97ff32ab75e3f",
+                                          "sha256":  "28d4065b9c6be68454eb4d7c0da665bd4bc7cc77d854c1f67afbd2f38ff730a3",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/8e83fdfdf65c80c9877c6fb6cb645d239ed7638/lwjgl-openal-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e52a47a1ee771cfc138e2ae188a71802ef708669d45660ab5a5c77f83fe5cfe0",
+                                          "sha256":  "738145e659b5cd6353d7caa99f53af190ec430e0343db723e91204d3e3fef63e",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/4b996cc3321a807ee34e7ce53aba7fe529dc485a/lwjgl-openal-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "333e36921041627619d1e370303a67b94bb98ffdd18f2943cfdcbcd64c5b5104",
+                                          "sha256":  "30bbb758865b104a9079703eb87862318341e3b1f0c504e369f97e4ff7f675fd",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/9e4bab87e9b89876fa77ea3c19e1b45334b97c10/lwjgl-openal-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "ee7a69adfae673521cac01a1df7f853e4b4ab87ac2f746848a77d04124da6eac",
+                                          "sha256":  "a76b8fd9ff7428ae5e0f01b8f91a4e44debba87285048e965757742093418702",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/830412cab823c029cda6b9729f9d2ed36cf79959/lwjgl-opengl-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "0928ef1e273421973f0660aa24ebc3faf1670cdc207a4536d937c0b146fb3e04",
+                                          "sha256":  "e174a206709a91c89a840b5d935831bdb386f435ed224e570a0f15b063b4d9b4",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/617f37ef4e2ffb727bd5e74333e8073ef43ca1ec/lwjgl-opengl-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "33a332fe123902666c4d19e1d9822b2f268055906005d3debe426a1ee61e0978",
+                                          "sha256":  "976d4a24cceebfcf84ec3ba06ba2ab23aa077e4cd25f0aedb74d3b1828534b41",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/4b6a9c5d7d5325312b740d9886087b7292b43bf9/lwjgl-opengl-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "4497b39256e9effedc0f6482d8ba9fe04c7eb20881fc73bc1b9e9567fe7d4550",
+                                          "sha256":  "7f5b16207a9fc292ccf113f94b2b49bd5a4582b1b8a001498e6a2b4a2eddb0cb",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/cfd47352b758a0c9f7046de467b103182ec77eb1/lwjgl-opengl-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "c127080b0aea49ac25be1fa8419897925012d28cf979ddf80bad38e4d636e28c",
+                                          "sha256":  "72293c0d58aa07205f67233efed3769111e8312c73bd8e1f4c13a44ab255f27f",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/5c02c88f0d879529014c78463b76f43fdecfd272/lwjgl-shaderc-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f56c8081e69d1c85316bda8cd6d873f587ef91252439a8dcb860ad20b4503e15",
+                                          "sha256":  "d1449f6e4969797230545ec77c2f7478862379e586b35530c3d3651c926cc9ca",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/daacbaeb2c1dfd00db83f4b7cc2c76901eb297bd/lwjgl-shaderc-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "fd2083911efbb9ee1d021b2f7b24d83907d48b7606bc150e925538600834da3d",
+                                          "sha256":  "1ced6adc0187334b0eaace8e7afde299c8fef2ee7721e4427a92f6a06676f002",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/50884f728fdd7cff33731403fdc53b724ff09c85/lwjgl-shaderc-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "5b8015830fc1a49eb49cecbac64f85ced6a7dd3ef28bdfc34032e3e5765498f9",
+                                          "sha256":  "093a6c27a669a3e48cf7ba9a707103f3409c2a16b67b0d716373f7c1a38ec723",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/cd3ab907c096e27a9024917dcab4379e90c7799d/lwjgl-shaderc-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "6322eccd90eabd9f216e63c21f518a6afad03ba901f52185d3a5b5098f5cc6cb",
+                                          "sha256":  "3c453700ea383d6f9ad736ed1d268d45b716d5acf27e9cc4f8c15c8fca1c421c",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/188553592e97b5ab2dba54a1b403ee80b48dad4c/lwjgl-spvc-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "de61e4683c2d8fa58e66c86d9de2e4ac160374849cb1df97c8bbd33d6ecd4261",
+                                          "sha256":  "4ed243f8895a5bf026461b2534b48290d2c06ffd1ad6398cb59368eb76ea1146",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/b7f14df71a9657103324101f61df09dcfb28cf28/lwjgl-spvc-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "cbec25e4e4ad4b2d5a7c2d4915e0f7a348520490a0e14be337ba74008c23a0f5",
+                                          "sha256":  "c33f9780b1cf1b2c0df34df7d1c311d8b495ed364dcc5dc6a9bbbc5f124ed703",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/a60a8d48822ec9449a5de9b6c50e5ed6ae7e8e9f/lwjgl-spvc-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "23535e7cb14ca9295d79df6032180815540a9909df20a202b80c53642509421b",
+                                          "sha256":  "bd19824bd17cb0f9fabb1291e2dc4cfaa597cf60b5767adee1f29933cf62b6f7",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/cea4bc145dce25e8a436575f9034a7bd142b0528/lwjgl-spvc-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "77990735c13a9f6cf56f6fe533b66e091938fc4dbd209bb3f0112d43c1c7907d",
+                                          "sha256":  "3d77b0a242b8a52788934356560191db910ed242ab23c521d55f030b4e867970",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/f077c3dafc31924fbe8acb0b913f08977ba27f8e/lwjgl-stb-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "735f6eebc33bcd2f372e62c98cc6ab8808882080814ffbb5ba93573735f9cdd2",
+                                          "sha256":  "f782d33034d90967e92d45633f4a5c11658802f083507d2323f78aede8752b04",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/b4e13ece83c228ecf57354639d8555076a989d74/lwjgl-stb-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "0d8dbfdbbe34300bed5f2d22f82d532e9b542cdd0ca4d95ac60919a0fc661a85",
+                                          "sha256":  "7e67e1d44580a212f59b46d9160e3a6671826d4ea612eb706a32a090a926a122",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/7f4c39b3d56c7bae4900ee6e59d8f75432bdb18f/lwjgl-stb-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "2f5348ab685ebb5fabf89c360d5992adff499013a495455cdbae773d8bd8201b",
+                                          "sha256":  "f24ea6265ff1a6996ca568fdc8f7ee3f10b34b71f16b30a91a01933465ced66b",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/e091cd3b25ab7db88f0e34a0d2797dc396a528fa/lwjgl-stb-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d9bf9dcbb8ec895c38a5fdfdf9d320d0386ed97484d241e76155fc1417085555",
+                                          "sha256":  "3ffad01103b6cbc8c12c7156691fd87a96f063600a5ff5c9087d321c6736963a",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/562697d40dbd2ed0424bf24dcf65d51170f81adf/lwjgl-tinyfd-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a0be7e88eeee65c22300d328123257a229e61e58bc1661f1cfe2f05bdd61adfa",
+                                          "sha256":  "1d459b70aa8b23d3a4f800e6eee5441792751112980df8f6c08572e7d21f15b6",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/bdd8c03151cc94460247986f843d134ae8f9406a/lwjgl-tinyfd-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "00cc970bb92704c0d68af6c36d7568385c7714b7819da8ce35c34f99f4aec303",
+                                          "sha256":  "8a08098521d0e3db27eb936f9d1352b48e795caf629f458d83cc7fa9a5528749",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/9c93b8211856bfe682f3225ccac811e74243f98e/lwjgl-tinyfd-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "2934dd693760e9fccf8194e16e511bf53b6cfcf7aeac9d1fcac8ee583d7c2cb0",
+                                          "sha256":  "bf801c166340aafab8ddfbf005111edff9b25dfa6fb3ef1728945e6e40a01fe1",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/f585da74a17695ba38351697712c03784ee1348b/lwjgl-tinyfd-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "706645fcae605b196052989e03651b88684f763293fdb5b4a87ffeb25de5b300",
+                                          "sha256":  "d6a9677b5d487c97b874c18cb9c726197e9a8773f6a1c031ea9f5950b8c0b3c2",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/2c54ce10154feb1ede4d23c5947438cdbfdcc003/lwjgl-vma-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "3abff43bdb760edc28c620f329ad5854305db78803165a7174ff65cc547ea093",
+                                          "sha256":  "b79a4f0679fa5902fafb345792314e400dfdcf04b4c15df700363c448c27ba15",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/4f08490dbd8f9e08385c9f2040ff1f40c2a762d2/lwjgl-vma-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "00423cd2a06a227adf677547876b338097239c50a337811e94c7dda0fbf734b2",
+                                          "sha256":  "7e4ea965c20c9a31bdcbd1f9d8089ddaf7e23ff9b16fb62e436e26fdea055200",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/bfbf1a41c54641f396ba42541075f5db517c7ad9/lwjgl-vma-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "4362bbcdb87ceac02aed3d1f633a87c5be8a1798b6a0c0036ddc3bac251d5329",
+                                          "sha256":  "53afdca1052ef63ba1b71dde92491a1ddf179b26be2db2a577161e75281a9c2a",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/c6abacce75eeb8e23bd88ad89faf233be6e053c3/lwjgl-vma-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "98d925405dfeaf2c31065bb6e4b5771a2c3d59b5cfcf2db40229cd5649042a51",
+                                          "sha256":  "7f39be7c1e7b14b47d18ec5e23dd25240d2e41c090393524615d760203bf14a6",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/d0601fdc38890755e5638048c14cc0f7b990964b/lwjgl-vulkan-3.4.1.jar"
+                                      },
+                                      {
+                                          "pathHash":  "64922855d61d06192747d0a1672439748e3f24056df057a1ad4f7e87a8d94e0b",
+                                          "sha256":  "28b8dd3421e11e90d4d93dd3b7c9261aeda2d67645324bee0194e175f6963de2",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/129e06a04f93992cb2a45172435b21fc4b60dd7d/lwjgl-3.4.1-unsafe.jar"
+                                      },
+                                      {
+                                          "pathHash":  "1722f173740b7ce6b6ad88c32e74bb243d383bac8c47117c950283ae70f4f430",
+                                          "sha256":  "21872776b9be0a93c746d6f28797c12ac47a75e0f0188e5a4fad0c20c9a6a07e",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/96a217f0428ab73487f114a54179a4f41e851a04/lwjgl-3.4.1-natives-windows.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7044543339f8160211b9d094b6aaed7c73eb99a1b8c195b74bc1a4f7accd94e7",
+                                          "sha256":  "87cbeacc58dc4a77d7f6eb9929424a34cf34c3e09e4ad8344cdc4e9898366a40",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/d1d3a7052da47ccde2a5fdf3a1bd45d801c3157c/lwjgl-3.4.1-natives-windows-arm64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "6305d788b97e620c1503ca7b23825c371dbd0558583d7d15e751c9c6e2999ba2",
+                                          "sha256":  "04238aa47ddde7789a44a1b9bfe2b88d80b900c1130a6ed9cc7b82a8ababf06d",
+                                          "kind":  "jar",
+                                          "label":  "3.4.1/65de43bd52507e108a58247c0da57a50ce3ee6f6/lwjgl-3.4.1-natives-windows-x86.jar"
+                                      },
+                                      {
+                                          "pathHash":  "62c01f1b7cacaad35ff4950ada8a041bffb3b619221a06c5323303223befef2e",
+                                          "sha256":  "7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832",
+                                          "kind":  "jar",
+                                          "label":  "2.0.17/d9e58ac9c7779ba3bf8142aff6c830617a7fe60f/slf4j-api-2.0.17.jar"
+                                      },
+                                      {
+                                          "pathHash":  "dd31c084683efae373563377f69e7ebbb6fad95b3be6a1e477a9e54cd1044590",
+                                          "sha256":  "cc02c0513015ebf655101ecc9b29c83f835cd1aea66d23b46ba710b8adc77fac",
+                                          "kind":  "jar",
+                                          "label":  "minecraft-clientOnly-043a8b3edf/26.2/minecraft-clientOnly-043a8b3edf-26.2.jar"
+                                      },
+                                      {
+                                          "pathHash":  "e5e3e69d685aa37230c031419f1e58aa59487f07d674f46f20567205641cc0ba",
+                                          "sha256":  "b2dba378b8dfa79e90ed9f67772cfd032ab86a949ca4a08309b34c4c0fb32e85",
+                                          "kind":  "jar",
+                                          "label":  "minecraft-common-043a8b3edf/26.2/minecraft-common-043a8b3edf-26.2.jar"
+                                      },
+                                      {
+                                          "pathHash":  "77d0df96aa5984766376f80ca78c9b12c535c8a9d953576e14f52f23d6d5e194",
+                                          "sha256":  "5440e38f5ca2858fee8d7898e65291e05b665736c9e8a14c832e707511f5dba6",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/ce256127f8ed3f076756f1f4dcb5877d65d1f1c2/netty-transport-native-epoll-4.2.15.Final-linux-x86_64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a4138c7d8dc3f464806934c30380f9b03f289d528345d5cb16c6055c06591fd2",
+                                          "sha256":  "5a401e9dfb4f937e37a2221f6b91da25a008eac1f08ddd4bb0d9ed20e0e32668",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/cccd31f2c8e966ab1e7a4d2293c8a3965628fe73/netty-transport-native-epoll-4.2.15.Final-linux-aarch_64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "fa03ae0357d3b613c18193da6d29af841a44a760380d2cbca626615f2e3e8ac5",
+                                          "sha256":  "6095c29661abe1f2fbc2c79c54a94de4fdaddd6e99c702927fd3c00e66872574",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/4245380831515fb4eca18d32477a27fbb8f7b8f4/netty-transport-native-kqueue-4.2.15.Final-osx-x86_64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "eae63fd871dee5cdf3171353210a1f8885995e1a91da61a6a0efa92fbedc62d8",
+                                          "sha256":  "c9696a41e549eb42432f1e2cc3f387c85435034b73a3bf8748ffff40d00f921a",
+                                          "kind":  "jar",
+                                          "label":  "4.2.15.Final/8ea0ef3eb716d821332e4b4926825a4b7c1a6d38/netty-transport-native-kqueue-4.2.15.Final-osx-aarch_64.jar"
+                                      },
+                                      {
+                                          "pathHash":  "6b09fb0bca7ba599646d97126876635f5ec497102822301247995dc6fc8f5bd2",
+                                          "sha256":  "f8b9ce72aeb8f17205a7246584c7c55e3ff3d95ded3fb7c4782c6b9df09b866c",
+                                          "kind":  "jar",
+                                          "label":  "8.0.12+11dbb7d79e/b2bcd304a951ee748602f18b6ffc89fb32c14a14/fabric-transfer-api-v1-8.0.12+11dbb7d79e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "489eb5a7252d34282ad5a3c181b03d7d03ccdfc45491165b64bcece7cefed07d",
+                                          "sha256":  "396488a15377527b7274ac9dbb6dcd836740bb669488fa520a39a37b734f206e",
+                                          "kind":  "jar",
+                                          "label":  "2.0.17+11e1c9a39e/491ba67a029a00c00912050d9ef6875bf78ecaef/fabric-api-lookup-api-v1-2.0.17+11e1c9a39e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a7bf8f1444c8c81918baf25ebdda9dd93bb7a0773b32b035faba4b38d4d6a18d",
+                                          "sha256":  "067dc4f579ba2810826bd13538f8968cf3643795a6948cfac231ebd5209851e1",
+                                          "kind":  "jar",
+                                          "label":  "3.1.0+00cb03469e/b144d197307c39c1bc516c274d9460f0116131a3/fabric-command-api-v2-3.1.0+00cb03469e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "2f60f416b678650466c0c345e4ae1b648bca479e4505d63060e4ab1e5f151693",
+                                          "sha256":  "1167abf41d98a879fb3b1841175e0337fe4e61479db957c0018b0b8e3e1d8bcb",
+                                          "kind":  "jar",
+                                          "label":  "11.3.0+d0a699d09e/9b8f6dfaf4d3c601152942a7f3946114d41c2b71/fabric-content-registries-v0-11.3.0+d0a699d09e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "16c3c6ce9a14f0d983cc6423fba3271ab43949a3d64f212da990cf8e22fd5b5a",
+                                          "sha256":  "d77cff20d9b3172cc514ba90ef2f9af6196e2ae80a5bd9a7c5ca57c7a873b430",
+                                          "kind":  "jar",
+                                          "label":  "25.5.0+aed122aa9e/f3565695da2373effe3542dabc63a1d23140f236/fabric-data-generation-api-v1-25.5.0+aed122aa9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "b24cf110225945c7f2b9facdada9d1f2dbbbe8182d83b405320345955da9aed1",
+                                          "sha256":  "6b69cf857fcc3dd84e536deee0f8bf3beed0ac261c866d775a408979437a9a48",
+                                          "kind":  "jar",
+                                          "label":  "4.7.0+1f023a9e9e/7d9023bfcca4a74a72580b70cd84ce547a9e63bb/fabric-convention-tags-v2-4.7.0+1f023a9e9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d2680d87d384ca747f7207efdae5770be2d14b87964210b2942c29549a233fc1",
+                                          "sha256":  "bebd9153680387004a1f31bf61861fe0e579bed103b00b9a2c95a91769d1b922",
+                                          "kind":  "jar",
+                                          "label":  "5.0.14+d871b99e9e/6730a71041da25b25aed75b88eb4cb1eb971f4f0/fabric-creative-tab-api-v1-5.0.14+d871b99e9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "39424fd8912574806ce70ce7d6216ba37283229c846ef3a79d38d609b8676ece",
+                                          "sha256":  "aad670c910a026422ac7673f4e2616300b5836f2f58ec21943c15678f771ca01",
+                                          "kind":  "jar",
+                                          "label":  "2.2.18+515ac5339e/67d246e2dc7c33e7c58e70655180891703bb199/fabric-data-attachment-api-v1-2.2.18+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "38c95c8ebb18ae77f5bc99d1a140695f1dd0f0d37e3e0c879ccd8d982d001a85",
+                                          "sha256":  "0bc72d315d131f46ff2ec5221602655d911fcea9522538ae54347ea0e62c4f9b",
+                                          "kind":  "jar",
+                                          "label":  "1.0.2+c792624d9e/9f0581bb985edf22a0d812dbe67178bd2849286/fabric-debug-api-v1-1.0.2+c792624d9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "342575f1ea6273f610a19bfabcef7c6a77d323377254118e7ea97255922ed163",
+                                          "sha256":  "011975f6575d61abe55950246529a8fe137af7c1a31fb06134b7304925fa10b5",
+                                          "kind":  "jar",
+                                          "label":  "5.1.11+515ac5339e/b303c9f570e9157a0a29998335785dc3b7f2a8a6/fabric-dimensions-v1-5.1.11+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "ba9160aa6480306f47d7c6a949bbcdb54938366a52be3f5c1cdf41491ebefbad",
+                                          "sha256":  "d9912622f0ae615ec4df8aada79309b0b52dbade87cf70a7be21536cfc1fc916",
+                                          "kind":  "jar",
+                                          "label":  "5.0.5+06488ac19e/5cbecb675b91d0ebfe2ef3f20339e1a2c76c435/fabric-entity-events-v1-5.0.5+06488ac19e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "1c396944331ce29b734c1c4fa842fd8df504d98ad7facf0f6fdf3582720c7caf",
+                                          "sha256":  "9e73edbb9be73696000c2e4eee9c4e246ca59c2031e5856f9d88062019f83ecd",
+                                          "kind":  "jar",
+                                          "label":  "5.2.7+515ac5339e/fdb7f47e29a0294100b1fa95d3f54e288ff142b6/fabric-events-interaction-v0-5.2.7+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "dcac7a2522ea0cdc60d4d4c438b8f7571f3589586958b6cafd183bf0ad4616e3",
+                                          "sha256":  "1047e34202656da44f64fb56e633654bc09a3112c6c3c90fd9de8762c8fa7816",
+                                          "kind":  "jar",
+                                          "label":  "4.0.8+46a6d00c9e/886816530fb79c925eb1bc6c34dd4d9d82e71d49/fabric-game-rule-api-v1-4.0.8+46a6d00c9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "175a166c20c05ee340193af422233dad693903fa2b0fb454a8276ec7255265a7",
+                                          "sha256":  "16060fc58396a800d9b5cc678c64609ef851a0e5ec34ed38b10e7d61da1ffda3",
+                                          "kind":  "jar",
+                                          "label":  "4.0.21+4a7fa0819e/e211272a2b116eaed8a2b05170c14af84250ea6b/fabric-gametest-api-v1-4.0.21+4a7fa0819e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "cdf69f7acd344b309f02da936eb4fec41d59a5f8fc7c78d2d454323f10c90078",
+                                          "sha256":  "26b880b3b98afabca85078aa19fd5a37be1a8b585dbf10328816520207a4d903",
+                                          "kind":  "jar",
+                                          "label":  "14.4.0+49a69a7b9e/fef3ee32f02d0dfe435fb408b2f5d16bfe05bf94/fabric-item-api-v1-14.4.0+49a69a7b9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9d9a497ffe9e753f34ebec0a421f13b4261bf14b60769179dfdff0b040c9f8d1",
+                                          "sha256":  "cc5151702471a20cab7f1b346513648c630c0aabf8b0b878c84974fa19a49cd4",
+                                          "kind":  "jar",
+                                          "label":  "9.0.20+11e1c9a39e/c2540b28f851487fa5247fb3c7eb7fd0d58ee240/fabric-recipe-api-v1-9.0.20+11e1c9a39e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f4b660c7853add8d29e4fb16cb14763fdcb87c243741c6f8beaf148532fab84d",
+                                          "sha256":  "a54c09fb75efa6c58ba378adc3791d0b5c8c68a28cb15ef5ce17163cea4e1c6d",
+                                          "kind":  "jar",
+                                          "label":  "8.0.16+c80601bb9e/5d104226e85fffd0336cfcf0a0085eb5af2c3b7b/fabric-model-loading-api-v1-8.0.16+c80601bb9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d96d62fd0fc7f08350ecb63d0cae57b8943eaf9b573d8975f08a7eb8f5f9792b",
+                                          "sha256":  "7c9fd0484fbe2fcd9b542641ea3b68f6ba8ec320329fa32e0388fff4b0ecfd9a",
+                                          "kind":  "jar",
+                                          "label":  "9.1.3+2b0d8a229e/b9a15bbfa210ea1753b206c51832ea8381d46fb/fabric-renderer-indigo-9.1.3+2b0d8a229e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "b5c0e39f65403a3edb7afad40f30426ce591d0a126e1d2b2f2e2e642d55da65b",
+                                          "sha256":  "44f49db445c904d5bcd6895b23bbe530476a51514140034976c92b1477886115",
+                                          "kind":  "jar",
+                                          "label":  "14.1.3+2b0d8a229e/d626deb09fea4d62987f739c21677b27331a2e00/fabric-renderer-api-v1-14.1.3+2b0d8a229e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "12dab17f81fac4edfaa47c3d1cd29a33470173cc4933988724bb6a9b8ba293d9",
+                                          "sha256":  "a90f2daf7ccfbc445ad105d16ce336a57825486a440c37b12dc7cc57abe983fa",
+                                          "kind":  "jar",
+                                          "label":  "25.3.2+515ac5339e/c60fb9b8b8f321a8fd49a2f84ef4fbc967a02058/fabric-rendering-v1-25.3.2+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d50778f25ef2cdeb5c3643d2b593f653cfeabb43d066faef7fbaaa76b62403e8",
+                                          "sha256":  "25400689f1a3ca5c8b1044780cd5153b5af2c7dc47f94d8b72db52d0e3c38dcc",
+                                          "kind":  "jar",
+                                          "label":  "4.1.3+4575b05f9e/a90250858d4e251a823d64d0e0f2877edf456f10/fabric-lifecycle-events-v1-4.1.3+4575b05f9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a1293d9a798f23082772f17761bb47f507c7d3b98176d45a7bb09379538963f3",
+                                          "sha256":  "8bd58904a3582e3ccbe41b533cc7a50b6734ead684a02e41f6546a93994b6ecd",
+                                          "kind":  "jar",
+                                          "label":  "3.0.17+06488ac19e/964f3985687b491093db6b9ff87b35106112b74d/fabric-loot-api-v3-3.0.17+06488ac19e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "4c85e57a8c1da6ba6f070a74e6219013d5a17f547c768d58e438d0694cacc5f9",
+                                          "sha256":  "bed3739c51c0c20c5377f28f148ae3f972b86cb4e64a905fa76517c40f80a537",
+                                          "kind":  "jar",
+                                          "label":  "2.0.16+086d547a9e/8a0c9ebc8624604d15cc59fedf1ca43c55064696/fabric-menu-api-v1-2.0.16+086d547a9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "98b3adcfa91a17adbe27669a4cacbfc7e9db450606a951cbffd38a1301dcba80",
+                                          "sha256":  "64cad4167f0f5456c63969f817a88ce027c548014faee300ad3bb233bb45c6b2",
+                                          "kind":  "jar",
+                                          "label":  "7.0.7+086d547a9e/b3cd0276ce68d53d51c8c6ff8bb5b327745bbf7d/fabric-message-api-v1-7.0.7+086d547a9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d28cde677fd1662e1040fb4fd4b68ea4596149fbfcf879e8ee9c8fbd5595aca7",
+                                          "sha256":  "da7f1e7ebe176714e851fe896da2ee58f8f88d7bce5cf1ca6780d0fd44033e1c",
+                                          "kind":  "jar",
+                                          "label":  "6.0.0+515ac5339e/1ee4ef80c4f73873fa52dc556ae98059c74da37a/fabric-client-gametest-api-v1-6.0.0+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "fa1f8974312d595afa339f9bfb313405fe6ce96a721223608b0283708c6ea463",
+                                          "sha256":  "61d532316d7918e473c906b11d22f3686c92806d5616c1f64cf99bc8002bd306",
+                                          "kind":  "jar",
+                                          "label":  "5.0.18+d1756aa99e/e67e831509acd4f7e5578ebed6bbbc7cf0165202/fabric-particles-v1-5.0.18+d1756aa99e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d63bb340910fea1893de1daf1c100c27a2b57429aecaa2909f173ead67068e3d",
+                                          "sha256":  "853d34130d7648f8de916e8c1664216e1d1f9079a66e197ad79f21efce4be05a",
+                                          "kind":  "jar",
+                                          "label":  "24.1.0+6fcd5f039e/3bf5bd0f8a4a53fdc3ac78bc93b1853c4b520722/fabric-object-builder-api-v1-24.1.0+6fcd5f039e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "1757708cfedacd526e7d817740dd54de464701bd5efe09642542e3103a57bb13",
+                                          "sha256":  "1ac63e5518b87c024f20742cc228852eb9ad7b96b979b43624c8107d1b094601",
+                                          "kind":  "jar",
+                                          "label":  "7.1.0+c7bd5b8e9e/f2221eb179baa35535c43655ffcba3a5f1bea97f/fabric-registry-sync-v0-7.1.0+c7bd5b8e9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9e7d9f9ba6ec2c06a2d7b01e3e149245e72640a782d16034de701bd8b823d73a",
+                                          "sha256":  "9bebe754e67bcca0642571173a0ba57edc83ec59fa819100dec9cf17943e6ffa",
+                                          "kind":  "jar",
+                                          "label":  "6.3.3+72073ef09e/ec9e63e40eca212cb2ff05f72fc0f76a3ef9ba0a/fabric-networking-api-v1-6.3.3+72073ef09e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "b0c71da1e3b61c34f876be18b430323c6e68496c1c08f247e60fd3f9ffc1dc6d",
+                                          "sha256":  "c24dc99ff721e83fbbebd91d9d1263ade5e981b054a826e4dbf8be6c75ed9dda",
+                                          "kind":  "jar",
+                                          "label":  "1.0.4+536fad2f9e/f2327def7ad7564d2e806ac5b069565330861443/fabric-permission-api-v1-1.0.4+536fad2f9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "82cf747058c1eb4ac4527aef8c0226d586a38ce04a19a39c9642f7c886eb44c9",
+                                          "sha256":  "76435c2503d95b8d4f642bdddf653b2cba95486f40c23cf1988eb8c4a11b4362",
+                                          "kind":  "jar",
+                                          "label":  "6.0.4+06488ac19e/9ded3bc73b5ff3c441075d0c8eca988aacce1f1f/fabric-rendering-fluids-v1-6.0.4+06488ac19e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "795e2b789773f9aa8cca409c5368140e1fb6d3efe6e95970eba0c4265e1a5e11",
+                                          "sha256":  "fed81d2a3faa06757dbb245c084a9a91e85df6cf4c776c9427d86322280aeaed",
+                                          "kind":  "jar",
+                                          "label":  "2.1.4+515ac5339e/f66a24273cdcc2ce424bf8c69cdc9cf48bdcb328/fabric-tag-api-v1-2.1.4+515ac5339e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "d33fba49c1d69f3b67ecd1648a88bb941ccb2922fd1ed14d39ea3015ea33ea03",
+                                          "sha256":  "9c62b5b85e903a07542ed4825890afb70fe533795e791dc6515a9484f8221654",
+                                          "kind":  "jar",
+                                          "label":  "3.3.20+4fc5413f9e/c6551ab905383f3c8e046a403a78a25bebabaff0/fabric-resource-loader-v0-3.3.20+4fc5413f9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "bbb0261f559768e465813e1b79e6f4c230f9df0e592a25d53af48d8b55dadecc",
+                                          "sha256":  "e9e71603cfe29960eff8cc7b5be799e17463bb8267c16dafd232be2238281e7a",
+                                          "kind":  "jar",
+                                          "label":  "2.0.13+9edec1269e/db19bb66f069d7ed3dde41eb7e1f9ff3122c15a4/fabric-resource-loader-v1-2.0.13+9edec1269e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "da6e95f309ea264f3289059639935827eb363ad0da334bcf94fb7106a89eba20",
+                                          "sha256":  "4ff031321783bf25d2460c7849e1ce372338c9ea9f766424b31c9b9ed71c388e",
+                                          "kind":  "jar",
+                                          "label":  "5.1.0+48e3c0b09e/48198da19d0972e9f8ac976e18e4f30a742981f9/fabric-screen-api-v1-5.1.0+48e3c0b09e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "36991d196518ebf8e750c411d2688756a786fc8dab6ebd11593a55c65c95bfff",
+                                          "sha256":  "91679a213120ca9fe8681461f4e9ff65f296a80a844d50c7dfc2113787b8b41a",
+                                          "kind":  "jar",
+                                          "label":  "2.0.4+ece063239e/e766f3698b7bab8b1e13683040f8648fab511ca3/fabric-api-base-2.0.4+ece063239e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9a8acf98312c632fc4d8dd4f5335843dc35a7afbdcca4400e9400beb93742c6d",
+                                          "sha256":  "be7eb427937567cebbebb08921c9bd9108632ef30c3596f0a8cc05401c028311",
+                                          "kind":  "jar",
+                                          "label":  "18.0.6+c7bd5b8e9e/414c89d2bc8ab64dce1763edc4dbe4619113a5b/fabric-biome-api-v1-18.0.6+c7bd5b8e9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "f876ce978c987577bad22795f5abded60cb720dcce0a1b453f7a1fb6e309a981",
+                                          "sha256":  "480086216549287fd040a828a78de3aac71f295ea4ed635810ef9de6df7de93a",
+                                          "kind":  "jar",
+                                          "label":  "3.0.3+ec56b6019e/32d4afa4bbfa703830787de04d55e727816b676b/fabric-block-api-v1-3.0.3+ec56b6019e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a842def9a9a779be1fef661638f3ba0a9ef657696c65e02a1cc9ee8b19edde8a",
+                                          "sha256":  "208062c773a81e0c6993550239df84ba79b0d899f852a137f6d3a5fd9e9aa9fe",
+                                          "kind":  "jar",
+                                          "label":  "2.0.7+ec56b6019e/8204045ca262749761be09b144618e6c4133ebe1/fabric-block-getter-api-v2-2.0.7+ec56b6019e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "a2b638dfb98bac338568602238c526ccf1f228925f974c2aa66a7cbb8c3b1f0e",
+                                          "sha256":  "d8c17e57d942b44b0fb8fbb56bb963b280c9b89fdc5bbfaa12975912bfea2080",
+                                          "kind":  "jar",
+                                          "label":  "1.0.5+086d547a9e/119f48a9a648d86c89fe21444176d0032449d95c/fabric-crash-report-info-v1-1.0.5+086d547a9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "05a650e1e748f5d72806ce763cc2eec421b78eb97dc665eb49d7fd7f16045324",
+                                          "sha256":  "b240f6e96c270d7f2bf469f63ddf593db315bea35d76640915a39644e869a3ba",
+                                          "kind":  "jar",
+                                          "label":  "2.0.5+e2bdee789e/c86dc688a7e9caa7edca9973dc6abfe37c652135/fabric-key-mapping-api-v1-2.0.5+e2bdee789e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "67153dcc95635be81f57d68ca19d33f148a1c81e01591a6c2143916f81e4fc81",
+                                          "sha256":  "bedf189c0fc5a1314efab58ec1b168f236740ddfcfe54f766aa204a260f369b8",
+                                          "kind":  "jar",
+                                          "label":  "6.1.0+10e9a28b9e/bfe91afa0e7712974b318ed7e274b493b038a596/fabric-resource-conditions-api-v1-6.1.0+10e9a28b9e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "7c77bcd2aa618872023dba013fce054df086e2448ed3dfac3453fcfed4e2001c",
+                                          "sha256":  "bfe2d8d7c5b4120ddb0b0598857deb2fc875d47633c33ffca8fe394ca5063e0e",
+                                          "kind":  "jar",
+                                          "label":  "2.0.4+11a26f319e/ebf77996be79909f639a7352689d851385a9cd2b/fabric-serialization-api-v1-2.0.4+11a26f319e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "9a75c44a61d2dde8b1fe842a6f0a32fee4f01d681cf0fd29241a9b16b6aa8304",
+                                          "sha256":  "18de3ffca29b0a58beab0d94d8481c9d8240e3a00cd53c243b98cc58a16ed5e5",
+                                          "kind":  "jar",
+                                          "label":  "2.0.5+11a26f319e/73e4e62924608e1d1581f192607857db096dafe7/fabric-sound-api-v1-2.0.5+11a26f319e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "232871ed3c253b3e3112febe187dcb1547957c5280f0ceb6b1a9a9bfee261d02",
+                                          "sha256":  "8d1aa1e30aebf6acb255bd93f1fcac897331068b61ce1ca11f34a4102996210a",
+                                          "kind":  "jar",
+                                          "label":  "8.1.4+67c847259e/e1e769f8e123395ab939d5d8da900e6a6ad53ab2/fabric-transitive-access-wideners-v1-8.1.4+67c847259e.jar"
+                                      },
+                                      {
+                                          "pathHash":  "4e897ccc52dbacc2033ac1289b1e211154b52bd7a6138b81f2998c3fa72622d2",
+                                          "sha256":  "8953812591a93022da64ce8f4d9df9de14222dccd76dae8a6410d408ccfda23a",
+                                          "kind":  "jar",
+                                          "label":  "fugu-core-api/libs/fugu-core-api-0.1.0-S0.jar"
+                                      },
+                                      {
+                                          "pathHash":  "c0120a90cc4c845d8aaba325f51f69ecb2fd23d76ef943dcd8b633b5fb8d4ac6",
+                                          "sha256":  "8ebb81ddf0a7413a74e04b6d9c2c0834a78f7280ce7fa8672a75c64119537584",
+                                          "kind":  "jar",
+                                          "label":  "fugu-contracts/libs/fugu-contracts-0.1.0-S0.jar"
+                                      }
+                                  ],
+                      "error":  null
+                  },
+    "actualLoad":  {
+                       "passed":  true,
+                       "candidateSource":  "independent",
+                       "candidateManifestUsed":  true,
+                       "candidateEntryCount":  165,
+                       "modules":  [
+                                       {
+                                           "module":  "fugu-companion",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  [
+                                                             {
+                                                                 "pathHash":  "3e620266d66b5da0b2febdb3994da213963797955e5db66050c696a0ff8a6ef0",
+                                                                 "sha256":  "28a4ac85c2be0693d3500627269929f009816a8ff8e3886edc5fc0ad6123daa3",
+                                                                 "kind":  "dir",
+                                                                 "label":  "classes/java/main"
+                                                             },
+                                                             {
+                                                                 "pathHash":  "c7113a6bd0b6345ed42e085606439879deb0940169948f006370a79b7596090b",
+                                                                 "sha256":  "2a6223dd9c1b41308e173815f657d983df68f69c1268ba5c9fd57a707f849040",
+                                                                 "kind":  "dir",
+                                                                 "label":  "fugu-companion-fabric/resources/main"
+                                                             },
+                                                             {
+                                                                 "pathHash":  "309c1c335b4f129de372f4dbe2a2714aca90296da7794a1e65825c124a5d5a47",
+                                                                 "sha256":  "b2b0104e56805a92fa52774cda15e2df197792e953cd77daeabf5f5c8288568a",
+                                                                 "kind":  "dir",
+                                                                 "label":  "classes/java/client"
+                                                             },
+                                                             {
+                                                                 "pathHash":  "29d72bd36223732df67151646f2d247edfecd3d3bcd8776b7b3da7b5aff39e4e",
+                                                                 "sha256":  "a24c600b3bc1a603e2cf39a4a4e88ca00d15bc7ea00819dd91e658f9e750a4f6",
+                                                                 "kind":  "dir",
+                                                                 "label":  "fugu-companion-fabric/resources/client"
+                                                             }
+                                                         ],
+                                           "actual":  [
+                                                          {
+                                                              "pathHash":  "3e620266d66b5da0b2febdb3994da213963797955e5db66050c696a0ff8a6ef0",
+                                                              "sha256":  "28a4ac85c2be0693d3500627269929f009816a8ff8e3886edc5fc0ad6123daa3",
+                                                              "kind":  "dir",
+                                                              "label":  "classes/java/main"
+                                                          },
+                                                          {
+                                                              "pathHash":  "c7113a6bd0b6345ed42e085606439879deb0940169948f006370a79b7596090b",
+                                                              "sha256":  "2a6223dd9c1b41308e173815f657d983df68f69c1268ba5c9fd57a707f849040",
+                                                              "kind":  "dir",
+                                                              "label":  "fugu-companion-fabric/resources/main"
+                                                          },
+                                                          {
+                                                              "pathHash":  "309c1c335b4f129de372f4dbe2a2714aca90296da7794a1e65825c124a5d5a47",
+                                                              "sha256":  "b2b0104e56805a92fa52774cda15e2df197792e953cd77daeabf5f5c8288568a",
+                                                              "kind":  "dir",
+                                                              "label":  "classes/java/client"
+                                                          },
+                                                          {
+                                                              "pathHash":  "29d72bd36223732df67151646f2d247edfecd3d3bcd8776b7b3da7b5aff39e4e",
+                                                              "sha256":  "a24c600b3bc1a603e2cf39a4a4e88ca00d15bc7ea00819dd91e658f9e750a4f6",
+                                                              "kind":  "dir",
+                                                              "label":  "fugu-companion-fabric/resources/client"
+                                                          }
+                                                      ]
+                                       },
+                                       {
+                                           "module":  "fugu-client-bot",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  [
+                                                             {
+                                                                 "pathHash":  "926dc5ae7b28ad99931dc5f0ee8dc7a8bf801d5a613a367dc1b3ca33ceb907a9",
+                                                                 "sha256":  "c6699f3c7e83e4a506471ee8e6d9d88ed637c0b116bda0f6df55e8748a743e52",
+                                                                 "kind":  "dir",
+                                                                 "label":  "classes/java/clientBot"
+                                                             },
+                                                             {
+                                                                 "pathHash":  "488da5ffc1e6a5630d0a9e18721eb79c1575972c90abc08a354ed2aefc450620",
+                                                                 "sha256":  "c5fe639e64f798cacad67f2844313f8a4b7ac3f2546dbfd05619f0127501627c",
+                                                                 "kind":  "dir",
+                                                                 "label":  "fugu-companion-fabric/resources/clientBot"
+                                                             }
+                                                         ],
+                                           "actual":  [
+                                                          {
+                                                              "pathHash":  "926dc5ae7b28ad99931dc5f0ee8dc7a8bf801d5a613a367dc1b3ca33ceb907a9",
+                                                              "sha256":  "c6699f3c7e83e4a506471ee8e6d9d88ed637c0b116bda0f6df55e8748a743e52",
+                                                              "kind":  "dir",
+                                                              "label":  "classes/java/clientBot"
+                                                          },
+                                                          {
+                                                              "pathHash":  "488da5ffc1e6a5630d0a9e18721eb79c1575972c90abc08a354ed2aefc450620",
+                                                              "sha256":  "c5fe639e64f798cacad67f2844313f8a4b7ac3f2546dbfd05619f0127501627c",
+                                                              "kind":  "dir",
+                                                              "label":  "fugu-companion-fabric/resources/clientBot"
+                                                          }
+                                                      ]
+                                       },
+                                       {
+                                           "module":  "fugu-companion-client",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "c5c5edf85016dd6dc3e355587cb6b0e41b455b563c738647237e44044ce7c1ed",
+                                                             "sha256":  "6fe3d3218bb3a85ec4ff7f213f1884f52afa403413cfd52b4e351f397623f1b2",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-companion-client/libs/FuguCompanionClient-0.1.0-S0.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "c5c5edf85016dd6dc3e355587cb6b0e41b455b563c738647237e44044ce7c1ed",
+                                                          "sha256":  "6fe3d3218bb3a85ec4ff7f213f1884f52afa403413cfd52b4e351f397623f1b2",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-companion-client/libs/FuguCompanionClient-0.1.0-S0.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-companion-bridge",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "9c076cfc01528220fdde3727dcb6b75f5d5c2a2a644972073fbf298328182cc6",
+                                                             "sha256":  "136b778f78b37cb02227e1a632cc194905f964fafadde5c01ca9194b26fc72cd",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-companion-bridge/libs/fugu-companion-bridge-0.1.0-S0.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "9c076cfc01528220fdde3727dcb6b75f5d5c2a2a644972073fbf298328182cc6",
+                                                          "sha256":  "136b778f78b37cb02227e1a632cc194905f964fafadde5c01ca9194b26fc72cd",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-companion-bridge/libs/fugu-companion-bridge-0.1.0-S0.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-contracts",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "c0120a90cc4c845d8aaba325f51f69ecb2fd23d76ef943dcd8b633b5fb8d4ac6",
+                                                             "sha256":  "8ebb81ddf0a7413a74e04b6d9c2c0834a78f7280ce7fa8672a75c64119537584",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-contracts/libs/fugu-contracts-0.1.0-S0.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "c0120a90cc4c845d8aaba325f51f69ecb2fd23d76ef943dcd8b633b5fb8d4ac6",
+                                                          "sha256":  "8ebb81ddf0a7413a74e04b6d9c2c0834a78f7280ce7fa8672a75c64119537584",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-contracts/libs/fugu-contracts-0.1.0-S0.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-core-api",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "4e897ccc52dbacc2033ac1289b1e211154b52bd7a6138b81f2998c3fa72622d2",
+                                                             "sha256":  "8953812591a93022da64ce8f4d9df9de14222dccd76dae8a6410d408ccfda23a",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-core-api/libs/fugu-core-api-0.1.0-S0.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "4e897ccc52dbacc2033ac1289b1e211154b52bd7a6138b81f2998c3fa72622d2",
+                                                          "sha256":  "8953812591a93022da64ce8f4d9df9de14222dccd76dae8a6410d408ccfda23a",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-core-api/libs/fugu-core-api-0.1.0-S0.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-map-core",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "408c46e4ab12a352cdec610c36c639f01af7c650fb0ab71495375efc59142723",
+                                                             "sha256":  "8ebc3d34fad27d38b7eac30bd63abca2cb30b9af48ed4aaf84e7f2f8f68d33a8",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-map-core/libs/fugu-map-core-0.1.0-MAP.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "408c46e4ab12a352cdec610c36c639f01af7c650fb0ab71495375efc59142723",
+                                                          "sha256":  "8ebc3d34fad27d38b7eac30bd63abca2cb30b9af48ed4aaf84e7f2f8f68d33a8",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-map-core/libs/fugu-map-core-0.1.0-MAP.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-jukebox-core",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "2f1e9e841d964aeab78ec780674382a05c17179629d70086d82de2221a34f9bd",
+                                                             "sha256":  "2c91c8702c27874aba35e9d97e97b3dac5cfdb244be9137549f7500bc306939d",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-jukebox-core/libs/fugu-jukebox-core-0.1.0-JUKEBOX.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "2f1e9e841d964aeab78ec780674382a05c17179629d70086d82de2221a34f9bd",
+                                                          "sha256":  "2c91c8702c27874aba35e9d97e97b3dac5cfdb244be9137549f7500bc306939d",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-jukebox-core/libs/fugu-jukebox-core-0.1.0-JUKEBOX.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-life-core",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "a4bdaae6b9f51b5fd4ce005047f03a40d9c1daba0f269421ef76d64e591a5521",
+                                                             "sha256":  "b1ad61938c861e84f87beb2eb981ecb597cdc0d597573220c1b0671a382b48a7",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-life-core/libs/fugu-life-core-0.1.0-LIFE.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "a4bdaae6b9f51b5fd4ce005047f03a40d9c1daba0f269421ef76d64e591a5521",
+                                                          "sha256":  "b1ad61938c861e84f87beb2eb981ecb597cdc0d597573220c1b0671a382b48a7",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-life-core/libs/fugu-life-core-0.1.0-LIFE.jar"
+                                                      }
+                                       },
+                                       {
+                                           "module":  "fugu-tv-core",
+                                           "status":  "match",
+                                           "reason":  "all actual origins present in candidate with equal sha256",
+                                           "candidate":  {
+                                                             "pathHash":  "93aaa9b984949338b97ca9871b0a1f3ae9e51b561f626536c1f47fea22e32629",
+                                                             "sha256":  "68aed1b5fb051c5506c94071916c50209e743f5ca06418a39dd1687a423ea6ba",
+                                                             "kind":  "jar",
+                                                             "label":  "fugu-tv-core/libs/fugu-tv-core-0.1.0-TV.jar"
+                                                         },
+                                           "actual":  {
+                                                          "pathHash":  "93aaa9b984949338b97ca9871b0a1f3ae9e51b561f626536c1f47fea22e32629",
+                                                          "sha256":  "68aed1b5fb051c5506c94071916c50209e743f5ca06418a39dd1687a423ea6ba",
+                                                          "kind":  "jar",
+                                                          "label":  "fugu-tv-core/libs/fugu-tv-core-0.1.0-TV.jar"
+                                                      }
+                                       }
+                                   ]
+                   },
+    "candidateVersusActualPass":  true,
+    "b296Gates":  {
+                      "runIdMatch":  true,
+                      "moduleAuditPassed":  true,
+                      "candidateSource":  "independent",
+                      "candidateSourceIndependent":  true,
+                      "hardTimeoutMs":  540000,
+                      "hardTimeoutPositiveOk":  true,
+                      "hardTimeoutOk":  true,
+                      "head":  "9505ee186910470c629f1abda5a8a11acb6753ed",
+                      "headOk":  true,
+                      "headError":  null,
+                      "candidateUsable":  true,
+                      "candidateVersusActualPass":  true,
+                      "actualEntryCount":  14,
+                      "modulesSeen":  true,
+                      "modulesActualEntryCount":  14,
+                      "botFuguErrorCount":  0,
+                      "botFuguOk":  true,
+                      "allOk":  true
+                  },
+    "configSummary":  {
+                          "source":  "run-bot/options.txt",
+                          "guiScale":  2,
+                          "overrideWidth":  1280,
+                          "overrideHeight":  720,
+                          "logicalWidth":  640,
+                          "logicalHeight":  360,
+                          "physicalWidth":  1280,
+                          "physicalHeight":  720,
+                          "renderDistance":  6,
+                          "simulationDistance":  6,
+                          "resourcePacks":  "[]",
+                          "fov":  "0.0",
+                          "maxFps":  60
+                      },
+    "targetProperties":  [
+                             {
+                                 "name":  "server.properties",
+                                 "sha256":  "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+                             },
+                             {
+                                 "name":  "ops.json",
+                                 "sha256":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d"
+                             },
+                             {
+                                 "name":  "plugins/FuguCore/config.yml",
+                                 "sha256":  "401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d"
+                             }
+                         ],
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "fuguErrorCounts":  {
+                            "botReport":  0,
+                            "clientLog":  0,
+                            "serverLog":  0,
+                            "clientLogTotal":  4,
+                            "serverLogTotal":  0,
+                            "clientExcludedKnownVerifyErrorCount":  0,
+                            "serverExcludedKnownVerifyErrorCount":  0,
+                            "excludedKnownNote":  "FuguProposalBridge DEVELOPMENT shared secret lines are excluded (see excludedKnownVerifyErrorCount per stream)"
+                        },
+    "screenshotCount":  35,
+    "screenshots":  [
+                        {
+                            "name":  "emoji-autocomplete.png",
+                            "relativePath":  "screenshots/emoji-autocomplete.png",
+                            "bytes":  248273
+                        },
+                        {
+                            "name":  "emoji-frame-only.png",
+                            "relativePath":  "screenshots/emoji-frame-only.png",
+                            "bytes":  231568
+                        },
+                        {
+                            "name":  "emoji-nofit-closed.png",
+                            "relativePath":  "screenshots/emoji-nofit-closed.png",
+                            "bytes":  233151
+                        },
+                        {
+                            "name":  "emoji-picker-open.png",
+                            "relativePath":  "screenshots/emoji-picker-open.png",
+                            "bytes":  255842
+                        },
+                        {
+                            "name":  "emoji-picker-scroll.png",
+                            "relativePath":  "screenshots/emoji-picker-scroll.png",
+                            "bytes":  254264
+                        },
+                        {
+                            "name":  "hud-combat_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-combat_hud-blocked.png",
+                            "bytes":  160150
+                        },
+                        {
+                            "name":  "hud-combat_hud-restored.png",
+                            "relativePath":  "screenshots/hud-combat_hud-restored.png",
+                            "bytes":  303181
+                        },
+                        {
+                            "name":  "hud-combat_hud-visible.png",
+                            "relativePath":  "screenshots/hud-combat_hud-visible.png",
+                            "bytes":  280333
+                        },
+                        {
+                            "name":  "hud-longopen-restored.png",
+                            "relativePath":  "screenshots/hud-longopen-restored.png",
+                            "bytes":  285080
+                        },
+                        {
+                            "name":  "hud-map_nav_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-map_nav_hud-blocked.png",
+                            "bytes":  151002
+                        },
+                        {
+                            "name":  "hud-map_nav_hud-restored.png",
+                            "relativePath":  "screenshots/hud-map_nav_hud-restored.png",
+                            "bytes":  281739
+                        },
+                        {
+                            "name":  "hud-map_nav_hud-visible.png",
+                            "relativePath":  "screenshots/hud-map_nav_hud-visible.png",
+                            "bytes":  281382
+                        },
+                        {
+                            "name":  "hud-minimap_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-minimap_hud-blocked.png",
+                            "bytes":  151233
+                        },
+                        {
+                            "name":  "hud-minimap_hud-restored.png",
+                            "relativePath":  "screenshots/hud-minimap_hud-restored.png",
+                            "bytes":  282024
+                        },
+                        {
+                            "name":  "hud-minimap_hud-visible.png",
+                            "relativePath":  "screenshots/hud-minimap_hud-visible.png",
+                            "bytes":  281577
+                        },
+                        {
+                            "name":  "hud-money_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-money_hud-blocked.png",
+                            "bytes":  151158
+                        },
+                        {
+                            "name":  "hud-money_hud-restored.png",
+                            "relativePath":  "screenshots/hud-money_hud-restored.png",
+                            "bytes":  279979
+                        },
+                        {
+                            "name":  "hud-money_hud-visible.png",
+                            "relativePath":  "screenshots/hud-money_hud-visible.png",
+                            "bytes":  279529
+                        },
+                        {
+                            "name":  "hud-onboarding_mini_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-onboarding_mini_hud-blocked.png",
+                            "bytes":  150779
+                        },
+                        {
+                            "name":  "hud-onboarding_mini_hud-restored.png",
+                            "relativePath":  "screenshots/hud-onboarding_mini_hud-restored.png",
+                            "bytes":  283989
+                        },
+                        {
+                            "name":  "hud-onboarding_mini_hud-visible.png",
+                            "relativePath":  "screenshots/hud-onboarding_mini_hud-visible.png",
+                            "bytes":  283644
+                        },
+                        {
+                            "name":  "hud-pet_status_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-pet_status_hud-blocked.png",
+                            "bytes":  150813
+                        },
+                        {
+                            "name":  "hud-pet_status_hud-restored.png",
+                            "relativePath":  "screenshots/hud-pet_status_hud-restored.png",
+                            "bytes":  283851
+                        },
+                        {
+                            "name":  "hud-pet_status_hud-visible.png",
+                            "relativePath":  "screenshots/hud-pet_status_hud-visible.png",
+                            "bytes":  283644
+                        },
+                        {
+                            "name":  "hud-raid_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-raid_hud-blocked.png",
+                            "bytes":  151060
+                        },
+                        {
+                            "name":  "hud-raid_hud-restored.png",
+                            "relativePath":  "screenshots/hud-raid_hud-restored.png",
+                            "bytes":  283263
+                        },
+                        {
+                            "name":  "hud-raid_hud-visible.png",
+                            "relativePath":  "screenshots/hud-raid_hud-visible.png",
+                            "bytes":  282679
+                        },
+                        {
+                            "name":  "hud-slot_odds_hud-blocked.png",
+                            "relativePath":  "screenshots/hud-slot_odds_hud-blocked.png",
+                            "bytes":  150938
+                        },
+                        {
+                            "name":  "hud-slot_odds_hud-restored.png",
+                            "relativePath":  "screenshots/hud-slot_odds_hud-restored.png",
+                            "bytes":  284265
+                        },
+                        {
+                            "name":  "hud-slot_odds_hud-visible.png",
+                            "relativePath":  "screenshots/hud-slot_odds_hud-visible.png",
+                            "bytes":  284246
+                        },
+                        {
+                            "name":  "voice-idle-320x240-1.png",
+                            "relativePath":  "screenshots/voice-idle-320x240-1.png",
+                            "bytes":  19453
+                        },
+                        {
+                            "name":  "voice-idle-640x360-2.png",
+                            "relativePath":  "screenshots/voice-idle-640x360-2.png",
+                            "bytes":  163696
+                        },
+                        {
+                            "name":  "voice-preview.png",
+                            "relativePath":  "screenshots/voice-preview.png",
+                            "bytes":  145363
+                        },
+                        {
+                            "name":  "voice-preview-319x240.png",
+                            "relativePath":  "screenshots/voice-preview-319x240.png",
+                            "bytes":  15921
+                        },
+                        {
+                            "name":  "voice-send-unknown.png",
+                            "relativePath":  "screenshots/voice-send-unknown.png",
+                            "bytes":  135982
+                        }
+                    ],
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "logOffset":  43310,
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "restoredFromCurrent":  true,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+                    "error":  null,
+                    "propertiesSha256After":  "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "requireCompanion":  true,
+    "noAutoOp":  false,
+    "fatalError":  null,
+    "candidateManifest":  "candidate-modules.json",
+    "summaryOwner":  "ps",
+    "reportOwner":  "bot"
+}

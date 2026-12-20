@@ -1,5 +1,6 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -112,7 +113,7 @@ public final class PullMinigameService implements Listener {
         if (sessions.putIfAbsent(playerId, active) != null) {
             return false;
         }
-        player.sendActionBar(Component.text(session.renderActionBarGauge(System.currentTimeMillis())));
+        ActionBarOutbox.show("FuguFishing", player, Component.text(session.renderActionBarGauge(System.currentTimeMillis())));
         String durText = formatDurationSec(config.minigameDurationSec());
         player.sendMessage(
                 rolled.species().rarity().colorCode()
@@ -177,11 +178,11 @@ public final class PullMinigameService implements Listener {
                                 0.25,
                                 0.35,
                                 0.1);
-                player.sendActionBar(Component.text(active.session.renderActionBarGauge(nowMs)));
+                ActionBarOutbox.show("FuguFishing", player, Component.text(active.session.renderActionBarGauge(nowMs)));
             }
             case MISS -> {
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f, 0.75f);
-                player.sendActionBar(Component.text(active.session.renderActionBarGauge(nowMs)));
+                ActionBarOutbox.show("FuguFishing", player, Component.text(active.session.renderActionBarGauge(nowMs)));
             }
             case SUCCEEDED -> {
                 if (sessions.remove(active.playerId, active) && !active.completed) {
@@ -197,7 +198,7 @@ public final class PullMinigameService implements Listener {
                                     0.35,
                                     0.45,
                                     0.15);
-                    player.sendActionBar(Component.text("§a★ 引き上げ大成功！ サイズ＆売値ボーナス獲得！"));
+                    ActionBarOutbox.show("FuguFishing", player, Component.text("§a★ 引き上げ大成功！ サイズ＆売値ボーナス獲得！"));
                     active.callback.onComplete(
                             player, active.rolled, active.session.sizeBonusFraction(), true);
                 }
@@ -222,7 +223,7 @@ public final class PullMinigameService implements Listener {
                 continue;
             }
             active.session.advanceTick();
-            player.sendActionBar(Component.text(active.session.renderActionBarGauge(nowMs)));
+            ActionBarOutbox.show("FuguFishing", player, Component.text(active.session.renderActionBarGauge(nowMs)));
         }
     }
 
@@ -230,7 +231,7 @@ public final class PullMinigameService implements Listener {
         if (sessions.remove(active.playerId, active) && !active.completed) {
             active.completed = true;
             active.session.expire();
-            player.sendActionBar(Component.text("§e時間切れ！通常サイズでそのまま釣り上げました"));
+            ActionBarOutbox.show("FuguFishing", player, Component.text("§e時間切れ！通常サイズでそのまま釣り上げました"));
             active.callback.onComplete(player, active.rolled, 0.0, false);
         }
     }

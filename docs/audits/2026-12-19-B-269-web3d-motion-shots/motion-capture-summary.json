@@ -1,0 +1,242 @@
+{
+  "source": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b269-web3d-motion-frames",
+  "clip": {
+    "x": 0,
+    "y": 56,
+    "width": 896,
+    "height": 504
+  },
+  "clips": {
+    "3p": {
+      "label": "3p",
+      "method": "bot-walk",
+      "frames": 41,
+      "elapsedMs": 5243,
+      "avgFps": 7.82,
+      "clip": {
+        "x": 0,
+        "y": 56,
+        "width": 896,
+        "height": 504
+      },
+      "staged": true,
+      "stage": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawDeg": 135,
+        "pitchDeg": 0
+      },
+      "sectionsBefore": 1114,
+      "sectionsAfter": 979,
+      "coordsConfirmed": true,
+      "backfillWaitMs": 1737,
+      "originalAnchor": {
+        "x": 177.2,
+        "y": 73,
+        "z": 174.6,
+        "yawRad": 3.141592653589793,
+        "pitchRad": 0,
+        "yawDeg": 180,
+        "pitchDeg": 0
+      },
+      "anchor": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawRad": -2.3561944901921494,
+        "pitchRad": 0,
+        "yawDeg": 134.9999999999888,
+        "pitchDeg": 0
+      },
+      "end": {
+        "x": 190.4373580510483,
+        "y": 66,
+        "z": 177.30654898715767,
+        "yawRad": 5.9061943485384765,
+        "pitchRad": -0.010471967605706567,
+        "yawDeg": 21.599990844726562,
+        "pitchDeg": -0.599999547004704
+      },
+      "displacement": 14.448,
+      "yawChangeDeg": -113.4,
+      "pitchRangeDeg": 17.2,
+      "wsBinaryReceived": 1914,
+      "capturedAt": "2026-12-19T02:50:13.162Z",
+      "capturedFrames": 41,
+      "encodedFrames": 41,
+      "encodedDurationMs": 5243,
+      "selectionNote": "",
+      "framesOnDisk": 41,
+      "sourceFirst": "frame-000.png",
+      "sourceLast": "frame-040.png",
+      "encodeFps": 7.82,
+      "webp": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-walk.webp",
+        "bytes": 498468,
+        "sha256": "c8ff27b503ceacbf48623d12cf9b3da15f3057f27697c19ccddcd487834336ed",
+        "frames": 41,
+        "size": [
+          960,
+          540
+        ],
+        "format": "WEBP",
+        "vp8xAnim": true
+      },
+      "poster": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-poster.png",
+        "bytes": 108970,
+        "sha256": "3d7e6eeb8eb821fbb6d8ebc2f5f339036686e015b0ef82fbb055b9c3775a1bb9",
+        "sourceFrame": "frame-025.png"
+      },
+      "contactSheet": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-frames.png",
+        "bytes": 301404,
+        "sha256": "8c210d8339da98a0f57e59d410dc24329bdb433ca2f94a86fc523a7be4a5d1a9",
+        "pickedFrames": [
+          0,
+          8,
+          16,
+          24,
+          32,
+          40
+        ]
+      },
+      "frameDiffSample": {
+        "samples": 29,
+        "meanAbsDiffAvg": 16.562,
+        "meanAbsDiffMax": 42.798,
+        "changedPctAvg": 34.434,
+        "changedPctMax": 62.734,
+        "meaningfulFramePairs": 29,
+        "pairsSampled": 29
+      }
+    },
+    "1p": {
+      "label": "1p",
+      "method": "bot-walk",
+      "frames": 50,
+      "elapsedMs": 4648,
+      "avgFps": 10.76,
+      "clip": {
+        "x": 0,
+        "y": 56,
+        "width": 896,
+        "height": 504
+      },
+      "staged": true,
+      "stage": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawDeg": 135,
+        "pitchDeg": 0
+      },
+      "sectionsBefore": 883,
+      "sectionsAfter": 979,
+      "coordsConfirmed": true,
+      "backfillWaitMs": 1480,
+      "originalAnchor": {
+        "x": 177.2,
+        "y": 73,
+        "z": 174.6,
+        "yawRad": 3.1415926535895977,
+        "pitchRad": 0,
+        "yawDeg": -179.9999999999888,
+        "pitchDeg": 0
+      },
+      "anchor": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawRad": -2.3561944901921494,
+        "pitchRad": 0,
+        "yawDeg": 134.9999999999888,
+        "pitchDeg": 0
+      },
+      "end": {
+        "x": 180.04590970182687,
+        "y": 67.1212968405392,
+        "z": 184.6871464694735,
+        "yawRad": 2.1284265726988822,
+        "pitchRad": 4.993426117039235e-09,
+        "yawDeg": -121.94985961914064,
+        "pitchDeg": 2.861022418167468e-07
+      },
+      "displacement": 11.736,
+      "yawChangeDeg": 103.1,
+      "pitchRangeDeg": 17.2,
+      "wsBinaryReceived": 1910,
+      "capturedAt": "2026-12-19T02:50:21.010Z",
+      "capturedFrames": 50,
+      "encodedFrames": 28,
+      "encodedDurationMs": 2602,
+      "selectionNote": "1P is the contiguous opening 28 frames (about 2.6s at the capture fps) where terrain stays in view; full capture was 50 frames. Raw frames remain local.",
+      "framesOnDisk": 28,
+      "sourceFirst": "frame-000.png",
+      "sourceLast": "frame-027.png",
+      "encodeFps": 10.76,
+      "webp": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-1p-walk.webp",
+        "bytes": 317144,
+        "sha256": "2a6d716e24e531593793ad87305ec3c499b2a2a2434d59f000dedf316a17d3ee",
+        "frames": 28,
+        "size": [
+          960,
+          540
+        ],
+        "format": "WEBP",
+        "vp8xAnim": true
+      },
+      "poster": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-1p-poster.png",
+        "bytes": 134132,
+        "sha256": "66b48ff36a549fed7372299e17adc212b857129837068c6cc97c643102f5b819",
+        "sourceFrame": "frame-017.png"
+      },
+      "contactSheet": {
+        "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-1p-frames.png",
+        "bytes": 241512,
+        "sha256": "7384c01e25f7c952fbc467de09625ec48e2d2cfc38704f293bb3249a73ba5bf9",
+        "pickedFrames": [
+          0,
+          5,
+          11,
+          16,
+          22,
+          27
+        ]
+      },
+      "frameDiffSample": {
+        "samples": 27,
+        "meanAbsDiffAvg": 14.386,
+        "meanAbsDiffMax": 25.924,
+        "changedPctAvg": 34.0,
+        "changedPctMax": 55.251,
+        "meaningfulFramePairs": 27,
+        "pairsSampled": 27
+      }
+    }
+  },
+  "liveTest": {
+    "scenario": "b242-fugu-map",
+    "captureRun": {
+      "runId": "20261219-114858-slot-2-p9620",
+      "evidence": "distribution/spikes/evidence/live-test/20261219-114858-slot-2-p9620-b242-fugu-map.json",
+      "result": "PASS",
+      "exitCode": 0,
+      "steps": 5,
+      "fuguViaErrorCount": 0,
+      "note": "FUGU_MAP_WEB3D_MOTION_DIR set; production media captured from this run."
+    },
+    "defaultRegressionRun": {
+      "runId": "20261219-120644-slot-3-p38204",
+      "evidence": "distribution/spikes/evidence/live-test/20261219-120644-slot-3-p38204-b242-fugu-map.json",
+      "result": "PASS",
+      "exitCode": 0,
+      "steps": 5,
+      "fuguViaErrorCount": 0,
+      "note": "FUGU_MAP_WEB3D_MOTION_DIR unset; same final scenario regression pass immediately after capture run."
+    }
+  }
+}

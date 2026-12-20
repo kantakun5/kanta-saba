@@ -1,5 +1,8 @@
 package dev.fugu.market;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.error.FuguErrorCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -895,6 +898,7 @@ public final class MarketBroker {
                                                 return;
                                             }
                                             recordSettledTrade(order);
+                                            markGuideMarketStep(order.player);
                                             tell(
                                                     order.player,
                                                     MarketTexts.bought(
@@ -1180,6 +1184,19 @@ public final class MarketBroker {
         }
     }
 
+    private void markGuideMarketStep(UUID playerId) {
+        try {
+            Player player = playerId == null ? null : Bukkit.getPlayer(playerId);
+            if (player != null && player.isOnline()) {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_MARKET);
+            } else {
+                AdventureGuideSignals.markStep(playerId, AdventureGuideSteps.CH5_MARKET);
+            }
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
+    }
+
     private void tellSold(MarketBook.Order order) {
         long net = order.proceedsMinor - order.feeMinor;
         tell(
@@ -1187,6 +1204,7 @@ public final class MarketBroker {
                 MarketTexts.sold(
                         name(order.instrument), order.amountMinor, net, order.feeMinor, order.profitMinor));
         tell(order.player, MarketTexts.feeDestination());
+        markGuideMarketStep(order.player);
     }
 
     public long profitCapMinor(UUID player, long nowMs) {
@@ -1241,7 +1259,7 @@ public final class MarketBroker {
     private static void sendBukkitActionBar(UUID playerId, String message) {
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
-            player.sendActionBar(Component.text(message, NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguMarket", player, Component.text(message, NamedTextColor.GOLD));
         }
     }
 

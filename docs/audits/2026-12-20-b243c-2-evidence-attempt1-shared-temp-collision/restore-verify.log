@@ -1,0 +1,8 @@
+verify failed: backup copy does not match backup-ledger (missing=9 extra=0 mismatch=0)
+At C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-2-visual-mining\distribution\scripts\b243c-stage-externa
+l-plugins.ps1:1192 char:5
++     throw "verify failed: backup copy does not match backup-ledger (m ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (verify failed: ...a=0 mismatch=0):String) [], RuntimeException
+    + FullyQualifiedErrorId : verify failed: backup copy does not match backup-ledger (missing=9 extra=0 mismatch=0)
+ 

@@ -1,0 +1,117 @@
+{
+  "scenario": "b243c-external-plugins",
+  "split": "B-243c-1",
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-1-infra\\distribution\\manifests\\b243c-external-plugins.json",
+  "startedAt": "2026-12-20T00:22:19.849Z",
+  "externalPluginNames": [
+    "CoreProtect",
+    "Chunky",
+    "ChunkyBorder",
+    "AxInventoryRestore",
+    "WorldEdit",
+    "WorldGuard",
+    "ViewDistanceTweaks",
+    "FreedomChat"
+  ],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (51):\nPaper Plugins (3):\n - Chunky, ChunkyBorder, FuguSoundboard\nBukkit Plugins (48):\n - AxInventoryRestore, AxMinions, CMILib, CoreProtect, DiscordSRV, FreedomChat, FuguAuction, FuguBags, FuguChatAi, FuguCombat\n FuguCommandHub, FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge\n FuguJukebox, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge\n FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, Jobs, LevelledMobs, LuckPerms\n PlaceholderAPI, TAB, Vault, ViaBackwards, ViaVersion, ViewDistanceTweaks, WorldEdit, WorldGuard\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "probes": {
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    },
+    "chunky": {
+      "ok": true,
+      "unknown": false,
+      "reply": "Chunkyのコマンド chunky start - 新しいチャンク生成タスクを開始する chunky pause - 現在のタスクを一時停止し、進行状況を保存する chunky continue - 現在のタスクまたは保存されたタスクを再開する chunky cancel - 現在のタスクまたは保存されたタスクを停止して削除する chunky world <world> - 対象のワールドを設定する chunky worldborder - ワールド境界の中心座標と半径を使う chunky center <x> <z> - 中心ブロックの位置を設定する chunky spawn - 中心座標"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 1,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": []
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 8,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "51",
+    ":",
+    "Paper Plugins",
+    "3",
+    "- Chunky",
+    "ChunkyBorder",
+    "FuguSoundboard",
+    "Bukkit Plugins",
+    "48",
+    "- AxInventoryRestore",
+    "AxMinions",
+    "CMILib",
+    "CoreProtect",
+    "DiscordSRV",
+    "FreedomChat",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "PlaceholderAPI",
+    "TAB",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion",
+    "ViewDistanceTweaks",
+    "WorldEdit",
+    "WorldGuard"
+  ],
+  "probeCommands": [
+    "papi version",
+    "chunky"
+  ]
+}

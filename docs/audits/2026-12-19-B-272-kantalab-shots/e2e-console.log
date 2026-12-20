@@ -1,0 +1,149 @@
+{
+  "ok": true,
+  "baseUrl": "https://knt5.com",
+  "repoMode": "worktree-override-b257-b230-b269-b267-combined",
+  "subChecks": {
+    "apiOk": true,
+    "animSectionOk": true,
+    "desktopOk": true,
+    "drawerOk": true,
+    "drawerAnimOk": true,
+    "lightboxOk": true,
+    "ratesOk": true,
+    "mobileOk": true,
+    "mdrawerOk": true,
+    "errorsOk": true
+  },
+  "firstCardTitle": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+  "cardCount": 67,
+  "badge": "全11件",
+  "desktopFirstImg": {
+    "src": "https://knt5.com/api/lab/media/bae42395fbff13f3",
+    "w": 1084,
+    "h": 720,
+    "complete": true
+  },
+  "desktopOverflow": 0,
+  "animSection": {
+    "heading": "その他のモーション・動画（ペット・ボス・演出）",
+    "cardCount": 174,
+    "tvTitles": [
+      "ショールーム全景の実機アニメーション。3サイズのTVすべてでリックロールの画面が同時に動き続けます（960×638・8fps・4.000秒・ループ）。",
+      "4x3 THEATER WALL接写の実機アニメーション。大画面のリックロールが動き続けます（960×638・8fps・3.625秒・ループ）。",
+      "3x2 WIDE接写の実機アニメーション。スタンド設置の2パーツ画面でリックロールが動き続けます（960×638・8fps・3.000秒・ループ）。",
+      "1x1 SMALL接写の実機アニメーション。卓上ミニTVの画面でリックロールが動き続けます（960×638・8fps・3.000秒・ループ）。"
+    ],
+    "imgCount": 174,
+    "brokenImgs": 0
+  },
+  "drawer": {
+    "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+    "thumbCount": 11,
+    "brokenImgs": 0,
+    "hasHonestNote": true,
+    "hasPrices": true
+  },
+  "drawerAnimation": {
+    "caption": "ショールーム全景の実機アニメーション。3サイズのTVすべてでリックロールの画面が同時に動き続けます（960×638・8fps・4.000秒・ループ）。",
+    "imgSrc": "https://knt5.com/api/lab/media/f40a71f72ab7ecb8",
+    "imgW": 960,
+    "imgH": 638,
+    "complete": true
+  },
+  "lightbox": [
+    {
+      "complete": true,
+      "w": 960,
+      "h": 638,
+      "caption": "ショールーム全景の実機アニメーション。3サイズのTVすべてでリックロールの画面が同時に動き続けます（960×638・8fps・4.000秒・ループ）。",
+      "text": "アニメ 5 / 11\n✕\n\nショールーム全景の実機アニメーション。3サイズのTVすべてでリックロールの画面が同時に動き続けます（960×638・8fps・4.000秒・ループ）。\n\n← 前へ\n次へ →"
+    },
+    {
+      "complete": true,
+      "w": 960,
+      "h": 638,
+      "caption": "4x3 THEATER WALL接写の実機アニメーション。大画面のリックロールが動き続けます（960×638・8fps・3.625秒・ループ）。",
+      "text": "アニメ 6 / 11\n✕\n\n4x3 THEATER WALL接写の実機アニメーション。大画面のリックロールが動き続けます（960×638・8fps・3.625秒・ループ）。\n\n← 前へ\n次へ →"
+    }
+  ],
+  "ratesDesktop": {
+    "rowCount": 2,
+    "names": [
+      "Fugu TV 3サイズの価格・設置上限 (/tv・/shop)",
+      "Fugu TV 実機ビジュアルショーケース（静止画7枚＋アニメ4本）"
+    ],
+    "values": [
+      "1x1 SMALL 5,000C / 3x2 WIDE 15,000C / 4x3 THEATER WALL 30,000C（1人合計3台）",
+      "実クライアント OpenGL / 960×638 ループ4本"
+    ]
+  },
+  "api": {
+    "firstId": "feat-fugutv-three-size-showcase",
+    "featureIndex": 2,
+    "featureCount": 67,
+    "topIds": [
+      "feat-raid-boundary-protection",
+      "feat-raid-foundation-repair",
+      "feat-fugutv-three-size-showcase",
+      "feat-chat-voice-messages",
+      "feat-fugumap-minimap-and-realtime-web",
+      "feat-onboarding-and-quick-action"
+    ],
+    "shotCount": 11,
+    "kinds": [
+      "image",
+      "image",
+      "image",
+      "image",
+      "animation",
+      "animation",
+      "animation",
+      "animation",
+      "image",
+      "image",
+      "image"
+    ],
+    "tvRateIds": [
+      "rate-fugutv-three-sizes",
+      "rate-fugutv-showcase"
+    ],
+    "tvCommand": {
+      "cmd": "/tv",
+      "desc": "近くのTV（12m以内）や指定したTVの視聴登録・再生／一時停止・シーク・スキップ・再生速度・視聴モード・キューを操作する（TV家具の3サイズは /shop・/menu から購入・設置）",
+      "usage": "/tv <watch|unwatch|list|info|play|pause|resume|stop|seek|skip|rate|mode|queue|pickup>"
+    }
+  },
+  "mobile": {
+    "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+    "overflowPx": 0,
+    "brokenImgs": 0,
+    "badge": "全11件"
+  },
+  "mobileDrawer": {
+    "hidden": false,
+    "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+    "hasTvText": true,
+    "hasHonestNote": true,
+    "thumbCount": 11,
+    "imgCount": 12,
+    "brokenImgs": 0,
+    "overflowPx": 0
+  },
+  "mobileAnimation": {
+    "caption": "ショールーム全景の実機アニメーション。3サイズのTVすべてでリックロールの画面が同時に動き続けます（960×638・8fps・4.000秒・ループ）。",
+    "imgW": 960,
+    "imgH": 638,
+    "complete": true
+  },
+  "errors": {
+    "consoleErrors": 0,
+    "pageErrors": 0,
+    "failedRequests": 0,
+    "httpErrors": 0,
+    "ignoredFaviconErrors": 0,
+    "mConsole": 0,
+    "mPage": 0,
+    "mFailed": 0,
+    "mHttp": 0
+  }
+}

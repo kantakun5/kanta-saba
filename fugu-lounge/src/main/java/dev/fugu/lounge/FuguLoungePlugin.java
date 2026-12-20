@@ -45,6 +45,10 @@ import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -79,6 +83,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private LifeGameCompanionBridge lifeGameCompanionBridge;
     private LoungeCommand loungeCommand;
     private LoungeProtectionListener protectionListener;
+    private LoungeQolQueryBridge qolBridge;
     // B-238 wiring: equipment provider, Core principal, and the legacy PURCHASE gate flag.
     // The gate starts closed and opens only when the migration scan proves there is nothing
     // left to resolve (zero open PURCHASE rows and zero unresolved quarantine rows).
@@ -326,6 +331,8 @@ public final class FuguLoungePlugin extends JavaPlugin {
             startLegacyGateEvaluation();
 
             installationManager.loadAll();
+            registerQolBridgeListener();
+            registerQolBridges();
 
             gameTickTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
                 billiardManager.tick();
@@ -807,7 +814,72 @@ public final class FuguLoungePlugin extends JavaPlugin {
         return updated;
     }
 
+    /**
+     * Delayed QoL SPI registration (B-243a, {@code softdepend} on FuguCore): registers when
+     * FuguCore is already enabled, otherwise on its later {@code PluginEnableEvent}.
+     * Caller-side {@link LinkageError} isolation keeps {@code dev.fugu.api.qol.*} unreachable
+     * while FuguCore / fugu-core-api is absent; re-registration always unregisters the old
+     * bridge first.
+     */
+    private void registerQolBridgeListener() {
+        Bukkit.getPluginManager()
+                .registerEvents(
+                        new Listener() {
+                            @EventHandler
+                            public void onPluginEnable(PluginEnableEvent event) {
+                                if ("FuguCore".equals(event.getPlugin().getName())) {
+                                    registerQolBridges();
+                                }
+                            }
+                        },
+                        this);
+    }
+
+    private void registerQolBridges() {
+        try {
+            Plugin core = Bukkit.getPluginManager().getPlugin("FuguCore");
+            if (core == null || !core.isEnabled()) {
+                return;
+            }
+            unregisterQolBridges();
+            qolBridge = new LoungeQolQueryBridge(installationManager, participationRegistry);
+            qolBridge.markRegistered();
+            Bukkit.getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+            Bukkit.getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+        } catch (LinkageError | RuntimeException ex) {
+            qolBridge = null;
+            getLogger().fine("FuguLounge QoL SPI registration skipped: " + ex);
+        }
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+            Bukkit.getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     private void safeShutdown() {
+        unregisterQolBridges();
         // Drop the Core principal first (FuguCore also revokes it on PluginDisableEvent) and
         // unregister the equipment provider so no quote can be issued while shutting down.
         principalHandle = null;

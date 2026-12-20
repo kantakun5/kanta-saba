@@ -65,6 +65,20 @@ public interface OperationService {
         throw new UnsupportedOperationException("inspectOperationByIdempotencyKeyAsync");
     }
 
+    /**
+     * B-302 guarded reward issuance: {@link #executeReward} semantics plus a restore-ledger
+     * baseline check inside the writer TX. Only {@code minion_reward} with source amount 0 is
+     * accepted. An idempotent replay of an already-stored operation returns that operation
+     * without new issuance; a genuinely new issuance is refused (existing rights preserved) when
+     * the claim-proof restore ledger is unavailable/not-ok ({@code INTERNAL}), when its
+     * generation differs from {@code expectedRestoreLedgerGeneration} ({@code
+     * STALE_CONTROL_EPOCH}), or when the operations count is below the ledger/requested minimum
+     * ({@code STALE_CONTROL_EPOCH}). {@link #executeReward} itself is unchanged.
+     */
+    default OperationResult executeRewardGuarded(GuardedRewardRequest request) {
+        throw new UnsupportedOperationException("executeRewardGuarded");
+    }
+
     record RewardOperationRequest(
             IdempotencyKey idempotencyKey,
             PlayerId playerId,
@@ -72,6 +86,26 @@ public interface OperationService {
             String entitlementType,
             String entitlementPayloadJson,
             ControlContext controlContext) {}
+
+    /**
+     * Guarded {@code minion_reward} issuance request (B-302 R5-B7): the ordinary reward request
+     * plus the restore-ledger baseline the caller expects Core to still be at.
+     */
+    record GuardedRewardRequest(
+            RewardOperationRequest reward,
+            long expectedRestoreLedgerGeneration,
+            long expectedMinCoreOperationsCount) {
+
+        public GuardedRewardRequest {
+            Objects.requireNonNull(reward, "reward");
+            if (expectedRestoreLedgerGeneration < 0L) {
+                throw new IllegalArgumentException("expectedRestoreLedgerGeneration must not be negative");
+            }
+            if (expectedMinCoreOperationsCount < 0L) {
+                throw new IllegalArgumentException("expectedMinCoreOperationsCount must not be negative");
+            }
+        }
+    }
 
     record OperationResult(
             FuguErrorCode errorCode,

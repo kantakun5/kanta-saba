@@ -1,0 +1,11 @@
+﻿ - AxMinions (1.0.19), CMILib (1.5.9.6), DiscordSRV (1.30.5), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguChatAi (0.1.0-CHATAI), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLife (0.1.0-LIFE), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguQoL (0.1.0-B243A), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), Jobs (5.2.6.6), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.65), PlaceholderAPI (2.12.3), TAB (6.1.0), Vault (2.20.2), ViaBackwards (5.12.1), ViaVersion (5.12.1)
+[08:35:36] [Server thread/INFO]: [FuguLife] Loading server plugin FuguLife v0.1.0-LIFE
+[08:35:36] [Server thread/INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[08:35:41] [Server thread/INFO]: [FuguLife] Enabling FuguLife v0.1.0-LIFE
+[08:35:41] [Server thread/INFO]: [FuguLife] FuguLife 探検家報酬の許可ワールド数=0
+[08:35:41] [Server thread/INFO]: [FuguLife] FuguLife Wave 2 Slice 4 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、FuguFishing SPI 接続・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。他 SPI・実スキル等は OFF）
+[08:35:43] [Server thread/INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[08:35:43] [Server thread/INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=5 capCoins=0
+[08:35:46] [Server thread/INFO]: [FuguMinionBridge] AxMinions money schedule verified
+[08:36:20] [Server thread/INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[08:36:21] [Server thread/INFO]: [FuguLife] Disabling FuguLife v0.1.0-LIFE

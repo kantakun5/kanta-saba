@@ -1,0 +1,194 @@
+{
+  "healthz": 200,
+  "noauthState": 401,
+  "tokenRedirect": 302,
+  "hasHttpOnly": true,
+  "hasSameSiteStrict": true,
+  "location": "/",
+  "meta": {
+    "status": 200,
+    "tool": "fugu-server-console",
+    "version": "0.1.0",
+    "slot": "slot-3",
+    "coordOwner": "ses_d73665bddffeP0LJEzmlILecty"
+  },
+  "securityHeaders": {
+    "csp": true,
+    "xfo": "DENY",
+    "nosniff": "nosniff",
+    "referrer": "no-referrer",
+    "cache": "no-store"
+  },
+  "state": {
+    "status": 200,
+    "running": false,
+    "portListening": false,
+    "sessionLock": false,
+    "sessionLockAt": "2026-12-19T06:59:13.992Z",
+    "rcon": {
+      "enabled": false,
+      "ok": false,
+      "error": null
+    },
+    "players": {
+      "online": null,
+      "max": null,
+      "names": []
+    },
+    "tps": null,
+    "errorsBanner": {
+      "windowMinutes": 15,
+      "totalErrors": 1,
+      "newErrors": 0,
+      "knownErrors": 1,
+      "topError": {
+        "fingerprint": "3ecec3f51c93cb46",
+        "titleJa": "連携先（ProposalBridge）に接続できません",
+        "count": 1
+      },
+      "lastErrorAt": "2026-12-19T08:11:45.890Z"
+    },
+    "logBufferSize": 499,
+    "actions": {
+      "availableCount": 1,
+      "totalCount": 8
+    },
+    "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+    "lastLogAt": "2026-12-19T08:11:45.890Z"
+  },
+  "logs": {
+    "status": 200,
+    "total": 499,
+    "returned": 5,
+    "firstTime": "16:06:01",
+    "lastTime": "16:06:01"
+  },
+  "logsErrorsOnly": {
+    "status": 200,
+    "total": 1,
+    "levels": [
+      "ERROR"
+    ]
+  },
+  "errors": {
+    "status": 200,
+    "count": 16,
+    "firstTitle": "未分類のエラー（FuguVillagerBridge）",
+    "firstFingerprint": "a56e5bf11636beb8",
+    "firstLastSeenType": "string",
+    "firstLastSeenIsIso": true,
+    "firstCauseJa": "string",
+    "firstRecommended": "string",
+    "bannerLastErrorAtType": "string"
+  },
+  "errorDetail": {
+    "status": 200,
+    "hasPattern": false,
+    "suggestedActions": [],
+    "samples": 1
+  },
+  "actions": {
+    "status": 200,
+    "list": [
+      {
+        "id": "refresh-state",
+        "available": true,
+        "requiresConfirm": false,
+        "reason": null
+      },
+      {
+        "id": "rcon-list",
+        "available": false,
+        "requiresConfirm": false,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "rcon-tps",
+        "available": false,
+        "requiresConfirm": false,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "plugins-list",
+        "available": false,
+        "requiresConfirm": false,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "fugu-status",
+        "available": false,
+        "requiresConfirm": false,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "fugu-reload",
+        "available": false,
+        "requiresConfirm": true,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "pack-reload",
+        "available": false,
+        "requiresConfirm": true,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      },
+      {
+        "id": "server-restart",
+        "available": false,
+        "requiresConfirm": true,
+        "reason": "RCON が無効です（enable-rcon=false）"
+      }
+    ]
+  },
+  "prepare": {
+    "status": 200,
+    "ok": true,
+    "hasToken": true
+  },
+  "execute": {
+    "status": 200,
+    "ok": true,
+    "resultOk": true,
+    "summaryJa": "状態を再取得しました（画面側のキャッシュ更新は別途行われます）",
+    "errorCode": null
+  },
+  "unavailablePrepare": {
+    "status": 409,
+    "ok": false,
+    "errorCode": "RCON_UNAVAILABLE",
+    "messageJa": "RCON が無効です（enable-rcon=false）"
+  },
+  "audit": {
+    "status": 200,
+    "count": 3,
+    "recent": [
+      {
+        "actionId": "fugu-reload",
+        "phase": "deny",
+        "ok": false,
+        "summaryJa": "RCON が無効です（enable-rcon=false）",
+        "errorCode": "RCON_UNAVAILABLE",
+        "leaseId": null
+      },
+      {
+        "actionId": "refresh-state",
+        "phase": "execute",
+        "ok": true,
+        "summaryJa": "状態を再取得しました（画面側のキャッシュ更新は別途行われます）",
+        "errorCode": null,
+        "leaseId": null
+      },
+      {
+        "actionId": "refresh-state",
+        "phase": "prepare",
+        "ok": true,
+        "summaryJa": "状態を再取得 の確認トークンを発行しました",
+        "errorCode": null,
+        "leaseId": null
+      }
+    ]
+  },
+  "invalidLimit": 400,
+  "invalidFingerprint": 400,
+  "postToGet": 405
+}

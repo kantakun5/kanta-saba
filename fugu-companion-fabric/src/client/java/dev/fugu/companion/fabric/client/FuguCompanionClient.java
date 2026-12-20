@@ -51,12 +51,14 @@ import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.onboarding.FirstActionToastOverlay;
 import dev.fugu.companion.fabric.client.onboarding.OnboardingMiniHudOverlay;
+import dev.fugu.companion.fabric.client.guide.GuideNetworking;
 import dev.fugu.companion.fabric.client.onboarding.OnboardingNetworking;
 import dev.fugu.companion.fabric.client.quickaction.QuickActionNetworking;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.map.MapClientMod;
 import dev.fugu.companion.fabric.client.map.MapTileAtlas;
 import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
+import dev.fugu.companion.fabric.client.voice.VoiceInputSettings;
 import dev.fugu.companion.fabric.client.voice.VoiceNetworking;
 import dev.fugu.companion.fabric.client.voice.VoicePlaybackService;
 import dev.fugu.companion.fabric.client.boss.AshvaldAtmosphereClient;
@@ -71,6 +73,9 @@ import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.fabric.client.raid.RaidUiNetworking;
 import dev.fugu.companion.fabric.client.tab.TabNetworking;
 import dev.fugu.companion.fabric.client.tab.TabOverlayController;
+import dev.fugu.companion.fabric.client.tv.TvClientNetworking;
+import dev.fugu.companion.fabric.client.tv.TvClientRuntime;
+import dev.fugu.companion.fabric.client.tv.TvWorldScreenRenderer;
 import dev.fugu.companion.client.media.ClipboardImageReader;
 import dev.fugu.companion.client.media.MediaGatewaySetting;
 import dev.fugu.companion.client.media.MediaGatewayState;
@@ -87,6 +92,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -103,21 +109,34 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * I-005 upload (clipboard U, file J) and click-to-load preview, plus life skill slots
- * ({@code /life1}, {@code /life2}; defaults ; / ').
+ * I-005 upload (clipboard image pasted with Ctrl+V in chat, file J) and click-to-load
+ * preview, plus life skill slots ({@code /life1}, {@code /life2}; defaults ; / ').
  * Keys are rebindable in Controls.
  */
 public final class FuguCompanionClient implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
 
-    public static final int DEFAULT_UPLOAD_KEY = GLFW.GLFW_KEY_U;
     public static final int DEFAULT_PICK_FILE_KEY = GLFW.GLFW_KEY_J;
     public static final int DEFAULT_JOB_SKILL_1_KEY = GLFW.GLFW_KEY_SEMICOLON;
     public static final int DEFAULT_JOB_SKILL_2_KEY = GLFW.GLFW_KEY_APOSTROPHE;
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    // B-296: connection/world generation counters. Single increment owner is this class
+    // (DISCONNECT / LEVEL handlers below); consumers only read via the getters.
+    private static final AtomicLong CONNECTION_GENERATION = new AtomicLong(1L);
+    private static final AtomicLong WORLD_GENERATION = new AtomicLong(1L);
+    private static FuguCompanionClient INSTANCE;
 
-    private KeyMapping uploadKey;
+    /** Current connection generation (starts at 1; incremented only by the DISCONNECT handler). */
+    public static long connectionGeneration() {
+        return CONNECTION_GENERATION.get();
+    }
+
+    /** Current world generation (starts at 1; incremented only by the LEVEL handler). */
+    public static long worldGeneration() {
+        return WORLD_GENERATION.get();
+    }
+
     private KeyMapping pickFileKey;
     private static KeyMapping jobSkill1Key;
     private static KeyMapping jobSkill2Key;
@@ -130,7 +149,9 @@ public final class FuguCompanionClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        INSTANCE = this;
         ClipboardImageReader.ensureAwtClipboardAllowed();
+        FuguHudStateTicker.register();
 
         CompanionNetworking.register();
         CombatNetworking.register();
@@ -157,11 +178,15 @@ public final class FuguCompanionClient implements ClientModInitializer {
         HuntLobbyNetworking.register();
         RaidUiNetworking.register();
         OnboardingNetworking.register();
+        GuideNetworking.register();
         QuickActionNetworking.register();
         WorkbenchNetworking.register();
         TabNetworking.register();
         TabOverlayController.register();
         MediaPreviewNetworking.register();
+        TvClientNetworking.register();
+        TvClientRuntime.register();
+        TvWorldScreenRenderer.register();
         VoiceNetworking.register();
         MediaConfigNetworking.register();
         DiscordEmojiNetworking.register();
@@ -297,6 +322,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    CONNECTION_GENERATION.incrementAndGet();
                                     ChatVoiceUi.onDisconnect();
                                     VoicePlaybackService.onDisconnect(client);
                                     DiscordEmojiClientState.get().reset();
@@ -329,6 +355,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CookingVisualGpuCache.get().clear(client);
                     CookingNetworking.clearRequestCooldowns();
                     ForgeClientState.get().clear();
+                    WORLD_GENERATION.incrementAndGet();
                     ChatVoiceUi.onLevelChange();
                     VoicePlaybackService.onLevelChange(client);
                     if (client.gui != null
@@ -360,13 +387,6 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     JukeboxClientMod.onLevelChange(client);
                 });
 
-        uploadKey =
-                KeyMappingHelper.registerKeyMapping(
-                        new KeyMapping(
-                                "key.fugu-companion.upload",
-                                InputConstants.Type.KEYSYM,
-                                DEFAULT_UPLOAD_KEY,
-                                KeyMapping.Category.MISC));
         pickFileKey =
                 KeyMappingHelper.registerKeyMapping(
                         new KeyMapping(
@@ -410,6 +430,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 client -> {
                     Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
                     FovClientSettings.ensureLoaded(gameDir);
+                    VoiceInputSettings.ensureLoaded(gameDir);
                     CombatClientSettings.get().ensureLoaded(gameDir);
                     DiscordEmojiClientState.get().ensureLoaded(gameDir);
                     PetClientState.get().ensureLoaded(gameDir);
@@ -431,22 +452,6 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CookingNetworking.tick();
                     JukeboxClientMod.onClientTick(client);
                     TabOverlayController.tick(client);
-                    while (uploadKey.consumeClick()) {
-                        try {
-                            ensureConfig(client);
-                            onUploadKey(client);
-                        } catch (Throwable t) {
-                            LOG.warn("upload key failed", t);
-                            if (client.player != null) {
-                                client.player.sendSystemMessage(
-                                        Component.literal(
-                                                "[fugu] upload error: "
-                                                        + (t.getMessage() == null
-                                                                ? t.getClass().getSimpleName()
-                                                                : t.getMessage())));
-                            }
-                        }
-                    }
                     while (pickFileKey.consumeClick()) {
                         try {
                             ensureConfig(client);
@@ -485,7 +490,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     HubClientMod.onClientTick(client);
                 });
         LOG.info(
-                "Fugu Companion keys: upload=U, file=J, jobskill1=; (/life1), jobskill2=' (/life2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");
+                "Fugu Companion keys: file=J, jobskill1=; (/life1), jobskill2=' (/life2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled");
     }
 
     private void ensureConfig(Minecraft client) {
@@ -532,25 +537,34 @@ public final class FuguCompanionClient implements ClientModInitializer {
         }
     }
 
-    private void onUploadKey(Minecraft client) {
-        if (client.player == null) {
-            return;
+    /**
+     * B-288 Ctrl+V entry point from the chat input: when the clipboard holds an image,
+     * run the existing one-shot upload (which notifies {@code UPLOADING} when a previous
+     * upload is still busy) and return {@code true} so the caller consumes the paste and
+     * the draft text stays untouched. Returns {@code false} without notifying when there
+     * is no image, letting vanilla paste plain text as usual. Clipboard contents are
+     * never logged.
+     */
+    public static boolean pasteClipboardImageFromChat(Minecraft client) {
+        if (client == null || client.player == null) {
+            return false;
         }
-        ClipboardImageReader.Result clip = ClipboardImageReader.readPng();
-        if (clip.ok()) {
-            oneShotUpload(client, clip.pngBytes());
-            return;
+        FuguCompanionClient self = INSTANCE;
+        if (self == null) {
+            return false;
         }
-        Optional<String> text = ClipboardImageReader.readText();
-        if (text.isPresent()) {
-            var parsed = MediaSessionParse.parse(text.get());
-            if (parsed.isPresent()) {
-                SESSION.set(parsed.get());
-                tell(client, "session cached gateway=" + parsed.get().gatewayUrl());
-                return;
+        try {
+            ClipboardImageReader.Result clip = ClipboardImageReader.readPng();
+            if (clip == null || !clip.ok() || clip.pngBytes() == null) {
+                return false;
             }
+            self.ensureConfig(client);
+            self.oneShotUpload(client, clip.pngBytes());
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("clipboard image paste failed: {}", t.getClass().getSimpleName());
+            return false;
         }
-        tell(client, "clipboard に画像がありません（スクショをコピーして U、ファイルは J）");
     }
 
     private void onPickFile(Minecraft client) {

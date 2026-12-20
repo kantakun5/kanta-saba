@@ -2,11 +2,15 @@ package dev.fugu.blocks.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.contracts.blocks.BlockBlastTier;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
+import dev.fugu.contracts.blocks.BlockWireProtocol;
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.BlockHardnessTier;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockPistonPolicy;
@@ -14,6 +18,7 @@ import dev.fugu.contracts.blocks.BlockRenderLayer;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockTextureTokenFormat;
 import dev.fugu.contracts.blocks.BlockToolKind;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -21,7 +26,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -113,7 +120,7 @@ class ClientAndTokenServiceTest {
     void workerGenerateAndCancelContract() throws Exception {
         RecordingTransport transport = new RecordingTransport();
         transport.responder = req -> new HttpTransportPort.Response(200,
-                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"textureSha256\":\"" + SHA
+                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + SHA
                         + "\",\"resolution\":\"R16\",\"pngBase64\":\"AAAA\"}");
         WorkerLoopbackClient client = new WorkerLoopbackClient(
                 URI.create("http://127.0.0.1:8791"), "worker-secret", transport, Duration.ofSeconds(5));
@@ -124,7 +131,7 @@ class ClientAndTokenServiceTest {
                 "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
                 BlockResolution.R16, physics, 9_999_999L)).join();
         assertEquals("SUCCEEDED", result.status());
-        assertEquals(SHA, result.textureSha256());
+        assertEquals(SHA, result.previewSha256());
         HttpTransportPort.Request sent = transport.requests.get(0);
         assertEquals("POST", sent.method());
         assertEquals("/v1/blockgen/generate", sent.uri().getPath());
@@ -143,6 +150,192 @@ class ClientAndTokenServiceTest {
         assertEquals("/v1/blockgen/cancel", cancelSent.uri().getPath());
         assertTrue(new String(cancelSent.body(), StandardCharsets.UTF_8)
                 .contains("\"reason\":\"user_cancel\""));
+    }
+
+    private static Duration durationField(Object target, String name) throws Exception {
+        java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return (Duration) field.get(target);
+    }
+
+    @Test
+    void workerClientTimeoutsAreFourHundredTwentySeconds() throws Exception {
+        // B-268e: Worker HTTP client cap is xhigh request deadline (400s) + 20s.
+        assertEquals(420_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(Duration.ofMillis(420_000L), WorkerLoopbackClient.DEFAULT_TIMEOUT);
+        assertEquals(Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS),
+                WorkerLoopbackClient.DEFAULT_TIMEOUT);
+
+        // JdkHttpTransportPort no-arg default carries the same 420s cap.
+        assertEquals(Duration.ofMillis(420_000L),
+                durationField(new JdkHttpTransportPort(), "requestTimeout"));
+
+        // The 2-arg WorkerLoopbackClient wires that default transport + timeout.
+        WorkerLoopbackClient client = new WorkerLoopbackClient(
+                URI.create("http://127.0.0.1:8791"), "worker-secret");
+        assertEquals(Duration.ofMillis(420_000L), durationField(client, "timeout"));
+        java.lang.reflect.Field transportField = WorkerLoopbackClient.class.getDeclaredField("transport");
+        transportField.setAccessible(true);
+        Object transport = transportField.get(client);
+        assertTrue(transport instanceof JdkHttpTransportPort);
+        assertEquals(Duration.ofMillis(420_000L), durationField(transport, "requestTimeout"));
+
+        // Gateway timeout is unchanged (30s, not the Worker 420s envelope).
+        assertEquals(Duration.ofSeconds(30), GatewayTextureClient.DEFAULT_TIMEOUT);
+    }
+
+    @Test
+    void workerGenerateSendsEffortOnlyWhenPresentAndLegacyCtorIsNull() throws Exception {
+        RecordingTransport transport = new RecordingTransport();
+        transport.responder = req -> new HttpTransportPort.Response(200,
+                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\"}");
+        WorkerLoopbackClient client = new WorkerLoopbackClient(
+                URI.create("http://127.0.0.1:8791"), "worker-secret", transport, Duration.ofSeconds(5));
+        BlockPhysicsSpec physics = new BlockPhysicsSpec(
+                BlockRenderLayer.SOLID, 0, false, BlockToolKind.ANY,
+                BlockHardnessTier.NORMAL, BlockBlastTier.NORMAL, BlockPistonPolicy.IMMOVABLE);
+
+        // Legacy 8-arg constructor: effort stays null (Worker CLI default applies).
+        BlockGenDtos.GenerateRequest legacy = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L);
+        assertNull(legacy.effort());
+        client.generate(legacy).join();
+        String legacyBody = new String(transport.requests.get(0).body(), StandardCharsets.UTF_8);
+        assertFalse(legacyBody.contains("\"effort\""),
+                "effort null must not send an effort key: " + legacyBody);
+
+        // Explicit effort is sent as its lowercase wire name; nothing else changes.
+        BlockGenDtos.GenerateRequest withEffort = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, BlockGenEffort.HIGH);
+        assertEquals(BlockGenEffort.HIGH, withEffort.effort());
+        client.generate(withEffort).join();
+        String effortBody = new String(transport.requests.get(1).body(), StandardCharsets.UTF_8);
+        assertTrue(effortBody.contains("\"effort\":\"high\""), effortBody);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> legacyMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(legacyBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> effortMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(effortBody);
+        assertFalse(legacyMap.containsKey("effort"));
+        assertEquals("high", effortMap.get("effort"));
+        Map<String, Object> stripped = new LinkedHashMap<>(effortMap);
+        stripped.remove("effort");
+        assertEquals(legacyMap, stripped, "existing fields must be unchanged when effort is added");
+        assertEquals("req-1", stripped.get("requestId"));
+        assertEquals("draft-1", stripped.get("draftId"));
+        assertEquals("playerkey-12345678", stripped.get("playerKey"));
+        assertEquals(0L, stripped.get("draftRev"));
+        assertEquals("a stone cube", stripped.get("prompt"));
+        assertEquals("R16", stripped.get("resolution"));
+        assertEquals(9_999_999L, stripped.get("deadlineEpochMs"));
+    }
+
+    @Test
+    void workerGenerateSendsItemCatalogOnlyWhenNonEmpty() throws Exception {
+        RecordingTransport transport = new RecordingTransport();
+        transport.responder = req -> new HttpTransportPort.Response(200,
+                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\"}");
+        WorkerLoopbackClient client = new WorkerLoopbackClient(
+                URI.create("http://127.0.0.1:8791"), "worker-secret", transport, Duration.ofSeconds(5));
+        BlockPhysicsSpec physics = new BlockPhysicsSpec(
+                BlockRenderLayer.SOLID, 0, false, BlockToolKind.ANY,
+                BlockHardnessTier.NORMAL, BlockBlastTier.NORMAL, BlockPistonPolicy.IMMOVABLE);
+        List<ModelItemHint> catalog = List.of(
+                new ModelItemHint("fugu_raid:t5_abyssal_lens", "Abyssal Lens", 0x112233),
+                new ModelItemHint("fugu_raid:t5_ember_heart", "Ember Heart", 0xFF8800));
+
+        // Legacy 8-arg constructor: catalog empty -> no itemCatalog key at all.
+        BlockGenDtos.GenerateRequest legacy = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L);
+        assertTrue(legacy.itemCatalog().isEmpty());
+        assertNull(legacy.effort());
+        client.generate(legacy).join();
+        String legacyBody = new String(transport.requests.get(0).body(), StandardCharsets.UTF_8);
+        assertFalse(legacyBody.contains("\"itemCatalog\""),
+                "empty itemCatalog must not send an itemCatalog key: " + legacyBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> legacyMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(legacyBody);
+        assertFalse(legacyMap.containsKey("itemCatalog"));
+        assertEquals(Set.of("requestId", "draftId", "playerKey", "draftRev", "prompt",
+                "resolution", "physics", "deadlineEpochMs"), legacyMap.keySet());
+
+        // 9-arg (effort only): still no itemCatalog; baseline for the catalog comparison.
+        BlockGenDtos.GenerateRequest withEffort = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, BlockGenEffort.HIGH);
+        assertTrue(withEffort.itemCatalog().isEmpty());
+        client.generate(withEffort).join();
+        String effortBody = new String(transport.requests.get(1).body(), StandardCharsets.UTF_8);
+        assertFalse(effortBody.contains("\"itemCatalog\""), effortBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> effortMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(effortBody);
+        assertFalse(effortMap.containsKey("itemCatalog"));
+        assertEquals("high", effortMap.get("effort"));
+
+        // Canonical 10-arg with effort + 2-item catalog: exact ids/names/colors, stable order.
+        BlockGenDtos.GenerateRequest withCatalog = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, BlockGenEffort.HIGH, catalog);
+        assertEquals(catalog, withCatalog.itemCatalog());
+        client.generate(withCatalog).join();
+        String catalogBody = new String(transport.requests.get(2).body(), StandardCharsets.UTF_8);
+        assertTrue(catalogBody.contains("\"itemCatalog\""), catalogBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> catalogMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(catalogBody);
+        assertEquals("high", catalogMap.get("effort"));
+        assertEquals(9_999_999L, catalogMap.get("deadlineEpochMs"));
+        assertTrue(catalogMap.get("itemCatalog") instanceof List<?>);
+        List<?> sentCatalog = (List<?>) catalogMap.get("itemCatalog");
+        assertEquals(2, sentCatalog.size());
+        for (int i = 0; i < catalog.size(); i++) {
+            assertTrue(sentCatalog.get(i) instanceof Map<?, ?>);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> entry = (Map<String, Object>) sentCatalog.get(i);
+            assertEquals(Set.of("id", "name", "colorRgb"), entry.keySet());
+            assertEquals(catalog.get(i).id(), entry.get("id"));
+            assertEquals(catalog.get(i).name(), entry.get("name"));
+            assertEquals((long) catalog.get(i).colorRgb(), entry.get("colorRgb"));
+        }
+        // Existing fields unchanged: stripping itemCatalog yields exactly the effort-only body.
+        Map<String, Object> catalogStripped = new LinkedHashMap<>(catalogMap);
+        catalogStripped.remove("itemCatalog");
+        assertEquals(effortMap, catalogStripped,
+                "existing fields must be unchanged when itemCatalog is added");
+        assertEquals("req-1", catalogStripped.get("requestId"));
+        assertEquals("draft-1", catalogStripped.get("draftId"));
+        assertEquals("playerkey-12345678", catalogStripped.get("playerKey"));
+        assertEquals(0L, catalogStripped.get("draftRev"));
+        assertEquals("a stone cube", catalogStripped.get("prompt"));
+        assertEquals("R16", catalogStripped.get("resolution"));
+
+        // Canonical with null effort + catalog: catalog sent, effort key still absent.
+        BlockGenDtos.GenerateRequest catalogNoEffort = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, null, catalog);
+        client.generate(catalogNoEffort).join();
+        String catalogNoEffortBody = new String(transport.requests.get(3).body(), StandardCharsets.UTF_8);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> catalogNoEffortMap =
+                (Map<String, Object>) BlockWireProtocol.parseStrictJson(catalogNoEffortBody);
+        assertTrue(catalogNoEffortMap.containsKey("itemCatalog"), catalogNoEffortBody);
+        assertFalse(catalogNoEffortMap.containsKey("effort"));
+        Map<String, Object> noEffortStripped = new LinkedHashMap<>(catalogNoEffortMap);
+        noEffortStripped.remove("itemCatalog");
+        assertEquals(legacyMap, noEffortStripped);
+
+        // Canonical with explicitly empty catalog: no itemCatalog key, body identical to effort-only.
+        BlockGenDtos.GenerateRequest emptyCatalog = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, BlockGenEffort.HIGH, List.of());
+        client.generate(emptyCatalog).join();
+        String emptyBody = new String(transport.requests.get(4).body(), StandardCharsets.UTF_8);
+        assertFalse(emptyBody.contains("\"itemCatalog\""), emptyBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> emptyMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(emptyBody);
+        assertEquals(effortMap, emptyMap);
     }
 
     // ------------------------------------------------------------------- gateway

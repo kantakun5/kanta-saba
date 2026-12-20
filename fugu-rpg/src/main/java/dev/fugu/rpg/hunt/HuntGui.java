@@ -103,6 +103,7 @@ public final class HuntGui {
                 "目安HP(" + partyPreview + "人): " + String.format(Locale.US, "%,d", previewHp) + "（人数補正 +45%/人）");
         status.add("遠いと瞬移。着地の円から出て回避");
         status.add("12職スキルで中断・防御・解毒が有効");
+        status.add(selected.weaknessLoreLine());
         status.add("討伐後: 確定BOSSスキル枠＋60fpsお宝コマバトル");
         inv.setItem(
                 STATUS_SLOT,
@@ -209,6 +210,7 @@ public final class HuntGui {
                                 soloHp,
                                 partyHp);
         lore.add(loreLine(hpLine, NamedTextColor.GRAY));
+        lore.add(loreLine(kind.weaknessLoreLine(), NamedTextColor.YELLOW));
         lore.add(Component.empty());
         lore.add(loreLine("【技ガイド】", NamedTextColor.WHITE));
         for (String line : kind.moveLoreLines()) {

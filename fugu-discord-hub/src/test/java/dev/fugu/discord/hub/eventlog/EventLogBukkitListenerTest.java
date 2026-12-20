@@ -142,12 +142,12 @@ class EventLogBukkitListenerTest {
                 new PlayerAdvancementDoneEvent(regular, stoneAdv, null));
 
         assertEquals(6, sender.sent.size());
-        assertEquals("fugubot1 さんがサーバーに初参加です", sender.sent.get(0).authorName());
-        assertEquals("fugubot2 さんがサーバーに参加しました", sender.sent.get(1).authorName());
-        assertEquals("fugubot2 さんがサーバーから退出しました", sender.sent.get(2).authorName());
+        assertEquals("fugubot1 さんが初参加しました", sender.sent.get(0).authorName());
+        assertEquals("fugubot2 さんが参加しました", sender.sent.get(1).authorName());
+        assertEquals("fugubot2 さんが退出しました", sender.sent.get(2).authorName());
         assertEquals("fugubot2 はマグマで泳ごうとした", sender.sent.get(3).authorName());
-        assertEquals("fugubot2 は進捗「石器時代」を達成した！", sender.sent.get(4).authorName());
-        assertEquals("fugubot2 は進捗「smelt iron」を達成した！", sender.sent.get(5).authorName());
+        assertEquals("fugubot2 さんが進捗「石器時代」を達成しました", sender.sent.get(4).authorName());
+        assertEquals("fugubot2 さんが進捗「smelt iron」を達成しました", sender.sent.get(5).authorName());
     }
 
     @Test

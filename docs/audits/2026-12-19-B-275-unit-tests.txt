@@ -1,0 +1,43 @@
+B-275 Wave B 単体テスト結果（最終コード: commit 0f48428a、branch feat/b275-boss-wave-b）
+=========================================================================
+実行コマンド:
+  $env:JAVA_HOME='C:\fugu-work\tools\jdk-25'
+  $env:GRADLE_USER_HOME='C:\gradle-home-fugu'
+  $env:FUGU_BUILD_ROOT='C:\Users\12100f\AppData\Local\Temp\fugu-build\b275-final-tests'
+  .\gradlew.bat :fugu-core-api:test :fugu-core-plugin:test :fugu-rpg:test :fugu-raid:test `
+    :fugu-combat:test :fugu-companion-client:test :fugu-companion-fabric:test --rerun-tasks --no-daemon
+結果: BUILD SUCCESSFUL in 2m 33s（58 tasks executed）
+ログ: %LOCALAPPDATA%\Temp\opencode\b275-final-tests.log
+
+モジュール別集計（JUnit XML から集計）:
+- fugu-core-api          : 241 tests / 35 suites / failures 0 / errors 0 / skipped 0
+- fugu-core-plugin       : 357 tests / 55 suites / failures 0 / errors 0 / skipped 1（既知環境依存 PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent）
+- fugu-rpg               : 375 tests / 62 suites / failures 0 / errors 0 / skipped 0
+- fugu-raid              : 617 tests / 64 suites / failures 0 / errors 0 / skipped 0
+- fugu-combat            : 310 tests / 51 suites / failures 0 / errors 0 / skipped 0
+- fugu-companion-client  : 904 tests / 136 suites / failures 0 / errors 0 / skipped 0
+- fugu-companion-fabric  : 480 tests / 74 suites / failures 0 / errors 0 / skipped 0
+合計: 3,284 tests / 477 suites / failures 0 / errors 0 / skipped 1
+
+新規追加テスト（主なもの）:
+- fugu-core-api: BossElementWeaknessCatalogTest(8), BossStanceTrackerTest(19), BossStanceSupportTest(7)
+- fugu-rpg: HuntStanceMathTest, HuntBossStanceBridgeTest, HuntDeepeningFieldsTest, HuntBossKitStanceTest, HuntIncomingDebugTest
+- fugu-raid: RaidBossStanceWaveBTest(27)
+- fugu-combat: BossWaveBCombatSyncTest(14), CombatCompanionBridgeMainThreadHopTest(6)
+- fugu-companion-client: BossWaveBCombatSyncTest(5), BossWaveBRaidSyncTest(5), RaidTierDisplayLinesTest(4), HuntLobbyCodecAndLayoutTest(+1)
+- fugu-companion-fabric: BossWaveBHudTest(9), BossWaveBRaidScreenTest(2)
+
+既存テスト期待値の変更（仕様上有意・最小限）:
+- fugu-rpg HuntLobbyCodecTest: FHL1 v1 ロビー lore 先頭への弱点行追加（計画 §2.6）に伴う行数 +1。ワイヤ形式・末尾契約は不変。
+- 既存テストのその他の期待値変更なし（fugu-combat 303→304→310 は新規テスト追加分、companion-client 899→904、companion-fabric 478→480、rpg 366→375、raid 611→617 は新規テスト追加分）。
+
+途中経過:
+- 初回統合（5988dfd0 時点、B1 並行編集の古いテストを拾った 1 回を除く）: 7 モジュール 3,276 tests / failures 0（f2687258 修正後）。
+- パトロール修正後（f2687258）: 3,276 tests / failures 0 / skipped 1。
+- 最終追加修正後（0f48428a）: 3,284 tests / failures 0 / errors 0 / skipped 1（本ファイル冒頭）。
+
+main 取り込み後（merge commit 71f7af41、main 17073a3f の B-281/B-276 等を含む）:
+- 実行: 上記 7 モジュール --rerun-tasks --no-daemon（FUGU_BUILD_ROOT=C:\Users\12100f\AppData\Local\Temp\fugu-build\b275-merged-tests）
+- 結果: BUILD SUCCESSFUL in 2m 24s
+- 内訳: core-api 241 / core-plugin 357(skip1) / rpg 375 / raid 617 / combat 310 / companion-client 904 / companion-fabric 514 = 合計 3,318 tests / failures 0 / errors 0 / skipped 1
+- main 統合: 76f5862d (feat/b275-boss-wave-b 8a250df2 系)

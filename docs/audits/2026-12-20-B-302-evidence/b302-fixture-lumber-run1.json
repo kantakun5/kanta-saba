@@ -1,0 +1,63 @@
+{
+  "scenario": "b302-fixture-lumber",
+  "startedAt": "2026-12-20T00:41:48.917Z",
+  "finishedAt": "2026-12-20T00:41:53.281Z",
+  "durationMs": 4364,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join fugubot1 (non-OP; this scenario never ops the bot)",
+      "pass": true,
+      "durationMs": 1622,
+      "detail": "undefined"
+    },
+    {
+      "name": "prepare forceload and stone pad, stand beside target floor block",
+      "pass": true,
+      "durationMs": 437,
+      "detail": "forceload+stone floor y=149+air y=151..152 ready; stand=(10028.5,150,10000.5)"
+    },
+    {
+      "name": "give lumber minion and place player_head at (10030,150,10000) as non-OP",
+      "pass": true,
+      "durationMs": 1970,
+      "detail": "player_head placed at (10030,150,10000) via entity:armor_stand; block=air; non-OP placement"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "pad replies: Marked 2 chunks in minecraft:overworld from [626, 624] to [627, 625] to be force loaded | Successfully filled 7 block(s) | No blocks were filled | Teleported fugubot1 to 10028.500000, 150.000000, 10000.500000",
+    "axminions give lumber: ",
+    "placed lumber minion at (10030,150,10000) kind=entity name=armor_stand blockAfter=air; placed by non-OP fugubot1 (this scenario sent no op command) on stone floor (10030,149,10000); no cleanup (fixture for b302-life-xp-live)"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[09:41:46] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "lease-fd943ce2b5a5",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b302-fixture-lumber",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}

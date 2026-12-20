@@ -44,6 +44,15 @@ raid:
     enabled: true
     spawn-in-test: false
     max-per-floor: 12
+  stance:
+    gain-normal: 2.0
+    gain-weak: 4.0
+    gain-just-dodge: 12.0
+    gain-counter: 12.0
+    gain-part-break: 25.0
+    break-duration-ms: 3000
+    break-damage-multiplier: 1.5
+    lock-duration-ms: 20000
 
 boss:
   telegraph:

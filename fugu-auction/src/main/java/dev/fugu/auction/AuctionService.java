@@ -1,6 +1,9 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.control.ControlContext;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -420,6 +423,9 @@ final class AuctionService {
         Component shown = AuctionTexts.itemComponent(taken);
         broadcast(AuctionTexts.announced(created.sellerName, shown, AuctionLogic.formatBidCoins(minor, scale)));
         broadcast(AuctionTexts.announceStart(AuctionLogic.formatLead(announceMs)));
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_AUCTION);
+        } catch (Throwable ignored) {}
     }
 
     void join(Player player) {
@@ -1637,7 +1643,7 @@ final class AuctionService {
                 && lot.currentHighMinor() > 0L) {
             Player leader = Bukkit.getPlayer(lot.standing.playerId);
             if (leader != null && leader.isOnline()) {
-                leader.sendActionBar(
+                ActionBarOutbox.show("FuguAuction", leader,
                         AuctionTexts.actionLead(AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale)));
             }
         }

@@ -1,0 +1,25 @@
+[B-243c static verify] PASS ok=True pinned=6 baselineAvailable=True baselineRemaining=47 failures=0 warnings=23 missingHardDepends=0 unknownHardDepends=0 commandCollisions=0 split=B-243c-3 targets=6
+WARN Softdepend not present (not a failure): plugin=SilkSpawners_v2 softdepend=ShopGUIPlus
+WARN Softdepend not present (not a failure): plugin=Hopplet softdepend=Bottlet
+WARN Softdepend not present (not a failure): plugin=Hopplet softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=LWC
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=WorldGuard
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=WorldEdit
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=BlockLocker
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=RedProtect
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=BentoBox
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=ASkyBlock
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=Residence
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=Towny
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=SuperiorSkyblock2
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=Lands
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=PlotSquared
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=OpenInv
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=SuperVanish
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=PremiumVanish
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=CMI
+WARN Softdepend not present (not a failure): plugin=Bookshelf softdepend=Essentials
+WARN Pinned plugins with no commands in descriptor (programmatic registration cannot be checked statically): VillagerInABukkit, MinecartTrains
+WARN Baseline paper-plugin.yml plugins expose no commands section; their Brigadier commands cannot be checked statically: FuguSoundboard, magnetic, Veinminer_Enchantment, Veinminer
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-3-logistics-vehicle\docs\audits\2026-12-20-b243c-3-evidence\static-verify.json

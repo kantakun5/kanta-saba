@@ -38,6 +38,25 @@ event-log-leave: true
 event-log-death: true
 event-log-achievement: true
 event-log-server-lifecycle: true
+# Optional per-kind event-log channels (B-285). Blank = event-log-channel-id.
+# A non-blank invalid/unreachable destination fails closed (never the chat channel, never another channel).
+event-log-channel-join-id: ""
+event-log-channel-death-id: ""
+event-log-channel-achievement-id: ""
+event-log-channel-lifecycle-id: ""
+# B-285: add a player to the vanilla whitelist only after a genuinely new Discord account link.
+# Default OFF. When enabled, only links that happen after enabling are added;
+# already-linked accounts are seeded as observed at startup (no startup sync/backfill, no whitelist writes).
+# Operators must first create whitelist-exclusions.yml in this plugin's data folder, e.g.:
+#   excluded-uuids: []
+#   exclusions-sequence: 0
+# Both keys are required (a missing sequence is treated as unknown -> nothing is auto-added).
+# Increase exclusions-sequence by 1 every time you edit the list, and never delete the
+# whitelist-exclusions.yml.watermark file the plugin maintains next to it.
+# A missing/unreadable/rolled-back exclusions file means unknown -> nothing is auto-added.
+# The plugin also maintains whitelist-auto-add-state.yml (+ .watermark) and
+# whitelist-link-history-baseline.yml (+ .established mark) in the same folder; do not delete or hand-restore them.
+whitelist-auto-add: false
 # I-002 public chat summary. Off when the key file is missing.
 summary-enabled: true
 summary-offline-hours: 1

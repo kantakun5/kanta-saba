@@ -1,0 +1,223 @@
+{
+  "scenario": "b287-adventure-guide",
+  "startedAt": "2026-12-19T12:25:28.990Z",
+  "finishedAt": "2026-12-19T12:31:25.621Z",
+  "durationMs": 356631,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "setup: registration log, mode detect, join bots, arena, funds",
+      "pass": true,
+      "durationMs": 2642,
+      "detail": "joined fugubot1/fugubot2; arena ready; freshMode=false"
+    },
+    {
+      "name": "initial /guide status + /guide GUI/help/ui smoke + B-239 snapshot",
+      "pass": true,
+      "durationMs": 37532,
+      "detail": "initial total=16 expected=16 next=ch3/cook snapshotMask=0"
+    },
+    {
+      "name": "ch1: menu ack + kasegi (reward accounting) + combat_mode + goal",
+      "pass": true,
+      "durationMs": 90150,
+      "detail": "ch1 complete (menu=yml kasegi=yml combat=yml)"
+    },
+    {
+      "name": "ch2: loginreward + daily + achievements GUI + goal",
+      "pass": true,
+      "durationMs": 44010,
+      "detail": "ch2 complete (login/daily/achievements GUI steps detected)"
+    },
+    {
+      "name": "idempotency: re-run menu ack + kasegi + toggle grants nothing new",
+      "pass": true,
+      "durationMs": 88051,
+      "detail": "re-runs are no-ops (no new guide rewards, balance/progress unchanged)"
+    },
+    {
+      "name": "attempt ch3/life (mining ACCEPTED)",
+      "pass": true,
+      "durationMs": 25186,
+      "detail": "life: action ran (mined 1 stone after /life (diamond pickaxe)) but guide step not detected (yml / reward-log since attempt mark) within 12s"
+    },
+    {
+      "name": "attempt ch3/fish (real catch)",
+      "pass": true,
+      "durationMs": 729,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch3/cook (cutting_board fugu_sashimi)",
+      "pass": true,
+      "durationMs": 10041,
+      "detail": "cook: timeout waiting for cutting_board placed"
+    },
+    {
+      "name": "attempt ch4/combat_skill",
+      "pass": true,
+      "durationMs": 732,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch4/hunt_hit + ch7/hunt_defeat (nikillum)",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "hunt_hit=REACHED hunt_defeat=REACHED"
+    },
+    {
+      "name": "attempt ch4/raid_enter (tier1)",
+      "pass": true,
+      "durationMs": 15050,
+      "detail": "raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s"
+    },
+    {
+      "name": "attempt ch5/shop (sell bones)",
+      "pass": true,
+      "durationMs": 17088,
+      "detail": "shop: timeout waiting for shop sell chat"
+    },
+    {
+      "name": "attempt ch5/auction (list diamond, then cancel)",
+      "pass": true,
+      "durationMs": 2229,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch5/market (kabu buy 100)",
+      "pass": true,
+      "durationMs": 725,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch6/gacha (common ticket open)",
+      "pass": true,
+      "durationMs": 738,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch6/lounge (cointoss duel 100)",
+      "pass": true,
+      "durationMs": 1761,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch6/jukebox (/jb ui)",
+      "pass": true,
+      "durationMs": 718,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch7/forge (classic GUI win)",
+      "pass": true,
+      "durationMs": 718,
+      "detail": "already reached before attempt (persisted guide.yml done-steps); action skipped"
+    },
+    {
+      "name": "attempt ch7/pet (allay contract + feed treat)",
+      "pass": true,
+      "durationMs": 14833,
+      "detail": "pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts"
+    },
+    {
+      "name": "final summary: progress, goals, vanilla-reward sanity, threshold",
+      "pass": true,
+      "durationMs": 2513,
+      "detail": "reached=16/21 optional=10/15 unreached=[ch3/cook,ch3/life,ch4/raid_enter,ch5/shop,ch7/pet]"
+    }
+  ],
+  "notes": [
+    "mode=auto freshMode=false guideYml exists=true entry=true stepsAtStart=16 regLog=B-287 guide advancements registered=29 total=29",
+    "funds: bot1 grant=職業収入 50000 コインを fugubot1 に通します bot2 grant=職業収入 20000 コインを fugubot2 に通します",
+    "onboarding snapshot received (independent of guide): {\"flags\":50,\"stepsMask\":0,\"rewardState\":0,\"pendingToast\":255}",
+    "onboarding.yml exists=true",
+    "initial /guide status lines=[[冒険ガイド] 進捗 16/21 | 第1章 はじめの一歩: 3/3（完了） ✓ | 第2章 暮らしと稼ぎ: 3/3（完了） ✓ | 第3章 生活職: 1/3（進行中） | 第4章 戦闘と冒険: 2/3（進行中） | 第5章 お金と取引: 2/3（進行中） | 第6章 遊びと社交: 3/3（完了） ✓ | 第7章 拡張・やり込み: 2/3（進行中） | [冒険ガイド] 次の一歩: 第3章 生活職「料理を1品作る」 | ヒント: /cook（例: ふぐ刺し。魚＋だし昆布・まな板） | コマンド: /cook]",
+    "/guide window inventoryStart=54 slots=90",
+    "/guide ui on non-MOD bot: guide_s2c frames 0->1 (chat fallback acceptable here; Companion screen is covered by adventure-guide-ui)",
+    "bot2 initial /guide status total=1 next= (independent progress; note only)",
+    "ch1/menu reached via yml",
+    "claim after kasegi: 郵便を 17 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "kasegi reward accounting: balance 741930.84->741930.84 deltaMinor=0 expectedMinorFromLog=0 guideMinorFromLog=0 kasegiRewardLine=absent",
+    "ticket-ish items (name/lore contains ガチャ) in inventory after claim: 17 (primary ticket evidence is the reward log line + CLAIMED claim above)",
+    "ch1/combat_mode reached via yml",
+    "after ch1 status total=16 next= ymlSteps=16 ymlGoals=[ch1/goal,ch2/goal,ch6/goal] raw=[冒険ガイド] 進捗 16/21 | 第1章 はじめの一歩: 3/3（完了） ✓ | 第2章 暮らしと稼ぎ: 3/3（完了） ✓ | 第3章 生活職: 1/3（進行中） | 第4章 戦闘と冒険: 2/3（進行中） | 第5章 お金と取引: 2/3（進行中） | 第6章 遊びと社交: 3/3（完了） ✓ | 第7章 拡張・やり込み: 2/3（進行中） | [冒険ガイド] 次の一歩: 第3章 生活職「料理を1品作る」 | ヒント: /coo...",
+    "/loginreward window inventoryStart=27 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "ch2/login reached via yml",
+    "/daily window inventoryStart=54 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "ch2/daily reached via yml",
+    "/achievements window inventoryStart=54 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "/achievements GUI slots contain 冒険ガイド: false (note only)",
+    "ch2/achievements reached via yml",
+    "after ch2 status total=16 next= raw=アイテム 1 個を escrow しました — /deathkeep で選択・買い戻し | fugubot1 was slain by イカれ Zombie ❤ 30/30 using [イカれ剣] | 死亡地点: Overworld -4.5 66.0 -6.5 — マップで案内 | fugubot2 was slain by イカれ Zombie ❤ 30/30 using [イカれ剣] | [冒険ガイド] 進捗 16/21 | 第...",
+    "idempotency: balance 741930.84->741930.84 deltaMinor=0 bot1AchievementRewardMinorInWindow=0 bot1GuideRewardMinorInWindow=0 guideRewardLinesAnyReplay=0 ymlSteps 16->16 statusTotal 16->16",
+    "attempt ch3/life: UNREACHED (life: action ran (mined 1 stone after /life (diamond pickaxe)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "attempt ch3/fish: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch3/cook: UNREACHED (cook: timeout waiting for cutting_board placed)",
+    "attempt ch4/combat_skill: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch4/hunt_hit: REACHED (already reached (persisted); hunt skipped)",
+    "attempt ch7/hunt_defeat: REACHED (already reached (persisted); hunt skipped)",
+    "attempt ch4/raid_enter: UNREACHED (raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "attempt ch5/shop: UNREACHED (shop: timeout waiting for shop sell chat)",
+    "attempt ch5/auction: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch5/market: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch6/gacha: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch6/lounge: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch6/jukebox: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch7/forge: REACHED (already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "attempt ch7/pet: UNREACHED (pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts)",
+    "final ch1/menu: REACHED (mandatory step verified inline)",
+    "final ch1/kasegi: REACHED (mandatory step verified inline)",
+    "final ch1/combat_mode: REACHED (mandatory step verified inline)",
+    "final ch2/login: REACHED (mandatory step verified inline)",
+    "final ch2/daily: REACHED (mandatory step verified inline)",
+    "final ch2/achievements: REACHED (mandatory step verified inline)",
+    "final ch3/cook: UNREACHED (UNREACHED: cook: timeout waiting for cutting_board placed)",
+    "final ch3/fish: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch3/life: UNREACHED (UNREACHED: life: action ran (mined 1 stone after /life (diamond pickaxe)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "final ch4/combat_skill: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch4/hunt_hit: REACHED (REACHED: already reached (persisted); hunt skipped)",
+    "final ch4/raid_enter: UNREACHED (UNREACHED: raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "final ch5/shop: UNREACHED (UNREACHED: shop: timeout waiting for shop sell chat)",
+    "final ch5/auction: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch5/market: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch6/gacha: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch6/lounge: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch6/jukebox: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch7/hunt_defeat: REACHED (REACHED: already reached (persisted); hunt skipped)",
+    "final ch7/forge: REACHED (REACHED: already reached before attempt (persisted guide.yml done-steps); action skipped)",
+    "final ch7/pet: UNREACHED (UNREACHED: pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts)",
+    "final status total=16 next= ymlSteps=16 ymlGoals=[ch1/goal,ch2/goal,ch6/goal] reached=16/21 optionalReached=10/15 unreached=[ch3/cook,ch3/life,ch4/raid_enter,ch5/shop,ch7/pet] vanillaRewardLines=0 guideRewardSample=(none in this run log) guideYml=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguPlayerUx\\guide.yml onboardingSnapshots=2 guideS2cFrames=1",
+    "final /guide status raw=[冒険ガイド] 進捗 16/21 | 第1章 はじめの一歩: 3/3（完了） ✓ | 第2章 暮らしと稼ぎ: 3/3（完了） ✓ | 第3章 生活職: 1/3（進行中） | 第4章 戦闘と冒険: 2/3（進行中） | 第5章 お金と取引: 2/3（進行中） | 第6章 遊びと社交: 3/3（完了） ✓ | 第7章 拡張・やり込み: 2/3（進行中） | [冒険ガイド] 次の一歩: 第3章 生活職「料理を1品作る」 | ヒント: /cook（例: ふぐ刺し。魚＋だし昆布・まな板） | コマンド: /cook",
+    "B-287 attempts summary: ch3/cook=UNREACHED ch3/fish=REACHED ch3/life=UNREACHED ch4/combat_skill=REACHED ch4/hunt_hit=REACHED ch4/raid_enter=UNREACHED ch5/shop=UNREACHED ch5/auction=REACHED ch5/market=REACHED ch6/gacha=REACHED ch6/lounge=REACHED ch6/jukebox=REACHED ch7/hunt_defeat=REACHED ch7/forge=REACHED ch7/pet=UNREACHED"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:25:27] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-009f96f05197",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b287-adventure-guide",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

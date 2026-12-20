@@ -2,6 +2,7 @@ package dev.fugu.gacha;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -105,6 +106,13 @@ public final class GachaSessionStore {
     private final Logger logger;
     private final Function<Session, ItemStack> prizeRebuilder;
     private final ConcurrentHashMap<UUID, Session> byPlayer = new ConcurrentHashMap<>();
+    /**
+     * B-279 A-5 (EC72) / Fix-5: players whose ledger session row exists but cannot be rebuilt
+     * ({@code fromRow} returned null). Their rows must never be silently overwritten by a new
+     * draw, and they are never auto-deleted: the original row and rights are preserved (the
+     * admin command also refuses deletion; recovery is an offline, separately approved procedure).
+     */
+    private final Set<UUID> corruptSessionPlayers = ConcurrentHashMap.newKeySet();
     private volatile GachaLedgerDb ledger;
 
     public GachaSessionStore(File dataFolder, Logger logger) {
@@ -123,13 +131,70 @@ public final class GachaSessionStore {
     public void bindLedger(GachaLedgerDb ledgerDb) {
         this.ledger = ledgerDb;
         if (ledgerDb != null && ledgerDb.isOpen() && !ledgerDb.isFailClosed()) {
-            byPlayer.clear();
-            for (GachaLedgerDb.SessionRow row : ledgerDb.listSessions()) {
-                Session session = fromRow(row);
-                if (session != null) {
-                    byPlayer.put(session.playerId(), session);
+            reloadFromLedger();
+        }
+    }
+
+    /**
+     * B-279 A-5 / Fix-5: re-reads all ledger session rows, rebuilding both the live session map
+     * and the corrupt-session set from scratch. Returns the corrupt count. No row is ever
+     * deleted or overwritten here — corrupt originals are preserved as-is.
+     */
+    public int refreshCorruptSessions() {
+        if (ledger == null || !ledger.isOpen() || ledger.isFailClosed()) {
+            return corruptSessionPlayers.size();
+        }
+        reloadFromLedger();
+        return corruptSessionPlayers.size();
+    }
+
+    private void reloadFromLedger() {
+        byPlayer.clear();
+        corruptSessionPlayers.clear();
+        for (GachaLedgerDb.SessionRow row : ledger.listSessions()) {
+            Session session = fromRow(row);
+            if (session != null) {
+                byPlayer.put(session.playerId(), session);
+            } else {
+                UUID playerId = parsePlayerUuid(row.playerUuid());
+                if (playerId != null) {
+                    corruptSessionPlayers.add(playerId);
                 }
             }
+        }
+        if (!corruptSessionPlayers.isEmpty()) {
+            logger.warning(
+                    "gacha ledger corrupt session(s) detected (fail-closed, original row preserved; no auto-delete): players="
+                            + corruptSessionPlayers);
+        }
+    }
+
+    private static UUID parsePlayerUuid(String raw) {
+        try {
+            return UUID.fromString(raw);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** B-279 A-5: true when the player's ledger session row could not be rebuilt. */
+    public boolean isCorruptSession(UUID playerId) {
+        return playerId != null && corruptSessionPlayers.contains(playerId);
+    }
+
+    /** B-279 A-5: snapshot of players with unrebuildable ledger session rows. */
+    public Set<UUID> corruptSessionPlayers() {
+        return Set.copyOf(corruptSessionPlayers);
+    }
+
+    /**
+     * B-279 A-5 / Fix-5: forgets the corrupt marker in memory only (call only after {@link
+     * #refreshCorruptSessions()} re-read the row as healthy, or after an approved offline
+     * recovery). The ledger original is never deleted by this store.
+     */
+    public void clearCorruptSession(UUID playerId) {
+        if (playerId != null) {
+            corruptSessionPlayers.remove(playerId);
         }
     }
 
@@ -145,6 +210,14 @@ public final class GachaSessionStore {
 
     public void put(Session session) {
         Objects.requireNonNull(session, "session");
+        // B-279 Fix-5 (A-5): internal guard — never overwrite a corrupt original (ledger row,
+        // YAML section, or memory entry) on the normal save path. Healthy sessions are unaffected.
+        if (isCorruptSession(session.playerId())) {
+            logger.warning(
+                    "gacha corrupt session put refused (original preserved) player="
+                            + session.playerId());
+            return;
+        }
         if (ledger != null) {
             requireLedger();
             String existingPayment = null;
@@ -166,6 +239,9 @@ public final class GachaSessionStore {
             ledger.upsertSession(
                     toRow(session, existingPayment, existingConsumption, existingLastReroll));
             byPlayer.put(session.playerId(), session);
+            // B-279 Fix-1 (A-03) / Fix-5: never auto-clear the corrupt marker on the normal save
+            // path, and never auto-delete the original row. The marker is released only by
+            // refreshCorruptSessions() re-reading the ledger as healthy.
             return;
         }
         byPlayer.put(session.playerId(), session);
@@ -199,6 +275,8 @@ public final class GachaSessionStore {
             }
         }
         long now = System.currentTimeMillis();
+        // B-279 D-4 (EC393/EC395): record the live pool version and the canonical enchant key.
+        String canonicalEnchantKey = GachaPrizePool.normalizeEnchantKey(session.enchantKey());
         return new GachaLedgerDb.SessionRow(
                 session.playerId().toString(), session.sessionId(), session.version(),
                 session.origin(), session.legacyLocked(), 0L, paymentAttemptId,
@@ -206,8 +284,9 @@ public final class GachaSessionStore {
                 consumptionAttemptId, session.pityForced(), session.revealed(),
                 session.rerollUsed(), session.freeSpin(), session.freeSpin() ? "GRANTED" : null,
                 null, 0L, bytes, session.ticketRarity(), session.level(), session.upside(),
-                session.materialName(), session.enchantLabel(), session.enchantKey(),
-                session.createdAtMs(), now);
+                session.materialName(), session.enchantLabel(),
+                canonicalEnchantKey != null ? canonicalEnchantKey : session.enchantKey(),
+                session.createdAtMs(), now, GachaPrizePool.POOL_VERSION);
     }
 
     public Session fromRow(GachaLedgerDb.SessionRow row) {
@@ -232,8 +311,18 @@ public final class GachaSessionStore {
                         prize, row.createdAtMs(), row.revealed(), row.rerollUsed(), row.freeSpin(),
                         row.sessionId(), row.origin(), row.version(), row.legacyLocked());
         if (prize == null) {
+            // B-279 D-4 (EC393): column-only rebuild is allowed only when the row was recorded
+            // with the current pool version. A mismatch (incl. legacy version 0) is treated as
+            // unrebuildable: null here feeds the A-5 corrupt-session freeze.
+            if (row.prizePoolVersion() != GachaPrizePool.POOL_VERSION) {
+                logger.warning(
+                        "ledger session pool version mismatch (cannot rebuild) player=" + playerId
+                                + " rowVersion=" + row.prizePoolVersion()
+                                + " current=" + GachaPrizePool.POOL_VERSION);
+                return null;
+            }
             ItemStack rebuilt = prizeRebuilder.apply(draft);
-            if (rebuilt == null || rebuilt.getType().isAir()) {
+            if (rebuilt == null || GachaFishingOdds.isAir(rebuilt.getType())) {
                 logger.warning("ledger session could not rebuild prize for " + playerId);
                 return null;
             }
@@ -250,7 +339,21 @@ public final class GachaSessionStore {
         return byPlayer.get(playerId);
     }
 
+    /**
+     * Removes the session definitively (memory + ledger row / YAML section) for healthy,
+     * completed sessions only. B-279 Fix-1 (A-03) / Fix-5: this does <em>not</em> release the
+     * corrupt-session marker and must never be used to delete a corrupt original — corrupt rows
+     * are preserved (no auto-delete). Marker release stays an explicit step via {@link
+     * #refreshCorruptSessions()} re-reading the ledger as healthy.
+     */
     public Session take(UUID playerId) {
+        // B-279 Fix-5 (A-5): internal guard — a corrupt original is never deleted here (memory,
+        // ledger row, and YAML section all stay intact) and {@code null} is returned instead.
+        if (isCorruptSession(playerId)) {
+            logger.warning(
+                    "gacha corrupt session take refused (original preserved) player=" + playerId);
+            return null;
+        }
         Session removed = byPlayer.remove(playerId);
         if (ledger != null) {
             requireLedger();
@@ -441,16 +544,16 @@ public final class GachaSessionStore {
     }
 
     static ItemStack defaultRebuildPrize(Session session) {
-        Material material;
-        try {
-            material = Material.valueOf(session.materialName());
-        } catch (IllegalArgumentException ex) {
+        if (session == null) {
             return null;
         }
-        Enchantment enchant = resolveEnchant(session.enchantKey());
-        if (enchant == null) {
-            enchant = resolveEnchant(session.enchantLabel());
+        Material material = resolveMaterialName(session.materialName());
+        if (material == null) {
+            return null;
         }
+        Enchantment enchant =
+                resolveEnchantByKeyOrLabel(
+                        session.enchantKey(), session.enchantLabel(), GachaSessionStore::resolveEnchant);
         if (enchant == null) {
             return null;
         }
@@ -459,24 +562,53 @@ public final class GachaSessionStore {
                 .stack();
     }
 
-    private static Enchantment resolveEnchant(String raw) {
-        if (raw == null || raw.isBlank()) {
+    /**
+     * B-279 Fix-1 (A-09): shared exact material-name resolution for the rebuild and reroll paths.
+     * Null, blank, unknown, and air names resolve to null; matching is trim-then-uppercase. Enum
+     * based only (no Registry dependency), so a bad legacy row degrades to "unrebuildable"
+     * instead of throwing out of {@code reloadFromLedger}.
+     */
+    static Material resolveMaterialName(String rawMaterialName) {
+        if (rawMaterialName == null) {
             return null;
         }
-        String trimmed = raw.trim();
-        NamespacedKey key = NamespacedKey.fromString(trimmed.contains(":") ? trimmed : "minecraft:" + trimmed);
-        if (key != null) {
-            Enchantment byKey = Registry.ENCHANTMENT.get(key);
-            if (byKey != null) {
-                return byKey;
-            }
+        try {
+            Material material = Material.valueOf(rawMaterialName.trim().toUpperCase(Locale.ROOT));
+            return GachaFishingOdds.isAir(material) ? null : material;
+        } catch (IllegalArgumentException ex) {
+            return null;
         }
-        for (Enchantment enchantment : Registry.ENCHANTMENT) {
-            if (enchantment.getKey().getKey().equalsIgnoreCase(trimmed)
-                    || enchantment.getKey().asString().equalsIgnoreCase(trimmed)) {
-                return enchantment;
-            }
+    }
+
+    /**
+     * B-279 Fix-1 (A-04): resolves the canonical enchant key first; the label is consulted only
+     * when the stored key is blank (legacy rows). A non-blank key that does not resolve yields
+     * null — it is never reinterpreted under another (e.g. {@code minecraft:}) namespace, per
+     * design §3.3 D-4 ("完全一致のみ・解決不能は失敗"). Generic over the resolver result so the
+     * decision rule stays unit-testable without a live enchantment registry.
+     */
+    static <T> T resolveEnchantByKeyOrLabel(
+            String enchantKey, String enchantLabel, Function<String, T> resolver) {
+        T byKey = resolver.apply(enchantKey);
+        if (byKey != null) {
+            return byKey;
         }
-        return null;
+        if (enchantKey != null && !enchantKey.isBlank()) {
+            return null;
+        }
+        return resolver.apply(enchantLabel);
+    }
+
+    /**
+     * B-279 D-4 (EC395): exact canonical-key lookup only. Bare legacy keys resolve solely as
+     * {@code minecraft:<key>}; the old tail-match fallback across namespaces is removed.
+     */
+    private static Enchantment resolveEnchant(String raw) {
+        String canonical = GachaPrizePool.normalizeEnchantKey(raw);
+        if (canonical == null) {
+            return null;
+        }
+        NamespacedKey key = NamespacedKey.fromString(canonical);
+        return key == null ? null : Registry.ENCHANTMENT.get(key);
     }
 }

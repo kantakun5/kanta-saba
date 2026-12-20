@@ -1,0 +1,154 @@
+{
+    "scenario":  "minion-overhaul-native-stop",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-20T02:23:35.2159718Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "minion-overhaul-native-stop",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797733410320,
+                   "finishedAtMs":  1797733428650,
+                   "elapsedMs":  18330,
+                   "metrics":  {
+                                   "screenshotCount":  3,
+                                   "minionStand":  "",
+                                   "slot15Before":  "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+                                   "slot15AfterClick":  "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+                                   "slot15AfterReloadClick":  "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_native_minion_gui",
+                                     "status":  "PASS",
+                                     "detail":  "Placed miner head (stand entity  near BlockPos{x=10001, y=150, z=10000}), native GUI opened via entity interact, slot 15 gold_ingot upgrade item captured: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+                                     "durationMs":  9895
+                                 },
+                                 {
+                                     "name":  "02_native_after_click",
+                                     "status":  "PASS",
+                                     "detail":  "Slot 15 clicked 3x, GUI closed/reopened; display identical to before: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+                                     "durationMs":  2399
+                                 },
+                                 {
+                                     "name":  "03_native_after_reload_click",
+                                     "status":  "PASS",
+                                     "detail":  "After /axminions reload + 3 more slot-15 clicks the display is still identical to the initial Lv1 capture: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=\u003eliteral{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=\u003eItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+                                     "durationMs":  5648
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "All 3 native GUI screenshots verified (\u003e=10KB); slot 15 display unchanged before/after clicks and after reload+clicks",
+                                     "durationMs":  388
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-native-minion-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112300-slot-3-p59812-minion-overhaul-native-stop\\01-native-minion-gui.png",
+                                           "bytes":  194512
+                                       },
+                                       {
+                                           "name":  "02-native-after-click.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112300-slot-3-p59812-minion-overhaul-native-stop\\02-native-after-click.png",
+                                           "bytes":  197097
+                                       },
+                                       {
+                                           "name":  "03-native-after-reload-click.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112300-slot-3-p59812-minion-overhaul-native-stop\\03-native-after-reload-click.png",
+                                           "bytes":  196675
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  3,
+    "screenshots":  [
+                        {
+                            "name":  "01-native-minion-gui.png",
+                            "bytes":  194512,
+                            "relativePath":  "01-native-minion-gui.png"
+                        },
+                        {
+                            "name":  "02-native-after-click.png",
+                            "bytes":  197097,
+                            "relativePath":  "02-native-after-click.png"
+                        },
+                        {
+                            "name":  "03-native-after-reload-click.png",
+                            "bytes":  196675,
+                            "relativePath":  "03-native-after-reload-click.png"
+                        }
+                    ],
+    "logOffset":  47917,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b279AuctionGachaEvidence":  {
+                                     "screenshots":  "",
+                                     "ok":  false,
+                                     "reportStepHits":  "",
+                                     "note":  "",
+                                     "attempted":  false,
+                                     "missingCuts":  ""
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "error":  null,
+                    "propertiesSha256After":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-20T02:23:54.6698966Z"
+}

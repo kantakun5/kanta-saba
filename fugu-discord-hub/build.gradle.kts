@@ -81,3 +81,26 @@ tasks.processResources {
 tasks.test {
     useJUnitPlatform()
 }
+
+// B-285 B-P2-2: dedicated task running ONLY JdaEventLogSenderTest with the DiscordSRV jar
+// (full of shaded JDA types) appended LAST on its classpath. The shared `test` task keeps its
+// original classpath: the jar's bundled old SnakeYAML/log4j shadow newer copies from Paper and
+// break unrelated tests, so they must never be mixed. In the standard `test` run the JDA test
+// skips via Assumptions; run this task explicitly to actually execute the allowedMentions check:
+//   .\gradlew.bat :fugu-discord-hub:discordSrvJdaTest --no-daemon
+tasks.register<Test>("discordSrvJdaTest") {
+    description =
+        "Runs JdaEventLogSenderTest against the shaded JDA types in DiscordSRV-Build-1.30.5.jar (B-285)."
+    group = "verification"
+    val testSourceSet = project.sourceSets["test"]
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath =
+        testSourceSet.runtimeClasspath +
+            files(File(artifactsDir, "DiscordSRV-Build-1.30.5.jar"))
+    filter {
+        includeTestsMatching("dev.fugu.discord.hub.eventlog.JdaEventLogSenderTest")
+        isFailOnNoMatchingTests = true
+    }
+    useJUnitPlatform()
+    dependsOn("testClasses")
+}
