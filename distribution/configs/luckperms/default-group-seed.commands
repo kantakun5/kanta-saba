@@ -1,4 +1,4 @@
-# Fugu LuckPerms default group seed (B-243c-5)
+# Fugu LuckPerms default group seed (B-243c-5 (22) + B-243c-2 ImageFrame (15) = 37 commands)
 # Console/RCON idempotent commands (no leading slash).
 lp group default permission set axminions.place.miner true
 lp group default permission set axminions.place.farmer true
@@ -22,3 +22,18 @@ lp group default permission set gsit.crawltoggle true
 lp group default permission set gsit.crawlsneak false
 lp group default permission set gsit.update false
 lp group default permission set vault.update false
+lp group default permission set imageframe.create true
+lp group default permission set imageframe.create.animated true
+lp group default permission set imageframe.select true
+lp group default permission set imageframe.overlay true
+lp group default permission set imageframe.clone true
+lp group default permission set imageframe.playback true
+lp group default permission set imageframe.marker true
+lp group default permission set imageframe.refresh true
+lp group default permission set imageframe.rename true
+lp group default permission set imageframe.delete true
+lp group default permission set imageframe.get true
+lp group default permission set imageframe.setaccess true
+lp group default permission set imageframe.info true
+lp group default permission set imageframe.list true
+lp group default permission set imageframe.preference true

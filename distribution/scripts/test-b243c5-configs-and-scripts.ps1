@@ -36,6 +36,11 @@ $script:CopyMarker = -join @([char]0x30B3, [char]0x30D4, [char]0x30FC)
 $results = New-Object System.Collections.ArrayList
 $script:ExitCode = 1
 $script:ResolvedWorkRoot = ""
+$script:TempBase = ""
+if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+  $script:TempBase = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b243c5-tests'
+}
+$script:WorkRootCreated = $false
 
 function Write-Utf8File([string]$Path, [string]$Text) {
   $parent = Split-Path -Parent $Path
@@ -98,6 +103,14 @@ function ConvertTo-TestKey([string]$PathText) {
 function Test-TestEqualOrUnder([string]$ChildKey, [string]$BaseKey) {
   if ([string]::IsNullOrEmpty($ChildKey) -or [string]::IsNullOrEmpty($BaseKey)) { return $false }
   if ($ChildKey -eq $BaseKey) { return $true }
+  $prefix = $BaseKey
+  if (-not $prefix.EndsWith('/')) { $prefix = $prefix + '/' }
+  return $ChildKey.StartsWith($prefix)
+}
+
+function Test-TestStrictlyUnder([string]$ChildKey, [string]$BaseKey) {
+  if ([string]::IsNullOrEmpty($ChildKey) -or [string]::IsNullOrEmpty($BaseKey)) { return $false }
+  if ($ChildKey -eq $BaseKey) { return $false }
   $prefix = $BaseKey
   if (-not $prefix.EndsWith('/')) { $prefix = $prefix + '/' }
   return $ChildKey.StartsWith($prefix)
@@ -248,24 +261,26 @@ $script:MockRconBlock = {
 try {
   if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw "LOCALAPPDATA is not set" }
   $tempBase = Join-Path $env:LOCALAPPDATA 'Temp\opencode\b243c5-tests'
+  $script:TempBase = $tempBase
   if ([string]::IsNullOrWhiteSpace($WorkRoot)) {
-    $script:ResolvedWorkRoot = Join-Path $tempBase ('run-' + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $candidateWorkRoot = Join-Path $tempBase ('run-' + [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
   } else {
     if (Get-Command ConvertTo-FuguFullPath -ErrorAction SilentlyContinue) {
-      $script:ResolvedWorkRoot = ConvertTo-FuguFullPath $WorkRoot
+      $candidateWorkRoot = ConvertTo-FuguFullPath $WorkRoot
     } else {
-      $script:ResolvedWorkRoot = [System.IO.Path]::GetFullPath($WorkRoot)
+      $candidateWorkRoot = [System.IO.Path]::GetFullPath($WorkRoot)
     }
   }
-  if ($script:ResolvedWorkRoot.Length -gt 3) {
-    $script:ResolvedWorkRoot = $script:ResolvedWorkRoot.TrimEnd('\', '/')
+  if ($candidateWorkRoot.Length -gt 3) {
+    $candidateWorkRoot = $candidateWorkRoot.TrimEnd('\', '/')
   }
-  $workKey = ConvertTo-TestKey $script:ResolvedWorkRoot
-  $baseKey = ConvertTo-TestKey $tempBase
-  if (-not (Test-TestEqualOrUnder -ChildKey $workKey -BaseKey $baseKey)) {
-    throw "REFUSAL: WorkRoot must be under $tempBase : $($script:ResolvedWorkRoot)"
+  if (-not (Test-TestStrictlyUnder -ChildKey (ConvertTo-TestKey $candidateWorkRoot) -BaseKey (ConvertTo-TestKey $tempBase))) {
+    throw "REFUSAL: WorkRoot must be strictly under $tempBase : $candidateWorkRoot"
   }
-  [void](New-Item -ItemType Directory -Force -Path $script:ResolvedWorkRoot)
+  if (Test-Path -LiteralPath $candidateWorkRoot) { throw "REFUSAL: WorkRoot already exists (must be a fresh path): $candidateWorkRoot" }
+  [void](New-Item -ItemType Directory -Force -Path $candidateWorkRoot)
+  $script:ResolvedWorkRoot = $candidateWorkRoot
+  $script:WorkRootCreated = $true
   $work = $script:ResolvedWorkRoot
 
   # ---- (a) parser syntax + pure ASCII for the four scripts ----
@@ -450,14 +465,21 @@ try {
   $text = Read-SeedStrict (Join-Path $script:RepoRoot 'distribution\configs\luckperms\default-group-seed.commands') $problems
   if ($null -ne $text) {
     $seedLines = @(@($text -split "`r`n|`n|`r") | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_.Length -gt 0 -and -not $_.StartsWith("#") })
-    if ($seedLines.Count -ne 22) { [void]$problems.Add("command lines=$($seedLines.Count) expected 22") }
+    if ($seedLines.Count -ne 37) { [void]$problems.Add("command lines=$($seedLines.Count) expected 37") }
     foreach ($need in @(
       'lp group default permission set axminions.place.seller false',
       'lp group default permission set gsit.playersit true',
       'lp group default permission set gsit.update false',
-      'lp group default permission set vault.update false'
+      'lp group default permission set vault.update false',
+      'lp group default permission set imageframe.create true',
+      'lp group default permission set imageframe.create.animated true',
+      'lp group default permission set imageframe.preference true'
     )) {
       if ($seedLines -cnotcontains $need) { [void]$problems.Add("missing line: $need") }
+    }
+    $seedCommandText = ($seedLines -join "`n")
+    foreach ($forbidden in @('admin', 'purge', 'giveinvisibleframe', 'reload', '.others')) {
+      if ($seedCommandText.Contains($forbidden)) { [void]$problems.Add("forbidden token present in commands: $forbidden") }
     }
   }
   Add-Result 'seed(4/5): luckperms/default-group-seed.commands' ($problems.Count -eq 0) (($problems.ToArray() -join "; "))
@@ -728,8 +750,12 @@ try {
   Add-Result 'FATAL' $false $_.Exception.Message
   $script:ExitCode = 1
 } finally {
-  if (-not $KeepWorkRoot -and -not [string]::IsNullOrWhiteSpace($script:ResolvedWorkRoot) -and (Test-Path -LiteralPath $script:ResolvedWorkRoot)) {
-    Remove-Item -LiteralPath $script:ResolvedWorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+  if (-not $KeepWorkRoot -and $script:WorkRootCreated -and -not [string]::IsNullOrWhiteSpace($script:ResolvedWorkRoot) -and (Test-Path -LiteralPath $script:ResolvedWorkRoot)) {
+    if (Test-TestStrictlyUnder -ChildKey (ConvertTo-TestKey $script:ResolvedWorkRoot) -BaseKey (ConvertTo-TestKey $script:TempBase)) {
+      Remove-Item -LiteralPath $script:ResolvedWorkRoot -Recurse -Force -ErrorAction SilentlyContinue
+    } else {
+      Write-Host "REFUSAL: ResolvedWorkRoot is not strictly under TempBase; leaving in place: $script:ResolvedWorkRoot"
+    }
   }
 }
 exit $script:ExitCode

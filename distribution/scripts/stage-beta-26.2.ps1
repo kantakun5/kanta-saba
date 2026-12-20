@@ -8,10 +8,16 @@
 param(
   [string]$Target = "",
   [switch]$SkipBuild,
-  [switch]$IncludeB243c4
+  [switch]$IncludeB243c4,
+  [switch]$SkipB243c2,
+  [switch]$SkipB243c4
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($IncludeB243c4 -and $SkipB243c4) { throw "REFUSAL: cannot combine -IncludeB243c4 and -SkipB243c4" }
+$enableB243c2 = (-not $SkipB243c2)
+$enableB243c4 = (-not $SkipB243c4)
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (-not (Test-Path -LiteralPath $EnvScript -PathType Leaf)) { throw "Missing $EnvScript" }
@@ -522,6 +528,56 @@ function Get-BetaB243cSplit1Artifacts {
   return $result.ToArray()
 }
 
+function Get-BetaB243cSplit2Artifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+  $selected = @($manifest.artifacts | Where-Object { [string]$_.split -eq 'B-243c-2' })
+  if ($selected.Count -ne 6) { throw "B-243c-2 artifact count expected 6, got $($selected.Count)" }
+  $result = New-Object System.Collections.Generic.List[object]
+  foreach ($art in $selected) {
+    $id = [string]$art.id
+    $pluginName = [string]$art.pluginName
+    $filename = [string]$art.filename
+    $localPath = [string]$art.localPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) { throw "B-243c-2 artifact $id has empty localPath" }
+    $pinPath = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pinPath -PathType Leaf)) { throw "B-243c-2 artifact missing $id : $pinPath" }
+    $expectedSize = [long]$art.size
+    $actualSize = [long](Get-Item -LiteralPath $pinPath).Length
+    if ($actualSize -ne $expectedSize) { throw "B-243c-2 size mismatch $id got=$actualSize expected=$expectedSize" }
+    $expectedSha256 = ([string]$art.sha256).ToLowerInvariant()
+    $actualSha256 = (Get-FileHash -LiteralPath $pinPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) { throw "B-243c-2 sha256 mismatch $id got=$actualSha256 expected=$expectedSha256" }
+    $expectedSha512 = ([string]$art.sha512).ToLowerInvariant()
+    $sha512 = [System.Security.Cryptography.SHA512]::Create()
+    $stream = $null
+    $hashBytes = $null
+    try {
+      $stream = [System.IO.File]::OpenRead($pinPath)
+      $hashBytes = $sha512.ComputeHash($stream)
+    } finally {
+      if ($null -ne $stream) { $stream.Dispose() }
+      $sha512.Dispose()
+    }
+    $actualSha512 = (-join @($hashBytes | ForEach-Object { $_.ToString('x2') }))
+    if ($actualSha512 -ne $expectedSha512) { throw "B-243c-2 sha512 mismatch $id got=$actualSha512 expected=$expectedSha512" }
+    $result.Add([pscustomobject][ordered]@{
+      Id = $id
+      PluginName = $pluginName
+      Filename = $filename
+      PinPath = $pinPath
+      LocalPath = $localPath
+      Size = $expectedSize
+      Sha256 = $expectedSha256
+      Sha512 = $expectedSha512
+    })
+  }
+  Write-Host "B-243c-2 verified 6 pinned artifacts"
+  return @($result.ToArray())
+}
+
 function Get-BetaB243cSplit3Artifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
@@ -931,10 +987,14 @@ try {
   Assert-BetaB243c5Pins
   $b243c1Artifacts = @(Get-BetaB243cSplit1Artifacts)
   $b243c3Artifacts = @(Get-BetaB243cSplit3Artifacts)
+  $b243c2Artifacts = @()
+  if ($enableB243c2) {
+    $b243c2Artifacts = @(Get-BetaB243cSplit2Artifacts)
+  }
   $b243c4Artifacts = @()
   $b243c4SupportArtifacts = @()
   $b243c4StagedExtraJars = New-Object System.Collections.Generic.List[string]
-  if ($IncludeB243c4) {
+  if ($enableB243c4) {
     $b243c4Artifacts = @(Get-BetaB243cSplit4Artifacts)
     $b243c4SupportArtifacts = @(Get-BetaB243cSplit4SupportArtifacts)
   }
@@ -1009,12 +1069,15 @@ try {
   foreach ($art in @($b243c1Artifacts)) {
     $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
   }
+  foreach ($art in @($b243c2Artifacts)) {
+    $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
   # B-243c-3 external jars (size/SHA-256/SHA-512 verified above).
   foreach ($art in @($b243c3Artifacts)) {
     $null = Copy-BetaFile -Src (Join-Path $Root ([string]$art.localPath)) -DestRel ('plugins/' + [string]$art.filename)
   }
   foreach ($art in $b243c4Artifacts) { $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename) }
-  if ($IncludeB243c4) {
+  if ($enableB243c4) {
     foreach ($supportArt in $b243c4SupportArtifacts) {
       $supportId = [string]$supportArt.Id
       if ($supportId -eq 'interactivechat-packetevents') {
@@ -1133,6 +1196,42 @@ try {
     }
   }
 
+  # B-243c-2 config seeds. Veinminer_Enchantment shares Veinminer/enchantmentSettings.json; TreeRecovery has no config file.
+  if ($enableB243c2) {
+    foreach ($pluginName in @('ImageFrame', 'InteractionVisualizer', 'Veinminer', 'magnetic')) {
+      $seedDir = Join-Path $Root ('distribution\configs\b243c\' + $pluginName)
+      if (-not (Test-Path -LiteralPath $seedDir -PathType Container)) {
+        throw "Missing B-243c-2 seed dir: $seedDir"
+      }
+      $seedFiles = @(Get-ChildItem -LiteralPath $seedDir -Recurse -File -Force)
+      if ($seedFiles.Count -lt 1) {
+        throw "Missing B-243c-2 seed files: $seedDir"
+      }
+      $b243c2CopiedCount = 0
+      foreach ($seedFile in $seedFiles) {
+        if ($pluginName -eq 'ImageFrame' -and $seedFile.Name -ieq 'luckperms-default-permissions.txt') { continue }
+        $seedRel = Get-BetaRelativePath -BaseDir $seedDir -FullPath $seedFile.FullName
+        Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $pluginName + '/' + $seedRel)
+        $b243c2CopiedCount++
+      }
+      if ($b243c2CopiedCount -lt 1) {
+        throw "Missing B-243c-2 copied seed files: $seedDir"
+      }
+    }
+    $imageFrameStaged = Join-Path $script:StageDir 'plugins\ImageFrame\config.yml'
+    if (-not (Test-Path -LiteralPath $imageFrameStaged -PathType Leaf)) {
+      throw "B-243c-2 ImageFrame staged config missing: $imageFrameStaged"
+    }
+    $imageFrameText = [System.IO.File]::ReadAllText($imageFrameStaged, [System.Text.Encoding]::UTF8)
+    if ($imageFrameText -notmatch '(?m)^\s*Host:\s*"?127\.0\.0\.1"?\s*$') {
+      throw "B-243c-2 ImageFrame staged config must have Host loopback 127.0.0.1"
+    }
+    $uploadServiceMatch = [regex]::Match($imageFrameText, '(?ms)^UploadService:\s*\r?\n(.*?)(?=^\S|\z)')
+    if (-not $uploadServiceMatch.Success -or $uploadServiceMatch.Groups[1].Value -notmatch '(?m)^\s*Enabled:\s*false\s*$') {
+      throw "B-243c-2 ImageFrame staged config must have UploadService Enabled false"
+    }
+  }
+
   $axMinionsSeedDir = Join-Path $Root 'distribution\configs\axminions\minions'
   if (-not (Test-Path -LiteralPath $axMinionsSeedDir -PathType Container)) {
     throw "Missing AxMinions seed dir: $axMinionsSeedDir"
@@ -1177,7 +1276,7 @@ try {
       Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $art.PluginName + '/' + $seedRel)
     }
   }
-  if ($IncludeB243c4) {
+  if ($enableB243c4) {
     foreach ($art in $b243c4Artifacts) {
       $b243c4PluginName = [string]$art.PluginName
       if ($b243c4PluginName -eq 'Plan') {
@@ -1317,13 +1416,22 @@ simulation-distance=8
     '',
     'To restage, empty this folder first; staging refuses non-empty targets.'
   )
-  if ($IncludeB243c4) {
+  if ($enableB243c4) {
     $readmeLines = @($readmeLines | Select-Object -First ($readmeLines.Count - 1))
     $readmeLines += @(
       '',
       'B-243c-4 admin/chat 5 plugins staged;',
       'Maintenance starts disabled;',
       'Plan local web dashboard binds only to 127.0.0.1:8804 with loopback IP whitelist.',
+      '',
+      'To restage, empty this folder first; staging refuses non-empty targets.'
+    )
+  }
+  if ($enableB243c2) {
+    $readmeLines = @($readmeLines | Select-Object -First ($readmeLines.Count - 1))
+    $readmeLines += @(
+      '',
+      'B-243c-2 visual/mining 6 plugins staged (ImageFrame UploadService disabled, Veinminer/magnetic enchantment-gated).',
       '',
       'To restage, empty this folder first; staging refuses non-empty targets.'
     )
@@ -1436,11 +1544,12 @@ exit /b %ERRORLEVEL%
   foreach ($art in @($b243c3Artifacts)) { $required.Add('plugins/' + [string]$art.filename) }
   $required.Add('plugins/bettermodel-3.4.1-paper.jar')
   foreach ($art in @($b243c1Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in @($b243c2Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($art in $b243c4Artifacts) { $required.Add('plugins/' + [string]$art.Filename) }
   foreach ($extraJar in $b243c4StagedExtraJars) { $required.Add('plugins/' + [string]$extraJar) }
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
+  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count + $b243c2Artifacts.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 

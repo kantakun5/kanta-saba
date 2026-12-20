@@ -1,0 +1,738 @@
+{
+    "timestamp":  "2026-12-20T04:36:49.2548135Z",
+    "betaTarget":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "backupRoot":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c6-beta-prebackup-20261220-133647",
+    "fileCount":  146,
+    "files":  [
+                  {
+                      "path":  "ai-worker/FuguEconomyProposalWorker.jar",
+                      "size":  88112,
+                      "sha256":  "43826ebc07cf852417147eabcaaf087de9e34e72f642f34b29edf7b0814d80b8"
+                  },
+                  {
+                      "path":  "ai-worker/proposal-secret.txt.example",
+                      "size":  39,
+                      "sha256":  "be08f9f14ea8f882bf521abc7b8c1a1d9f921c10f2e51a1d46996180c2e6dcc4"
+                  },
+                  {
+                      "path":  "ai-worker/start-worker.bat",
+                      "size":  836,
+                      "sha256":  "00f4ead5bce5b7ccab08f22c51074078309bc8a87eb0cd2d9b22d43e23f6ed98"
+                  },
+                  {
+                      "path":  "ai-worker/typesafe-api-key.txt.example",
+                      "size":  29,
+                      "sha256":  "4fa82ad9c3ac5e9d15c3cb50c12e72b693fede1b69b891a85597436a5e097c00"
+                  },
+                  {
+                      "path":  "client-mods/FuguCompanion.jar",
+                      "size":  17676894,
+                      "sha256":  "297e75fe8bee299d9e45e75e86d533783c5da8913da047bb8ec5d07fa00adca6"
+                  },
+                  {
+                      "path":  "controller/desired-state.json",
+                      "size":  102,
+                      "sha256":  "033852b95fa2aa7d054a3417e65ddb00896677c19bf111ed287d2cf50ccf711c"
+                  },
+                  {
+                      "path":  "eula.txt",
+                      "size":  11,
+                      "sha256":  "e4db182aa77b5e31657f4b83f8973c79a8c65217a4383200f9f59f7c94752fad"
+                  },
+                  {
+                      "path":  "fugu-beta-stage.json",
+                      "size":  41416,
+                      "sha256":  "d744f8fa2e476a1f756df1f0040378c696472977403ce1eced4fd8bc10851b31"
+                  },
+                  {
+                      "path":  "map-gateway/cookie-signing.secret.example",
+                      "size":  11,
+                      "sha256":  "af03407a341c7465dc532ab4fce8e183597ce3739493358765b8094e2c612f14"
+                  },
+                  {
+                      "path":  "map-gateway/discord-oauth.secret.example",
+                      "size":  11,
+                      "sha256":  "af03407a341c7465dc532ab4fce8e183597ce3739493358765b8094e2c612f14"
+                  },
+                  {
+                      "path":  "map-gateway/FuguMapGateway.jar",
+                      "size":  20318006,
+                      "sha256":  "6211a04ea5f843e5e0f6654e316658bdfff469a792bfdfdb3ba6b2ed64841644"
+                  },
+                  {
+                      "path":  "map-gateway/map-gateway.secret.example",
+                      "size":  11,
+                      "sha256":  "af03407a341c7465dc532ab4fce8e183597ce3739493358765b8094e2c612f14"
+                  },
+                  {
+                      "path":  "map-gateway/start-map-gateway.bat",
+                      "size":  1915,
+                      "sha256":  "a153eba01c84579394a8acddca04e4a6136b48fec4fa2a83f83678301621e473"
+                  },
+                  {
+                      "path":  "media-gateway/discord-webhook.url.example",
+                      "size":  44,
+                      "sha256":  "666f550fefcf46bfe686e73d00b2a203e4db372d6d387be0f59e088dfc56a566"
+                  },
+                  {
+                      "path":  "media-gateway/FuguMediaGateway.jar",
+                      "size":  661114,
+                      "sha256":  "a33eb777acdeca55a5e3ed0e1e8818a67690f9aebd6df2b99418a9d0d5300424"
+                  },
+                  {
+                      "path":  "media-gateway/media-gateway.secret.example",
+                      "size":  11,
+                      "sha256":  "af03407a341c7465dc532ab4fce8e183597ce3739493358765b8094e2c612f14"
+                  },
+                  {
+                      "path":  "media-gateway/packs/FuguLounge3D.zip",
+                      "size":  2547833,
+                      "sha256":  "5ad667c4f938e807f3d3a1fe5d82218001b423d2e0b637baf6d7ce93eefe8ed3"
+                  },
+                  {
+                      "path":  "media-gateway/packs/FuguPotions3D.zip",
+                      "size":  23594,
+                      "sha256":  "0905c5d75307f071b1b6469ebf82422096a84d264b8c9ab8743013c9b2a8fb7e"
+                  },
+                  {
+                      "path":  "media-gateway/packs/FuguUnifiedPack.manifest.json",
+                      "size":  565,
+                      "sha256":  "8a45e424049961ecd37581faf9b144c3e16d0ea492fbb3ba48f0ab6651c1adf2"
+                  },
+                  {
+                      "path":  "media-gateway/packs/FuguUnifiedPack.zip",
+                      "size":  15549167,
+                      "sha256":  "8d0834ee3b835f74c396047dc6e7e181545e677fb039b20f0b261c507b23b04c"
+                  },
+                  {
+                      "path":  "media-gateway/start-gateway.bat",
+                      "size":  987,
+                      "sha256":  "9d2b3c672ae344168e77d0eee07ed7e1f04634c0a5b14e21714e2a6a96563c61"
+                  },
+                  {
+                      "path":  "paper.jar",
+                      "size":  61756982,
+                      "sha256":  "3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906"
+                  },
+                  {
+                      "path":  "plugins/AxInventoryRestore/config.yml",
+                      "size":  3322,
+                      "sha256":  "63807340133635996033c99fffe49edb0d6f15db4998aa33ddf501384a1bbbe3"
+                  },
+                  {
+                      "path":  "plugins/AxInventoryRestore-3.19.0.jar",
+                      "size":  4198849,
+                      "sha256":  "6c30285d1e0c4d012e0b77e054e9005714c5d72cfa8f14b99431b217538441c6"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/config.yml",
+                      "size":  4545,
+                      "sha256":  "0f7a9d8ce5e6388c910d6be9719f7c1efa514b6c5415695093e5e1c73e9d405a"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/collector.yml",
+                      "size":  3278,
+                      "sha256":  "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/crafter.yml",
+                      "size":  3123,
+                      "sha256":  "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/farmer.yml",
+                      "size":  3753,
+                      "sha256":  "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/fisher.yml",
+                      "size":  3192,
+                      "sha256":  "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/lumber.yml",
+                      "size":  3314,
+                      "sha256":  "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/miner.yml",
+                      "size":  4396,
+                      "sha256":  "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/seller.yml.disabled-mvp",
+                      "size":  3651,
+                      "sha256":  "2f0efb6812eec5bea9aef777d6558473eb46b3ca8247b8014e06b505131390ed"
+                  },
+                  {
+                      "path":  "plugins/AxMinions/minions/slayer.yml",
+                      "size":  3438,
+                      "sha256":  "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+                  },
+                  {
+                      "path":  "plugins/AxMinions-1.0.21-all.jar",
+                      "size":  4500574,
+                      "sha256":  "8020150e5bddadc87307218438483cbe39d78426e3ffc2fc976c8d06ad58895c"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/chogath.bbmodel",
+                      "size":  365581,
+                      "sha256":  "2b26069d268b72c0faf534a85ef5dbe2c6aa97b382fcfc9b7c232b4f5ed6cae0"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/chogath.png",
+                      "size":  43543,
+                      "sha256":  "aa857a6123899d9b2d92166fdbddaa818fe9b2170cedf975d84507d5c0cbc2d0"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/glacies_mech.bbmodel",
+                      "size":  946265,
+                      "sha256":  "f28fbd4f0a7659f061d60439ee45696d3de8299591c84fe758852bce7809ae1e"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/glacies_mech.png",
+                      "size":  15655,
+                      "sha256":  "f73245e9a0c3c78e9c7f42e7e144d21656102c549812745550545a3badd475ae"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/ignis_rex.bbmodel",
+                      "size":  1458895,
+                      "sha256":  "c0f61755729d5dede16747aa95592260c9c4c2a1aca2056bbddbe0e34c639014"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/ignis_rex.png",
+                      "size":  10512,
+                      "sha256":  "10b486fb267908af8e83d1ebdd9266d4fcb89dd687dfc4b7c83a6bab7262e318"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/nikillum.bbmodel",
+                      "size":  104856,
+                      "sha256":  "98fd760257a0a9021ec1f6721317b8e86ed6202c2d437def813c7ed2a22b2d11"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_arch_lich.bbmodel",
+                      "size":  718623,
+                      "sha256":  "dda011ab545e7b665606a3f223870e60ed99b481e001ed47ec5adfb0f44bdddc"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_arch_lich.png",
+                      "size":  8004,
+                      "sha256":  "a50192dbc6d32608c3bcb6d85b350d5b1f679839016adedaf75a41106dc24807"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_forge_titan.bbmodel",
+                      "size":  696860,
+                      "sha256":  "5ce51ea3428c89e9d4fc631497d83affe499feab76fc9f913d7f229313c734f5"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_forge_titan.png",
+                      "size":  14807,
+                      "sha256":  "11effbf59fea2a0cba9587c18e711f0b1ecb35c987265c6fcc46a1a8540d78be"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_iron_warden.bbmodel",
+                      "size":  659912,
+                      "sha256":  "b30757757be75de51b05c3968a3444cd4521892608be789f7c0747158e0b0b34"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_iron_warden.png",
+                      "size":  11667,
+                      "sha256":  "4d574a9d40d46c44e165d92b7d34f46df6c2e39dbda9195bf506571ccd46b5d3"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_void_sovereign.bbmodel",
+                      "size":  1097460,
+                      "sha256":  "42e7b0fe3c3acaaffb0047d9dd54e6e1a5b261107fa379de7e626187d71d37c4"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/raid_void_sovereign.png",
+                      "size":  10587,
+                      "sha256":  "52c001f376c9d7b5ff5ca7cd672362e6cee417330048dd9be0b9e4adbf3e481e"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/texture.png",
+                      "size":  43543,
+                      "sha256":  "aa857a6123899d9b2d92166fdbddaa818fe9b2170cedf975d84507d5c0cbc2d0"
+                  },
+                  {
+                      "path":  "plugins/BetterModel/models/unmasked.png",
+                      "size":  7665,
+                      "sha256":  "c5644c04bd23904a4ae9d5bb041d20785a18ce1636d5d7ba6c5562a9c505ead8"
+                  },
+                  {
+                      "path":  "plugins/bettermodel-3.4.1-paper.jar",
+                      "size":  2291369,
+                      "sha256":  "2525715918635f0a1c9d10c29d49f97791cfcf28e910135d1239902b78319f82"
+                  },
+                  {
+                      "path":  "plugins/Bookshelf/config.yml",
+                      "size":  1654,
+                      "sha256":  "875669cb07c917ad475d6f334c726f31f59d3cca5c82f76b521732cefa858600"
+                  },
+                  {
+                      "path":  "plugins/Bookshelf-2026.1.4.0.jar",
+                      "size":  2945573,
+                      "sha256":  "d8cfa4c64fc33a0897a478800fdc8fb01b199d5d5daa63cf3187d6829a3a4a9a"
+                  },
+                  {
+                      "path":  "plugins/Chunky/config.yml",
+                      "size":  124,
+                      "sha256":  "7155cc6714d8aa4ee43a0f6144040aa1ee92be0e58e322eaf414845105191a85"
+                  },
+                  {
+                      "path":  "plugins/ChunkyBorder/config.yml",
+                      "size":  727,
+                      "sha256":  "b85b9ae09fd6d3e7e618130cc82d9a64109d59cb5f613ab9a940ff23c4a5757d"
+                  },
+                  {
+                      "path":  "plugins/ChunkyBorder-Paper-1.2.87.jar",
+                      "size":  124138,
+                      "sha256":  "d742ec04a26df0bb86396659b4a60f25c701ef6fedbee9eede1a7024dd9d4dba"
+                  },
+                  {
+                      "path":  "plugins/Chunky-Paper-1.5.120.jar",
+                      "size":  405400,
+                      "sha256":  "9a389d6f33b6eb26c69dee6054e45877acca5a49aa26850c67ebdf43113d1b4a"
+                  },
+                  {
+                      "path":  "plugins/CMILib1.5.9.6.jar",
+                      "size":  1034917,
+                      "sha256":  "e7fc2613353eb4691ddc9fbcd63018ba6cddcf4d2a2219ede02ee20c1d74b8c5"
+                  },
+                  {
+                      "path":  "plugins/CoreProtect/config.yml",
+                      "size":  6151,
+                      "sha256":  "0f396149fc1ab938ef329d7b28ddee29c9b6faa170e2d168d5e4e656e669c462"
+                  },
+                  {
+                      "path":  "plugins/CoreProtect-CE-25.0.jar",
+                      "size":  14177875,
+                      "sha256":  "830ae2ed497dd9859444bc7ac675b1c23f064bfdb5edeae19a5d319279c06fed"
+                  },
+                  {
+                      "path":  "plugins/DiscordSRV-Build-1.30.5.jar",
+                      "size":  10653915,
+                      "sha256":  "ef2fa1f2eb146c7c77412b7190a7dd33f1fc91282683fe45407739554c8aefef"
+                  },
+                  {
+                      "path":  "plugins/FreedomChat/config.yml",
+                      "size":  1439,
+                      "sha256":  "65e07aa63dc1a566895272447219610d44d3815a1378b04721ec4f95c8b110ae"
+                  },
+                  {
+                      "path":  "plugins/FreedomChat-Paper-1.7.9.jar",
+                      "size":  9742,
+                      "sha256":  "878df27b1e8f701a3161373fee602fe5b11e3fd213bda4aa6c8cf8a3778c6d27"
+                  },
+                  {
+                      "path":  "plugins/FuguAuction.jar",
+                      "size":  249556,
+                      "sha256":  "9ab622fdd230c08f873547046dc54b490363afd9db5998f66be2ccaa0a4ca230"
+                  },
+                  {
+                      "path":  "plugins/FuguAuction/config.yml",
+                      "size":  1006,
+                      "sha256":  "376220272f6a24f586b6fa9fbba0e397424ce7143e3af499923ad04370557805"
+                  },
+                  {
+                      "path":  "plugins/FuguBags.jar",
+                      "size":  81479,
+                      "sha256":  "7075607ba79ad387a9ce90e53fe889b2cd404f22deadc96a6dd5e0caafaf2513"
+                  },
+                  {
+                      "path":  "plugins/FuguCombat.jar",
+                      "size":  883604,
+                      "sha256":  "8341f90a7372607fd4a94a422ae9752f0c816c9e34bde86cf1ae29017ee0b1d7"
+                  },
+                  {
+                      "path":  "plugins/FuguCommandHub.jar",
+                      "size":  176236,
+                      "sha256":  "6529292f09a515a277f9321373cc0d2bb6c81f59d4fb9f5831c36d82446a2773"
+                  },
+                  {
+                      "path":  "plugins/FuguCooking.jar",
+                      "size":  839813,
+                      "sha256":  "d148bd69edb24d66e6b141b2902a00f7ca0e6fb640a9962ba3cae027096e0d74"
+                  },
+                  {
+                      "path":  "plugins/FuguCore.jar",
+                      "size":  18495254,
+                      "sha256":  "f76d54097622dce4b470f2814fb6f8dccac0e6fc5118f62e409bb3596084bd51"
+                  },
+                  {
+                      "path":  "plugins/FuguCore/config.yml",
+                      "size":  6635,
+                      "sha256":  "7ad284bf3192bd8db7f05b81ae2b8c413c76c3861535358c930baaf9266938c9"
+                  },
+                  {
+                      "path":  "plugins/FuguCrafting.jar",
+                      "size":  254290,
+                      "sha256":  "ca84c11bef7530c04ae986e4569254b0c95abe35b7122f1927fffc1204df8151"
+                  },
+                  {
+                      "path":  "plugins/FuguDiscordHub.jar",
+                      "size":  14754465,
+                      "sha256":  "14dcc44c1a83d2fa753e3fc308e0384200a381e1f023915be6511488d7ee6870"
+                  },
+                  {
+                      "path":  "plugins/FuguEnchantBridge.jar",
+                      "size":  537518,
+                      "sha256":  "7d5e886f7ae0c5633cc9e98e8117cfc06b8df6d3ba382124edb8fbb4b5722c8e"
+                  },
+                  {
+                      "path":  "plugins/FuguFishing.jar",
+                      "size":  342526,
+                      "sha256":  "7b523ea6761dc4b717bef2d9d8ffacee547284ff582b9a1725f9ccd656d511a7"
+                  },
+                  {
+                      "path":  "plugins/FuguGacha.jar",
+                      "size":  1186479,
+                      "sha256":  "480017ce0bad40237e8ca06fd33afc73b4db8f66db12daa89426f155f3fadeca"
+                  },
+                  {
+                      "path":  "plugins/FuguHoldings.jar",
+                      "size":  27590,
+                      "sha256":  "75ea7bceb1e52891e3f5e8deb74dee5fcc3d6ec1089b12d6a762c938f309f0ee"
+                  },
+                  {
+                      "path":  "plugins/FuguJobsBridge.jar",
+                      "size":  148154,
+                      "sha256":  "d9e28354757d2d63e556376168a867afa6d598e865cd2dccfdfdea9365b221f5"
+                  },
+                  {
+                      "path":  "plugins/FuguJukebox.jar",
+                      "size":  1075560,
+                      "sha256":  "5dec7b9cd08f46df3ff9dcae4d2088aa9afe91b19be58a32d2cb66b899f22dfe"
+                  },
+                  {
+                      "path":  "plugins/FuguLife.jar",
+                      "size":  701566,
+                      "sha256":  "046ea74d393aacbdb16d74e3d2e8ef5ef2a2c43a514e12f4b568940c341ba2e1"
+                  },
+                  {
+                      "path":  "plugins/FuguLife/config.yml",
+                      "size":  1202,
+                      "sha256":  "9e082d1ec112131d7b00ebcc6dcadb7fcb734770723d25d0560857fe2fe331b8"
+                  },
+                  {
+                      "path":  "plugins/FuguLounge.jar",
+                      "size":  1273890,
+                      "sha256":  "8ca1d7c9a78a82aee962c99663d923cdea703678b3dfc99e92e70ebb3af126e6"
+                  },
+                  {
+                      "path":  "plugins/FuguMap.jar",
+                      "size":  341806,
+                      "sha256":  "03c43ca44d87b7319c429e72a2262574de3551777b4a7ddd3fc21e335b0ca853"
+                  },
+                  {
+                      "path":  "plugins/FuguMap/config.yml",
+                      "size":  1601,
+                      "sha256":  "3bd666e890ba5269312d3a691058cc8bdec3a1e235a70b1a0de48cad66ccb4b5"
+                  },
+                  {
+                      "path":  "plugins/FuguMarket.jar",
+                      "size":  501836,
+                      "sha256":  "fddfba612f3b0306483b083d2e414bf33193c5518729ddb8e23d81ee1dce8f97"
+                  },
+                  {
+                      "path":  "plugins/FuguMediaBridge.jar",
+                      "size":  113234,
+                      "sha256":  "0f8914c51fcb8ab01c108c908292c68ddb2157e551e1fb233e8e4186c104539a"
+                  },
+                  {
+                      "path":  "plugins/FuguMinionBridge.jar",
+                      "size":  95676,
+                      "sha256":  "73b45acccf6ad89f550d05099e698d4f4036c40edcec3c18aba740a2a251a54e"
+                  },
+                  {
+                      "path":  "plugins/FuguMobBridge.jar",
+                      "size":  236461,
+                      "sha256":  "6295e2880d770e2fc84e700793a83f97b9155ccaa9a5c05d224191580dbf029f"
+                  },
+                  {
+                      "path":  "plugins/FuguPlayerUx.jar",
+                      "size":  716286,
+                      "sha256":  "3d5db416a90c4533c8c4bbec8051dd2b0664d7b2e08512760ab0ac9d0be9d3f9"
+                  },
+                  {
+                      "path":  "plugins/FuguPotions.jar",
+                      "size":  354950,
+                      "sha256":  "f115f8188cfb9fd80d40fb60e9b64fd2ee5982e0091069e7d0b12ee3e187aa23"
+                  },
+                  {
+                      "path":  "plugins/FuguProposalBridge.jar",
+                      "size":  78451,
+                      "sha256":  "d48625c5e5116d72766263187a9fa580a3d91492617ad28554afbc0d5a876228"
+                  },
+                  {
+                      "path":  "plugins/FuguQoL.jar",
+                      "size":  922267,
+                      "sha256":  "383e61a0bdf1edcc2b51f0a37d972c8f5b8b75968b06762f95a30cca9e3994ad"
+                  },
+                  {
+                      "path":  "plugins/FuguQoL/config.yml",
+                      "size":  2051,
+                      "sha256":  "537ad7df85895200045a561e3b662311bae376ac68bcc5e3eff042b4dda9df0e"
+                  },
+                  {
+                      "path":  "plugins/FuguRaid.jar",
+                      "size":  1124675,
+                      "sha256":  "76eafac9ef15dd172d9456009365023992a41139879f33b693e4b3fa13aa72f7"
+                  },
+                  {
+                      "path":  "plugins/FuguRpg.jar",
+                      "size":  599656,
+                      "sha256":  "22b5f998f9634dedf98ceaca3ce780ae543ed5d1c921680b814a6966ae9aef9b"
+                  },
+                  {
+                      "path":  "plugins/FuguSignShop.jar",
+                      "size":  394662,
+                      "sha256":  "2c8a2d54eb8c6eb72c6ae233a3b4d169fbc7d9c44ae6365971e5b357f1f6d017"
+                  },
+                  {
+                      "path":  "plugins/FuguSoundboard.jar",
+                      "size":  77977,
+                      "sha256":  "11abe45691f613076fee89e8111a8f83b16f3a4803c64cd87e2d949be465d2b9"
+                  },
+                  {
+                      "path":  "plugins/FuguTrade.jar",
+                      "size":  127215,
+                      "sha256":  "9910554fbac8b77ee150281ff2eefa2145cbd01339fd99b2712d257ca54c00b5"
+                  },
+                  {
+                      "path":  "plugins/FuguTv.jar",
+                      "size":  607063,
+                      "sha256":  "328688e2cd928a8e121e30638838c12d071d954285e6f32a0df1e988ebdadae4"
+                  },
+                  {
+                      "path":  "plugins/FuguTv/config.yml",
+                      "size":  1631,
+                      "sha256":  "e29de97ee29f62fd405fbcd599dafebddebd13efceb2e41a58384031a5e5a1a3"
+                  },
+                  {
+                      "path":  "plugins/FuguVillagerBridge.jar",
+                      "size":  526685,
+                      "sha256":  "87f88527a4463fd747378ba8ff9131e10988887ceee02e3ed7440c00e5933074"
+                  },
+                  {
+                      "path":  "plugins/FuguVillagerBridge/traders.yml",
+                      "size":  28774,
+                      "sha256":  "0a9772eb83996df37829b2b529d0675dc8ed9ac2d79c43eb946d2905aa4a2327"
+                  },
+                  {
+                      "path":  "plugins/GSit/config.yml",
+                      "size":  4028,
+                      "sha256":  "ef838f74547a947fe832619a61a3fd03f882d1b0ff06162c2eb32c22d42f225b"
+                  },
+                  {
+                      "path":  "plugins/GSit-3.9.0.jar",
+                      "size":  861357,
+                      "sha256":  "6e27c8624c822fcb438757f6f7081161b650d823d4f227979287a9c1d2b16799"
+                  },
+                  {
+                      "path":  "plugins/Hopplet/config.json",
+                      "size":  660,
+                      "sha256":  "6381f80160985d498d4b07049a149b20e4f3b81c25c8d85a0e8bb51fc86e5866"
+                  },
+                  {
+                      "path":  "plugins/Hopplet-0.1.22.jar",
+                      "size":  230857,
+                      "sha256":  "4878343788d49b80acc6245195ea4251e896f84733804994a70a84e6a71ea16a"
+                  },
+                  {
+                      "path":  "plugins/Jobs5.2.6.6.jar",
+                      "size":  1122068,
+                      "sha256":  "b05914c6efb491be9d5346fb0d7fda178286841cabe1c87d4a0338fe235ad595"
+                  },
+                  {
+                      "path":  "plugins/LevelledMobs/rules.yml",
+                      "size":  16979,
+                      "sha256":  "d27644220f651181151d0094d83f54d216a9ad7c63e315b8c2606a0ef77c2288"
+                  },
+                  {
+                      "path":  "plugins/LevelledMobs/rules-fugu-day.yml",
+                      "size":  3090,
+                      "sha256":  "7566bafa54b74ba96e62942e0768db9a63c535dde1836aca50077c0fa93db178"
+                  },
+                  {
+                      "path":  "plugins/LevelledMobs-4.5.3.2-b159.jar",
+                      "size":  2409763,
+                      "sha256":  "80b26f86bae76b8e32828f576e630e2d24d1d0c7210194e296fe408011e3fb4f"
+                  },
+                  {
+                      "path":  "plugins/LuckPerms/fugu-default-group-seed.commands",
+                      "size":  1296,
+                      "sha256":  "a9253081c80a2e5548644744e92ddd46acd656777a78ef56b659c81917d1b2c4"
+                  },
+                  {
+                      "path":  "plugins/LuckPerms-Bukkit-5.5.95.jar",
+                      "size":  1509558,
+                      "sha256":  "f559bad1effa0eaa00f44191d13512dcce962f271186043ed7ee1c10f39f36cf"
+                  },
+                  {
+                      "path":  "plugins/MinecartTrains/config.yml",
+                      "size":  419,
+                      "sha256":  "b7ebe60302506c93a3f4b8761ffcf69eaa0f4d679610e1a0068bcc6ac3cc4569"
+                  },
+                  {
+                      "path":  "plugins/MinecartTrains/physics.yml",
+                      "size":  525,
+                      "sha256":  "dad200e45ddbc36e23600c68d30050700104e55aff33e48e35f4d3b6842aafda"
+                  },
+                  {
+                      "path":  "plugins/MinecartTrains-1.4.3.jar",
+                      "size":  26793,
+                      "sha256":  "f7ca32bc33bcbef6b0a59502b73f4f1a4e222c5830aa056268294f02d2628f04"
+                  },
+                  {
+                      "path":  "plugins/packetevents-spigot-2.15.1.jar",
+                      "size":  5982960,
+                      "sha256":  "7574f06ce5bbe2fc6c342c220465eeba4bae95b1aa9765d7ae2c636f370ddd53"
+                  },
+                  {
+                      "path":  "plugins/PlaceholderAPI-2.12.3.jar",
+                      "size":  1160690,
+                      "sha256":  "fde03259f5af6938f3c33eeb4d814000a1adabf1d2304ce14970be81f609a437"
+                  },
+                  {
+                      "path":  "plugins/PuddingAPI-2611162255.jar",
+                      "size":  71977,
+                      "sha256":  "8c6504f09e6d7b384a4a2651ed33a1b28c7b41a4e42aff89f0e459524697e304"
+                  },
+                  {
+                      "path":  "plugins/SilkSpawners_v2.jar",
+                      "size":  1074634,
+                      "sha256":  "11c1c963fa710f45fcea36d073b55057dce688f4d820cdd4906d59218ada9429"
+                  },
+                  {
+                      "path":  "plugins/SilkSpawners_v2/config.yml",
+                      "size":  639,
+                      "sha256":  "8a8f6dd415c8fbcc4cc009824a08b5dac4942ed6efbc62d0073c87aae0eb383f"
+                  },
+                  {
+                      "path":  "plugins/TAB v6.2.1.jar",
+                      "size":  8483627,
+                      "sha256":  "0b6a21af6fd3b113c05821daaed00ff92234a84ca94b29b3aec0ef1bd313b8a9"
+                  },
+                  {
+                      "path":  "plugins/TAB/config.yml",
+                      "size":  8780,
+                      "sha256":  "1b52a0ffae8db596fcec3e67b0bce3f19b76b8840e84a294d50184bb03c648b7"
+                  },
+                  {
+                      "path":  "plugins/TAB/groups.yml",
+                      "size":  1901,
+                      "sha256":  "8447c75430c2be6418d0e25e1e75ec60506458d0314baad996ec63e479bb9d33"
+                  },
+                  {
+                      "path":  "plugins/Vault/config.yml",
+                      "size":  64,
+                      "sha256":  "987c0f0a7b86ea561915c01ae0505e53b8df2a295074219575601c704cc87cb5"
+                  },
+                  {
+                      "path":  "plugins/VaultUnlocked-2.21.0.jar",
+                      "size":  216827,
+                      "sha256":  "4e9fcae67e4fc8253d8025fe82a31ae847b27fff680dcbb29c5af1f7ec9410d3"
+                  },
+                  {
+                      "path":  "plugins/ViewDistanceTweaks/config.yml",
+                      "size":  44079,
+                      "sha256":  "c0b9775ebdb2f116fb3712b3dd4f20815324916d619b80c37f805fff688de417"
+                  },
+                  {
+                      "path":  "plugins/view-distance-tweaks-2.19.1-RELEASE.jar",
+                      "size":  496877,
+                      "sha256":  "0af9d5071800a74fe161e452c3e23c20478e4f2337a13f2679784c62d1fbb13e"
+                  },
+                  {
+                      "path":  "plugins/VillagerInABukkit/config.yml",
+                      "size":  1259,
+                      "sha256":  "6b808fe4ac4feab453ee2b633daeebffb3dc20dfa4d64c9ed3a4cf72bfef2a0e"
+                  },
+                  {
+                      "path":  "plugins/VillagerInABukkit-paper-1.6.4.jar",
+                      "size":  64440,
+                      "sha256":  "0ccdb5a069b9435fc8819583c021a1cab31fac4a8575c5be5a03ec08745404c0"
+                  },
+                  {
+                      "path":  "plugins/WorldEdit/config.yml",
+                      "size":  4831,
+                      "sha256":  "091bd24289a9cccda3f0157a2815ecd2f906bc6db03eac8f4b42d0a5059383c9"
+                  },
+                  {
+                      "path":  "plugins/worldedit-bukkit-7.4.6.jar",
+                      "size":  7870216,
+                      "sha256":  "e0ce67d870ad1fef8a40dd9d7926360caf3bb44722438545d6b20b55f82a0c91"
+                  },
+                  {
+                      "path":  "plugins/WorldGuard/config.yml",
+                      "size":  628,
+                      "sha256":  "13523c0e77e8935da5596f34a443295f10dae3d399800e2ff27a27d1d7a39efe"
+                  },
+                  {
+                      "path":  "plugins/WorldGuard/worlds/fugu_hunt_arena/config.yml",
+                      "size":  193,
+                      "sha256":  "1165bb971ad01844ffdd827bb1614dae1065e38dbbb1ccde3ef07e417f2429a8"
+                  },
+                  {
+                      "path":  "plugins/WorldGuard/worlds/fugu_raid/config.yml",
+                      "size":  193,
+                      "sha256":  "1165bb971ad01844ffdd827bb1614dae1065e38dbbb1ccde3ef07e417f2429a8"
+                  },
+                  {
+                      "path":  "plugins/worldguard-bukkit-7.0.19.jar",
+                      "size":  1199021,
+                      "sha256":  "396df065f1cf38bab9878a0f53a776d5a085ebbf3c41813938b73f95d4eaca03"
+                  },
+                  {
+                      "path":  "README.txt",
+                      "size":  2290,
+                      "sha256":  "8ae957c247ac2d3460c443849608977056d0ede0866b37fc60fc1b57db79e950"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguCooking3D.zip",
+                      "size":  917152,
+                      "sha256":  "d133dbda9f65efd20a7256e42600649fe0bf3e910c5aa5d1bf96e381088f9a0d"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguGachaTickets.zip",
+                      "size":  11993423,
+                      "sha256":  "940931348c27537035146f39b99ce188999f3eb4ba33bd2ffcdd1a69e11be889"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguLounge3D.zip",
+                      "size":  2547833,
+                      "sha256":  "5ad667c4f938e807f3d3a1fe5d82218001b423d2e0b637baf6d7ce93eefe8ed3"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguPotions3D.zip",
+                      "size":  23594,
+                      "sha256":  "0905c5d75307f071b1b6469ebf82422096a84d264b8c9ab8743013c9b2a8fb7e"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguUnifiedPack.manifest.json",
+                      "size":  565,
+                      "sha256":  "8a45e424049961ecd37581faf9b144c3e16d0ea492fbb3ba48f0ab6651c1adf2"
+                  },
+                  {
+                      "path":  "resourcepacks/FuguUnifiedPack.zip",
+                      "size":  15549167,
+                      "sha256":  "8d0834ee3b835f74c396047dc6e7e181545e677fb039b20f0b261c507b23b04c"
+                  },
+                  {
+                      "path":  "server.properties",
+                      "size":  131,
+                      "sha256":  "a90f323d662c875524a1b1effb731810fb3a5fb6c4cf99bd5197bfca8747fd28"
+                  },
+                  {
+                      "path":  "start.bat",
+                      "size":  924,
+                      "sha256":  "ffa10cc8013b798c70fe785000dca769aab78358685d2745f44c6b992601d0c5"
+                  },
+                  {
+                      "path":  "start.ps1",
+                      "size":  1346,
+                      "sha256":  "d658e1f8dd25f8c6f57d0cfdba2b732e579c8fca2bc142a29c7089f7dbb457a4"
+                  }
+              ]
+}
