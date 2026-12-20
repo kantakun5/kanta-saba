@@ -1,0 +1,74 @@
+{
+  "scenario": "b243c-e2-guard-probe",
+  "timestamp": "2026-12-20T09:02:06.125Z",
+  "checks": {
+    "signManagerNonOpBlocked": {
+      "ok": true,
+      "reply": "このコマンドは管理者（OP）専用です。"
+    },
+    "openInvNonOpBlocked": {
+      "ok": true,
+      "openinvReply": "このコマンドは管理者（OP）専用です。",
+      "invseeReply": "このコマンドは管理者（OP）専用です。"
+    },
+    "worldEditDisplayGate": {
+      "ok": true,
+      "withoutWeReply": "WorldEditDisplay は管理者（WE/OP）専用です。",
+      "withWeReply": "—— WorldEditDisplay Commands —— | /wedisplay set <renderer> <setting> <value> |   ↳ Customize renderer appearance (color, thickness, fill, etc.) | /wedisplay reset <renderer> [setting] |   ↳ Revert one setting or all settings to server defaults | /wedisplay show [renderer] |   ↳ Browse available renderers and view your current settings | /wedisplay reloadplayer |   ↳ Reload your personal settings from disk | /wedisplay lang [language] |   ↳ Switch the plugin display language (e.g. en_us, zh_tw) | /wedisplay toggle |   ↳ Enable or disable the selection visualizer | /wedisplay debug |   ↳ Toggle debug overlay (shows live entity/particle count per render) | /wedisplay render [auto|text|particle|toggle] |   ↳ Switch between TextDisplay and particle fallback rendering | command.wedisplay.help.share | command.wedisplay.help.share_desc | command.wedisplay.help.view | command.wedisplay.help.view_desc"
+    },
+    "bigDoorsGeneralUserAndAdminSplit": {
+      "ok": true,
+      "listdoorsReply": "No door found with this name/ID!",
+      "adminRestartReply": ""
+    },
+    "enderchestMenuOpen": {
+      "ok": true,
+      "title": "{\"type\":\"compound\",\"value\":{\"color\":{\"type\":\"string\",\"value\":\"dark_gray\"},\"text\":{\"type\":\"string\",\"value\":\"エンダーチェスト倉庫\"}}}",
+      "itemCount": 36,
+      "sampleItems": [
+        {
+          "slot": 0,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        },
+        {
+          "slot": 1,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        },
+        {
+          "slot": 2,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        },
+        {
+          "slot": 3,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        },
+        {
+          "slot": 4,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        },
+        {
+          "slot": 5,
+          "name": "gray_stained_glass_pane",
+          "displayName": "Gray Stained Glass Pane"
+        }
+      ]
+    },
+    "chestSorterCustomGuiNonInterference": {
+      "ok": true,
+      "menuTitle": "{\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"string\",\"value\":\"ふぐメニュー\"}}}",
+      "postMiddleClickMessages": ""
+    },
+    "relevantErrorScan": {
+      "ok": true,
+      "totalLogErrorBlocks": 10,
+      "relevantErrorCount": 0,
+      "relevantErrors": []
+    }
+  },
+  "allChecksPass": true
+}

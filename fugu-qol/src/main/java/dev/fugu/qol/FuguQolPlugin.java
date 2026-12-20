@@ -4,6 +4,7 @@ import dev.fugu.qol.command.BedsCommand;
 import dev.fugu.qol.command.ChunkLoaderCommand;
 import dev.fugu.qol.command.QolCommand;
 import dev.fugu.qol.feature.b243c3.B243c3ExternalPluginGuards;
+import dev.fugu.qol.feature.b243ce2.B243ce2ExternalPluginGuards;
 import dev.fugu.qol.feature.concrete.ConcreteMixerListener;
 import dev.fugu.qol.feature.concrete.ConcreteMixerPorts;
 import dev.fugu.qol.feature.concrete.ConcreteMixerService;
@@ -137,6 +138,7 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
     private LoaderWorldPort loaderWorldPort;
     private InspectStickBridgeFeature inspectStickFeature;
     private B243c3ExternalPluginGuards b243c3Guards;
+    private B243ce2ExternalPluginGuards b243ce2Guards;
     private PeriodicAnnouncementsFeature announcementsFeature;
     private BukkitTask tickTaskEveryTick;
     private BukkitTask tickTaskEvery4Ticks;
@@ -417,6 +419,13 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
             // Profile S isolation: SPI classes may be absent; guards must never break wiring.
             b243c3Guards = null;
             getLogger().log(Level.WARNING, "B-243c-3 外部プラグインガードの結線をスキップしました", ex);
+        }
+        try {
+            b243ce2Guards = B243ce2ExternalPluginGuards.register(this);
+        } catch (LinkageError | RuntimeException ex) {
+            // Profile S isolation: SPI classes may be absent; guards must never break wiring.
+            b243ce2Guards = null;
+            getLogger().log(Level.WARNING, "B-243c-e2 外部プラグインガードの結線をスキップしました", ex);
         }
         announcementsFeature = new PeriodicAnnouncementsFeature(this, this::currentConfig, this::isIntakeOpen);
 
@@ -913,6 +922,14 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 // Guard cleanup is best-effort during shutdown.
             }
             b243c3Guards = null;
+        }
+        if (b243ce2Guards != null) {
+            try {
+                b243ce2Guards.cleanup();
+            } catch (Throwable ignored) {
+                // Guard cleanup is best-effort during shutdown.
+            }
+            b243ce2Guards = null;
         }
         // Unregister the own QoL SPI first (lazy adapter; LinkageError when FuguCore absent).
         if (spiHolder != null) {
