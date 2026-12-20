@@ -1,0 +1,94 @@
+B-243d-2 self-test work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45
+[PASS] workroot delete guard accepts test area -- guard accepted a path under the test area
+[PASS] workroot delete guard refuses external temp path -- refused=True sentinelKept=True REFUSAL: refusing to delete WorkRoot outside test area (C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests): C:\Users\12100f\AppData\Local\Temp\b243d2-external-guard-63121cc2512f4ab5bf91e19ad1bd5982
+[PASS] ascii+bom+syntax: export-beta-client-mods.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: verify-b243d2-voxy-lod.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: build-voxy-sodium094-compat.ps1 -- nonascii=0 bom=False syntax=ok
+[PASS] ascii+bom+syntax: test-b243d2-voxy-and-beta.ps1 (self) -- nonascii=0 bom=False syntax=ok
+[PASS] probe java ascii+bom: B243d2VoxyClientProbe.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/java/dev/fugu/voxycompat/mixin/MixinSodium094DefaultChunkRenderer.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/java/dev/fugu/voxycompat/VoxySodium094MixinPlugin.java -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/resources/fabric.mod.json -- nonascii=0 bom=False
+[PASS] compat source ascii+bom: src/main/resources/fugu-voxy-sodium094-compat.mixins.json -- nonascii=0 bom=False
+[PASS] config no-BOM: vss-server-config.yaml -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b313-beta-memory-distance\distribution\configs\b243c-extra\B-243d-2\VoxyServerSide\vss-server-config.yaml
+[PASS] config no-BOM: fabric_loader_dependencies.json -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b313-beta-memory-distance\distribution\configs\b243d-beta-client\fabric_loader_dependencies.json
+[PASS] config no-BOM: voxy-config.json -- C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b313-beta-memory-distance\distribution\configs\b243d-beta-client\voxy-config.json
+[PASS] VoxyServerSide dir holds only vss-server-config.yaml -- count=1 files=vss-server-config.yaml
+[PASS] vss-server-config.yaml has zero tab bytes -- tabs=0
+[PASS] protected files unchanged (git diff HEAD) -- exit=0 changed=0 
+[PASS] pin VerifyOnly B-243d-2 -- exit=0
+[PASS] pin VerifyOnly B-243d-1 -- exit=0
+[PASS] vss client manifest ascii+bom: b243d2-vss-client.json -- nonascii=0 bom=False
+[PASS] vss client manifest fields (lss 0.24.0 pin) -- parsed
+[PASS] vss client jar exists size=9487845 -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar sha256 matches pin -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar sha512 matches pin -- size=9487845 sha256=e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5 sha512=72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7
+[PASS] vss client jar fabric.mod.json id=lss version=0.24.0 -- id=lss version=0.24.0
+[PASS] voxy yaml probe prerequisites -- 
+[PASS] voxy yaml probe compile (relative ASCII classpath) -- exit=0
+[PASS] voxy yaml probe run (YamlSettingsCodec parse) -- exit=0
+[PASS] voxy yaml problems=0 -- problems=0
+[PASS] gate defaultChunks=256 -- defaultChunks=256
+[PASS] gate overworld=256 -- dim.overworld=256
+[PASS] gate the_nether=48 -- dim.the_nether=48
+[PASS] gate the_end=256 -- dim.the_end=256
+[PASS] gate byWorld fugu_raid=0 -- world.fugu_raid=0
+[PASS] gate byWorld fugu_hunt_arena=0 -- world.fugu_hunt_arena=0
+[PASS] gate byWorld fugu_lounge=0 -- world.fugu_lounge=0
+[PASS] gate generation.enabled=true -- generation.enabled=true
+[PASS] gate concurrency.global=8 -- generation.global=8
+[PASS] gate concurrency.perPlayer=4 -- generation.perPlayer=4
+[PASS] gate outsideWorldBorder=false -- generation.outsideWorldBorder=false
+[PASS] gate perPlayerMibPerSecond=8.0 -- bandwidth.perPlayerMibPerSecond=8.0
+[PASS] gate globalMibPerSecond=24.0 -- bandwidth.globalMibPerSecond=24.0
+[PASS] gate lodStore.enabled=true -- lodStore.enabled=true
+[PASS] gate lodStore.maxSizeMib=4096 -- lodStore.maxSizeMib=4096
+[PASS] gate farPlayers.mode=opt_in -- farPlayers.mode=opt_in
+[PASS] gate privacy.xray.mode=auto -- privacy.xray.mode=auto
+[PASS] fabric_loader_dependencies first key version=1 -- regex first-key check
+[PASS] fabric dep probe prerequisites -- 
+[PASS] fabric dep probe compile -- exit=0
+[PASS] fabric dep probe run exceptions=0 -- exit=0
+[PASS] fabric dep probe affected includes voxy -- affected=fabric-language-kotlin,voxy
+[PASS] fabric dep probe affected includes fabric-language-kotlin -- affected=fabric-language-kotlin,voxy
+[PASS] voxy-config enabled=true -- parsed
+[PASS] voxy-config enable_rendering=true -- parsed
+[PASS] voxy-config ingest_enabled=true -- parsed
+[PASS] voxy-config section_render_distance=12.0 -- actual=12.0
+[PASS] export refuse production simulated -- exit=1 path=C:\fake\26.2 - 繧ｳ繝斐・
+[PASS] export refuse slot-1 Desktop 26.2 -- exit=1 path=C:\Users\12100f\Desktop\26.2
+[PASS] export refuse slot-2 -- exit=1 path=C:\Users\12100f\AppData\Local\fugu-verify\slot-2
+[PASS] export refuse distribution client-installer sub -- exit=1 path=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b313-beta-memory-distance\distribution\client-installer\sub
+[PASS] export refuse secrets path -- exit=1 path=C:\fake\secrets\out
+[PASS] export refuse real beta root -- exit=1 path=C:\Users\12100f\Desktop\26.2 beta
+[PASS] export refuse non-empty dir without CleanTarget -- exit=1 sentinelIntact=True
+[PASS] export positive run exit=0 -- exit=0 skipBuild=False companionExists=False outParam=Target
+[PASS] export mods holds 12 JARs -- count=12 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\mods
+[PASS] export compat shim jar exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+[PASS] export voxy-server-side-fabric-0.24.0.jar exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\mods\voxy-server-side-fabric-0.24.0.jar
+[PASS] export compat shim ZIP entries use forward slashes (backslash=0) -- entries=10 backslash=0 pluginClass=True mixinClass=True
+[PASS] export compat shim ZIP holds required compat classes -- entries=10 backslash=0 pluginClass=True mixinClass=True
+[PASS] export config/fabric_loader_dependencies.json exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\config\fabric_loader_dependencies.json
+[PASS] export config/voxy-config.json exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\config\voxy-config.json
+[PASS] export README-BETA-CLIENT.txt exists -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\README-BETA-CLIENT.txt
+[PASS] export fugu-beta-client-mods.json exists no-BOM -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\client-mods-beta\fugu-beta-client-mods.json
+[PASS] export manifest records sha256 for all 12 mods JARs -- jars=12 missingHash=0  manifestJars=12 modJarCount=12 manifestMissing=0
+[PASS] export fabric_loader_dependencies matches source -- source=9b01006709bccbe58db2272945bcacf1b7f75140febb4e86da6953eafca754fa output=9b01006709bccbe58db2272945bcacf1b7f75140febb4e86da6953eafca754fa
+[PASS] export voxy-config matches source -- source=fc2b95ad611c29a6ddefe5d01c15dbd972e12edaa6bb12f55c3c648cc682a406 output=fc2b95ad611c29a6ddefe5d01c15dbd972e12edaa6bb12f55c3c648cc682a406
+[PASS] export leaves pins.json sha256 unchanged -- before=2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63 after=2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63
+[PASS] mock stage B-243d-2 exit=0 -- exit=0
+[PASS] mock staged voxy-server-side-paper.jar present -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\mock-slot\plugins\voxy-server-side-paper.jar
+[PASS] mock staged VoxyServerSide yaml present matches source -- C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-tests\run-145903953b7c491095d86c8a45fcaa45\mock-slot\plugins\VoxyServerSide\vss-server-config.yaml
+[PASS] mock stage verify PASS -- exit=0
+[PASS] mock stage restore exit=0 -- exit=0
+[PASS] mock restore exact (original 1 file sha256) -- beforeFiles=1 afterFiles=1
+[PASS] verify refuse production simulated exit2 -- exit=2 target=C:\fake\26.2 - 繧ｳ繝斐・
+[PASS] verify refuse slot-1 exit2 -- exit=2 target=slot-1
+[PASS] verify refuse non-empty EvidenceDir exit2 keeps dummy -- exit=2 sentinelIntact=True
+[PASS] no literal human OP names in verify-b243d2-voxy-lod.ps1 -- hits=0
+[PASS] no literal human OP names in test-b243d2-voxy-and-beta.ps1 (self) -- hits=0
+[PASS] verify AST defines Protect-EvidenceText + Protect-EvidenceLogFiles and invokes log masking -- hasTextFn=True hasLogsFn=True calls=2
+[PASS] Protect-EvidenceText masks Jobs DB log lines for all 5 OP names (plain + ANSI) -- checked=5 failures=0
+[PASS] Protect-EvidenceText preserves bot names and non-OP words -- word-boundary preservation
+[PASS] Protect-EvidenceLogFiles masks *.log in-place UTF-8 no-BOM without touching JSON -- bom=False hits=0 redacted=2 jsonUnchanged=True
+PASS 92/92

@@ -26,6 +26,12 @@ param(
   [object]$LinkRequired = $true,
   [object]$EnableMinionOverhaul = $true,
   [int]$HuntMinPlayers = 1,
+  [string]$PaperHeap = "16G",
+  [string]$MediaGatewayXmx = "1G",
+  [string]$MapGatewayXmx = "512M",
+  [string]$WorkerXmx = "512M",
+  [int]$OverworldMaxViewDistance = 12,
+  [int]$OverworldMaxSimulationDistance = 8,
   [switch]$Json
 )
 
@@ -233,6 +239,144 @@ function Set-YamlValue {
   return [PSCustomObject][ordered]@{ Lines = [string[]]$result.ToArray(); Count = $count }
 }
 
+function ConvertTo-MemorySpecMb {
+  param([AllowNull()][AllowEmptyString()][string]$SpecText)
+  if ($null -eq $SpecText) { return $null }
+  $trimmed = $SpecText.Trim()
+  if ($trimmed -cnotmatch '^[1-9][0-9]*[MG]$') { return $null }
+  $suffix = $trimmed.Substring($trimmed.Length - 1, 1)
+  $numberText = $trimmed.Substring(0, $trimmed.Length - 1)
+  $numberValue = [long]0
+  try {
+    $numberValue = [long]$numberText
+  } catch {
+    return $null
+  }
+  $mbValue = $numberValue
+  if ($suffix -ceq "G") { $mbValue = $numberValue * 1024 }
+  return [PSCustomObject][ordered]@{ Text = $trimmed; Mb = $mbValue }
+}
+
+function Get-PaperJvmArgs {
+  param(
+    [Parameter(Mandatory=$true)][string]$PaperHeapText,
+    [Parameter(Mandatory=$true)][long]$PaperHeapMb
+  )
+  if ($PaperHeapMb -ge 12288) {
+    $g1NewSizePercent = "40"
+    $g1MaxNewSizePercent = "50"
+    $g1HeapRegionSize = "16M"
+    $g1ReservePercent = "15"
+    $initiatingHeapOccupancyPercent = "20"
+  } else {
+    $g1NewSizePercent = "30"
+    $g1MaxNewSizePercent = "40"
+    $g1HeapRegionSize = "8M"
+    $g1ReservePercent = "20"
+    $initiatingHeapOccupancyPercent = "15"
+  }
+  $paperArgs = @(
+    ("-Xms" + $PaperHeapText),
+    ("-Xmx" + $PaperHeapText),
+    "-XX:+UseG1GC",
+    "-XX:+ParallelRefProcEnabled",
+    "-XX:MaxGCPauseMillis=200",
+    "-XX:+UnlockExperimentalVMOptions",
+    "-XX:+DisableExplicitGC",
+    "-XX:+AlwaysPreTouch",
+    ("-XX:G1NewSizePercent=" + $g1NewSizePercent),
+    ("-XX:G1MaxNewSizePercent=" + $g1MaxNewSizePercent),
+    ("-XX:G1HeapRegionSize=" + $g1HeapRegionSize),
+    ("-XX:G1ReservePercent=" + $g1ReservePercent),
+    "-XX:G1HeapWastePercent=5",
+    "-XX:G1MixedGCCountTarget=4",
+    ("-XX:InitiatingHeapOccupancyPercent=" + $initiatingHeapOccupancyPercent),
+    "-XX:G1MixedGCLiveThresholdPercent=90",
+    "-XX:G1RSetUpdatingPauseTimePercent=5",
+    "-XX:SurvivorRatio=32",
+    "-XX:+PerfDisableSharedMem",
+    "-XX:MaxTenuringThreshold=1"
+  )
+  return ,$paperArgs
+}
+
+function Get-NestedYamlEntries {
+  param([AllowEmptyString()][AllowEmptyCollection()][string[]]$Lines = @())
+  $entries = New-Object System.Collections.Generic.List[object]
+  $stack = New-Object System.Collections.Generic.List[object]
+  for ($i = 0; $i -lt $Lines.Count; $i++) {
+    $line = [string]$Lines[$i]
+    if ($line -match '^[ \t]*$') { continue }
+    if ($line -match '^[ \t]*#') { continue }
+    if ($line -match '^[ \t]*-([ \t]|$)') { continue }
+    if ($line -match '^([ \t]*)(.+?)[ \t]*:(?:[ \t]+(.*))?$') {
+      $indentText = [string]$Matches[1]
+      $key = ([string]$Matches[2]).Trim()
+      $valueText = ""
+      if ($null -ne $Matches[3]) { $valueText = ([string]$Matches[3]).Trim() }
+      $indentLen = $indentText.Length
+      while ($stack.Count -gt 0 -and $stack[$stack.Count - 1].Indent -ge $indentLen) {
+        $stack.RemoveAt($stack.Count - 1)
+      }
+      $pathParts = New-Object System.Collections.Generic.List[string]
+      foreach ($section in $stack) { [void]$pathParts.Add([string]$section.Name) }
+      [void]$pathParts.Add($key)
+      $pathText = $pathParts -join "."
+      $entry = [PSCustomObject][ordered]@{
+        Path = $pathText
+        Key = $key
+        IndentText = $indentText
+        Value = $valueText
+        Index = $i
+      }
+      [void]$entries.Add($entry)
+      if ($valueText -eq "" -or $valueText.StartsWith("#")) {
+        $frame = [PSCustomObject][ordered]@{ Indent = $indentLen; Name = $key }
+        [void]$stack.Add($frame)
+      }
+    }
+  }
+  return ,$entries.ToArray()
+}
+
+function Get-NestedYamlRawValue {
+  param(
+    [AllowEmptyString()][AllowEmptyCollection()][string[]]$Lines = @(),
+    [Parameter(Mandatory=$true)][string]$Path
+  )
+  $entries = Get-NestedYamlEntries $Lines
+  foreach ($entry in $entries) {
+    if (([string]$entry.Path).Equals($Path, [System.StringComparison]::OrdinalIgnoreCase)) {
+      $raw = [string]$entry.Value
+      $raw = ($raw -replace '\s+#.*$', '').Trim()
+      return $raw
+    }
+  }
+  return $null
+}
+
+function Set-NestedYamlValue {
+  param(
+    [AllowEmptyString()][AllowEmptyCollection()][string[]]$Lines = @(),
+    [Parameter(Mandatory=$true)][string]$Path,
+    [Parameter(Mandatory=$true)][AllowEmptyString()][string]$RawValue
+  )
+  $result = New-Object System.Collections.Generic.List[string]
+  foreach ($line in $Lines) { [void]$result.Add([string]$line) }
+  $entries = Get-NestedYamlEntries $Lines
+  $count = 0
+  foreach ($entry in $entries) {
+    if (([string]$entry.Path).Equals($Path, [System.StringComparison]::OrdinalIgnoreCase)) {
+      $count++
+      $originalLine = [string]$Lines[$entry.Index]
+      $trailingComment = ""
+      if ($originalLine -match '\s+#.*$') { $trailingComment = " " + $Matches[0].Trim() }
+      $result[$entry.Index] = $entry.IndentText + $entry.Key + ": " + $RawValue + $trailingComment
+    }
+  }
+  return [PSCustomObject][ordered]@{ Lines = [string[]]$result.ToArray(); Count = $count }
+}
+
 function ConvertFrom-YamlScalar {
   param([AllowEmptyString()][string]$RawValue)
   if ($null -eq $RawValue) { return "" }
@@ -343,6 +487,43 @@ try {
   $WhiteList = ConvertTo-StrictBool $WhiteList "WhiteList"
   $LinkRequired = ConvertTo-StrictBool $LinkRequired "LinkRequired"
   $EnableMinionOverhaul = ConvertTo-StrictBool $EnableMinionOverhaul "EnableMinionOverhaul"
+  $paperHeapSpec = ConvertTo-MemorySpecMb $PaperHeap
+  if ($null -eq $paperHeapSpec -or $paperHeapSpec.Mb -lt 512 -or $paperHeapSpec.Mb -gt 65536) {
+    Write-FailureAndExit -Code 2 -StatusCode "INVALID_MEMORY_SPEC" -MessageText "invalid memory specification for PaperHeap"
+  }
+  $PaperHeap = [string]$paperHeapSpec.Text
+  $paperHeapMb = [long]$paperHeapSpec.Mb
+  $mediaGatewaySpec = ConvertTo-MemorySpecMb $MediaGatewayXmx
+  if ($null -eq $mediaGatewaySpec -or $mediaGatewaySpec.Mb -lt 128 -or $mediaGatewaySpec.Mb -gt 16384) {
+    Write-FailureAndExit -Code 2 -StatusCode "INVALID_MEMORY_SPEC" -MessageText "invalid memory specification for MediaGatewayXmx"
+  }
+  $MediaGatewayXmx = [string]$mediaGatewaySpec.Text
+  $mediaXmxMb = [long]$mediaGatewaySpec.Mb
+  $mapGatewaySpec = ConvertTo-MemorySpecMb $MapGatewayXmx
+  if ($null -eq $mapGatewaySpec -or $mapGatewaySpec.Mb -lt 128 -or $mapGatewaySpec.Mb -gt 16384) {
+    Write-FailureAndExit -Code 2 -StatusCode "INVALID_MEMORY_SPEC" -MessageText "invalid memory specification for MapGatewayXmx"
+  }
+  $MapGatewayXmx = [string]$mapGatewaySpec.Text
+  $mapXmxMb = [long]$mapGatewaySpec.Mb
+  $workerSpec = ConvertTo-MemorySpecMb $WorkerXmx
+  if ($null -eq $workerSpec -or $workerSpec.Mb -lt 128 -or $workerSpec.Mb -gt 16384) {
+    Write-FailureAndExit -Code 2 -StatusCode "INVALID_MEMORY_SPEC" -MessageText "invalid memory specification for WorkerXmx"
+  }
+  $WorkerXmx = [string]$workerSpec.Text
+  $workerXmxMb = [long]$workerSpec.Mb
+  if ($OverworldMaxSimulationDistance -lt 6 -or $OverworldMaxSimulationDistance -gt 32 -or $OverworldMaxViewDistance -lt 8 -or $OverworldMaxViewDistance -gt 32 -or $OverworldMaxViewDistance -lt $OverworldMaxSimulationDistance) {
+    Write-FailureAndExit -Code 2 -StatusCode "INVALID_DISTANCE" -MessageText "invalid overworld distance specification"
+  }
+  $mediaXms = if ($mediaXmxMb -ge 256) { "256M" } else { "${mediaXmxMb}M" }
+  $mapXms = if ($mapXmxMb -ge 128) { "128M" } else { "${mapXmxMb}M" }
+  $workerXms = if ($workerXmxMb -ge 128) { "128M" } else { "${workerXmxMb}M" }
+  $paperJvmArgs = Get-PaperJvmArgs -PaperHeapText $PaperHeap -PaperHeapMb $paperHeapMb
+  $paperJvmArgsLine = (@($paperJvmArgs) -join " ")
+  $individualGatewayBatSpecs = @(
+    @{ RelPath = "media-gateway\start-gateway.bat"; Xms = $mediaXms; Xmx = $MediaGatewayXmx },
+    @{ RelPath = "map-gateway\start-map-gateway.bat"; Xms = $mapXms; Xmx = $MapGatewayXmx },
+    @{ RelPath = "ai-worker\start-worker.bat"; Xms = $workerXms; Xmx = $WorkerXmx }
+  )
   $script:targetFull = ConvertTo-NormalizedFullPath $Target
 
   $desktopDir = [Environment]::GetFolderPath("Desktop")
@@ -493,7 +674,63 @@ try {
     $externalPresence = Get-ExternalKeyPresence $script:targetFull
     $opsReady = $true
     if ($AllowBeta -and (-not $SkipHumanOps)) { $opsReady = ($opsCount -ge 5) }
-    $isReady = ($missingRelPaths.Count -eq 0) -and $mediaSynced -and $mapSynced -and $cookiePresent -and $proposalSynced -and ($initState -ne "missing") -and $opsReady -and $axMigrated
+    $paperJvmAligned = $false
+    $startBatCheckPath = Join-Path $script:targetFull "start.bat"
+    $startPs1CheckPath = Join-Path $script:targetFull "start.ps1"
+    if ((Test-RegularFile $startBatCheckPath) -and (Test-RegularFile $startPs1CheckPath)) {
+      $startBatCheckText = Read-Utf8Text $startBatCheckPath
+      $startPs1CheckText = Read-Utf8Text $startPs1CheckPath
+      $paperJvmAligned = $true
+      foreach ($expectedPaperFlag in @($paperJvmArgs)) {
+        if (-not $startBatCheckText.Contains([string]$expectedPaperFlag) -or -not $startPs1CheckText.Contains([string]$expectedPaperFlag)) {
+          $paperJvmAligned = $false
+          break
+        }
+      }
+    }
+    $gatewayHeapAligned = $false
+    $startGatewaysCheckPath = Join-Path $script:targetFull "start-gateways.bat"
+    if (Test-RegularFile $startGatewaysCheckPath) {
+      [string[]]$startGatewaysCheckLines = ConvertTo-Lines (Read-Utf8Text $startGatewaysCheckPath)
+      $mediaGatewayLineOk = $false
+      $workerGatewayLineOk = $false
+      $mapGatewayLineOk = $false
+      foreach ($checkGatewayLine in $startGatewaysCheckLines) {
+        $checkGatewayLineText = [string]$checkGatewayLine
+        if ($checkGatewayLineText.Contains("FuguMediaGateway") -and $checkGatewayLineText.Contains("-Xms" + $mediaXms) -and $checkGatewayLineText.Contains("-Xmx" + $MediaGatewayXmx)) { $mediaGatewayLineOk = $true }
+        if ($checkGatewayLineText.Contains("FuguEconomyProposalWorker") -and $checkGatewayLineText.Contains("-Xms" + $workerXms) -and $checkGatewayLineText.Contains("-Xmx" + $WorkerXmx)) { $workerGatewayLineOk = $true }
+        if ($checkGatewayLineText.Contains("FuguMapGateway") -and $checkGatewayLineText.Contains("-Xms" + $mapXms) -and $checkGatewayLineText.Contains("-Xmx" + $MapGatewayXmx)) { $mapGatewayLineOk = $true }
+      }
+      $gatewayHeapAligned = $mediaGatewayLineOk -and $workerGatewayLineOk -and $mapGatewayLineOk
+      if ($gatewayHeapAligned) {
+        foreach ($individualCheckSpec in $individualGatewayBatSpecs) {
+          $individualCheckPath = Join-Path $script:targetFull ([string]$individualCheckSpec.RelPath)
+          if (Test-RegularFile $individualCheckPath) {
+            $individualCheckText = Read-Utf8Text $individualCheckPath
+            if (-not $individualCheckText.Contains("-Xms" + [string]$individualCheckSpec.Xms) -or -not $individualCheckText.Contains("-Xmx" + [string]$individualCheckSpec.Xmx)) {
+              $gatewayHeapAligned = $false
+            }
+          }
+        }
+      }
+    }
+    $viewDistanceTuned = $false
+    $viewDistanceCheckPath = Join-Path $script:targetFull "plugins\ViewDistanceTweaks\config.yml"
+    if (Test-RegularFile $viewDistanceCheckPath) {
+      [string[]]$viewDistanceCheckLines = ConvertTo-Lines (Read-Utf8Text $viewDistanceCheckPath)
+      $vdCheckEntries = Get-NestedYamlEntries $viewDistanceCheckLines
+      $loungeCheckCount = 0
+      foreach ($vdCheckEntry in $vdCheckEntries) {
+        if (([string]$vdCheckEntry.Path).Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase)) { $loungeCheckCount++ }
+      }
+      $vdWorldMaxSim = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.world.simulation-distance.max-simulation-distance")
+      $vdWorldMaxView = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.world.view-distance.max-view-distance")
+      $vdLoungeSimExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.simulation-distance.exclude")
+      $vdLoungeViewExclude = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.view-distance.exclude")
+      $vdLoungeChunkWeight = ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $viewDistanceCheckLines -Path "world-settings.fugu_lounge.chunk-weight")
+      if ($loungeCheckCount -eq 1 -and $vdWorldMaxSim -ceq [string]$OverworldMaxSimulationDistance -and $vdWorldMaxView -ceq [string]$OverworldMaxViewDistance -and $vdLoungeSimExclude -ceq "true" -and $vdLoungeViewExclude -ceq "true" -and $vdLoungeChunkWeight -ceq "0.0") { $viewDistanceTuned = $true }
+    }
+    $isReady = ($missingRelPaths.Count -eq 0) -and $mediaSynced -and $mapSynced -and $cookiePresent -and $proposalSynced -and ($initState -ne "missing") -and $opsReady -and $axMigrated -and $paperJvmAligned -and $gatewayHeapAligned -and $viewDistanceTuned
     $readyStatus = "INCOMPLETE"
     if ($isReady) { $readyStatus = "READY" }
     $checkPayload = [PSCustomObject][ordered]@{
@@ -510,6 +747,10 @@ try {
       initApprovalState = $initState
       opsCount = $opsCount
       externalKeysPresent = $externalPresence
+      paperHeap = $PaperHeap
+      paperJvmAligned = $paperJvmAligned
+      gatewayHeapAligned = $gatewayHeapAligned
+      viewDistanceTuned = $viewDistanceTuned
     }
     if ($Json) {
       [Console]::Out.WriteLine(($checkPayload | ConvertTo-Json -Compress))
@@ -525,6 +766,10 @@ try {
       [Console]::Out.WriteLine("axMinionsMigrated=" + (ConvertTo-BoolText $axMigrated))
       [Console]::Out.WriteLine("initApprovalState=$initState")
       [Console]::Out.WriteLine("opsCount=$opsCount")
+      [Console]::Out.WriteLine("paperHeap=$PaperHeap")
+      [Console]::Out.WriteLine("paperJvmAligned=" + (ConvertTo-BoolText $paperJvmAligned))
+      [Console]::Out.WriteLine("gatewayHeapAligned=" + (ConvertTo-BoolText $gatewayHeapAligned))
+      [Console]::Out.WriteLine("viewDistanceTuned=" + (ConvertTo-BoolText $viewDistanceTuned))
     }
     if ($isReady) { exit 0 }
     exit 1
@@ -892,6 +1137,50 @@ try {
   )
   Write-Utf8LfFile (Join-Path $script:targetFull "map-gateway\map-gateway.properties.example") (Join-Lines $mapExampleLines)
 
+  $mediaGatewayTailSuffix = ""
+  $economyProposalWorkerTailSuffix = ""
+  $mapGatewayTailSuffix = ""
+  $existingStartGatewaysPath = Join-Path $script:targetFull "start-gateways.bat"
+  if (Test-RegularFile $existingStartGatewaysPath) {
+    [string[]]$existingStartGatewaysLines = ConvertTo-Lines (Read-Utf8Text $existingStartGatewaysPath)
+    $gatewayTailSpecs = @(
+      @{ Marker = 'start "FuguMediaGateway"'; Anchor = '--discord-webhook-file "%~dp0media-gateway\discord-webhook.url"'; Service = "FuguMediaGateway" },
+      @{ Marker = 'start "FuguEconomyProposalWorker"'; Anchor = '--jev-key-file "%~dp0ai-worker\typesafe-api-key.txt"'; Service = "FuguEconomyProposalWorker" },
+      @{ Marker = 'start "FuguMapGateway"'; Anchor = '--data-dir "%~dp0map-gateway"'; Service = "FuguMapGateway" }
+    )
+    foreach ($existingGatewayLine in $existingStartGatewaysLines) {
+      $lineText = [string]$existingGatewayLine
+      foreach ($gatewayTailSpec in $gatewayTailSpecs) {
+        if ($lineText.IndexOf([string]$gatewayTailSpec.Marker, [System.StringComparison]::Ordinal) -lt 0) { continue }
+        $anchor = [string]$gatewayTailSpec.Anchor
+        $idx = $lineText.IndexOf($anchor, [System.StringComparison]::Ordinal)
+        if ($idx -lt 0) { continue }
+        $afterAnchorText = $lineText.Substring($idx + $anchor.Length)
+        $tail = $lineText.Substring($idx + $anchor.Length).Trim()
+        if ($tail.Length -gt 0) {
+          if ($afterAnchorText.Length -eq 0 -or (-not $afterAnchorText.StartsWith(" ", [System.StringComparison]::Ordinal) -and -not $afterAnchorText.StartsWith("`t", [System.StringComparison]::Ordinal))) {
+            Write-FailureAndExit -Code 1 -StatusCode "GATEWAY_BAT_UNEXPECTED_TAIL" -MessageText ("unexpected tail after anchor in " + [string]$gatewayTailSpec.Service + " line in existing start-gateways.bat")
+          }
+          $tailIsPrintableAscii = $true
+          foreach ($tailChar in $tail.ToCharArray()) {
+            $tailCode = [int]$tailChar
+            if ($tailCode -lt 0x20 -or $tailCode -gt 0x7E) { $tailIsPrintableAscii = $false; break }
+          }
+          if (-not $tailIsPrintableAscii) {
+            Write-FailureAndExit -Code 1 -StatusCode "GATEWAY_BAT_UNEXPECTED_TAIL" -MessageText ("unexpected tail after anchor in " + [string]$gatewayTailSpec.Service + " line in existing start-gateways.bat")
+          }
+          if ([string]$gatewayTailSpec.Service -ceq "FuguMediaGateway") {
+            $mediaGatewayTailSuffix = " " + $tail
+          } elseif ([string]$gatewayTailSpec.Service -ceq "FuguEconomyProposalWorker") {
+            $economyProposalWorkerTailSuffix = " " + $tail
+          } elseif ([string]$gatewayTailSpec.Service -ceq "FuguMapGateway") {
+            $mapGatewayTailSuffix = " " + $tail
+          }
+        }
+      }
+    }
+  }
+
   $startGatewaysLines = @(
     "@echo off",
     "setlocal",
@@ -901,20 +1190,264 @@ try {
     'if not defined JAVA_EXE if exist "C:\fugu-work\tools\jdk-25\bin\java.exe" set "JAVA_EXE=C:\fugu-work\tools\jdk-25\bin\java.exe"',
     'if not defined JAVA_EXE set "JAVA_EXE=java"',
     ("echo Starting FuguMediaGateway on loopback port " + $MediaGatewayPort + " ..."),
-    ('start "FuguMediaGateway" "%JAVA_EXE%" -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar "%~dp0media-gateway\FuguMediaGateway.jar" --port ' + $MediaGatewayPort + ' --secret-file "%~dp0media-gateway\media-gateway.secret" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --max-total-bytes 268435456 --max-subject-bytes 33554432 --pack-root "%~dp0media-gateway\packs" --discord-webhook-file "%~dp0media-gateway\discord-webhook.url"'),
+    ('start "FuguMediaGateway" "%JAVA_EXE%" -Xms' + $mediaXms + ' -Xmx' + $MediaGatewayXmx + ' -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar "%~dp0media-gateway\FuguMediaGateway.jar" --port ' + $MediaGatewayPort + ' --secret-file "%~dp0media-gateway\media-gateway.secret" --deployment-id "deploy-s3-paper-26.2-87" --asset-ttl-seconds 3600 --max-total-bytes 268435456 --max-subject-bytes 33554432 --pack-root "%~dp0media-gateway\packs" --discord-webhook-file "%~dp0media-gateway\discord-webhook.url"' + $mediaGatewayTailSuffix),
     ("echo Starting FuguEconomyProposalWorker on loopback port " + $WorkerPort + " ..."),
-    ('start "FuguEconomyProposalWorker" "%JAVA_EXE%" -jar "%~dp0ai-worker\FuguEconomyProposalWorker.jar" --port ' + $WorkerPort + ' --secret-file "%~dp0ai-worker\proposal-secret.txt" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0ai-worker\typesafe-api-key.txt"'),
+    ('start "FuguEconomyProposalWorker" "%JAVA_EXE%" -Xms' + $workerXms + ' -Xmx' + $WorkerXmx + ' -jar "%~dp0ai-worker\FuguEconomyProposalWorker.jar" --port ' + $WorkerPort + ' --secret-file "%~dp0ai-worker\proposal-secret.txt" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0ai-worker\typesafe-api-key.txt"' + $economyProposalWorkerTailSuffix),
     'if exist "%~dp0map-gateway\discord-oauth.secret" if exist "%~dp0map-gateway\map-gateway.properties" goto start_map_gateway',
     "echo FuguMapGateway skipped: map-gateway\discord-oauth.secret and map-gateway\map-gateway.properties must both exist.",
     "goto start_gateways_done",
     ":start_map_gateway",
     "echo Starting FuguMapGateway ...",
-    'start "FuguMapGateway" "%JAVA_EXE%" -jar "%~dp0map-gateway\FuguMapGateway.jar" --config "%~dp0map-gateway\map-gateway.properties" --production true --allow-dev-mock-auth false --map-gateway-secret-file "%~dp0map-gateway\map-gateway.secret" --discord-oauth-secret-file "%~dp0map-gateway\discord-oauth.secret" --cookie-signing-secret-file "%~dp0map-gateway\cookie-signing.secret" --data-dir "%~dp0map-gateway"',
+    ('start "FuguMapGateway" "%JAVA_EXE%" -Xms' + $mapXms + ' -Xmx' + $MapGatewayXmx + ' -jar "%~dp0map-gateway\FuguMapGateway.jar" --config "%~dp0map-gateway\map-gateway.properties" --production true --allow-dev-mock-auth false --map-gateway-secret-file "%~dp0map-gateway\map-gateway.secret" --discord-oauth-secret-file "%~dp0map-gateway\discord-oauth.secret" --cookie-signing-secret-file "%~dp0map-gateway\cookie-signing.secret" --data-dir "%~dp0map-gateway"' + $mapGatewayTailSuffix),
     ":start_gateways_done",
     "echo Gateways started in separate windows. Next step: start.bat",
     "endlocal"
   )
   Write-AsciiCrlfFile (Join-Path $script:targetFull "start-gateways.bat") (Join-Lines $startGatewaysLines)
+
+  $javaBlockText = (@(
+    'set "JAVA_EXE="',
+    'if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"',
+    'if not defined JAVA_EXE if exist "C:\fugu-work\tools\jdk-25\bin\java.exe" set "JAVA_EXE=C:\fugu-work\tools\jdk-25\bin\java.exe"',
+    'if not defined JAVA_EXE set "JAVA_EXE=java"'
+  ) -join "`n")
+  $startBatConsoleBlockText = @'
+REM BEGIN FUGU-SERVER-CONSOLE-AUTOSTART
+if not "%FUGU_SKIP_SERVER_CONSOLE%"=="1" (
+  set "FUGU_CONSOLE_SERVER_DIR=%~dp0"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { $roots = @(); if (-not [string]::IsNullOrWhiteSpace($env:FUGU_CONSOLE_REPO_ROOT)) { $roots += $env:FUGU_CONSOLE_REPO_ROOT }; if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $roots += (Join-Path $env:USERPROFILE ('Desktop\' + (-join @([char]0x3058,[char]0x3055,[char]0x304F)))) }; $found = $null; foreach ($r in $roots) { $cand = Join-Path $r 'distribution\scripts\start-server-console-detached.ps1'; if (Test-Path -LiteralPath $cand -PathType Leaf) { $found = $cand; break } }; if ($found) { & $found -ServerDir $env:FUGU_CONSOLE_SERVER_DIR } } catch { Write-Host ('WARN: [start-server-console-detached] autostart skipped: ' + $_.Exception.Message) }"
+)
+REM END FUGU-SERVER-CONSOLE-AUTOSTART
+'@
+  $startBatConsolePath = Join-Path $script:targetFull "start.bat"
+  if (Test-RegularFile $startBatConsolePath) {
+    [string[]]$existingStartBatLines = ConvertTo-Lines (Read-Utf8Text $startBatConsolePath)
+    $existingStartBatBeginIndex = -1
+    $existingStartBatEndIndex = -1
+    for ($existingStartBatIndex = 0; $existingStartBatIndex -lt $existingStartBatLines.Count; $existingStartBatIndex++) {
+      $existingStartBatLineText = ([string]$existingStartBatLines[$existingStartBatIndex]).Trim()
+      if ($existingStartBatBeginIndex -lt 0 -and $existingStartBatLineText -eq 'REM BEGIN FUGU-SERVER-CONSOLE-AUTOSTART') {
+        $existingStartBatBeginIndex = $existingStartBatIndex
+      } elseif ($existingStartBatBeginIndex -ge 0 -and $existingStartBatLineText -eq 'REM END FUGU-SERVER-CONSOLE-AUTOSTART') {
+        $existingStartBatEndIndex = $existingStartBatIndex
+        break
+      }
+    }
+    if ($existingStartBatBeginIndex -ge 0 -and $existingStartBatEndIndex -ge $existingStartBatBeginIndex) {
+      $startBatConsoleBlockText = ($existingStartBatLines[$existingStartBatBeginIndex..$existingStartBatEndIndex] -join "`n")
+    }
+  }
+  $startBatTemplate = @'
+@echo off
+setlocal
+cd /d "%~dp0"
+__JAVA_BLOCK__
+if exist "datapacks-seed\fugu_b243c_e1_overrides" if not exist "world\datapacks\fugu_b243c_e1_overrides" xcopy /E /I /Q /Y "datapacks-seed\fugu_b243c_e1_overrides" "world\datapacks\fugu_b243c_e1_overrides"
+__SERVER_CONSOLE_AUTOSTART_BLOCK__
+echo Starting Fugu Paper 26.2 beta ...
+"%JAVA_EXE%" __JVM_LINE__ -jar paper.jar --nogui
+echo Server stopped.
+pause
+'@
+  $startBatText = $startBatTemplate.Replace('__JAVA_BLOCK__', $javaBlockText).Replace('__SERVER_CONSOLE_AUTOSTART_BLOCK__', $startBatConsoleBlockText).Replace('__JVM_LINE__', $paperJvmArgsLine)
+  Write-AsciiCrlfFile (Join-Path $script:targetFull "start.bat") $startBatText
+
+  $jvmLiteral = (@($paperJvmArgs) | ForEach-Object { "'" + ([string]$_ -replace "'", "''") + "'" }) -join ', '
+  $startPs1ConsoleBlockText = @'
+# BEGIN FUGU-SERVER-CONSOLE-AUTOSTART
+try {
+  if ($env:FUGU_SKIP_SERVER_CONSOLE -ne '1') {
+    $env:FUGU_CONSOLE_SERVER_DIR = $PSScriptRoot
+    $fuguConsoleRoots = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:FUGU_CONSOLE_REPO_ROOT)) { $fuguConsoleRoots += $env:FUGU_CONSOLE_REPO_ROOT }
+    if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $fuguConsoleRoots += (Join-Path $env:USERPROFILE ('Desktop\' + (-join @([char]0x3058,[char]0x3055,[char]0x304F)))) }
+    $fuguConsoleScript = $null
+    foreach ($fuguConsoleRoot in $fuguConsoleRoots) {
+      $fuguConsoleCandidate = Join-Path $fuguConsoleRoot 'distribution\scripts\start-server-console-detached.ps1'
+      if (Test-Path -LiteralPath $fuguConsoleCandidate -PathType Leaf) { $fuguConsoleScript = $fuguConsoleCandidate; break }
+    }
+    if ($fuguConsoleScript) {
+      $null = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $fuguConsoleScript -ServerDir $env:FUGU_CONSOLE_SERVER_DIR
+    }
+  }
+} catch {
+  Write-Host ('WARN: [start-server-console-detached] autostart skipped: ' + $_.Exception.Message)
+} finally {
+  $global:LASTEXITCODE = 0
+}
+# END FUGU-SERVER-CONSOLE-AUTOSTART
+'@
+  $startPs1ConsolePath = Join-Path $script:targetFull "start.ps1"
+  if (Test-RegularFile $startPs1ConsolePath) {
+    [string[]]$existingStartPs1Lines = ConvertTo-Lines (Read-Utf8Text $startPs1ConsolePath)
+    $existingStartPs1BeginIndex = -1
+    $existingStartPs1EndIndex = -1
+    for ($existingStartPs1Index = 0; $existingStartPs1Index -lt $existingStartPs1Lines.Count; $existingStartPs1Index++) {
+      $existingStartPs1LineText = ([string]$existingStartPs1Lines[$existingStartPs1Index]).Trim()
+      if ($existingStartPs1BeginIndex -lt 0 -and $existingStartPs1LineText -eq '# BEGIN FUGU-SERVER-CONSOLE-AUTOSTART') {
+        $existingStartPs1BeginIndex = $existingStartPs1Index
+      } elseif ($existingStartPs1BeginIndex -ge 0 -and $existingStartPs1LineText -eq '# END FUGU-SERVER-CONSOLE-AUTOSTART') {
+        $existingStartPs1EndIndex = $existingStartPs1Index
+        break
+      }
+    }
+    if ($existingStartPs1BeginIndex -ge 0 -and $existingStartPs1EndIndex -ge $existingStartPs1BeginIndex) {
+      $startPs1ConsoleBlockText = ($existingStartPs1Lines[$existingStartPs1BeginIndex..$existingStartPs1EndIndex] -join "`n")
+    }
+  }
+  $startPs1Template = @'
+$ErrorActionPreference = 'Stop'
+$JavaExe = $null
+if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
+  $candidate = Join-Path $env:JAVA_HOME 'bin\java.exe'
+  if (Test-Path -LiteralPath $candidate) { $JavaExe = $candidate }
+}
+if (-not $JavaExe) {
+  $candidate = 'C:\fugu-work\tools\jdk-25\bin\java.exe'
+  if (Test-Path -LiteralPath $candidate) { $JavaExe = $candidate }
+}
+if (-not $JavaExe) {
+  $javaCommand = Get-Command java -ErrorAction SilentlyContinue
+  if ($javaCommand) { $JavaExe = $javaCommand.Source }
+}
+if (-not $JavaExe) { throw 'Java 25 not found (checked JAVA_HOME, C:\fugu-work\tools\jdk-25, PATH java)' }
+Set-Location $PSScriptRoot
+if ((Test-Path -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -PathType Container) -and -not (Test-Path -LiteralPath 'world\datapacks\fugu_b243c_e1_overrides')) {
+  New-Item -ItemType Directory -Force -Path 'world\datapacks' | Out-Null
+  Copy-Item -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -Destination 'world\datapacks\fugu_b243c_e1_overrides' -Recurse -Force
+}
+__SERVER_CONSOLE_AUTOSTART_BLOCK__
+$FuguPaperJvmArgs = @(__JVM_LITERAL__)
+& $JavaExe @FuguPaperJvmArgs -jar paper.jar --nogui
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+'@
+  $startPs1Text = $startPs1Template.Replace('__SERVER_CONSOLE_AUTOSTART_BLOCK__', $startPs1ConsoleBlockText).Replace('__JVM_LITERAL__', $jvmLiteral)
+  Write-AsciiCrlfFile (Join-Path $script:targetFull "start.ps1") $startPs1Text
+
+  foreach ($individualGatewaySpec in $individualGatewayBatSpecs) {
+    $individualGatewayPath = Join-Path $script:targetFull ([string]$individualGatewaySpec.RelPath)
+    if (Test-RegularFile $individualGatewayPath) {
+      [string[]]$individualGatewayLines = ConvertTo-Lines (Read-Utf8Text $individualGatewayPath)
+      $individualHeapInsert = " -Xms" + [string]$individualGatewaySpec.Xms + " -Xmx" + [string]$individualGatewaySpec.Xmx
+      for ($gwLineIndex = 0; $gwLineIndex -lt $individualGatewayLines.Count; $gwLineIndex++) {
+        $gatewayLineText = [string]$individualGatewayLines[$gwLineIndex]
+        if ($gatewayLineText.Contains('"%JAVA_EXE%"')) {
+          $existingHeapPattern = [regex]::Escape('"%JAVA_EXE%"') + '(?:[ \t]+-Xm[sx][0-9]+[MG])+'
+          if ($gatewayLineText -match $existingHeapPattern) {
+            $individualGatewayLines[$gwLineIndex] = $gatewayLineText -replace $existingHeapPattern, ('"%JAVA_EXE%"' + $individualHeapInsert)
+          } else {
+            $individualGatewayLines[$gwLineIndex] = $gatewayLineText.Replace('"%JAVA_EXE%"', '"%JAVA_EXE%"' + $individualHeapInsert)
+          }
+        }
+      }
+      Write-AsciiCrlfFile $individualGatewayPath (Join-Lines $individualGatewayLines)
+    }
+  }
+
+  $viewDistanceRelPath = "plugins\ViewDistanceTweaks\config.yml"
+  $viewDistancePath = Join-Path $script:targetFull $viewDistanceRelPath
+  $viewDistanceSeedPath = Join-Path $repoRoot "distribution\configs\b243c\ViewDistanceTweaks\config.yml"
+  if (Test-RegularFile $viewDistancePath) {
+    [string[]]$viewDistanceLines = ConvertTo-Lines (Read-Utf8Text $viewDistancePath)
+  } elseif (Test-RegularFile $viewDistanceSeedPath) {
+    [string[]]$viewDistanceLines = ConvertTo-Lines (Read-Utf8Text $viewDistanceSeedPath)
+  } else {
+    Write-FailureAndExit -Code 1 -StatusCode "SEED_MISSING" -MessageText "seed config not found for ViewDistanceTweaks"
+  }
+  $viewDistanceWorldUpdates = @(
+    @{ Path = "world-settings.world.simulation-distance.min-simulation-distance"; RawValue = "6" },
+    @{ Path = "world-settings.world.simulation-distance.max-simulation-distance"; RawValue = [string]$OverworldMaxSimulationDistance },
+    @{ Path = "world-settings.world.view-distance.min-view-distance"; RawValue = "8" },
+    @{ Path = "world-settings.world.view-distance.max-view-distance"; RawValue = [string]$OverworldMaxViewDistance }
+  )
+  foreach ($viewDistanceUpdate in $viewDistanceWorldUpdates) {
+    $appliedViewDistance = Set-NestedYamlValue -Lines $viewDistanceLines -Path ([string]$viewDistanceUpdate.Path) -RawValue ([string]$viewDistanceUpdate.RawValue)
+    if ($appliedViewDistance.Count -ne 1) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText ("expected exactly one " + [string]$viewDistanceUpdate.Path + " in ViewDistanceTweaks config (matched " + $appliedViewDistance.Count + ")")
+    }
+    [string[]]$viewDistanceLines = [string[]]$appliedViewDistance.Lines
+  }
+  $vdExistingEntries = Get-NestedYamlEntries $viewDistanceLines
+  $loungeExistingCount = 0
+  $huntAnchorEntry = $null
+  $lastWorldSettingsEntry = $null
+  foreach ($vdExistingEntry in $vdExistingEntries) {
+    $vdExistingPath = [string]$vdExistingEntry.Path
+    if ($vdExistingPath.Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase)) { $loungeExistingCount++ }
+    if ($vdExistingPath.Equals("world-settings.fugu_hunt_arena", [System.StringComparison]::OrdinalIgnoreCase) -and $null -eq $huntAnchorEntry) { $huntAnchorEntry = $vdExistingEntry }
+    if ($vdExistingPath -match '^world-settings\.[^.]+$') { $lastWorldSettingsEntry = $vdExistingEntry }
+  }
+  if ($loungeExistingCount -eq 0) {
+    $anchorEntry = $huntAnchorEntry
+    if ($null -eq $anchorEntry) { $anchorEntry = $lastWorldSettingsEntry }
+    if ($null -eq $anchorEntry) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText "world-settings world block not found in ViewDistanceTweaks config"
+    }
+    $anchorIndentLen = ([string]$anchorEntry.IndentText).Length
+    $blockEndIndex = [int]$anchorEntry.Index
+    for ($vdScanIndex = [int]$anchorEntry.Index + 1; $vdScanIndex -lt $viewDistanceLines.Count; $vdScanIndex++) {
+      $vdScanLine = [string]$viewDistanceLines[$vdScanIndex]
+      if ($vdScanLine -match '^[ \t]*$') { continue }
+      if ($vdScanLine -match '^[ \t]*#') { continue }
+      $vdScanTrimmed = $vdScanLine -replace '^[ \t]+', ''
+      $vdScanIndentLen = $vdScanLine.Length - $vdScanTrimmed.Length
+      if ($vdScanIndentLen -gt $anchorIndentLen) {
+        $blockEndIndex = $vdScanIndex
+      } else {
+        break
+      }
+    }
+    $loungeBlockLines = @(
+      "  fugu_lounge:",
+      "    simulation-distance:",
+      "      exclude: true",
+      "      min-simulation-distance: 6",
+      "      max-simulation-distance: 10",
+      "    view-distance:",
+      "      exclude: true",
+      "      min-view-distance: 8",
+      "      max-view-distance: 16",
+      "    chunk-weight: 0.0",
+      "    priority-world: false"
+    )
+    $vdLineList = New-Object System.Collections.Generic.List[string]
+    for ($vdCopyIndex = 0; $vdCopyIndex -le $blockEndIndex; $vdCopyIndex++) { [void]$vdLineList.Add([string]$viewDistanceLines[$vdCopyIndex]) }
+    foreach ($loungeBlockLine in $loungeBlockLines) { [void]$vdLineList.Add([string]$loungeBlockLine) }
+    for ($vdCopyIndex = $blockEndIndex + 1; $vdCopyIndex -lt $viewDistanceLines.Count; $vdCopyIndex++) { [void]$vdLineList.Add([string]$viewDistanceLines[$vdCopyIndex]) }
+    [string[]]$viewDistanceLines = $vdLineList.ToArray()
+  }
+  $viewDistanceLoungeUpdates = @(
+    @{ Path = "world-settings.fugu_lounge.simulation-distance.exclude"; RawValue = "true" },
+    @{ Path = "world-settings.fugu_lounge.view-distance.exclude"; RawValue = "true" },
+    @{ Path = "world-settings.fugu_lounge.chunk-weight"; RawValue = "0.0" },
+    @{ Path = "world-settings.fugu_lounge.priority-world"; RawValue = "false" }
+  )
+  foreach ($loungeUpdate in $viewDistanceLoungeUpdates) {
+    $appliedLounge = Set-NestedYamlValue -Lines $viewDistanceLines -Path ([string]$loungeUpdate.Path) -RawValue ([string]$loungeUpdate.RawValue)
+    if ($appliedLounge.Count -ne 1) {
+      Write-FailureAndExit -Code 1 -StatusCode "CONFIG_REPLACE_FAILED" -MessageText ("expected exactly one " + [string]$loungeUpdate.Path + " in ViewDistanceTweaks config (matched " + $appliedLounge.Count + ")")
+    }
+    [string[]]$viewDistanceLines = [string[]]$appliedLounge.Lines
+  }
+  Write-Utf8LfFile $viewDistancePath (Join-Lines $viewDistanceLines)
+  [string[]]$vdReadBackLines = ConvertTo-Lines (Read-Utf8Text $viewDistancePath)
+  $vdReadBackEntries = Get-NestedYamlEntries $vdReadBackLines
+  $loungeReadBackCount = 0
+  foreach ($vdReadBackEntry in $vdReadBackEntries) {
+    if (([string]$vdReadBackEntry.Path).Equals("world-settings.fugu_lounge", [System.StringComparison]::OrdinalIgnoreCase)) { $loungeReadBackCount++ }
+  }
+  $vdReadBackOk = ($loungeReadBackCount -eq 1)
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.world.simulation-distance.min-simulation-distance")) -ceq "6")
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.world.simulation-distance.max-simulation-distance")) -ceq [string]$OverworldMaxSimulationDistance)
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.world.view-distance.min-view-distance")) -ceq "8")
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.world.view-distance.max-view-distance")) -ceq [string]$OverworldMaxViewDistance)
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.simulation-distance.exclude")) -ceq "true")
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.view-distance.exclude")) -ceq "true")
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.chunk-weight")) -ceq "0.0")
+  $vdReadBackOk = $vdReadBackOk -and ((ConvertFrom-YamlScalar (Get-NestedYamlRawValue -Lines $vdReadBackLines -Path "world-settings.fugu_lounge.priority-world")) -ceq "false")
+  if (-not $vdReadBackOk) {
+    Write-FailureAndExit -Code 1 -StatusCode "READBACK_MISMATCH" -MessageText "ViewDistanceTweaks config read-back mismatch"
+  }
 
   $copyLuckPermsLines = @(
     "@echo off",
@@ -951,6 +1484,7 @@ try {
   [void]$checkReadyLines.Add('if exist "plugins\FuguProposalBridge\proposal-secret.txt" (echo PRESENT plugins\FuguProposalBridge\proposal-secret.txt) else (echo MISSING plugins\FuguProposalBridge\proposal-secret.txt)')
   [void]$checkReadyLines.Add('if exist "plugins\FuguVillagerBridge\purchase-orders.init-approval" (echo PRESENT plugins\FuguVillagerBridge\purchase-orders.init-approval) else (echo MISSING plugins\FuguVillagerBridge\purchase-orders.init-approval)')
   [void]$checkReadyLines.Add('if exist "plugins\LuckPerms\fugu-default-group-seed.commands" (echo PRESENT plugins\LuckPerms\fugu-default-group-seed.commands) else (echo MISSING plugins\LuckPerms\fugu-default-group-seed.commands)')
+  [void]$checkReadyLines.Add('if exist "plugins\ViewDistanceTweaks\config.yml" (echo PRESENT plugins\ViewDistanceTweaks\config.yml) else (echo MISSING plugins\ViewDistanceTweaks\config.yml)')
   [void]$checkReadyLines.Add('if exist "copy-luckperms-commands.bat" (echo PRESENT copy-luckperms-commands.bat) else (echo MISSING copy-luckperms-commands.bat)')
   [void]$checkReadyLines.Add("echo.")
   [void]$checkReadyLines.Add("echo Optional external keys (place values manually; values are never printed):")
@@ -1008,7 +1542,20 @@ try {
     "and synchronized in pairs. Re-running the script keeps existing valid",
     "secrets. Production secrets and production folders are never touched by",
     "the beta setup. Human OP entries are pre-registered only for the real",
-    "beta folder when -AllowBeta is used without -SkipHumanOps."
+    "beta folder when -AllowBeta is used without -SkipHumanOps.",
+    "",
+    "Server and gateway memory:",
+    ("Paper heap is fixed in start.bat and start.ps1 at -Xms" + $PaperHeap + " -Xmx" + $PaperHeap + "."),
+    ("MediaGateway heap limit: -Xms" + $mediaXms + " -Xmx" + $MediaGatewayXmx + "."),
+    ("FuguEconomyProposalWorker heap limit: -Xms" + $workerXms + " -Xmx" + $WorkerXmx + "."),
+    ("FuguMapGateway heap limit: -Xms" + $mapXms + " -Xmx" + $MapGatewayXmx + "."),
+    "Voxy distant view and ViewDistanceTweaks:",
+    "Voxy can render distant terrain up to 256 chunks away on the client, so the server does not need to send raw chunks that far.",
+    ("ViewDistanceTweaks limits the Overworld raw chunk range to View 8-" + $OverworldMaxViewDistance + " / Sim 6-" + $OverworldMaxSimulationDistance + ", while Voxy provides the far distant view."),
+    "Friend client launcher memory:",
+    "Recommended launcher memory (RAM) for beta friends: 4GB-6GB (-Xmx4G to -Xmx6G).",
+    "The Minecraft default 2GB is often not enough with Voxy distant view plus the unified 3D resource pack.",
+    "On a PC with 32GB or more RAM, 6GB to 8GB (-Xmx6G to -Xmx8G) is also fine."
   )
   Write-Utf8LfFile (Join-Path $script:targetFull "BETA-SETUP-GUIDE.txt") (Join-Lines $guideLines)
 

@@ -1,0 +1,31 @@
+[RUN ] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+[PASS] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+[RUN ] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+[PASS] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+[RUN ] 3. Invalid heap env values throw
+[PASS] 3. Invalid heap env values throw
+[RUN ] 4. Get-FuguPaperJvmArgsLine contains every argument
+[PASS] 4. Get-FuguPaperJvmArgsLine contains every argument
+[RUN ] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+[PASS] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+[RUN ] 6. Five launchers have no old heap literals and reference the helper
+[PASS] 6. Five launchers have no old heap literals and reference the helper
+[RUN ] 7. New scripts start with UTF-8 BOM (EF BB BF)
+[PASS] 7. New scripts start with UTF-8 BOM (EF BB BF)
+[RUN ] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+[PASS] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+[RUN ] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+[PASS] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+
+=== PAPER-JVM TEST SUMMARY ===
+  [PASS] 1. Default heap -Xms2G/-Xmx4G and all 18 GC flags in order; dot-source is silent
+  [PASS] 2. FUGU_PAPER_XMS/FUGU_PAPER_XMX override heap
+  [PASS] 3. Invalid heap env values throw
+  [PASS] 4. Get-FuguPaperJvmArgsLine contains every argument
+  [PASS] 5. JDK 25 accepts Get-FuguPaperJvmArgs (-version exit 0)
+  [PASS] 6. Five launchers have no old heap literals and reference the helper
+  [PASS] 7. New scripts start with UTF-8 BOM (EF BB BF)
+  [PASS] 8. PS 5.1 syntax check (Parser.ParseFile, 0 errors) for all target scripts
+  [PASS] 9. Round2 heap validation (lowercase/Arabic/zero rejected, Xms<=Xmx enforced, 512M accepted)
+PASS=9 / SKIP=0 / FAIL=0
+ALL PAPER-JVM TESTS PASSED
