@@ -1,0 +1,26 @@
+{
+  "cooldown": 20,
+  "mustSneak": "ON",
+  "delay": 0,
+  "maxChain": 100,
+  "needCorrectTool": true,
+  "searchRadius": 1,
+  "permissionRestricted": false,
+  "mergeItemDrops": true,
+  "autoUpdate": false,
+  "decreaseDurability": true,
+  "hungerPerBlock": 0.005,
+  "miningSpeedModifier": 1.0,
+  "separateGroupMining": true,
+  "minEnchantLevel": 1,
+  "hideUpdates": false,
+  "debug": false,
+  "metrics": true,
+  "client": {
+    "allow": true,
+    "require": false,
+    "translucentBlockHighlight": true,
+    "allBlocks": false,
+    "allowClientGroups": false
+  }
+}

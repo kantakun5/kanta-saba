@@ -58,9 +58,13 @@ public final class ToolEnchantListener implements Listener {
     private final AtomicLong bulkGeneration = new AtomicLong(0L);
 
     public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
+        this(config, plugin, new NamespacedKey(plugin, "bridge_efficiency"));
+    }
+
+    ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin, NamespacedKey keyEfficiency) {
         this.config = config;
         this.plugin = plugin;
-        this.keyEfficiency = new NamespacedKey(plugin, "bridge_efficiency");
+        this.keyEfficiency = keyEfficiency;
     }
 
     public void setPlacedSnapshots(PlacedEnchantSnapshotListener placedSnapshots) {
@@ -214,6 +218,9 @@ public final class ToolEnchantListener implements Listener {
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEfficiencyAoe(BlockBreakEvent event) {
+        if (ExternalMiningVisualCompatListener.isVeinminerChainEvent(event)) {
+            return;
+        }
         if (!config.enabled() || !config.efficiencyAoeEnabled()) {
             return;
         }
@@ -360,6 +367,9 @@ public final class ToolEnchantListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreakSilk(BlockBreakEvent event) {
+        if (ExternalMiningVisualCompatListener.isVeinminerChainEvent(event)) {
+            return;
+        }
         if (!config.enabled()) {
             return;
         }
@@ -405,6 +415,9 @@ public final class ToolEnchantListener implements Listener {
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSilkChestProc(BlockBreakEvent event) {
+        if (ExternalMiningVisualCompatListener.isVeinminerChainEvent(event)) {
+            return;
+        }
         if (!config.enabled()) {
             return;
         }

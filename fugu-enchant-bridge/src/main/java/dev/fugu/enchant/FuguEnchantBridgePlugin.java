@@ -38,6 +38,7 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
     private PlacedBlockTracker placedBlocks;
     private MovementEnchantListener movement;
     private ToolEnchantListener tools;
+    private ExternalMiningVisualCompatListener externalMiningCompat;
     private RangedEnchantListener ranged;
     private TridentEnchantBridgeListener trident;
     private PiercingReachListener piercing;
@@ -135,6 +136,12 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(placedSnapshots, this);
         getServer().getPluginManager().registerEvents(placedBlocks, this);
         placedSnapshots.start();
+        externalMiningCompat = new ExternalMiningVisualCompatListener(bridgeConfig, this);
+        externalMiningCompat.setPlacedBlocks(placedBlocks);
+        externalMiningCompat.setPlacedSnapshots(placedSnapshots);
+        externalMiningCompat.setGuardHelper(guardHelper);
+        getServer().getPluginManager().registerEvents(externalMiningCompat, this);
+        externalMiningCompat.start();
         getServer()
                 .getPluginManager()
                 .registerEvents(new PlacedVehicleSnapshotListener(this, loreService, bridgeConfig), this);
@@ -563,6 +570,9 @@ public final class FuguEnchantBridgePlugin extends JavaPlugin {
         }
         if (tools != null) {
             tools.stop();
+        }
+        if (externalMiningCompat != null) {
+            externalMiningCompat.stop();
         }
         if (trident != null) {
             trident.stop();
