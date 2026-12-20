@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:diorite_stairs",
+  "result": {
+    "id": "minecraft:diorite",
+    "count": 1
+  }
+}

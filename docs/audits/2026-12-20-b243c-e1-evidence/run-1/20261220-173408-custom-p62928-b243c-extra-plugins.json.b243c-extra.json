@@ -1,0 +1,130 @@
+{
+  "scenario": "b243c-extra-plugins",
+  "split": "B-243c-e1",
+  "includeConditional": false,
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\wt-b243c-e1-life-farm-build-light\\distribution\\manifests\\b243c-extra-plugins.json",
+  "startedAt": "2026-12-20T08:34:43.471Z",
+  "externalPluginNames": [
+    "lib-5555ff",
+    "sleep",
+    "FarmAssistReboot",
+    "cutter",
+    "leash-fences",
+    "custom-breed-cooldown",
+    "bigger-stack-size"
+  ],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (50):\nPaper Plugins (7):\n - bigger-stack-size, custom-breed-cooldown, cutter, FuguSoundboard, leash-fences, lib-5555ff, sleep\nBukkit Plugins (43):\n - AxMinions, CMILib, DiscordSRV, FarmAssistReboot, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking\n FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge\n FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge, FuguQoL, FuguRaid\n FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, Jobs, LevelledMobs, LuckPerms, PlaceholderAPI, TAB\n Vault, ViaBackwards, ViaVersion\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "runtimeSupportPluginNames": [],
+  "missingRuntimeSupport": [],
+  "stageDisabledSkipped": [],
+  "conditionalSkipped": [
+    {
+      "pluginName": "NoLocatorBar",
+      "filename": "NoLocatorBar-v2.jar",
+      "split": "B-243c-e1"
+    }
+  ],
+  "probes": {
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 3,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": [
+      {
+        "plugin": "sleep",
+        "text": "[17:34:12] [ServerMain/ERROR]: Failed to load function sleep:app/tick_sprint_stop"
+      }
+    ]
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 8,
+  "activeArtifactCount": 7,
+  "runtimeSupportArtifactCount": 1,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "50",
+    ":",
+    "Paper Plugins",
+    "7",
+    "- bigger-stack-size",
+    "custom-breed-cooldown",
+    "cutter",
+    "FuguSoundboard",
+    "leash-fences",
+    "lib-5555ff",
+    "sleep",
+    "Bukkit Plugins",
+    "43",
+    "- AxMinions",
+    "CMILib",
+    "DiscordSRV",
+    "FarmAssistReboot",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "PlaceholderAPI",
+    "TAB",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion",
+    "Usage: /paper",
+    "debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins"
+  ],
+  "probeCommands": [
+    "papi version"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:stonecutting",
+  "ingredient": "minecraft:brick_stairs",
+  "result": {
+    "id": "minecraft:bricks",
+    "count": 1
+  }
+}

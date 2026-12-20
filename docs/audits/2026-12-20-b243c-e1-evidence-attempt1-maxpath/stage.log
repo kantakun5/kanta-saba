@@ -1,0 +1,13 @@
+B243C-EXTRA split B-243c-e1: staging 8 artifacts
+B243C-EXTRA external ledger target: C:\Users\12100f\AppData\Local\fugu-core-ledger\slot-2\restore-ledger.jsonl
+Resolve-Path : Cannot find path 'C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-ligh
+t\distribution\configs\b243c-extra\B-243c-e1\bigger-stack-size\datapack\fugu_b243c_e1_overrides\data\fugu_b243c_e1\reci
+pe\uncraft_stairs\polished_blackstone_brick_stairs.json' because it does not exist.
+At C:\Windows\system32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psm1:10
+6 char:36
++ ...     $pathsToProcess += Resolve-Path -LiteralPath $LiteralPath | Forea ...
++                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (C:\Users\12100f...ick_stairs.json:String) [Resolve-Path], ItemNotFoundE 
+   xception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.ResolvePathCommand
+ 

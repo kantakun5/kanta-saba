@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "group": "fugu_e1_uncraft_slab",
+  "pattern": [
+    "##"
+  ],
+  "key": {
+    "#": "minecraft:oak_slab"
+  },
+  "result": {
+    "id": "minecraft:oak_planks",
+    "count": 1
+  }
+}

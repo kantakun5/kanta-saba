@@ -1,0 +1,2 @@
+# B-243c-e1 Gate 0 G0-6: Paper 26.2 standard locator_bar gamerule (replaces conditional NoLocatorBar-v2.jar)
+gamerule locator_bar false
