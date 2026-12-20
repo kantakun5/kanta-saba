@@ -38,6 +38,7 @@
 - **結果**: **`BUILD SUCCESSFUL`** — JUnit XML 集計 **`15 suites / 89 tests / failures 0 / errors 0 / skipped 0`**（[unit-tests-b312-summary.json](2026-12-20-B-312-evidence/unit-tests-b312-summary.json)）
 - 内容確認: 88 エントリ・カテゴリ件数（rewards6/shop6/economy11/combat8/adventure8/gear10/casino4/social10/settings5/admin20）、配置順、削除 7 件不在・コマンド文字列不在、`fugu_pay` 不在、新規 6 件の文字数（summary ≤22/detail ≤56）・権限・プラグインガード（`FuguBlocks` 不在時 `block_studio` 非表示）、B-239/B-240/B-245c/B-255/B-287/B-302/B-234b-2/B-242c 既存契約、softdepend 34 件。
 - 証跡ログ: [unit-tests-b312-final.log](2026-12-20-B-312-evidence/unit-tests-b312-final.log)（`SHA-256: 22E4B9CE70C643F759188AAAC392E9B763B5CB5F7A2738D1FAF4E5E592D3E9CF`）
+- main 取り込み後再実行: `git merge main`（当時 main `e3414c9f`、B-243d-2 統合済み）後に `:fugu-command-hub:test --rerun-tasks --no-daemon` を再実行し **`BUILD SUCCESSFUL`**。証跡: [unit-tests-b312-postmerge.log](2026-12-20-B-312-evidence/unit-tests-b312-postmerge.log)（`SHA-256: A6388A1F35D1953BCB4D6094987394FD142530D59FD33F3BB668F94590229C07`）
 - JAR: `FuguCommandHub-0.1.0-HUB.jar` 178,680 bytes / `SHA-256: 0979091C9239A89A366A88CFF8D87F092633856B209B0F1B598D3C44B66D831C`（[jar-check.txt](2026-12-20-B-312-evidence/jar-check.txt)、ステージ済み `slot-3/plugins/FuguCommandHub.jar` と一致）
 
 ---
