@@ -1,11 +1,11 @@
 # Discord ボット投稿チャンネル運用（カテゴリ構成・投稿対応表・設定手順）
 
-対象バッチ: B-285（Discord連携ホワイトリスト自動追加＋ボット投稿の内容・カテゴリ整理）。正本は `docs/batches/B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY.md` と `docs/audits/2026-12-19-B-285-discord-whitelist-bot-chat-design.md`。本書は運用手順の要約であり、正本と食い違う場合は正本を優先する。
+対象バッチ: B-285（Discord連携ホワイトリスト自動追加＋ボット投稿の内容・カテゴリ整理）、B-306（プレイヤーチャット Webhook＋MC スキン顔アイコン、R2 で検証スロット実稼働検証＋Fugu 送出ゲートを追加）。正本は `docs/batches/B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY.md`、`docs/batches/B-306-DISCORD-CHAT-AVATAR-WEBHOOK.md` と `docs/audits/2026-12-19-B-285-discord-whitelist-bot-chat-design.md`、`docs/audits/2026-12-20-B-306-discord-chat-avatar-webhook-design.md`。本書は運用手順の要約であり、正本と食い違う場合は正本を優先する。
 
 ## 位置づけ（承認範囲）
 
 - 設計構成は本人確認済み（2026-12-19 18:18 JST の設計範囲承認）。**実際の設定・送信・検証は別承認までしない。**
-- Minecraft スキン顔アイコン／プレイヤーチャット Webhook 配信は既定 OFF とする。実効宛先・閲覧範囲・最小権限・取得先の最終ホストと送信項目を確認できるまで OFF のままにする。
+- Minecraft スキン顔アイコン／プレイヤーチャット Webhook 配信は新規既定 OFF とする（スイッチなし実行は既存値を変更せず、既存 ON を止めるものでもない）。有効化は合成隔離（`-EnableWebhookChatAvatar`）と検証スロット slot-2/slot-3（`-EnableLiveWebhookChatAvatar`、§4）の opt-in スイッチ＋ Fugu 送出ゲート（§3）でのみ行い、本番は後日別承認まで拒否される。実効宛先・閲覧範囲・最小権限・取得先の最終ホストと送信項目を確認できない環境では有効化しない。
 - チャンネル・カテゴリの作成、改名、権限設定はユーザーが手動で行う。本バッチのコード・スクリプトは Discord サーバー側を作成・変更しない。
 - Bot は承認済みチャンネル ID のみへ送信する。空は既存の承認済み経路のみ使用する（イベントログは基底 `event-log-channel-id`、スロット告知は従来の DiscordSRV global/chat/main 解決。§2・§3 参照）。空以外の明示不正・未承認・閲覧範囲違い・権限なし・未検出・送信失敗は無投稿（fail-closed）であり、別チャンネルへ勝手に送り直さない。
 - 本書にはトークン・Webhook URL・生の Discord ID（チャンネル ID の実値を含む）を書かない。チャンネル ID は設定キー名またはプレースホルダで表記し、実値は各モジュールの設定／秘密情報の管理手順でのみ扱う。
@@ -30,7 +30,7 @@
 
 | 種別 | 送信経路 | 現在の宛先 | 形式 | 設定キー |
 |---|---|---|---|---|
-| プレイヤーチャット（MC → Discord） | DiscordSRV（Fugu が D-068 加工） | DiscordSRV `Channels.global`（`#minecraft`） | `MC名:Discord名: 本文`（Webhook モード時はプレフィックスなし。本文のみ） | DiscordSRV のメッセージ形式（`apply-discordsrv-chat-formats.ps1` が適用）。Webhook 配信キーは §3 参照（既定 OFF） |
+| プレイヤーチャット（MC → Discord） | DiscordSRV（Fugu が D-068 加工） | DiscordSRV `Channels.global`（`#minecraft`） | `MC名:Discord名: 本文`（Webhook モード時はプレフィックスなし。本文のみ） | DiscordSRV のメッセージ形式（`apply-discordsrv-chat-formats.ps1` が適用）。Webhook 配信キーと有効化スイッチは §3・§4 参照（新規既定 OFF。合成隔離／検証スロットのみ opt-in、Fugu ゲート必須） |
 | Web チャット（Map） | `DiscordHubMapChatBridge`（JDA） | DiscordSRV メインチャンネル（`#minecraft`） | `[Web] 名前: 本文` | DiscordSRV `Channels`（ID は秘密情報側で管理） |
 | ボイスメッセージ／画像 | `fugu-media-bridge` → MediaGateway Webhook | MediaGateway の単一 Webhook チャンネル | Discord ネイティブボイス／添付画像 | MediaGateway の Webhook 設定（秘密情報側。URL は出さない）。任意で別チャンネルの Webhook へ差し替え |
 | スロット大当たり告知 | `fugu-gacha` の告知経路（DiscordSRV 経由／専用宛先時は JDA） | 専用 ID 設定時はそのチャンネル。未設定時は従来どおり DiscordSRV の global/chat/main（`#minecraft` に混在） | `[スロット] 名前 が … を当てた！ 賭け金 X → Y`（文言は現行維持） | `discord-announce-channel-id`（§3） |
@@ -78,14 +78,29 @@ Minecraft 側チャット表示（D-068 形式 `[Discord | ロール] 名前 » 
 | キー | 値 | 注意 |
 |---|---|---|
 | `DiscordChatChannelBlockBots` | `true` | Discord の他 BOT 投稿が Minecraft チャットへ流れなくなる。プレイヤー発言・Web チャット・ボイス／画像／スロットの MC 側表示は不変。手編集ではなく `apply-discordsrv-chat-formats.ps1` で適用する（§4） |
-| `Experiment_WebhookChatMessageDelivery` | `false`（既定 OFF を維持） | プレイヤーチャットの Webhook 配信は既定 OFF の専用オプション。通常の適用スクリプトからは有効化しない。有効化は承認済みの単一ギルド・承認済みチャンネル・最小権限に限定し、実効宛先・閲覧範囲・最小権限・取得先の最終ホストと送信項目を確認できるまで OFF とする（MediaGateway のボイス／画像 Webhook とは別物で、そちらは現行運用を維持） |
-| `Experiment_WebhookChatMessageFormat` | `"%message%"` | Webhook 配信を将来有効化する場合の本文形式（設計値。現時点では配信自体が OFF） |
-| `Experiment_WebhookChatMessageUsernameFromDiscord` | `false` | 投稿者名は認証済み MC 名のみとし、Discord 名を使わない。装飾表示名を本人性の証明にしない |
-| `Experiment_WebhookChatMessageAvatarFromDiscord` | `false` | Minecraft スキンの顔アイコンを使う設計だが、既定 OFF。外部取得（crafthead.net への MC UUID または MC 名のうち必要な片方のみ）は別承認まで行わない |
+| `Experiment_WebhookChatMessageDelivery` | `false`（新規既定 OFF） | プレイヤーチャットの Webhook 配信。有効化は opt-in スイッチのみ: 合成隔離は `-EnableWebhookChatAvatar`、検証スロット slot-2/slot-3 は `-EnableLiveWebhookChatAvatar`（§4）。スイッチなし実行は値を変えず、既存 ON も止めない。本番は後日別承認まで両スイッチとも拒否。有効化は承認済みの単一ギルド・承認済みチャンネル・最小権限に限定し、実効宛先・閲覧範囲・最小権限・取得先の最終ホストと送信項目を確認できるまで行わない（MediaGateway のボイス／画像 Webhook とは別物で、そちらは現行運用を維持） |
+| `Experiment_WebhookChatMessageFormat` | `"%message%"` | Webhook 配信時の本文形式（D-068 接頭辞なし）。有効化スイッチ時はこの値へ正規化する |
+| `Experiment_WebhookChatMessageUsernameFormat` | `"%username%"` | 投稿者名は MC ユーザー名のみ（装飾表示名ではない）。有効化スイッチ時はこの値へ正規化する |
+| `Experiment_WebhookChatMessageUsernameFromDiscord` | `false` | 投稿者名は MC 名のみとし、Discord 名を使わない。装飾表示名を本人性の証明にしない |
+| `Experiment_WebhookChatMessageAvatarFromDiscord` | `false` | Minecraft スキンの顔アイコンを使う（Discord アバターへ上書きしない）。外部取得は `AvatarUrl` テンプレートで MC 名のみを渡す（UUID や texture 断片は送らない） |
+| `AvatarUrl` | `"https://crafthead.net/helm/{username}/{size}"` | MC スキン顔の取得テンプレート（`{username}` のみ送信、`{size}` は DiscordSRV が置換、fragment なし）。有効化スイッチ時は常にこの明示値へ正規化する。既存値は空・上記テンプレート・`{username}` 版+`#{texture}`・`{uuid-nodashes}` 版+`#{texture}` の exact 一致のみ許可し、それ以外（別ホスト・http・非引用など）は無変更拒否する |
+
+### プレイヤーチャット Webhook 送出ゲート（`fugu-discord-hub` の `config.yml`）
+
+| キー | 既定値 | 意味・失敗時動作 |
+|---|---|---|
+| `player-chat-webhook-approved-guild-id` | `""`（空） | プレイヤーチャット Webhook 投稿を許可する単一ギルドの承認 ID。17–20 桁数字で設定する（実値は本書・ログに書かない） |
+| `player-chat-webhook-approved-channel-id` | `""`（空） | 同上。許可チャンネルの承認 ID。ギルド ID と異なる値であること |
+
+ゲートのルール（fail-closed、常に必須。無効化キーはない）:
+
+- Webhook 配信が OFF のときはゲートは介入せず通常の Bot 投稿のまま。ON のときは送信直前に毎回、DiscordSRV 実効設定（本文形式・投稿者名形式・Discord 名/アバター不使用・`AvatarUrl` 明示テンプレートの完全一致）、承認ギルド/チャンネル ID の形式と相違なし、解決先チャンネルの ID・ギルド ID の承認値との完全一致、チャンネルで話せること（canTalk）と Bot の `MANAGE_WEBHOOKS` 権限（チャンネル/ギルド実効）を確認し、DiscordSRV 側でも Webhook 作成に必要な `MANAGE_WEBHOOKS` 前提（`DiscordChatChannelBlockWebhooks: true` を含む §4 の preflight）を確認する。1 つでも不成立・例外・不明なら無投稿とし、Bot モードや別宛先へフォールバックしない。ログは固定理由コードのみで、ID・本文・例外詳細は出さない。
+- 承認 ID が空・不正・欠落のときは全プレイヤーチャット Webhook 投稿を拒否する（フォールバックなし）。
+- メンション無害化: Webhook モード時は送信直前の本文に生の `@everyone` / `@here` / ユーザー・ロールメンションが残らないよう無害化してから送る（通常文・カスタム絵文字は維持）。Webhook モード時は D-068 の `MC名:Discord名:` 接頭辞は付かず本文のみが投稿され、絵文字変換は従来どおり維持される。
 
 ## 4. DiscordSRV 設定スクリプト（`apply-discordsrv-chat-formats.ps1`）
 
-既存の `messages.yml` チャット形式適用に加え、B-285 で DiscordSRV `config.yml` の `DiscordChatChannelBlockBots: true` 適用を追加した。既存の安全条件（`-Target` 必須、slot-1／本番は `-AllowProduction` なしで拒否、`op.lock`、maintenance チェック）は維持する。Discord への送信など外部操作は一切行わず、トークン・チャンネル ID・生の Discord ID を表示・ログ出力しない。
+既存の `messages.yml` チャット形式適用に加え、B-285 で DiscordSRV `config.yml` の `DiscordChatChannelBlockBots: true` 適用を追加した。既存の安全条件（`-Target` 必須、slot-1／本番は `-AllowProduction` なしで拒否、`op.lock`、maintenance チェック）は維持する。Discord への送信など外部操作は一切行わず、トークン・チャンネル ID・生の Discord ID を表示・ログ出力しない。B-306 では同じスクリプトに Webhook チャット有効化の opt-in スイッチを追加した（下記「B-306 Webhook チャット有効化」）。スイッチなしの既定動作は B-285 と同一で、Webhook キーは一切変更しない（既存 ON も変更しない）。
 
 `config.yml` 適用時の検証と保全:
 
@@ -109,19 +124,52 @@ distribution\scripts\apply-discordsrv-chat-formats.ps1 -Target <対象 Target> -
 - 適用後に無関係な変更・手動の除外・未確定状態が入っている場合は復元を拒否し、旧データを上書きしない。バックアップと manifest は削除しない。すでに原本バイト列に戻っている場合は無変更で成功表示する。
 - `-Restore` は `messages.yml` を復元しない。スクリプト全体のロールバックは従来のステージ／ロールバック手順に従う。
 
+### B-306 Webhook チャット有効化（合成隔離・検証スロット）
+
+スイッチは排他で、`-Restore` との併用・両スイッチ同時指定は無変更拒否する。有効化時は `DiscordChatChannelBlockBots: true` と Webhook 6 キー（`Experiment_WebhookChatMessageDelivery: true`、`Experiment_WebhookChatMessageFormat: "%message%"`、`Experiment_WebhookChatMessageUsernameFormat: "%username%"`、`Experiment_WebhookChatMessageUsernameFromDiscord: false`、`Experiment_WebhookChatMessageAvatarFromDiscord: false`、`AvatarUrl: "https://crafthead.net/helm/{username}/{size}"`）を 1 候補で設定する。検証は B-285 の厳格検証に加え、正規綴り厳守（大小文字違いの別表記は重複として拒否）、bool 3 キーは非引用 `true`/`false` のみ、文字列 3 キーは単純な二重引用符スカラーのみ、`AvatarUrl` は空または承認済み crafthead.net テンプレート exact 一致のみ許可し、候補では明示テンプレートへ正規化する。安全な行末コメントは保持し、値内の `#` と行末コメントは区別する。変更時は `config.yml`・`messages.yml` 両方の原本バックアップと両ファイルのハッシュを含む prepare 記録を `.fugu-infra/b285-discordsrv/` へ create-new で保全し、各置換直前の世代再確認と独立読戻しを経てから成功表示する（置換順は config → messages）。片方だけ成功・中断・読戻し不一致の場合は非成功（PARTIAL/UNKNOWN）として停止し、自動復元・再適用はしない。復元（`-Restore -RestoreManifest`）は schema v1（BlockBots のみ）・v2（7 キー、targetMode synthetic/live）両対応で、同一 Target・同一世代に限り `config.yml` のみを戻す（`messages.yml` は戻さない。全体ロールバックと誤認しない）。
+
+合成隔離（候補生成・合成テスト用。実環境の有効化ではない）:
+
+```powershell
+distribution\scripts\apply-discordsrv-chat-formats.ps1 -Target <合成隔離 Target> -EnableWebhookChatAvatar
+```
+
+検証スロット（slot-2 / slot-3 のみ。本番・slot-1・合成隔離は拒否し、本番は後日別承認までこのスイッチでは有効化できない）:
+
+```powershell
+distribution\scripts\apply-discordsrv-chat-formats.ps1 -Target <検証スロット slot-2 または slot-3> -EnableLiveWebhookChatAvatar
+```
+
+ライブ有効化の preflight（すべて満たさなければ無変更拒否し、生値・ID は出力しない）:
+
+1. 対象 `plugins\DiscordSRV-Build-1.30.5.jar` が存在し、リポジトリ配布物 `distribution\artifacts\DiscordSRV-Build-1.30.5.jar` と SHA-256 が一致する。
+2. 対象 `plugins\FuguDiscordHub\config.yml` が存在し、`player-chat-webhook-approved-guild-id` / `player-chat-webhook-approved-channel-id` が厳格トップレベル解析で一意に抽出でき、両方 17–20 桁数字で異なる値である。
+3. DiscordSRV `config.yml` の `Channels.global`（inline JSON 形式または block mapping 形式）を一意に抽出でき、承認チャンネル ID と完全一致する。
+4. `DiscordChatChannelBlockWebhooks` が非引用の `true` である。
+5. 対象 `plugins` 配下に `FuguDiscordHub*.jar` が 1 件以上存在する（ゲート入り JAR の配置は手順側で行い、実効ゲートは送信時と実測で確認する）。
+
+検証スロットでの実 Discord 合成テスト手順（予約キュー経由。投稿は既存チャンネルへの合成文のみで、トークン・チャンネル ID・Webhook ID は画面・ログ・文書に出さない）:
+
+1. 対象スロットの DiscordSRV `config.yml`/`messages.yml`、FuguDiscordHub `config.yml` と JAR をハッシュ付きでバックアップする。
+2. FuguDiscordHub `config.yml` の承認ギルド/チャンネル ID を、既存の承認済み設定（`emoji-guild-id` 等と DiscordSRV `Channels.global`）からローカルで取得して設定する（値は出力しない）。一致は上記 preflight で確認する。
+3. ゲート入り FuguDiscordHub JAR を対象スロットへ配置し、ライブスイッチを実行してバックアップ・manifest・読戻し一致を確認する。
+4. サーバーを起動し、合成チャット（`B306-WEBHOOK-TEST-<stamp>` とメンション無害化確認文字列を含む）を投稿するシナリオを 2 回連続で実行する。各回、独立のローカル検証（トークン・ID を出さない固定項目の確認）で、Webhook 投稿であること、投稿者名が MC 名のみで D-068 接頭辞がないこと、本文に生メンションが残らないことを確認する。アイコン表示の最終目視はユーザー確認とし、確認できなかった項目は「未検証」と明記する。
+5. 後片付け: テストで投稿した合成メッセージを削除し、テストで新規作成された Webhook が特定できた場合のみ削除する（既存 Webhook は触らない。削除できなかった分は残存として記録する）。ローカル設定・JAR はバックアップからバイト一致で復元し SHA-256 を照合する。外部後片付けとローカル復元は別々に記録する。
+6. 失敗時（権限不足・ゲート拒否・表示不一致など）は成功扱いにせず、固定理由で報告し、テスト設定を復元・合成投稿を可能な範囲で削除して本番へ進まない。
+
 ## 5. 本番適用手順（別承認・本番は触らない）
 
 本番への適用は別承認とする。本書の存在や検証スロットでの確認をもって本番適用の承認とはみなさない。
 
 1. **本番承認**: その会話でユーザーの明示 OK を取得する。過去の会話や計画書の OK は流用しない。
 2. **Discord 側準備（ユーザー手動）**: カテゴリ／チャンネルを作成し、各宛先の閲覧範囲と権限（最小権限）を設定する。チャンネル ID はリポジトリ・本書・ログに残さず、設定／秘密情報の管理手順でのみ投入する。権限の実効範囲は配備前に各ルートで照合する。
-3. **検証スロットでの確認**: 予約キュー経由で検証スロット（slot-2／slot-3 を優先）へステージし、種別チャンネル設定と `apply-discordsrv-chat-formats.ps1` を適用する。`config.yml` の `DiscordChatChannelBlockBots: true` 反映と読み戻し確認、2 回連続ライブテスト PASS、既存回帰 PASS を確認する。実 Discord・外部スキン取得の実証は別承認の隔離宛先・合成データのみとし、Webhook 配信（既定 OFF）は有効化しない。
+3. **検証スロットでの確認**: 予約キュー経由で検証スロット（slot-2／slot-3 を優先）へステージし、種別チャンネル設定と `apply-discordsrv-chat-formats.ps1` を適用する。`config.yml` の `DiscordChatChannelBlockBots: true` 反映と読み戻し確認、2 回連続ライブテスト PASS、既存回帰 PASS を確認する。Webhook ライブ有効化は §4「B-306 Webhook チャット有効化」の手順（Fugu ゲート設定・preflight・合成テスト 2 回・後片付け・ローカル復元）でのみ行い、本番への適用はこの確認をもって承認されたとはみなさない。
 4. **本番ステージ**: 通常手順（ステージ配備）で本番対象へ反映する。スクリプトの `-AllowProduction` は本番対象の場合のみステージ側が付ける。設定ファイル差分は本番 `config.yml` へ手動で反映する運用を守り、本番プレイヤーデータには触れない。
 5. **配備後確認**: 承認された範囲で各投稿先への到達と、空以外の不正・未承認宛先での無投稿（fail-closed）を確認する。メンションが飛ばないこと、会話チャンネルへの誤混入がないことを目視・ログで確認する（生 ID は記録しない）。
 6. **戻し方の確認**: config の戻しは §4 の生成紐づき復元（同じ Target・同じ世代のみ）。種別チャンネル設定や告知チャンネル設定を空へ戻す場合は従来宛先へ戻るが、本番の設定変更として同じ承認ゲートで扱う。
 
 ## 6. 未検証・保留事項
 
-- 実 Discord への送信、DiscordSRV による Webhook 作成・投稿・削除、crafthead.net からの顔取得は未実施であり、別承認の隔離宛先・合成データによる試験まで未検証とする。試験で作成した投稿／Webhook の後片付けは、ローカル復元と外部後片付けを別々に確認する。
+- 実 Discord への送信、DiscordSRV による Webhook 作成・投稿・削除、crafthead.net からの顔取得とアイコン表示は、§4 の検証スロット合成テスト（2 回連続・後片付け・ローカル復元）を実施するまで未検証とする。スクリプトの preflight や合成テストの合格は、稼働中 DiscordSRV の実効テンプレート・最終取得先・表示結果を保証しない。試験で作成した投稿／Webhook の後片付けは、ローカル復元と外部後片付けを別々に確認する。
 - 連携完了イベントの実発火は実 Discord ユーザー操作が必要なため単体テストで担保し、実機イベント発火は未検証（ユーザー実機確認待ち）と扱う。
 - 各チャンネルの実効閲覧範囲・最小権限は配備前にルートごとに照合する。確認できない宛先は設定しない（未設定時は承認済み基底／従来経路のみ。明示した不正・未承認・閲覧範囲違いの宛先は無投稿とする）。
