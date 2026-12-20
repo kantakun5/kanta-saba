@@ -815,7 +815,14 @@ public final class QolCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            List<String> candidates = new java.util.ArrayList<>(List.of("list", "toggle", "inspectstick", "help"));
+            List<String> candidates = new java.util.ArrayList<>(List.of("list", "toggle"));
+            if (sender != null
+                    && (CommandSupport.isConsole(sender)
+                            || sender.isOp()
+                            || sender.hasPermission(InspectStickBridgeFeature.PERMISSION))) {
+                candidates.add("inspectstick");
+            }
+            candidates.add("help");
             if (CommandSupport.isAdminAllowed(sender)) {
                 candidates.add("ops");
                 candidates.add("dragon");

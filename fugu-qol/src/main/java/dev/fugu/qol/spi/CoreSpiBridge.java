@@ -76,8 +76,9 @@ import org.bukkit.plugin.ServicesManager;
  * through service/plugin events, (4) {@code isReady() && loadGeneration() > 0} (explicitly
  * disabled providers are normal non-owners), (5) target cell + 6-face support chunks already
  * loaded (never forced), and (6) the 8 unintegrated plugins fail closed to {@code UNKNOWN}
- * whenever deployed or loaded. Aggregation is deterministic (sorted owner order, first
- * decisive non-clean verdict wins).
+ * whenever deployed or loaded - except healthy loaded WorldEdit/WorldGuard (B-243c-1 Q4-3),
+ * which are integrated via the reflective {@link WorldGuardProbe} cell query.
+ * Aggregation is deterministic (sorted owner order, first decisive non-clean verdict wins).
  */
 public final class CoreSpiBridge implements Listener {
 
@@ -202,6 +203,7 @@ public final class CoreSpiBridge implements Listener {
     private final Supplier<DeployedPluginInventory> inventorySupplier;
     private final QolOwnProtectionSpi ownSpi;
     private final DragonCorePort dragonPort;
+    private final WorldGuardProbe worldGuardProbe;
     private final AtomicLong spiDirectoryVersion = new AtomicLong(0L);
     private final AtomicBoolean eventsRegistered = new AtomicBoolean(false);
     private volatile DeployedPluginInventory currentInventory;
@@ -216,6 +218,29 @@ public final class CoreSpiBridge implements Listener {
             Supplier<DeployedPluginInventory> inventorySupplier,
             QolOwnProtectionSpi ownSpi,
             Supplier<DragonCorePort> dragonPortSupplier) {
+        this(
+                pluginLookup,
+                registrationSource,
+                trustChecker,
+                chunkProbe,
+                entityCellLookup,
+                inventorySupplier,
+                ownSpi,
+                dragonPortSupplier,
+                WorldGuardProbe.reflective());
+    }
+
+    /** Testable variant: {@code worldGuardProbe} replaces the reflective WorldGuard query. */
+    public CoreSpiBridge(
+            PluginLookup pluginLookup,
+            RegistrationSource registrationSource,
+            TrustChecker trustChecker,
+            ChunkProbe chunkProbe,
+            EntityCellLookup entityCellLookup,
+            Supplier<DeployedPluginInventory> inventorySupplier,
+            QolOwnProtectionSpi ownSpi,
+            Supplier<DragonCorePort> dragonPortSupplier,
+            WorldGuardProbe worldGuardProbe) {
         this.pluginLookup = pluginLookup != null ? pluginLookup : name -> null;
         this.registrationSource = registrationSource != null ? registrationSource : new BukkitRegistrationSource();
         this.trustChecker = trustChecker != null ? trustChecker : CoreSpiBridge::defaultTrustCheck;
@@ -233,6 +258,8 @@ public final class CoreSpiBridge implements Listener {
             }
         }
         this.dragonPort = dragon != null ? dragon : DragonCorePort.failClosed();
+        this.worldGuardProbe =
+                worldGuardProbe != null ? worldGuardProbe : WorldGuardProbe.reflective();
     }
 
     /** Production bridge: Bukkit-backed seams plus the own {@link QolOwnProtectionSpi}. */
@@ -452,7 +479,7 @@ public final class CoreSpiBridge implements Listener {
         spiDirectoryVersion.incrementAndGet();
         if (inventory != null) {
             for (String norm : QolKnownProtectedPlugins.KNOWN_PROTECTED_PLUGINS) {
-                if (inventory.isDeployed(norm) && findPluginQuietly(displayName(norm)) == null) {
+                if (inventory.isDeployed(norm) && findPluginByAnyName(norm) == null) {
                     LOGGER.warning(
                             "deployed_but_not_loaded plugin="
                                     + displayName(norm)
@@ -520,11 +547,66 @@ public final class CoreSpiBridge implements Listener {
 
     private boolean isUnintegratedPresent(DeployedPluginInventory inventory) {
         for (String norm : QolKnownProtectedPlugins.UNINTEGRATED_FAIL_CLOSED_PLUGINS) {
-            if (inventory.isDeployed(norm) || findPluginQuietly(displayName(norm)) != null) {
-                return true;
+            boolean present =
+                    inventory.isDeployed(norm) || findPluginByAnyName(norm) != null;
+            if (!present) {
+                continue;
             }
+            // B-243c-1 Q4-3: WorldEdit/WorldGuard are integrated only when loaded, enabled,
+            // and (for WorldGuard) the reflective platform probe is healthy. Deployed-only,
+            // disabled, or probe-unhealthy instances stay fail-closed UNKNOWN (this keeps the
+            // plain StubPlugin("WorldGuard") case UNKNOWN_UNINTEGRATED_PRESENT).
+            if ("worldedit".equals(norm) && isWorldEditIntegrated()) {
+                continue;
+            }
+            if ("worldguard".equals(norm) && isWorldGuardIntegrated()) {
+                continue;
+            }
+            return true;
         }
         return false;
+    }
+
+    private boolean isWorldEditIntegrated() {
+        Plugin we = findPluginByAnyName("worldedit");
+        return we != null && isPluginEnabledQuietly(we);
+    }
+
+    private boolean isWorldGuardIntegrated() {
+        Plugin wg = findPluginByAnyName("worldguard");
+        if (wg == null || !isPluginEnabledQuietly(wg)) {
+            return false;
+        }
+        try {
+            return worldGuardProbe != null && worldGuardProbe.isHealthy(wg);
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    private boolean isWorldGuardPresent(DeployedPluginInventory inventory) {
+        if (findPluginByAnyName("worldguard") != null) {
+            return true;
+        }
+        return inventory != null && inventory.isDeployed("worldguard");
+    }
+
+    private static boolean isPluginEnabledQuietly(Plugin plugin) {
+        try {
+            return plugin != null && plugin.isEnabled();
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    /** Tries both the display name ({@code "WorldGuard"}) and the normalized name. */
+    private Plugin findPluginByAnyName(String normalizedName) {
+        String display = displayName(normalizedName);
+        Plugin found = findPluginQuietly(display);
+        if (found == null && !display.equals(normalizedName)) {
+            found = findPluginQuietly(normalizedName);
+        }
+        return found;
     }
 
     private Plugin findPluginQuietly(String displayName) {
@@ -800,7 +882,41 @@ public final class CoreSpiBridge implements Listener {
                 }
             }
         }
-        return BlockOwnershipQueryResult.provenUnowned("no protected-block owner claims the cell");
+        return queryWorldGuardCell(
+                worldId, x, y, z, "no protected-block owner claims the cell");
+    }
+
+    /**
+     * Post-loop WorldGuard cell query (B-243c-1 Q4-3): runs only after every Fugu SPI
+     * provider proved the cell unowned. A deployed/loaded WorldGuard answers
+     * {@code OWNED("WorldGuard", regionId)} / {@code UNKNOWN(reason)} / proven-unowned;
+     * absent WorldGuard leaves the Fugu verdict untouched.
+     */
+    private BlockOwnershipQueryResult queryWorldGuardCell(
+            UUID worldId, int x, int y, int z, String unownedReason) {
+        Plugin wg = findPluginByAnyName("worldguard");
+        if (!isWorldGuardPresent(currentInventory)) {
+            return BlockOwnershipQueryResult.provenUnowned(unownedReason);
+        }
+        if (wg == null) {
+            return BlockOwnershipQueryResult.unknown(
+                    "unintegrated plugin deployed or loaded: WorldGuard");
+        }
+        WorldGuardProbe.CellResult cell;
+        try {
+            cell = worldGuardProbe == null ? null : worldGuardProbe.queryCell(wg, worldId, x, y, z);
+        } catch (Throwable ex) {
+            return BlockOwnershipQueryResult.unknown("worldguard query failed");
+        }
+        if (cell == null || cell.kind() == null) {
+            return BlockOwnershipQueryResult.unknown("worldguard query failed");
+        }
+        return switch (cell.kind()) {
+            case OWNED -> BlockOwnershipQueryResult.owned("WorldGuard", cell.regionId());
+            case UNKNOWN -> BlockOwnershipQueryResult.unknown(
+                    cell.reason().isBlank() ? "worldguard query unknown" : cell.reason());
+            case UNOWNED -> BlockOwnershipQueryResult.provenUnowned(unownedReason);
+        };
     }
 
     public BlockOwnershipQueryResult queryEntity(UUID worldId, UUID entityId) {
@@ -845,7 +961,8 @@ public final class CoreSpiBridge implements Listener {
                 }
             }
         }
-        return BlockOwnershipQueryResult.provenUnowned("no protected-block owner claims the entity");
+        return queryWorldGuardCell(
+                worldId, cell[0], cell[1], cell[2], "no protected-block owner claims the entity");
     }
 
     // ---- contract 2: PlayerActionGuardSpi aggregation ----

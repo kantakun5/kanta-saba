@@ -1,0 +1,106 @@
+{
+  "scenario": "b243c-external-plugins",
+  "startedAt": "2026-12-20T00:18:08.903Z",
+  "finishedAt": "2026-12-20T00:18:22.860Z",
+  "durationMs": 13957,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "load external plugin manifest",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "split=B-243c-1 external=8 baseline=7"
+    },
+    {
+      "name": "plugins list contains selected external + fugu baseline",
+      "pass": true,
+      "durationMs": 105,
+      "detail": "split=B-243c-1 externalSelected=8 present fuguBaseline=7 present"
+    },
+    {
+      "name": "join fugubot1",
+      "pass": true,
+      "durationMs": 649,
+      "detail": "fugubot1 joined the game health=1.9990997314453125 food=16"
+    },
+    {
+      "name": "join fugubot2",
+      "pass": true,
+      "durationMs": 407,
+      "detail": "fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "chat between bots",
+      "pass": true,
+      "durationMs": 203,
+      "detail": "bot2=fugubot1: fugu-b243c-1797725890174 log=fugu-b243c-1797725890174"
+    },
+    {
+      "name": "op fugubot1 + fugu balance",
+      "pass": true,
+      "durationMs": 114,
+      "detail": "fugubot1 の残高=761194.67 fugu_coin"
+    },
+    {
+      "name": "fugu beds list",
+      "pass": true,
+      "durationMs": 11824,
+      "detail": "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+    },
+    {
+      "name": "external read-only probe commands",
+      "pass": true,
+      "durationMs": 218,
+      "detail": "papi version: ok PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Comm | chunky: ok Chunkyのコマンド chunky start - 新しいチャンク生成タスクを開始する chunky pause - 現在のタスクを一時停止し、進行状況を保存"
+    },
+    {
+      "name": "startup log errors (external load failures)",
+      "pass": false,
+      "durationMs": 4,
+      "detail": "Error: fugu/via errors=1: [09:17:58] [Server thread/ERROR]: [FuguCore] claim-proof restore ledger verification failed closed: claim-proof lineage is partial (anchor/meta/ledger disagree on first boot) — claim/confirm/prune/lin\n    at file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b243c-1-infra/distribution/live-test/scenarios/b243c-external-plugins.mjs:428:17"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "split=B-243c-1 selectedExternal=8",
+    "plugins reply sample: ℹ Server Plugins (51): Paper Plugins (3): - Chunky, ChunkyBorder, FuguSoundboard Bukkit Plugins (48): - AxInventoryRestore, AxMinions, CMILib, CoreProtect, DiscordSRV, FreedomChat, FuguAuction, FuguBags, FuguChatAi, FuguCombat FuguCommandHub, FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge FuguJukebox, FuguLounge, FuguMap",
+    "split=B-243c-1 probes=[papi version, chunky]",
+    "probe papi version ok=true unknown=false: PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud",
+    "probe chunky ok=true unknown=false: Chunkyのコマンド chunky start - 新しいチャンク生成タスクを開始する chunky pause - 現在のタスクを一時停止し、進行状況を保存する chunky continue - 現在のタスクまたは保存されたタスクを再開する chunky cancel - 現在のタスクまたは保存されたタスクを停止して削除する chunky world <world> - 対象のワールドを設定する chunky worldborder - ワールド境界の中心座標と半径を使う chunky center <x> <z> - 中心ブロックの位置を設定する chunky spawn - 中心座標"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 2,
+  "fuguOrViaErrorCount": 1,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[09:17:58] [Server thread/ERROR]: [FuguCore] claim-proof restore ledger verification failed closed: claim-proof lineage is partial (anchor/meta/ledger disagree on first boot) — claim/confirm/prune/link stay OFF until an administrator repairs the ledger"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[09:18:04] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b243c-external-plugins",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+  }
+}
