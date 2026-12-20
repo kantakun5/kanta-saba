@@ -772,6 +772,8 @@ export function createConsoleHttp({
             target: {
               slot: target?.slot,
               path: target?.path,
+              coordManaged: target?.coordManaged !== false,
+              restartSupported: target?.restartSupported !== false,
             },
             coordOwner: coordOwner ?? null,
             startedAt: startedAtValue,

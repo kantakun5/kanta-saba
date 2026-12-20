@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { resolveTarget, SLOT_DEFS } from './lib/target.mjs';
+import { resolveTarget, ALLOWED_TARGETS } from './lib/target.mjs';
 import { readServerProperties } from './lib/server-properties.mjs';
 import { createMasker } from './lib/secrets-mask.mjs';
 import { createStateCollector } from './lib/server-state.mjs';
@@ -24,10 +24,10 @@ export const CLOSE_ACTION_TIMEOUT_MS = 260000;
 
 function usageText() {
   return [
-    '使い方: node distribution/server-console/server.mjs --target slot-2|slot-3 [options]',
+    '使い方: node distribution/server-console/server.mjs --target slot-1|slot-2|slot-3|beta [options]',
     '',
     'Options:',
-    '  --target <slot-2|slot-3>   対象スロット（必須）',
+    '  --target <slot-1|slot-2|slot-3|beta>   対象スロット（必須）',
     '  --coord-owner <owner>      変更系アクション用の所有者名（任意）',
     '  --port <num>               ポート（既定 8899）',
     '  --max-log-buffer <num>     ログバッファ保持件数（既定 2000、1〜10000）',
@@ -128,9 +128,9 @@ export function parseArgs(argv) {
   }
   if (!result.help) {
     if (typeof result.target !== 'string' || result.target === '') {
-      throw usageError('--target は必須です（slot-2 または slot-3）');
+      throw usageError('--target は必須です（slot-1|slot-2|slot-3|beta）');
     }
-    // slot-2/slot-3 以外の拒否は startConsoleServer の早期検証（coord 取得前）と resolveTarget で TARGET_REFUSED。
+    // slot-1|slot-2|slot-3|beta 以外の拒否は startConsoleServer の早期検証（coord 取得前）と resolveTarget で TARGET_REFUSED。
   }
   return result;
 }
@@ -168,25 +168,27 @@ export async function startConsoleServer(opts = {}) {
       ? opts.token
       : crypto.randomBytes(24).toString('base64url');
 
-  // coord 取得前に許可リスト（SLOT_DEFS）で弾く: status -Json の reap による台帳書き込みを
+  // coord 取得前に許可リスト（ALLOWED_TARGETS）で弾く: status -Json の reap による台帳書き込みを
   // 拒否対象トークンの起動で起こさない。resolveTarget 側の検証は維持する（多層防御）。
-  if (
-    typeof slotArg !== 'string' ||
-    !Object.prototype.hasOwnProperty.call(SLOT_DEFS, slotArg)
-  ) {
+  if (!ALLOWED_TARGETS.includes(slotArg)) {
     throw codedError('TARGET_REFUSED', 'target slot is not allowed');
   }
 
+  const coordTtlMs = slotArg === 'slot-1' ? 60000 : 30000;
   const coordCache =
-    opts.coordCache ?? createCoordCache({ env, ttlMs: 30000 });
+    opts.coordCache ?? createCoordCache({ env, ttlMs: coordTtlMs });
 
   let coordStatus;
-  try {
-    coordStatus = await coordCache.get({ force: true });
-  } catch (e) {
-    const code =
-      e && typeof e.code === 'string' && e.code !== '' ? e.code : 'COORD_UNAVAILABLE';
-    throw codedError(code, code);
+  if (slotArg === 'beta') {
+    coordStatus = null;
+  } else {
+    try {
+      coordStatus = await coordCache.get({ force: true });
+    } catch (e) {
+      const code =
+        e && typeof e.code === 'string' && e.code !== '' ? e.code : 'COORD_UNAVAILABLE';
+      throw codedError(code, code);
+    }
   }
 
   const target = resolveTarget(slotArg, { env, coordStatus });
@@ -224,7 +226,8 @@ export async function startConsoleServer(opts = {}) {
     target,
     serverProps,
     masker,
-    getCoordStatus: () => coordCache.get(),
+    getCoordStatus: slotArg === 'beta' ? async () => null : () => coordCache.get(),
+    coordCacheMs: coordTtlMs,
   });
 
   const digest = createErrorDigest({ patterns: loadDefaultPatterns() });
@@ -279,6 +282,69 @@ export async function startConsoleServer(opts = {}) {
 
   const startedAt = new Date().toISOString();
 
+  function activePointerPath() {
+    return path.join(dataDir, `active-${target.slot}.json`);
+  }
+
+  function removeActivePointer() {
+    try {
+      const pointerPath = activePointerPath();
+      const parsed = JSON.parse(fs.readFileSync(pointerPath, 'utf8'));
+      if (parsed && parsed.pid === process.pid && parsed.startedAt === startedAt) {
+        fs.unlinkSync(pointerPath);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function writeActivePointer(portValue, urlValue) {
+    try {
+      try {
+        fs.mkdirSync(dataDir, { recursive: true });
+      } catch {
+        // ignore
+      }
+      const pointerPath = activePointerPath();
+      const payload = JSON.stringify({
+        slot: target.slot,
+        targetPath: target.path,
+        port: portValue,
+        pid: process.pid,
+        startedAt,
+        url: urlValue,
+      });
+      const tmpPath = path.join(
+        dataDir,
+        `active-${target.slot}.json.tmp.${process.pid}.${crypto.randomBytes(6).toString('hex')}`,
+      );
+      let written = false;
+      for (let attempt = 0; attempt < 3 && !written; attempt += 1) {
+        try {
+          fs.writeFileSync(tmpPath, payload);
+          fs.renameSync(tmpPath, pointerPath);
+          written = true;
+        } catch (e) {
+          const code = e && e.code;
+          if ((code === 'EPERM' || code === 'EACCES') && attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            continue;
+          }
+          break;
+        }
+      }
+      if (!written) {
+        try {
+          fs.unlinkSync(tmpPath);
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // 稼働ポインタの書き込み失敗で起動自体は失敗させない。
+    }
+  }
+
   http = createConsoleHttp({
     token,
     port: requestedPort,
@@ -313,6 +379,9 @@ export async function startConsoleServer(opts = {}) {
       ? address.port
       : requestedPort;
 
+  const url = tokenUrl(token, effectivePort);
+  await writeActivePointer(effectivePort, url);
+
   // listen 成功後に system-metrics のタイマーを開始する（注入フェイクも同様）。
   try {
     systemMetrics?.start?.();
@@ -322,7 +391,6 @@ export async function startConsoleServer(opts = {}) {
 
   logTail.start();
 
-  const url = tokenUrl(token, effectivePort);
   console.log(
     `[fugu-server-console] target=${target.slot} (${target.path}) port=${effectivePort} coordOwner=${
       coordOwner ? coordOwner : 'なし'
@@ -348,6 +416,7 @@ export async function startConsoleServer(opts = {}) {
   async function close() {
     if (closed) return;
     closed = true;
+    removeActivePointer();
     // http.close() より前に system-metrics を止める（実行中の計測を先に中断する）。
     try {
       systemMetrics?.stop?.();
@@ -489,6 +558,20 @@ async function main(argv) {
   });
   process.on('SIGTERM', () => {
     void shutdown();
+  });
+  process.on('SIGHUP', () => {
+    void shutdown();
+  });
+  process.once('exit', () => {
+    try {
+      const pointerPath = path.join(started.dataDir, `active-${started.target.slot}.json`);
+      const parsed = JSON.parse(fs.readFileSync(pointerPath, 'utf8'));
+      if (parsed && parsed.pid === process.pid && parsed.startedAt === started.startedAt) {
+        fs.unlinkSync(pointerPath);
+      }
+    } catch {
+      // ignore
+    }
   });
   process.on('uncaughtException', (err) => {
     const code = err && typeof err.code === 'string' && err.code ? err.code : 'INTERNAL';
