@@ -95,6 +95,7 @@
 
 ## 7. 完了・検証証跡サマリ
 
+- **main 統合コミット**: `dc9de93a`（作業ブランチ `feat/b316-adventure-plaza-beta` `45d00df4`）
 - **判定**: `CLOSED PASS`（2026-12-21）
 - **検証記録**: [2026-12-21-B-316-verification.md](../audits/2026-12-21-B-316-verification.md)
 - **計画パトロール記録**: [2026-12-21-B-316-plan-patrol.md](../audits/2026-12-21-B-316-plan-patrol.md)（`subq-savant-1.4-free#max`、`GO` `P0=0 / P1=0 / P2=4 / P3=9` → 全 P2 反映）

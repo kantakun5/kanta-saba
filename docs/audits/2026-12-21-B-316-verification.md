@@ -9,6 +9,7 @@
 - **単体テストログ**: [2026-12-21-B-316-unit-tests.log](./2026-12-21-B-316-unit-tests.log)
 - **証跡ディレクトリ**: `docs/audits/2026-12-21-B-316-evidence/`
 - **基準 `main`**: `7a8ad6ebf6ff06139ad92f1eef90df67f93ca5e0`
+- **`main` 統合コミット**: `dc9de93a`（作業ブランチ `feat/b316-adventure-plaza-beta` `45d00df4`）
 - **Dot 静的設計監査受付ID**: `61f6ba4eaa61cb89b5cd8867d047aa73d95d23294805ab5a10f36453d6535457`（着手前提出＋`final-r3` 静的技術指摘反映）
 
 ---
