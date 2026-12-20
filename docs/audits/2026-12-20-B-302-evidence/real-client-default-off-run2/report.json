@@ -1,0 +1,24 @@
+{
+  "scenario": "minion-overhaul-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797728662168,
+  "finishedAtMs": 1797728674430,
+  "elapsedMs": 12262,
+  "metrics": {
+    "screenshotCount": 2,
+    "panelSummary": "entry=minionsell title=ミニオン自動売却 metrics=[自動売却, 本日の売却額, 日次上限, 買取レート] sections=[設定と本日の状況] interval=5分ごと actions=[toggle_on, toggle_off, run_now] tokenActions=0"
+  },
+  "steps": [
+    { "name": "01_minionsell_default_off_panel", "status": "PASS", "detail": "HubMenuScreen economy tab minionsell legacy panel; entry=minionsell title=ミニオン自動売却 metrics=[自動売却, 本日の売却額, 日次上限, 買取レート] sections=[設定と本日の状況] interval=5分ごと actions=[toggle_on, toggle_off, run_now] tokenActions=0", "durationMs": 11261 },
+    { "name": "02_forged_token_rejected", "status": "PASS", "detail": "Forged token action up_aaaaaaaaaaaaaaaaaaaaaaaaaa rejected while panel-actions defaults OFF (notice=新規操作は現在無効です)", "durationMs": 607 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "Both minionsell screenshots verified (>=10KB) and cleanup sent", "durationMs": 394 }
+  ],
+  "screenshots": [
+    { "name": "01-minionsell-default-off.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100351-slot-3-p25980-minion-overhaul-ui\\01-minionsell-default-off.png", "bytes": 187803 },
+    { "name": "02-minionsell-forged-token-rejected.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100351-slot-3-p25980-minion-overhaul-ui\\02-minionsell-forged-token-rejected.png", "bytes": 185912 }
+  ]
+}

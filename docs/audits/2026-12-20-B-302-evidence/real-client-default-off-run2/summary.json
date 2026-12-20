@@ -1,0 +1,135 @@
+{
+    "scenario":  "minion-overhaul-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-20T01:04:27.1346621Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "minion-overhaul-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797728662168,
+                   "finishedAtMs":  1797728674430,
+                   "elapsedMs":  12262,
+                   "metrics":  {
+                                   "screenshotCount":  2,
+                                   "panelSummary":  "entry=minionsell title=ミニオン自動売却 metrics=[自動売却, 本日の売却額, 日次上限, 買取レート] sections=[設定と本日の状況] interval=5分ごと actions=[toggle_on, toggle_off, run_now] tokenActions=0"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_minionsell_default_off_panel",
+                                     "status":  "PASS",
+                                     "detail":  "HubMenuScreen economy tab minionsell legacy panel; entry=minionsell title=ミニオン自動売却 metrics=[自動売却, 本日の売却額, 日次上限, 買取レート] sections=[設定と本日の状況] interval=5分ごと actions=[toggle_on, toggle_off, run_now] tokenActions=0",
+                                     "durationMs":  11261
+                                 },
+                                 {
+                                     "name":  "02_forged_token_rejected",
+                                     "status":  "PASS",
+                                     "detail":  "Forged token action up_aaaaaaaaaaaaaaaaaaaaaaaaaa rejected while panel-actions defaults OFF (notice=新規操作は現在無効です)",
+                                     "durationMs":  607
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "Both minionsell screenshots verified (\u003e=10KB) and cleanup sent",
+                                     "durationMs":  394
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-minionsell-default-off.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100351-slot-3-p25980-minion-overhaul-ui\\01-minionsell-default-off.png",
+                                           "bytes":  187803
+                                       },
+                                       {
+                                           "name":  "02-minionsell-forged-token-rejected.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-100351-slot-3-p25980-minion-overhaul-ui\\02-minionsell-forged-token-rejected.png",
+                                           "bytes":  185912
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  2,
+    "screenshots":  [
+                        {
+                            "name":  "01-minionsell-default-off.png",
+                            "bytes":  187803,
+                            "relativePath":  "01-minionsell-default-off.png"
+                        },
+                        {
+                            "name":  "02-minionsell-forged-token-rejected.png",
+                            "bytes":  185912,
+                            "relativePath":  "02-minionsell-forged-token-rejected.png"
+                        }
+                    ],
+    "logOffset":  47621,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b279AuctionGachaEvidence":  {
+                                     "screenshots":  "",
+                                     "ok":  false,
+                                     "reportStepHits":  "",
+                                     "note":  "",
+                                     "attempted":  false,
+                                     "missingCuts":  ""
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "error":  null,
+                    "propertiesSha256After":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-20T01:04:40.5143434Z"
+}
