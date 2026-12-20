@@ -1,10 +1,10 @@
 # B-302 unit test evidence (final rerun, measured from JUnit XML)
 
-- Run time (local): 2026-12-20 08:21:12
+- Run time (local): 2026-12-20 11:27:30
 - Branch: feat/b302-minion-overhaul
-- Candidate commit SHA: 423c2e4148664b3bf3f0859636f8b6dfa5049b49
+- Candidate commit SHA: adcbf9934f793f6deff03d0845adebba47d141ca
 - Command: gradlew.bat :fugu-core-api:test :fugu-core-paper:test :fugu-core-plugin:test :fugu-minion-bridge:test :fugu-life:test :fugu-command-hub:test :fugu-companion-fabric:compileClientBotJava --rerun-tasks --no-daemon
-- Run log: docs/audits/2026-12-20-B-302-unit-tests-final.log
+- Run log: docs/audits/2026-12-20-B-302-unit-tests-final2.log
 - Build output root: C:\Users\12100f\AppData\Local\Temp\fugu-build\wt-b302-minion-overhaul-4b95d111
 - Environment: Microsoft Windows NT 10.0.26200.0 / PowerShell 5.1.26100.8875 / openjdk version "25.0.4" 2026-07-21 LTS
 - Gradle wrapper dist: gradle-9.5.1-bin
