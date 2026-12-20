@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyNineEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEightEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(89, entries.size());
+        assertEquals(88, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -98,11 +98,11 @@ class HubCatalogTest {
 
         assertEquals(6, HubCatalog.entriesIn("rewards").size());
         assertEquals(6, HubCatalog.entriesIn("shop").size());
-        assertEquals(9, HubCatalog.entriesIn("economy").size());
-        assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(11, HubCatalog.entriesIn("adventure").size());
-        assertEquals(7, HubCatalog.entriesIn("gear").size());
-        assertEquals(6, HubCatalog.entriesIn("casino").size());
+        assertEquals(11, HubCatalog.entriesIn("economy").size());
+        assertEquals(8, HubCatalog.entriesIn("combat").size());
+        assertEquals(8, HubCatalog.entriesIn("adventure").size());
+        assertEquals(10, HubCatalog.entriesIn("gear").size());
+        assertEquals(4, HubCatalog.entriesIn("casino").size());
         assertEquals(10, HubCatalog.entriesIn("social").size());
         assertEquals(5, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
@@ -163,18 +163,16 @@ class HubCatalogTest {
                     "life",
                     "jobs browse",
                     "jobskill",
+                    "combat",
                     "class",
                     "loadout",
                     "skillforge",
                     "passives",
-                    "runes",
                     "progress",
+                    "loot",
                     "hunt",
                     "fish",
-                    "raid",
                     "raid ui",
-                    "raid start",
-                    "raid join",
                     "raid status",
                     "rtp",
                     "mirror",
@@ -185,13 +183,14 @@ class HubCatalogTest {
                     "deathkeep",
                     "deathcoords",
                     "pet",
+                    "forge",
+                    "alchemy",
                     "cook",
+                    "blockstudio",
                     "casino",
                     "gacha",
-                    "blackjack",
-                    "coinflip",
+                    "lounge",
                     "slot odds",
-                    "casino slot",
                     "jukebox ui",
                     "jukebox ui sync",
                     "soundboard",
@@ -229,9 +228,10 @@ class HubCatalogTest {
         assertTrue(HubCatalog.byId("deathkeep_upgrade").isEmpty());
         assertTrue(HubCatalog.byId("pet_upgrade").isEmpty());
 
-        HubCatalog.Entry slotPlay = HubCatalog.byId("slot_play").orElseThrow();
-        assertEquals("casino slot", slotPlay.command());
-        assertFalse(slotPlay.keepOpen());
+        assertTrue(HubCatalog.byId("slot_play").isEmpty());
+        HubCatalog.Entry slotOdds = HubCatalog.byId("slot_odds").orElseThrow();
+        assertEquals("slot odds", slotOdds.command());
+        assertTrue(slotOdds.keepOpen());
     }
 
     @Test
@@ -260,7 +260,7 @@ class HubCatalogTest {
                 "onboarding_guide must be listed in settings");
         assertFalse(
                 HubCatalog.HOME_RECOMMENDED.contains("onboarding_guide"),
-                "HOME_RECOMMENDED must stay unchanged (B-236 unimplemented)");
+                "HOME_RECOMMENDED must not contain onboarding_guide (B-236/B-312)");
         // Plugin-backed visibility: hidden when FuguPlayerUx is absent (same guard as other entries).
         assertFalse(
                 HubGui.matchesAnyPlugin(name -> false, guide.plugin()),
@@ -540,15 +540,15 @@ class HubCatalogTest {
         assertFalse(casino.keepOpen());
         assertTrue(casino.defaultPinned());
 
-        HubCatalog.Entry raid = HubCatalog.byId("raid").orElseThrow();
-        assertEquals("adventure", raid.categoryId());
-        assertEquals("LODESTONE", raid.material());
-        assertEquals("レイド", raid.title());
-        assertEquals("多階層ハクスラ脱出ダンジョン", raid.summary());
-        assertEquals("raid", raid.command());
-        assertEquals("FuguRaid", raid.plugin());
-        assertEquals("fugu.raid.use", raid.permission());
-        assertFalse(raid.keepOpen());
+        HubCatalog.Entry raidUi = HubCatalog.byId("raid_ui").orElseThrow();
+        assertEquals("adventure", raidUi.categoryId());
+        assertEquals("TRIAL_KEY", raidUi.material());
+        assertEquals("レイド専用UI", raidUi.title());
+        assertEquals("出撃・パーティ・戦績・31種図鑑", raidUi.summary());
+        assertEquals("raid ui", raidUi.command());
+        assertEquals("FuguRaid", raidUi.plugin());
+        assertEquals("fugu.raid.use", raidUi.permission());
+        assertFalse(raidUi.keepOpen());
 
         HubCatalog.Entry craft = HubCatalog.byId("craftlevel").orElseThrow();
         assertEquals("gear", craft.categoryId());
@@ -614,14 +614,14 @@ class HubCatalogTest {
 
         assertEquals(
                 List.of(
+                        "kasegi",
                         "shop",
                         "loginreward",
                         "daily",
                         "bag",
                         "gacha",
                         "hunt",
-                        "raid_start",
-                        "jukebox_ui"),
+                        "raid_ui"),
                 HubCatalog.HOME_RECOMMENDED);
 
         Set<String> expectedKeepOpen =
@@ -689,7 +689,7 @@ class HubCatalogTest {
         List<String> newPlayerIds =
                 List.of(
                         "elite",
-                        "slot_play",
+                        "lounge",
                         "bottle_exp",
                         "gsit_sit",
                         "gsit_lay");
@@ -752,6 +752,225 @@ class HubCatalogTest {
         assertFalse(HubGui.matchesPermission(true, false, p -> false, "fugu.bag.give|fugu.bag.audit"));
     }
 
+    private static void assertB312NewEntry(
+            String id,
+            String categoryId,
+            String material,
+            String title,
+            String summary,
+            String detail,
+            String keywords,
+            String command,
+            String plugin,
+            String permission) {
+        HubCatalog.Entry entry = HubCatalog.byId(id).orElseThrow();
+        assertEquals(categoryId, entry.categoryId(), id);
+        assertEquals(material, entry.material(), id);
+        assertEquals("ITEM", entry.iconKind(), id);
+        assertEquals(title, entry.title(), id);
+        assertEquals(summary, entry.summary(), id);
+        assertEquals(detail, entry.detail(), id);
+        assertEquals(keywords, entry.keywords(), id);
+        assertEquals(command, entry.command(), id);
+        assertEquals("/" + command, entry.commandHint(), id);
+        assertEquals(plugin, entry.plugin(), id);
+        assertEquals(permission, entry.permission(), id);
+        assertFalse(entry.keepOpen(), id);
+        assertFalse(entry.defaultPinned(), id);
+        assertFalse(entry.opOnly(), id);
+        assertTrue(entry.summary().length() <= 22, "summary too long: " + id);
+        assertTrue(entry.detail().length() <= 56, "detail too long: " + id);
+    }
+
+    @Test
+    void b312NavigationWaveAFinishContract() {
+        assertEquals(88, HubCatalog.entries().size());
+
+        // Deleted entries and their exact command strings must not remain in the catalogue.
+        for (String deletedId :
+                List.of("runes", "raid", "raid_start", "raid_join", "blackjack", "coinflip", "slot_play")) {
+            assertTrue(HubCatalog.byId(deletedId).isEmpty(), "deleted entry present: " + deletedId);
+        }
+        Set<String> commands =
+                HubCatalog.entries().stream()
+                        .map(HubCatalog.Entry::command)
+                        .collect(Collectors.toSet());
+        for (String deletedCommand :
+                List.of("runes", "raid", "raid start", "raid join", "blackjack", "coinflip", "casino slot")) {
+            assertFalse(commands.contains(deletedCommand), "deleted command present: " + deletedCommand);
+        }
+        assertTrue(commands.contains("slot odds"), "slot odds must remain");
+        assertTrue(HubCatalog.byId("fugu_pay").isEmpty(), "fugu_pay must stay absent");
+
+        // Placement and intra-category order (design memo section 1.2).
+        assertEquals(
+                List.of(
+                        "kasegi", "jobs_browse", "jobskill", "fugu_balance", "kabu", "kabu_news", "bukka",
+                        "tax", "baltop", "minionsell", "life"),
+                HubCatalog.entriesIn("economy").stream().map(HubCatalog.Entry::id).toList());
+        assertEquals(
+                List.of(
+                        "combat_hub", "combat_class", "combat_loadout", "combat_skillforge",
+                        "combat_passives", "progress", "elite", "koma_loot"),
+                HubCatalog.entriesIn("combat").stream().map(HubCatalog.Entry::id).toList());
+        assertEquals(
+                List.of("hunt", "raid_ui", "raid_status", "rtp", "mirror", "difficulty", "fishing", "fugu_map"),
+                HubCatalog.entriesIn("adventure").stream().map(HubCatalog.Entry::id).toList());
+        assertEquals(
+                List.of(
+                        "bag", "craftlevel", "enchant_forge", "alchemy", "cooking", "block_studio", "pet",
+                        "deathkeep", "deathcoords", "bottle_exp"),
+                HubCatalog.entriesIn("gear").stream().map(HubCatalog.Entry::id).toList());
+        assertEquals(
+                List.of("gacha", "casino", "lounge", "slot_odds"),
+                HubCatalog.entriesIn("casino").stream().map(HubCatalog.Entry::id).toList());
+        assertEquals(
+                "fugu_tv",
+                HubCatalog.entriesIn("social").get(2).id(),
+                "fugu_tv must follow jukebox_sync in social");
+
+        // New entries (design memo section 1.3).
+        assertB312NewEntry(
+                "combat_hub",
+                "combat",
+                "DIAMOND_SWORD",
+                "戦闘メニュー",
+                "戦闘の入口・各機能へ",
+                "戦闘モード切替・訓練かかし・オート装備・マクロ・スタジオをまとめて開けます",
+                "せんとう めにゅー combat もーど かかし おーと そうび まくろ すたじお",
+                "combat",
+                "FuguCombat",
+                "fugu.combat.use");
+        assertB312NewEntry(
+                "koma_loot",
+                "combat",
+                "GOLDEN_APPLE",
+                "戦利品コマバトル",
+                "コマを集めてバトル・換金",
+                "倒したモブのコマを集めてコマバトル・換金・図鑑報酬を確認できます",
+                "せんりひん こま ばとる loot かへい ほうしゅう ずかん",
+                "loot",
+                "FuguMobBridge",
+                "");
+        assertB312NewEntry(
+                "enchant_forge",
+                "gear",
+                "ANVIL",
+                "エンチャント鍛造",
+                "鍛造・合成・2048Lv",
+                "エンチャントの移植・合成・砥石や鍛冶台連携を専用UIで操作できます",
+                "えんちゃんと たんぞう forge きょうか ごうせい かなとこ 2048",
+                "forge",
+                "FuguEnchantBridge",
+                "");
+        assertB312NewEntry(
+                "alchemy",
+                "gear",
+                "CAULDRON",
+                "禁断の錬金炉",
+                "全23種ロマン霊薬・ランク図鑑",
+                "王殺しの霊薬4種を含む錬金・調合と霊薬図鑑を専用UIで操作できます",
+                "きんだん れんきんろ alchemy れいやく ろまん ずかん ちょうごう",
+                "alchemy",
+                "FuguPotions",
+                "fugu.potions.use");
+        assertB312NewEntry(
+                "block_studio",
+                "gear",
+                "BRICKS",
+                "AIブロック生成",
+                "AIでカスタムブロックを生成",
+                "AIでオリジナルブロックを生成・編集・公開して入手できます",
+                "えーあい ぶろっく せいせい blockstudio block studio かいはつ こうかい",
+                "blockstudio",
+                "FuguBlocks",
+                "fugu.blocks.use");
+        assertB312NewEntry(
+                "lounge",
+                "casino",
+                "DARK_OAK_SLAB",
+                "3Dラウンジ＆対面勝負",
+                "ビリヤード・ダーツ・カード・ルーレット",
+                "3Dビリヤード・ダーツ・カード・ルーレット・ブラックジャック・人生ゲームで対人対戦できます",
+                "らうんじ 3d lounge びりやーど だーつ かーど るーれっと じんせいげーむ こいんとす",
+                "lounge",
+                "FuguLounge",
+                "fugu.lounge.use");
+
+        // block_studio plugin guard: hidden unless FuguBlocks is enabled (HubGui.visible delegates here).
+        HubCatalog.Entry blockStudio = HubCatalog.byId("block_studio").orElseThrow();
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, blockStudio.plugin()),
+                "block_studio must be hidden when FuguBlocks is absent");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> "OtherPlugin".equals(name), blockStudio.plugin()),
+                "block_studio must be hidden when only another plugin is enabled");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguBlocks".equals(name), blockStudio.plugin()),
+                "block_studio must be visible when FuguBlocks is enabled");
+
+        // Moved jobs keep their content, and combat_passives is clarified to the integrated tree.
+        HubCatalog.Entry jobsBrowse = HubCatalog.byId("jobs_browse").orElseThrow();
+        assertEquals("economy", jobsBrowse.categoryId());
+        assertEquals("jobs browse", jobsBrowse.command());
+        assertEquals("Jobs", jobsBrowse.plugin());
+        assertEquals("", jobsBrowse.permission());
+        HubCatalog.Entry jobskill = HubCatalog.byId("jobskill").orElseThrow();
+        assertEquals("economy", jobskill.categoryId());
+        assertEquals("jobskill", jobskill.command());
+        assertEquals("FuguRpg", jobskill.plugin());
+        assertEquals("fugu.jobskill.use", jobskill.permission());
+
+        HubCatalog.Entry passives = HubCatalog.byId("combat_passives").orElseThrow();
+        assertEquals("統合ルーン・パッシブ", passives.title());
+        assertEquals("458ノード3ツリーを確認", passives.summary());
+        assertEquals("旧攻撃ルーンを統合した458ノード3ツリーのパッシブ効果を確認できます", passives.detail());
+        assertTrue(passives.keywords().contains("458"), "passives keywords must contain 458");
+        assertTrue(passives.keywords().contains("つりー"), "passives keywords must contain つりー");
+        assertTrue(passives.keywords().contains("るーん"), "passives keywords must contain るーん");
+        assertEquals("passives", passives.command());
+        assertEquals("FuguCombat", passives.plugin());
+        assertEquals("fugu.combat.use", passives.permission());
+        assertFalse(passives.keepOpen());
+        assertFalse(passives.defaultPinned());
+
+        // Category presentation (design memo section 1.1).
+        HubCategory economy = HubCatalog.category("economy").orElseThrow();
+        assertEquals("経済・仕事・相場", economy.title());
+        assertEquals("経済", economy.shortTitle());
+        assertTrue(economy.description().contains("仕事"), "economy description must mention jobs");
+        assertTrue(economy.description().contains("生活職"), "economy description must mention 生活職");
+        HubCategory combat = HubCatalog.category("combat").orElseThrow();
+        assertEquals("職業・戦闘", combat.title());
+        assertEquals("戦闘", combat.shortTitle());
+        assertTrue(combat.description().contains("戦闘メニュー"), "combat description must mention hub");
+        assertTrue(combat.description().contains("統合パッシブ"), "combat description must mention passives");
+        assertTrue(combat.description().contains("戦利品コマバトル"), "combat description must mention koma_loot");
+        HubCategory gear = HubCatalog.category("gear").orElseThrow();
+        assertEquals("装備・クラフト・ペット", gear.title());
+        assertEquals("装備", gear.shortTitle());
+        assertTrue(gear.description().contains("鍛造"), "gear description must mention forge");
+        assertTrue(gear.description().contains("錬金"), "gear description must mention alchemy");
+        assertTrue(gear.description().contains("料理"), "gear description must mention cooking");
+        HubCategory casino = HubCatalog.category("casino").orElseThrow();
+        assertEquals("ガチャ・カジノ・遊技", casino.title());
+        assertEquals("遊技", casino.shortTitle());
+        assertTrue(casino.description().contains("3Dラウンジ"), "casino description must mention lounge");
+        HubCategory social = HubCatalog.category("social").orElseThrow();
+        assertEquals("音楽・映像・ソーシャル", social.title());
+        assertEquals("音楽", social.shortTitle());
+
+        // HOME_RECOMMENDED: 8 slots, kasegi first, raid_ui instead of raid_start, all ids exist.
+        assertEquals(8, HubCatalog.HOME_RECOMMENDED.size());
+        assertEquals("kasegi", HubCatalog.HOME_RECOMMENDED.get(0));
+        assertTrue(HubCatalog.HOME_RECOMMENDED.contains("raid_ui"));
+        assertFalse(HubCatalog.HOME_RECOMMENDED.contains("raid_start"));
+        assertFalse(HubCatalog.HOME_RECOMMENDED.contains("jukebox_ui"));
+        for (String homeId : HubCatalog.HOME_RECOMMENDED) {
+            assertTrue(HubCatalog.byId(homeId).isPresent(), "HOME_RECOMMENDED id missing: " + homeId);
+        }
+    }
+
     @Test
     void pluginYmlRegistersBukkaAndEverySoftDepend() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
@@ -773,7 +992,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(32, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(34, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -827,7 +1046,9 @@ class HubCatalogTest {
                     "FuguCooking",
                     "FuguMap",
                     "FuguLife",
-                    "FuguTv"
+                    "FuguTv",
+                    "FuguLounge",
+                    "FuguBlocks"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

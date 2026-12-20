@@ -1,0 +1,10 @@
+﻿{
+    "ok":  true,
+    "mode":  "restore",
+    "entryCount":  2236,
+    "removedStray":  35,
+    "verifyMismatch":  0,
+    "strayAfter":  0,
+    "externalLedgerMatch":  true,
+    "externalLedgerSha256":  "1983AE1457C312BA9EB2EE8E45A1AAAED88F01D40C17D2EAA56D70AF06BC4BFF"
+}

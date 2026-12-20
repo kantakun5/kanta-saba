@@ -38,6 +38,8 @@ softdepend:
   - FuguMap
   - FuguLife
   - FuguTv
+  - FuguLounge
+  - FuguBlocks
 commands:
   menu:
     description: Open the Fugu command hub GUI

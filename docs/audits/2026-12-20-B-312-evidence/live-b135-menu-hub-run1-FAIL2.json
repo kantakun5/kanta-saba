@@ -1,0 +1,66 @@
+{
+  "scenario": "b135-menu-hub",
+  "startedAt": "2026-12-20T12:12:48.109Z",
+  "finishedAt": "2026-12-20T12:13:27.209Z",
+  "durationMs": 39100,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join fugubot1 and grant one unread mailbox item",
+      "pass": true,
+      "durationMs": 2224,
+      "detail": "reward=b135-mail-1797768769880-7461; reward ok replay=false entitlement=9fa1a13f-bfe0-47f7-852c-2c1c270a715a key=b135-mail-1797768769880-7461"
+    },
+    {
+      "name": "step1 /menu home shows unread mailbox CMD 11002",
+      "pass": true,
+      "durationMs": 11294,
+      "detail": "slot47=paper cmd=11002; slot22=paper cmd=11002; b135-01-home-unread (shots disabled)"
+    },
+    {
+      "name": "step2 rewards tab retains unread mailbox state",
+      "pass": true,
+      "durationMs": 506,
+      "detail": "claimSlot=24; listSlot=29; b135-02-rewards-tab (shots disabled)"
+    },
+    {
+      "name": "step3 claim mailbox and verify CMD 11001",
+      "pass": false,
+      "durationMs": 24158,
+      "detail": "Error: read mailbox fixed bar: slot 47 did not match; last=paper cmd=11002\n    at waitSlot (file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b312-navigation-wave-a-finish/distribution/live-test/scenarios/b135-menu-hub.mjs:186:11)\n    at async file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b312-navigation-wave-a-finish/distribution/live-test/scenarios/b135-menu-hub.mjs:404:9"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:12:45] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b135-menu-hub",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}
