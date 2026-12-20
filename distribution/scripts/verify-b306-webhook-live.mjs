@@ -311,10 +311,12 @@ async function cleanupNewWebhooks(token, channelId, snapshotPath, result) {
   for (const webhook of fresh) {
     let deleted = false;
     try {
+      // Discord webhook deletion uses the global endpoint DELETE /webhooks/{id};
+      // the channel-scoped form returns 404.
       const res = await discordFetch(
         token,
         "DELETE",
-        `/channels/${encodeURIComponent(channelId)}/webhooks/${encodeURIComponent(webhook.id)}`
+        `/webhooks/${encodeURIComponent(webhook.id)}`
       );
       deleted = res.ok;
     } catch {

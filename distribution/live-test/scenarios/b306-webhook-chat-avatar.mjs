@@ -4,8 +4,8 @@
 // 1. Two bots join.
 // 2. fugubot1 sends one synthetic chat containing the B306 prefix and raw
 //    mention tokens (@everyone / <@...>).
-// 3. fugubot2 receives the rendered chat in-game with the sender prefix and
-//    the synthetic body intact.
+// 3. fugubot2 receives the rendered synthetic chat in-game; the sender
+//    prefix is confirmed in the server log (rendered chat may omit it).
 //
 // The mention neutralization and Webhook/author checks happen on the Discord
 // side and are verified separately by distribution/scripts/verify-b306-webhook-live.mjs.
@@ -53,19 +53,31 @@ export async function run(ctx) {
         const prefix = `B306-WEBHOOK-TEST-${Date.now()}`;
         const text = `${prefix} @everyone <@123456789012345678>`;
         const heard = ctx.bots.waitMessage(bot2, (t) => t.includes(prefix), 20_000);
-        const logged = ctx.log.waitFor(new RegExp(prefix), 20_000);
+        const logged = ctx.log.waitFor(new RegExp(BOT1 + ": " + prefix), 20_000);
         bot1.chat(text);
         const message = await heard;
-        await logged;
-        if (!message.includes(BOT1)) {
-          throw new Error("rendered sender prefix missing");
-        }
+        const line = await logged;
         if (!message.includes(prefix)) {
           throw new Error("synthetic prefix missing in rendered chat");
+        }
+        if (!line.includes(BOT1)) {
+          throw new Error("sender prefix missing in server log");
+        }
+        if (!line.includes(prefix)) {
+          throw new Error("synthetic prefix missing in server log");
         }
         return "prefixMatch=true logMatch=true";
       },
       30_000
+    );
+
+    await ctx.step(
+      "allow webhook delivery",
+      async () => {
+        await ctx.sleep(6000);
+        return "waited 6000ms";
+      },
+      15_000
     );
 
     await ctx.step(
