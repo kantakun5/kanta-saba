@@ -1,0 +1,1012 @@
+﻿{
+    "generatedAtUtc":  "2026-12-20T10:02:16.3525973Z",
+    "baseMainCommit":  "25fe9b410366572b87e047ba8d765213bee2f6ef",
+    "branch":  "feat/b308-p0-potions",
+    "unitTestLog":  "docs/audits/2026-12-20-B-308-evidence/unit-tests-b308-final.log",
+    "unitTestLogSha256":  "1B679636FFE0F92C691CCB623F5996E68B2CB088242B7D4FBE893646F8D8A73C",
+    "junit":  {
+                  "fugu-potions":  {
+                                       "suiteCount":  16,
+                                       "tests":  138,
+                                       "failures":  0,
+                                       "errors":  0,
+                                       "skipped":  0,
+                                       "suites":  [
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.actionbar.PotionsActionBarCompatTest.xml",
+                                                          "tests":  9,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "5C0A6119ED1D371CA9C3AC80859E644980640E5BD279CC2C94C3C9E1D824C8AC"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.AlchemyEngineTest.xml",
+                                                          "tests":  15,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "C45403AEA14782CEB6D47602BD172937BE9DBA90C2EBE161C1108B5187642E76"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.AlchemyFurnaceGeometryTest.xml",
+                                                          "tests":  4,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "EE99D2B98FC490D20A4BA9948CDC7AEAECD027769212DFA7CE8997DA02C8C498"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.AlchemyRegionGuardTest.xml",
+                                                          "tests":  6,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "2A6F320296F5F022CBF48DF5602C6FD4DA0FEF30B56BD727577C9FA4A04DEDCD"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.BossPotionUnlockTest.xml",
+                                                          "tests":  10,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "36817CFFEC4A7CAC07912324BB2E5326E84842A970B3C9AED3B274E59EEF59E4"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.PotionsB308CallerGatesTest.xml",
+                                                          "tests":  14,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "848992DB28BCB8FFB3474C2BC58D2BF1376B3FE518CA4B4B3317660404ADF9D5"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.alchemy.PotionsB308StorePreservationTest.xml",
+                                                          "tests":  17,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "C7ACAE7854FAE3963B0D839D5A2D405A6ADCF1CD0558F5CEA8FF7B47116FFB76"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.BossPotionTest.xml",
+                                                          "tests":  13,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "0541F312B98F83C0EF537488E857453380A32B753F4AA0CB9D8316FB195B7A0A"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionEquipmentProviderTest.xml",
+                                                          "tests":  6,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "0B90360BA968A11DCB263B24D7D0DBAD43D02E4074219414EF6A9AD7D3242E07"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionLogicTest.xml",
+                                                          "tests":  15,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "7DA01D126F7DF8AEACFA392C79278C17AAFE8A31BA61E9776D2E79F354769B0B"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionOfferTest.xml",
+                                                          "tests":  7,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "536458522FAB061504BFBB92799319C94796F8B5F2AB2D6C882A0FA82195648F"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionResourcePackServiceTest.xml",
+                                                          "tests":  3,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "FA104B18B60021B57AAAC3F5CB3DE3CB3C886CE04117E719EBED255B6B24A61D"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionSpecialEffectsLogicTest.xml",
+                                                          "tests":  9,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "B21B442175F778FCC0B2ADF804CD39A8D05B5912D834C891B73D11111691DCFC"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionsQolQueryBridgeTest.xml",
+                                                          "tests":  4,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "F9ABB527BF0BA72C96D54A23D20552FFF9E691AAA3B681073096546301DA6069"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionTextsTest.xml",
+                                                          "tests":  2,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "6EFB117FECF9B8FB78AC4AA999D6F92063C98B97111494BCACD753072B01F06A"
+                                                      },
+                                                      {
+                                                          "file":  "TEST-dev.fugu.potions.PotionTuningTest.xml",
+                                                          "tests":  4,
+                                                          "failures":  0,
+                                                          "errors":  0,
+                                                          "skipped":  0,
+                                                          "sha256":  "899E745BA344C432D1D3EB85085D1049A21443745E5ECA28981271AAE9AD3248"
+                                                      }
+                                                  ]
+                                   },
+                  "fugu-villager-bridge":  {
+                                               "suiteCount":  37,
+                                               "tests":  309,
+                                               "failures":  0,
+                                               "errors":  0,
+                                               "skipped":  3,
+                                               "suites":  [
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest.xml",
+                                                                  "tests":  13,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "B7BE88EE2CABDDCD1F2C3A30820C6A58F3402F0ABAF3E1433D130EF57E64F9A4"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.B271BagPurchasePreflightTest.xml",
+                                                                  "tests":  39,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  2,
+                                                                  "sha256":  "478CE0356F1EE8C0236D2A279C6474C16E5BFCFA4125618793469AE95C4F0B95"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.B271PurchaseAcceptanceGateTest.xml",
+                                                                  "tests":  16,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "534CD1D16E910E81764C4EA45433C49BED75AD13E0DABF7CA22324C381BC26A9"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.EquipmentOrderCoordinatorTest.xml",
+                                                                  "tests":  16,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "DE518BDA3D88D39583D21C11F5C7E851C674C9E60B9CED8BBF22F51D27BC60F4"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.EquipmentOrderStoreTest.xml",
+                                                                  "tests":  12,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "CEE41321C947232448E3B48BEB013FDC0FF2C4B1B15934743B8FCA8E133D766F"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.GuideHookSourceTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "2DFCD4843A3865B2D3A2586AC752E2D7523315856E852D70E7C409A76276E1FD"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.ShopCompanionBridgeTest.xml",
+                                                                  "tests":  14,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "7576D6572D8AA468091C0CC2F9BED114E6C226C0ACECFE387C0AD2F0AE35A03C"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.ShopEquipmentAggregationTest.xml",
+                                                                  "tests":  7,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "D0C50E1F6CB54F37F0A8B2DED02B495B456DECDC8F35325DF19580CA7795D9F8"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.ShopEquipmentQuotePreissueTest.xml",
+                                                                  "tests":  7,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "DBEDAE16087B3D57FB923CE876E1BE106D1884FF016F002E7642FA338F153949"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.ShopWireCodecEquipmentTest.xml",
+                                                                  "tests":  6,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "A2FC7EE2106021A2F61D8A0A298439DA2DC741C9464819E10E354C96BE47890F"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderAiClientTest.xml",
+                                                                  "tests":  9,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "C310DFEA7FEB3554932F4875A772A2D606E6F11167D9FEC67530D8FD5A83003B"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderBuybackMathTest.xml",
+                                                                  "tests":  6,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "9D501B471D0E47DA83F32917A92F56BD85611E1633AF76C713DA8BBB9BE6C9B3"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderCatalogTest.xml",
+                                                                  "tests":  10,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "93ED359D569A32912D2531CD77EBBFCD859EE38207DA6B45ED40541C9270DA40"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderCookingRulesTest.xml",
+                                                                  "tests":  8,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "9E6740206283C43A4528640749EB47B37D61C8FFDEBCEFDCE61C4920C9B45A2E"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderCraftAffixBuybackTest.xml",
+                                                                  "tests":  9,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "4B8EE9390DE46681649FF63D56974CDF28E326D3DEA52358C3F878D0029413C0"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderEnchantmentsTest.xml",
+                                                                  "tests":  11,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "8EBD0C74386E3ADFB93FA527242FA6ABC19C23610FEDECA9585F1022524F2530"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderEquipmentRegistryTest.xml",
+                                                                  "tests":  5,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "B5414E3F759108BC99F463A032F905DBFBCE63C9F00E78A51BB39FB7B3623A1D"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderHaggleRulesTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "D5AEF287D62D97DBBF2534FD78BF28826C83905B84A7C88FAD6C624943B9E07F"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderHaggleStoreTest.xml",
+                                                                  "tests":  2,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "5AF500CE4E3DBB34DE8E18827916A5EC4D6C0E30E75837438A292437E76F6233"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderLocationListenerTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "125F3C9406904222ACBEBA5D911DAC72104782C11984EA112ECB53F8460A4EE0"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderLocationStoreTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "A0D5F6857B8FF9204AC6591B13C14AA144DE50C6EE972068C080EBF8AD8D4914"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderMapEventProviderTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "E5A15B096AD0E1DAB171A2F52F99FFA884748AA92BBC52A0EB399ED17FE210A2"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderPersonaDeepTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "31B826ED995242B6D743A6FBEC7F8E960248367D67BBF8AE4826CE67FC3512E9"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderPotionRulesTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "218812777CBC59196CE5E92F17EA0B12FC1C91AF371664EF3014418E6B6BCC64"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderRestockServiceTest.xml",
+                                                                  "tests":  1,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "9715ADC4BEB144554FC720AB778EEE4C115B9CD40B97EDC2F32A0FB3EF4132F3"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderSearchTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "A64A11B03E8B032645E4D05EC305337589263B1BC85A9B541FC9967E32886AEE"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderSellProtectionPolicyTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "EDBDAFA9EC1EF0859392E88D2AB41E635C941CCFC1F15C6FE6AC3DAE7EE28C3D"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderSellServiceTest.xml",
+                                                                  "tests":  11,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "7DADA3D96A97AD31776C339C4D4BB7E9664E461EAC67EE351BFBC9350A612B08"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.TraderUnlockVerifierTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "9A14E7856B519E0DAFA99DB774B5BBA5D111825C950741F7B70320E0DB71351A"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerBarterTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "218F0DC1A6374BB56C8A3AFDB9F8CE9B0A80E7302E863BCCA40387388AF0E5C8"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerPricingMathTest.xml",
+                                                                  "tests":  2,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "E97466A04C2B61069BACB1270F6456E84F35637F31AA42C388798AD4BDBA9AF4"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerPurchaseJournalInitWalCleanupTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "9EA74AF8DF054D98B079C6D760C651357D77BE8724098F597FE42527EF2E70B4"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerPurchaseJournalTest.xml",
+                                                                  "tests":  51,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  1,
+                                                                  "sha256":  "F0B879797F368A518FB161B6A048E0A4DF161030D856AA51870D0DC323846FCA"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerTradeGuiCookingLoreTest.xml",
+                                                                  "tests":  4,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "CF0974A850C294DA0CFED359F46F28A38197CE6590634DA5EBD91C276D3E058D"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerTradeGuiLayoutTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "736BD8EB37447B9115152CBF7D29AB3E8B1D1028C31B99ED0B947178CD06D248"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerTradeLogDecisionTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "2F5DB3EC87795BEBAAD2522BC4BF483C63E3B86C038022B6E5D28AF987A7A2B7"
+                                                              },
+                                                              {
+                                                                  "file":  "TEST-dev.fugu.villager.VillagerVanillaAdjustMathTest.xml",
+                                                                  "tests":  3,
+                                                                  "failures":  0,
+                                                                  "errors":  0,
+                                                                  "skipped":  0,
+                                                                  "sha256":  "6367018129A3F035D2DA8C86531CC874DE57B73ECF7B782773278D94E3964CFE"
+                                                              }
+                                                          ]
+                                           },
+                  "fugu-raid":  {
+                                    "suiteCount":  69,
+                                    "tests":  714,
+                                    "failures":  0,
+                                    "errors":  0,
+                                    "skipped":  0,
+                                    "suites":  [
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.actionbar.RaidActionBarCompatTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "214066846B30C7ED8DB0139B939692BA0F2ECB4BE655C044188A633072E59467"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.GuideHookSourceTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "24E9E168D170AE5CDED24CA775EE66776D9C531E37B12C7F628DEAFDD4A0C65C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.PaperRaidBlockApplierP5Test.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "FA74BAA11380DD5AC940CCECDF9949F1A9814DF54464549075CCD14CFF352938"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.PaperRaidBlockApplierTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "494092CBCE77C9F0D60BA9F8F1F8AC6173D4FB900D1434E8A9803680BA0D5D64"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidAbyssBossAndMutatorTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "58DE3E0D764C310D8E6F41B30295620BAF2D9881BDE633C6F6A1E36DF4CE9D8D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidArtifactCatalogTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "7518C08308128EDC1938A9F0058FE3B90D19C762A71C4C326E32FD45D3284B7C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidArtifactExchangeWalTest.xml",
+                                                       "tests":  33,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A10D84D49E74B15DDAADFC6DFCFADD9C4DA45AE9AC697D65B81684D5B962F835"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidB197TelegraphAndVfxTest.xml",
+                                                       "tests":  10,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "BE3F6C11E4B3E88B8DF3075DEF48DB168F536FCA67BF71E4968C297B9070DF4A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidB243aLocalLayerTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "EBC06FC17A81FBFFEFB841738B988DB0DE37926D337A0C1A9624CD715E835344"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBetterModelAndMotionTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B2DF07A7767ED93D46B534575B0E5C2F4C705BD134BCF9BCA640A0F60F658F40"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBlockBatcherTest.xml",
+                                                       "tests":  24,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "11E483A9CE28F65E470E05BC994168776C2C8FC5AF78B1CD98E0B22E28C94DFC"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossArenaTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "D8EBA00E67F598BBD0E814FDA8D8794C2D5639EE0A122A2FC9BA4AA0109AEB6E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossServiceTest.xml",
+                                                       "tests":  9,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "CA1D536D01A7FCF610E64A9D3E3A08175D883344EFD36E07B2F0229E37416290"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossStanceWaveBTest.xml",
+                                                       "tests":  27,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "54A9A7072F57D229FCA3FA497AAD1E690213CFF40A0C0602449BDF18366F6EDB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBuildLifecycleAndCommandTest.xml",
+                                                       "tests":  39,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "317CCCA630217DF2E014116255F904CA0E6F2CA712DAC89F3D8F75D8B4196FF1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBuildMetricsTest.xml",
+                                                       "tests":  22,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "159C0DA7E5B3A00E6E27AAE888BC47643EB21942BD62B266A2D1D7DE61B28E90"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCommandGuardTest.xml",
+                                                       "tests":  10,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0CBA010A4E2B628CC02AB3C291D83CFABE1B6650DAD0C9707D032900C7205ABD"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCompanionBridgeTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "7B4635504ECCEA90AF2F154235B196534CFD95DFDD81F923CCC8889165A655DB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidConfigTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "FDB788F4D6D5FB196AA34C82A1BF4F678457A91F669393A761A26080653C627E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCoordinatesAndElevatorTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "7FEA9B0D615B8758C2BD4799AD8B83C51E52A079344ABDD08289998D1C389255"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDecorPlanAndServiceTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "CEE8D816A80ECE4152FBD08069DD6BC3806B7DE444837435CDEF9E0FDF8585F4"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDifficultyMathTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "28A9DD88902CD98BDD1590D6464DC63B6A7A10C15DAF92B274E4745FC83BB52B"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDownedServiceTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "2408F6F8EBBFD35BAF8F5D610A766593782CE903E9415698374D172EDD478D0D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEmptyCatchGuardTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "09104906CBA3D8D0E15C59BD9FE1F423B14C8159315EB1C60E0A2B826F7A381A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEncounterAndPeddlerTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A7D5380BE910697761A9C69517BF023A538B143FDFAC3057D689D65BCBB1E0E1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEntryBillingTest.xml",
+                                                       "tests":  72,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "765A61E65B2988A561AD09C6A0E2B45787BFC1BF8BB8D30CCB02AC607426B5A0"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEscapeGuardRegressionTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "7889355185D1859871E8BE4C238D75A4FAC3D01B7E1431D432E0B3D1A6263C0F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractedItemGuardListenerTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "835E25AD6A1BDC32129F2B3BE592BF9EB100630A70FB0BACE8D8650D9BF404E0"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractionDefenseTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "93E1E892C6292BA24C290D400F6625EA67BCCF68E785F3061A0531456815B0BB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractionTrackerTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "ED5BCCAF51387E87A8481F66976AFAD43A8A68DE555428AF1B9A5C171CE733B1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidGimmickServiceTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "DF1F1EE4E65FFEE332C804156CD8A0F94BCB533A84FB5CE1E7CF47F09C4CF6FC"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHubPanelProviderTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "E9802E079CAECC291D804C1F052C2024F189C14FB283ED747F132624F8C8CC59"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHudBridgeTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "9EA6A12C08D6879336B6989419F80F8FD58E04A359A925A18E359DF52C5EA53C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHudWireCodecTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "EEB993C52723909DDD7E85E888E48FED27594794AFC1BDD3EFE0116A4E2C6B7C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidItemModelsTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "454F50FC5BA0256478CEAEF49CE062EBCA51D7A8A02E32608A010CBB133DF4C7"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLayoutGeneratorTest.xml",
+                                                       "tests":  23,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0612F7CCF76651C951421B9D1A2497AC47BDBEC35E394EBBC2AF7C6AAA09475D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLiftServiceTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B84D76773FEB19FF51C7C05A21965EE54085D694A3979113AAE4CA47CC70878E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLobbyInviteQueryTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "19A86828F3392A365CA72821E5BADB27BCF316C49C40E66E5D0880590E828864"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLootSettlementTest.xml",
+                                                       "tests":  15,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "BB257A6A0826AA1983B4C00EA0E4B9A33E4010DD8D8FD9C5C9DEEA82804DE25E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLootTagVanillaTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "EFF7A2BAE491597C1BEF8FD65FF47F29103B7E180F500199D48617BCB33B7F46"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMailboxFallbackTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "54516DF727BD84AF801C3C68402262010D198A8EC8C9CC98EAF4CF88328A3603"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMapEventProviderTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "021018E67505726756814DB8C8DABF9EE8AF363DF28ABA1DE39A4A0F8105E706"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMobServiceTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "008D3842D3F887D7ED46E1846F3E51AAA12571E0C59E674F40F5A70D96473CCA"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidModuleSynthesizerTest.xml",
+                                                       "tests":  25,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "07FB27DEF9D41F47EB90265FF49AC6F486C23B50BBB89ED669C78E36FE12A99D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMutatorTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "6D40DB7001F8726584D374E395E7F3E489E3F0DB3B1AEC9D043E708ED66DA1EF"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidP5SynthesizerAndCapTest.xml",
+                                                       "tests":  9,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A2CA890233F88C37724F4E8B1A920BE4B31BCFE1523194F61A0AE7D8DBA7930F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidPartyAndLobbyGuiTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "C9CB791DA751E8DA92CC6206FC78D1959E5BC6242B753C9576E4D0D0EAB719C5"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidProtectionTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F4E23C1D8E2F264A0E376F2ABA6D482407D204FC96DD3EA2C49487EDC79E81C9"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidPublicationGateTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F3793E284ADF6DF68259B5207FD5E34F37DF23A088C0084688B555E8C4E4F382"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidQolQueryBridgeTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "CA2E723D02939472E21DCE3844EBE02100850CE8C3BA4C7241E95865D464ECC1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRecoveryReconcilerTest.xml",
+                                                       "tests":  20,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A44B5D73ED432D625C2FCE520E52EC6AFD2280E7CE761492FF9DDDEC8A26A684"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRecoveryStoreTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "2AB5B1589BE9F2B155F4F9E91D1734BAAD5A1439764C866D8CC2B6BD9CA3AC37"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidResidueGrantTest.xml",
+                                                       "tests":  19,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A69A3BD9A916F383E9A1AF222F92F224C52A3342D3ACCFABC4F8C040718C0A30"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomArchitectureTest.xml",
+                                                       "tests":  8,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B86D4EC70F963C0295DC9F607710FC1CAD41FD518D3DD671B0909F073A3F6797"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomCatalogTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0A5EE1ABA80896C58AC3BBB2E7CF53754E22118FF2587F30D431E9B33D4324D0"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomHeightTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5F64D20EB969C6EDBDA887E94FF0925A924EE86A8670E83C7E39A4ED9F5B583B"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRunServiceL6Test.xml",
+                                                       "tests":  18,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "1693D64BE6364423EA4B1A3892AB23D18B4608EBD428AC28267964F45B4E36C0"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRunSessionTest.xml",
+                                                       "tests":  18,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "021FBFC0E33951F6BA7C0FA3CC0E0E096A384E492EA86AD96139FC9B3D4F0686"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSafetyWave23RegressionTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "C6015014EA231F81A6F40D692003EC7F10313045B8F8FAC8B4EB41EDDC896BE2"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSelfDropRecoveryP5Test.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0C3E68E277B53044B5BCC9BF12133B56B7EC605638061877B67C1C7450FB4AB6"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSessionGuardP5Test.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "6EC3897CA035C1C18766A89F2CAEB401E779E29D0F65B8F626F8936CD6D4EACD"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSettlementPlannerTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "4AB62CF7AF222A81D45CA8E6695EACA0020587F71832BB7EA22A0B4A846CAEEB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidStatsStoreTest.xml",
+                                                       "tests":  22,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "E99245030A77CB547960C9FC0E02F01C21B888B83B78E45D95C65B218C9E66FB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTacticalV2AndMvpTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "9E80366B0839A3F41660CF21C5BA632B8E19527AB55C3FBE7D17AF908C6C648A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTierTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A59C36EECA0592DF571DA9089CDBB54E2D41A0C9D53D29A112D9F7B64F24027A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTomeAndTacticalTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F5D05DE04FDEF6F2943BBE85E439DBD62A43B03181F168E6500A63B393938D5C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTreasureGeneratorTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "BAF0C5D11CF3C290125C5CF2005F32182E995E8A34C6E0DE40571FC0D7D530CA"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidUiWireCodecTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "56F29BF63D785621D186AE1F0655DA3AE9988DC94BF1EBA40A3D15F86773459F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidWave3ARegressionTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "FB91DF0803BBDC973286BB0E5BC70C4D5BEF131D2F98E823D66CD1FC6405D70F"
+                                                   }
+                                               ]
+                                }
+              }
+}

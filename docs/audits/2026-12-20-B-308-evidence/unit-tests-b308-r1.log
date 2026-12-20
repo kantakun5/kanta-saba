@@ -1,0 +1,71 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-map-core:compileJava
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-potions:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:412: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                meta.hasLocalizedName(),
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:436: 警告: [removal] PotionMetaのhasCustomName()は推奨されておらず、削除用にマークされています
+        return !meta.hasCustomName()
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:438: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                && !meta.hasLocalizedName()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2273: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                        && !meta.hasLocalizedName()
+                                ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告4個
+
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+
+> Task :fugu-potions:test
+
+PotionsB308CallerGatesTest > degradedProgressBlocksStirNearbyFromUi(Path) FAILED
+    java.lang.NullPointerException at PotionsB308CallerGatesTest.java:243
+
+PotionsB308CallerGatesTest > degradedProgressCompanionBrewToggleAndSnapshotShowProtection(Path) FAILED
+    java.lang.ExceptionInInitializerError at PotionsB308CallerGatesTest.java:404
+        Caused by: java.lang.IllegalStateException at PotionsB308CallerGatesTest.java:404
+
+PotionsB308CallerGatesTest > degradedProgressBlocksHeldItemInsertion(Path) FAILED
+    java.lang.AssertionError at PotionsB308CallerGatesTest.java:432
+        Caused by: java.lang.NoClassDefFoundError at PotionsB308CallerGatesTest.java:430
+            Caused by: java.lang.ExceptionInInitializerError at PotionsB308CallerGatesTest.java:404
+
+129 tests completed, 3 failed
+
+> Task :fugu-potions:test FAILED
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b308-p0-potions/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':fugu-potions:test'.
+> There were failing tests. See the report at: file:///C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b308-p0-potions-4bebf6a6/fugu-potions/reports/tests/test/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+BUILD FAILED in 20s
+10 actionable tasks: 10 executed

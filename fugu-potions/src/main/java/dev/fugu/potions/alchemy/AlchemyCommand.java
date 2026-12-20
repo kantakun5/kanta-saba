@@ -56,7 +56,9 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(host.chatComponent("プレイヤーのみ実行できます（管理用: /alchemy givecauldron <player> [count]）"));
             return true;
         }
-        cauldronManager.tryRetryCompletionReward(player, true);
+        if (progressStore.isLoadedSuccessfully()) {
+            cauldronManager.tryRetryCompletionReward(player, true);
+        }
         String sub = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
             case "" -> {
@@ -98,12 +100,18 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
                     player.sendMessage(host.chatComponent("使い方: /alchemy toggle [minigame]"));
                     return true;
                 }
-                boolean next = progressStore.toggleMinigame(player.getUniqueId());
-                String text = next
-                        ? "かき混ぜミニゲームを ON にしました"
-                        : "かき混ぜミニゲームを OFF（自動攪拌）にしました";
-                player.sendMessage(host.chatComponent(text));
-                companionBridge.pushIfOpen(player, text);
+                Boolean next = progressStore.tryToggleMinigame(player.getUniqueId());
+                if (next == null) {
+                    String text = "錬金進捗データの保護中のため設定を変更できません";
+                    player.sendMessage(host.chatComponent(text));
+                    companionBridge.pushIfOpen(player, text);
+                } else {
+                    String text = next
+                            ? "かき混ぜミニゲームを ON にしました"
+                            : "かき混ぜミニゲームを OFF（自動攪拌）にしました";
+                    player.sendMessage(host.chatComponent(text));
+                    companionBridge.pushIfOpen(player, text);
+                }
             }
             case "help" -> sendHelp(player);
             default -> sendHelp(player);
@@ -198,6 +206,10 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
         if (nearby.hasNearby()) {
             player.sendMessage(host.chatComponent("近くの錬金炉: " + nearby.summary()));
         }
+        if (!progressStore.isLoadedSuccessfully()) {
+            player.sendMessage(host.chatComponent(
+                    "※現在、錬金進捗データの読み込み異常により保護モード中です（調合・記録は一時停止中）"));
+        }
     }
 
     private void sendDexSummary(Player player) {
@@ -253,6 +265,10 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
                     "王殺しの霊薬 発見済: " + (bossFound.isEmpty() ? "なし" : bossFound.toString())
                             + (bossUnknown.isEmpty() ? "" : " | 未発見: " + bossUnknown)));
         }
+        if (!progressStore.isLoadedSuccessfully()) {
+            player.sendMessage(host.chatComponent(
+                    "※現在、錬金進捗データの読み込み異常により保護モード中です（調合・記録は一時停止中）"));
+        }
     }
 
     private void sendVanillaSummary(Player player) {
@@ -288,6 +304,10 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(host.chatComponent("3. 棒/ブレイズロッド/素手で右クリック攪拌（Shift+空き手右でUI / Shift+左で返却・空炉2回で撤去）。"));
         AlchemyCauldronManager.NearbyCauldronInfo nearby = cauldronManager.describeNearby(player);
         player.sendMessage(host.chatComponent("状態: " + nearby.summary()));
+        if (!cauldronManager.isLoadedSuccessfully()) {
+            player.sendMessage(host.chatComponent(
+                    "※現在、錬金炉データの読み込み異常により保護モード中です（新規設置・撤去は一時停止中）"));
+        }
     }
 
     private void sendHelp(Player player) {
