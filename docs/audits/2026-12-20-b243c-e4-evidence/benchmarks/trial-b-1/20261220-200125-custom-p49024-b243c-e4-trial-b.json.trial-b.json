@@ -1,0 +1,364 @@
+{
+  "scenario": "b243c-e4-trial-b",
+  "startedAt": "2026-12-20T11:04:04.891Z",
+  "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+  "latestLogPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\logs\\latest.log",
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (72):\nPaper Plugins (9):\n - BetterModel, Chunky, ChunkyBorder, FuguSoundboard, magnetic, MiniMOTD, ProtocolLib, Veinminer, Veinminer_Enchantment\nBukkit Plugins (63):\n - AdvancedReplay, AxInventoryRestore, AxMinions, Bookshelf, CMILib, CoreProtect, FreedomChat, FuguAuction, FuguBags, FuguCombat\n FuguCommandHub, FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge\n FuguJukebox, FuguLife, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions\n FuguProposalBridge, FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, GSit, Hopplet\n ImageFrame, InteractionVisualizer, InteractiveChat, InteractiveChat-PacketEvents, Jobs, LevelledMobs, LuckPerms, Maintenance, MinecartTrains, packetevents\n PlaceholderAPI, Plan, PuddingAPI, SilkSpawners_v2, TAB, TreeRecovery, Vault, ViaBackwards, ViaVersion, ViewDistanceTweaks\n VillagerInABukkit, WorldEdit, WorldGuard\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "checks": {
+    "pluginsTrialB": {
+      "required": [
+        "AdvancedReplay",
+        "ProtocolLib",
+        "packetevents",
+        "InteractiveChat",
+        "InteractiveChat-PacketEvents",
+        "FuguDiscordHub",
+        "FuguCore"
+      ],
+      "missing": []
+    },
+    "protocolVersionReply": "ProtocolLib v5.5.0-SNAPSHOT\nAuthors: dmulloy2 and Comphenix\nIssues: https://github.com/dmulloy2/ProtocolLib/issues\n",
+    "coexistence": {
+      "chatTokenReply": "fugubot1: fugu-e4-trial-b-1797764653068",
+      "posReplyBot2": "fugubot1: [座標: Overworld 9 69 84]",
+      "balanceReply": "fugubot1 の残高=0 fugu_coin"
+    }
+  },
+  "metrics": {
+    "before_recording": {
+      "label": "before_recording",
+      "sampledAt": "2026-12-20T11:04:13.065Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+      "mcPort": 19526,
+      "latestLogByteOffsetBefore": 137114,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 20.4, 20.4, 20.4\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 20.7/0.2/376.6, 20.7/0.2/376.6, 20.7/0.2/376.6\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "[20:04:08] [InteractionVisualizer Async Processing Thread #4/INFO]: [InteractionVisualizer] A new version is available on SpigotMC: 2026.1.6\r\n[20:04:08] [InteractionVisualizer Async Processing Thread #4/INFO]: Download: https://www.spigotmc.org/resources/77050\r\n[20:04:09] [Server thread/INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8788\r\n[20:04:10] [Server thread/INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=http://127.0.0.1:8788\r\n",
+      "tps": {
+        "values": [
+          20.4,
+          20.4,
+          20.4
+        ],
+        "first": 20.4,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 20.4, 20.4, 20.4"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 20.7,
+            "min": 0.2,
+            "max": 376.6
+          },
+          "10s": {
+            "avg": 20.7,
+            "min": 0.2,
+            "max": 376.6
+          },
+          "60s": {
+            "avg": 20.7,
+            "min": 0.2,
+            "max": 376.6
+          }
+        },
+        "avg5s": 20.7,
+        "avg10s": 20.7,
+        "avg60s": 20.7,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2097152K, used 1332655K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1301.421,
+          "committedMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1332655K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1301.421,
+          "allocatedOrMaxMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1332655K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 62556,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 3083034624,
+        "workingSetMB": 2940.211,
+        "privateMemorySize64": 3112648704,
+        "privateMemorySizeMB": 2968.453,
+        "totalProcessorTimeSeconds": 237,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+        "mcPort": 19526
+      }
+    },
+    "during_recording": {
+      "label": "during_recording",
+      "sampledAt": "2026-12-20T11:04:47.204Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+      "mcPort": 19526,
+      "latestLogByteOffsetBefore": 141586,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 18.8, 18.8, 18.8\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 3.7/1.5/7.9, 5.9/1.5/32.2, 17.2/0.2/411.8\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "",
+      "tps": {
+        "values": [
+          18.8,
+          18.8,
+          18.8
+        ],
+        "first": 18.8,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 18.8, 18.8, 18.8"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 3.7,
+            "min": 1.5,
+            "max": 7.9
+          },
+          "10s": {
+            "avg": 5.9,
+            "min": 1.5,
+            "max": 32.2
+          },
+          "60s": {
+            "avg": 17.2,
+            "min": 0.2,
+            "max": 411.8
+          }
+        },
+        "avg5s": 3.7,
+        "avg10s": 5.9,
+        "avg60s": 17.2,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2097152K, used 1235488K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1206.531,
+          "committedMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1235488K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1206.531,
+          "allocatedOrMaxMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1235488K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 62556,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 3108155392,
+        "workingSetMB": 2964.168,
+        "privateMemorySize64": 3135414272,
+        "privateMemorySizeMB": 2990.164,
+        "totalProcessorTimeSeconds": 275.109,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+        "mcPort": 19526
+      }
+    },
+    "after_recording": {
+      "label": "after_recording",
+      "sampledAt": "2026-12-20T11:04:51.683Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+      "mcPort": 19526,
+      "latestLogByteOffsetBefore": 141586,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 18.9, 18.9, 18.9\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 3.8/1.4/15.7, 3.7/1.4/15.7, 15.7/0.2/411.8\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "",
+      "tps": {
+        "values": [
+          18.9,
+          18.9,
+          18.9
+        ],
+        "first": 18.9,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 18.9, 18.9, 18.9"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 3.8,
+            "min": 1.4,
+            "max": 15.7
+          },
+          "10s": {
+            "avg": 3.7,
+            "min": 1.4,
+            "max": 15.7
+          },
+          "60s": {
+            "avg": 15.7,
+            "min": 0.2,
+            "max": 411.8
+          }
+        },
+        "avg5s": 3.8,
+        "avg10s": 3.7,
+        "avg60s": 15.7,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2097152K, used 1453889K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1419.813,
+          "committedMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1453889K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1419.813,
+          "allocatedOrMaxMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1453889K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 62556,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 3108061184,
+        "workingSetMB": 2964.078,
+        "privateMemorySize64": 3135324160,
+        "privateMemorySizeMB": 2990.078,
+        "totalProcessorTimeSeconds": 276.125,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server",
+        "mcPort": 19526
+      }
+    }
+  },
+  "logScans": {
+    "protocolFullLog": {
+      "totalLines": 966,
+      "counts": {
+        "ProtocolLib": 2,
+        "AdvancedReplay": 4,
+        "Replay": 4,
+        "PacketEvents": 26,
+        "FuzzyReflection": 0,
+        "FieldAccessException": 0,
+        "Reflect": 3
+      },
+      "relevantCount": 35,
+      "relevantSamples": [
+        "[20:01:51] [ServerMain/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-reflect/2.4.20/kotlin-reflect-2.4.20.pom",
+        "[20:01:56] [BasicRepositoryConnector-maven-central.storage-download.googleapis.com-3-0/INFO]: [MavenLibraryResolver] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-reflect/2.4.20/kotlin-reflect-2.4.20.jar",
+        "[20:02:27] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loading 3 libraries... please wait",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-text-minimessage\\5.2.0\\adventure-text-minimessage-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-api\\5.2.0\\adventure-api-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-key\\5.2.0\\adventure-key-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\org\\jetbrains\\annotations\\26.1.0\\annotations-26.1.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-text-serializer-gson\\5.2.0\\adventure-text-serializer-gson-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-text-serializer-json\\5.2.0\\adventure-text-serializer-json-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\option\\1.1.0\\option-1.1.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\com\\google\\code\\gson\\gson\\2.13.2\\gson-2.13.2.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\com\\google\\errorprone\\error_prone_annotations\\2.41.0\\error_prone_annotations-2.41.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\com\\google\\auto\\service\\auto-service-annotations\\1.1.1\\auto-service-annotations-1.1.1.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\kyori\\adventure-text-serializer-commons\\5.2.0\\adventure-text-serializer-commons-5.2.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\org\\jspecify\\jspecify\\1.0.0\\jspecify-1.0.0.jar",
+        "[20:02:31] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\libraries\\net\\bytebuddy\\byte-buddy\\1.18.4\\byte-buddy-1.18.4.jar",
+        "[20:03:25] [Server thread/INFO]: [ProtocolLib] Loading server plugin ProtocolLib v5.5.0-SNAPSHOT",
+        "[20:03:25] [Server thread/INFO]: [packetevents] Loading server plugin packetevents v2.15.1",
+        "[20:03:25] [Server thread/INFO]: [packetevents] Loading packetevents...",
+        "[20:03:26] [Server thread/INFO]: [packetevents] Loading block mappings for V_26_4/24...",
+        "[20:03:26] [Server thread/INFO]: [packetevents] Finished loading block mappings for V_26_4/24 in 180.4053ms",
+        "[20:03:26] [Server thread/INFO]: [packetevents] Loaded packetevents v2.15.1",
+        "[20:03:26] [Server thread/INFO]: [AdvancedReplay] Loading server plugin AdvancedReplay v1.8.20",
+        "[20:03:26] [Server thread/INFO]: [InteractiveChat-PacketEvents] Loading server plugin InteractiveChat-PacketEvents v1.3.2",
+        "[20:03:28] [Server thread/INFO]: [ProtocolLib] Enabling ProtocolLib v5.5.0-SNAPSHOT",
+        "[20:03:32] [Server thread/INFO]: [LevelledMobs] Building reflection cache, use simple names: true",
+        "[20:03:37] [Server thread/INFO]: [packetevents] Enabling packetevents v2.15.1",
+        "[20:03:37] [packetevents-update-check-thread/INFO]: [packetevents] Checking for updates, please wait...",
+        "[20:03:37] [packetevents-update-check-thread/INFO]: [packetevents] You are running the latest release: 2.15.1",
+        "[20:03:39] [Server thread/INFO]: [InteractiveChat] Using ProtocolProvider net.skullian.platform.PacketEventsPlatform in InteractiveChat-PacketEvents"
+      ],
+      "errorCount": 0,
+      "errorSamples": []
+    },
+    "finalScanErrors": {
+      "total": 1,
+      "fuguOrViaCount": 0,
+      "loadFailCount": 0,
+      "loadFailSamples": []
+    },
+    "ignoredPacketEventsUpdateCheck": {
+      "count": 0,
+      "samples": []
+    },
+    "finalFullLogPacketErrors": {
+      "count": 0,
+      "samples": []
+    }
+  },
+  "recording": {
+    "name": "e4rec_66192",
+    "tStartIso": "2026-12-20T11:04:26.192Z",
+    "cpuStartSeconds": 264.391,
+    "startReply": "[Replay] Successfully started recording e4rec_66192.\nUse /Replay stop e4rec_66192 to save it.\nINFO: You are recording all online players.\n",
+    "replayFilePath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-b-1\\server\\plugins\\AdvancedReplay\\replays\\e4rec_66192.replay",
+    "fileFound": true,
+    "fileBytes": 8083,
+    "fileKB": 7.8935546875,
+    "recordingDurationMs": 21136,
+    "kbPerMinute": 22.407895592827405,
+    "cpuEndSeconds": 276.125,
+    "cpuSecondsDelta": 11.73399999999998,
+    "avgCpuCoresEquivalent": 0.5551665404996206,
+    "cpuCoresEquivalent": 0.5551665404996206,
+    "msptBefore5sAvg": 20.7,
+    "msptDuring5sAvg": 3.7,
+    "msptAfter5sAvg": 3.8,
+    "msptDuringMinusBefore": -17,
+    "msptAfterMinusBefore": -16.9,
+    "stopReply": "[Replay] Saving replay e4rec_66192...\n[Replay] Successfully saved replay to plugins\\AdvancedReplay/replays/e4rec_66192.replay\n",
+    "replayListReply": "[Replay] Available replays: (1) | Page: 1/1\n 2026-12-20 08:04:47    e4rec_66192\n",
+    "replayInfoReply": "[Replay] Loading replay e4rec_66192...\n",
+    "iterations": 6,
+    "sampledDuring": true
+  }
+}

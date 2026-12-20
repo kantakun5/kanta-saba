@@ -202,8 +202,18 @@ public final class FuguPotionsPlugin extends JavaPlugin {
 
         progressStore = new AlchemyProgressStore(this);
         progressStore.load();
+        if (!progressStore.isLoadedSuccessfully()) {
+            getLogger().warning(
+                    "alchemy-progress.yml の読み込みに失敗したため進捗データ保護モードで起動します"
+                            + "（調合・記録・保存を抑止します）");
+        }
         cauldronStore = new AlchemyCauldronStore(this);
         cauldronStore.load();
+        if (!cauldronStore.isLoadedSuccessfully()) {
+            getLogger().warning(
+                    "alchemy-cauldrons.yml の読み込みに失敗したため錬金炉データ保護モードで起動します"
+                            + "（設置・撤去・表示同期を抑止します）");
+        }
 
         int maxFurnacesPerPlayer = AlchemyCauldronManager.clampMaxFurnaces(
                 getConfig().getInt(

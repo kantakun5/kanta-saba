@@ -1,0 +1,4 @@
+OK paper no-build-limit no-build-limit-v3.1.3-paper.jar size=145223
+OK paper advancedreplay Replay.jar size=459483
+OK paper protocollib ProtocolLib.jar size=10605591
+PASS paperArtifacts=3 runtimeSupport=0 fabricArtifacts=0 totalVerified=3 split=B-243c-e4 verifyOnly=True

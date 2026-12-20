@@ -1,0 +1,292 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "phase": "trial_a_write",
+  "startedAt": "2026-12-20T10:59:03.541Z",
+  "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+  "latestLogPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server\\logs\\latest.log",
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (71):\nPaper Plugins (9):\n - BetterModel, Chunky, ChunkyBorder, FuguSoundboard, magnetic, MiniMOTD, no-build-limit, Veinminer, Veinminer_Enchantment\nBukkit Plugins (62):\n - AxInventoryRestore, AxMinions, Bookshelf, CMILib, CoreProtect, FreedomChat, FuguAuction, FuguBags, FuguCombat, FuguCommandHub\n FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox\n FuguLife, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge\n FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, GSit, Hopplet, ImageFrame\n InteractionVisualizer, InteractiveChat, InteractiveChat-PacketEvents, Jobs, LevelledMobs, LuckPerms, Maintenance, MinecartTrains, packetevents, PlaceholderAPI\n Plan, PuddingAPI, SilkSpawners_v2, TAB, TreeRecovery, Vault, ViaBackwards, ViaVersion, ViewDistanceTweaks, VillagerInABukkit\n WorldEdit, WorldGuard\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "checks": {
+    "pluginsTrialAWrite": {
+      "present": [
+        "no-build-limit",
+        "FuguCore",
+        "FuguMap",
+        "Chunky",
+        "WorldEdit",
+        "WorldGuard"
+      ],
+      "absent": [],
+      "missing": [],
+      "unexpectedlyPresent": [],
+      "presentConfirmed": [
+        "no-build-limit",
+        "FuguCore",
+        "FuguMap",
+        "Chunky",
+        "WorldEdit",
+        "WorldGuard"
+      ],
+      "absentConfirmed": []
+    },
+    "chunkyTrialA": {
+      "replies": {
+        "chunky world world": "[Chunky] ワールドをminecraft:overworldに変更しました。\n",
+        "chunky center 0 0": "[Chunky] 中心座標が 0, 0に変更されました。\n",
+        "chunky radius 64": "[Chunky] 半径を64に変更しました。\n",
+        "chunky start": "[Chunky] 中心座標0, 0半径64の正方形領域のタスクをminecraft:overworldで開始しました。\n"
+      },
+      "finishedText": "[Chunky] minecraft:overworldのタスクが完了しました。処理済: 81 チャンク (100.00%)"
+    },
+    "digY500": {
+      "before": "iron_block",
+      "afterBotView": "air",
+      "airConfirmedByRcon": true
+    },
+    "mapStatusY500": {
+      "lines": [
+        "FuguMap: gateway=19735 established=false online=2 webViewers=0 pendingDirtyChunks=2"
+      ]
+    },
+    "fuguMapHighAltitude": {
+      "status": "FuguMap: gateway=19735 established=false online=2 webViewers=0 pendingDirtyChunks=2",
+      "pinAddLines": [
+        "ピンを作成しました。"
+      ],
+      "pinListLines": [
+        "1. HighPin500 (world 161, 161)"
+      ],
+      "pinListHasHighPin500": true,
+      "pinRemoveLines": [
+        "ピンを削除しました: HighPin500"
+      ],
+      "fuguMapErrorCountAfterDebounce": 0,
+      "fuguMapErrorSamples": []
+    },
+    "worldEditGuardY1200": {
+      "pos1Lines": [
+        "First position set to (162, 1200, 162)."
+      ],
+      "pos2Lines": [
+        "Second position set to (163, 1201, 163) (8).",
+        "[釣り大会] 定時開催！ 最大サイズ部門 (残り 10:00)"
+      ],
+      "setLines": [
+        "Operation completed (8 blocks affected)."
+      ],
+      "seaLanternAt162_1200_162": true,
+      "rgDefineLines": [
+        "A new region has been made named 'high_e4_rg'.",
+        "(Warning: The height of the region was 2 block(s).)",
+        "(This region is NOW PROTECTED from modification from others. Don't want that? Use /rg flag high_e4_rg passthrough allow)"
+      ],
+      "rgInfoBotLines": [
+        "----------------- Region Info -----------------\nRegion: high_e4_rg (type=cuboid, priority=0)\nFlags: (none) [Flags]\nOwners: (none) [Add]\nMembers: (none) [Add]\nBounds: (162, 1200, 162) -> (163, 1201, 163) [Center Teleport]\n"
+      ],
+      "rgInfoRcon": "",
+      "rgOk": true,
+      "rgSaveLines": [
+        "Saving region data for 'world'"
+      ]
+    }
+  },
+  "blockChecks": {
+    "highBlocksWrite": {
+      "diamond500": true,
+      "emerald1000": true,
+      "gold2031": true,
+      "gold2032Exists": false,
+      "gold2032Absent": true
+    }
+  },
+  "metrics": {
+    "before_chunks": {
+      "label": "before_chunks",
+      "sampledAt": "2026-12-20T10:59:08.130Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+      "mcPort": 19730,
+      "latestLogByteOffsetBefore": 135917,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 23.2, 23.2, 23.2\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 8.8/0.5/45.0, 8.8/0.5/45.0, 8.8/0.5/45.0\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "[19:59:04] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090\r\n[19:59:04] [Server thread/INFO]: [FuguDiscordHub] summary vc waiting: DiscordSRV is not loaded. mc and linked Discord stay on.\r\n[19:59:04] [Craft Scheduler Thread - 32 - AxInventoryRestore/INFO]: AxInventoryRestore »  There is a new version of AxInventoryRestore available! (current: 3.19.0 | latest: 3.20.0)\r\n",
+      "tps": {
+        "values": [
+          23.2,
+          23.2,
+          23.2
+        ],
+        "first": 23.2,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 23.2, 23.2, 23.2"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 8.8,
+            "min": 0.5,
+            "max": 45
+          },
+          "10s": {
+            "avg": 8.8,
+            "min": 0.5,
+            "max": 45
+          },
+          "60s": {
+            "avg": 8.8,
+            "min": 0.5,
+            "max": 45
+          }
+        },
+        "avg5s": 8.8,
+        "avg10s": 8.8,
+        "avg60s": 8.8,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2654208K, used 1796578K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1754.471,
+          "committedMb": 2592,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2654208K, used 1796578K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1754.471,
+          "allocatedOrMaxMb": 2592,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2654208K, used 1796578K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 61624,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 3502092288,
+        "workingSetMB": 3339.855,
+        "privateMemorySize64": 3546251264,
+        "privateMemorySizeMB": 3381.969,
+        "totalProcessorTimeSeconds": 177.203,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+        "mcPort": 19730
+      }
+    },
+    "after_64_chunks": {
+      "label": "after_64_chunks",
+      "sampledAt": "2026-12-20T10:59:20.683Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+      "mcPort": 19730,
+      "latestLogByteOffsetBefore": 138377,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 18.7, 18.7, 18.7\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 15.3/0.7/1087.7, 14.1/0.3/1087.7, 11.0/0.3/1087.7\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "",
+      "tps": {
+        "values": [
+          18.7,
+          18.7,
+          18.7
+        ],
+        "first": 18.7,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 18.7, 18.7, 18.7"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 15.3,
+            "min": 0.7,
+            "max": 1087.7
+          },
+          "10s": {
+            "avg": 14.1,
+            "min": 0.3,
+            "max": 1087.7
+          },
+          "60s": {
+            "avg": 11,
+            "min": 0.3,
+            "max": 1087.7
+          }
+        },
+        "avg5s": 15.3,
+        "avg10s": 14.1,
+        "avg60s": 11,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 3235840K, used 1076970K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1051.729,
+          "committedMb": 3160,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 3235840K, used 1076970K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1051.729,
+          "allocatedOrMaxMb": 3160,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 3235840K, used 1076970K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 61624,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 4152307712,
+        "workingSetMB": 3959.949,
+        "privateMemorySize64": 4193169408,
+        "privateMemorySizeMB": 3998.918,
+        "totalProcessorTimeSeconds": 205.344,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+        "mcPort": 19730
+      }
+    }
+  },
+  "logScans": {
+    "trialAWriteFinal": {
+      "total": 30,
+      "fuguOrViaCount": 0,
+      "loadFailCount": 0,
+      "loadFailSamples": [],
+      "samples": [
+        "java.lang.IllegalStateException: Failed to parse packetevents version! at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?] at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.u",
+        "[19:58:39] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.",
+        "[19:59:01] [Craft Scheduler Thread - 36 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d",
+        "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_d"
+      ]
+    },
+    "trialAWriteNamedErrors": {
+      "count": 0,
+      "samples": []
+    }
+  }
+}

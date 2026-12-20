@@ -1,0 +1,243 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "startedAt": "2026-12-20T10:59:03.427Z",
+  "finishedAt": "2026-12-20T11:00:28.538Z",
+  "durationMs": 85111,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "trial-a plugins (no-build-limit present)",
+      "pass": true,
+      "durationMs": 222,
+      "detail": "no-build-limit + baseline present"
+    },
+    {
+      "name": "trial-a sampleMetrics before_chunks",
+      "pass": true,
+      "durationMs": 4367,
+      "detail": "osPid=61624"
+    },
+    {
+      "name": "trial-a chunky 64 (same seed/chunks) + after metrics",
+      "pass": true,
+      "durationMs": 12553,
+      "detail": "[Chunky] minecraft:overworldのタスクが完了しました。処理済: 81 チャンク (100.00%) osPid=61624"
+    },
+    {
+      "name": "trial-a high blocks Y=500/1000/2031 + Y=2032 boundary",
+      "pass": true,
+      "durationMs": 13154,
+      "detail": "Y=500/1000/2031 confirmed, Y=2032 absent"
+    },
+    {
+      "name": "trial-a join bots + op",
+      "pass": true,
+      "durationMs": 1169,
+      "detail": "fugubot1 joined the game health=20 food=20 | fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "trial-a dig iron_block at Y=500 with bot1",
+      "pass": true,
+      "durationMs": 11667,
+      "detail": "dug iron_block at Y=500, after=air, RCON air=true"
+    },
+    {
+      "name": "trial-a FuguMap high-altitude pin at Y=500",
+      "pass": true,
+      "durationMs": 6854,
+      "detail": "map status + HighPin500 add/list OK, FuguMap errors=0"
+    },
+    {
+      "name": "trial-a WorldEdit + WorldGuard at Y=1200",
+      "pass": true,
+      "durationMs": 30371,
+      "detail": "WorldEdit selection/set at Y=1200 OK, WorldGuard high_e4_rg OK"
+    },
+    {
+      "name": "trial-a unload/save + log scan",
+      "pass": true,
+      "durationMs": 4325,
+      "detail": "newErrorCount=30 loadFail=0 fuguVia=0 namedErrors=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "metrics[before_chunks] tpsFirst=23.2 mspt5sAvg=8.8 heapUsedMb=1754.471 osWorkingSetMb=3339.855 osCpuSec=177.203",
+    "metrics[after_64_chunks] tpsFirst=18.7 mspt5sAvg=15.3 heapUsedMb=1051.729 osWorkingSetMb=3959.949 osCpuSec=205.344"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 30,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "java.lang.IllegalStateException: Failed to parse packetevents version!\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]\n\t... 3 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:58:39] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "[19:59:01] [Craft Scheduler Thread - 36 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [23, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [23, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [22, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:59:39] [Paper Common Worker #3/ERROR]: Detected unsafe terrain read during worldgen: reading from chunk [23, 15] while generating chunk [22, 13] (distance: 2, write radius: 1), step: minecraft:features, currently generating: ResourceKey[minecraft:worldgen/placed_feature / minecraft:sculk_patch_deep_dark]"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19730",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6b11993878635d9a08402802f8a1b48cb0437380e296bc7a248f364854ecc2e5",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-a",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6b11993878635d9a08402802f8a1b48cb0437380e296bc7a248f364854ecc2e5"
+  }
+}

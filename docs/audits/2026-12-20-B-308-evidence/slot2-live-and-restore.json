@@ -1,0 +1,78 @@
+{
+    "completedAtUtc":  "2026-12-20T10:46:51.9931928Z",
+    "slot":  "slot-2",
+    "reservationId":  "res-d25a2e722ffc",
+    "leaseId":  "lease-bdd90a13177b",
+    "stageBackupDirName":  "stage-20261220-193909",
+    "rollbackOk":  true,
+    "preBackupEntries":  379,
+    "preBackupJars":  41,
+    "extLedgerExisted":  true,
+    "verifyMismatch":  0,
+    "jarMismatch":  0,
+    "strayAfter":  0,
+    "finalMaintenanceState":  "CLEAR",
+    "finalDesiredState":  "ACTIVE",
+    "finalDeploymentId":  "dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523",
+    "potionsDiskStates":  {
+                              "beforeRun1":  {
+                                                 "progressLen":  316,
+                                                 "progressSha256":  "C9D2343883E33866E690D0497441E9C20F58F999705D51A0739336C69C42C7A9",
+                                                 "cauldronsLen":  14,
+                                                 "cauldronsSha256":  "E997A390C2932CCD1A23A12C431D929A25C7ECC9DA5B895262394605965A2207"
+                                             },
+                              "afterRun1":  {
+                                                "progressLen":  316,
+                                                "progressSha256":  "996FE3A01706EB6D312CA201A256D53FDB7463750BE73AB9CC033F4459BF3E36",
+                                                "progressText":  "players:\n  cb6b4337-d129-3943-88eb-75710f561fa2:\n    xp: 1165\n    rank-level: 5\n    total-brews: 40\n    concentrated-brews: 3\n    minigame-enabled: false\n    master-title-unlocked: false\n    completion-reward-claimed: false\n    discovered:\n      magnet: 14\n      moon_leap: 6\n      dash_wind: 6\n      titan_reach: 6\n",
+                                                "cauldronsLen":  14,
+                                                "cauldronsSha256":  "E997A390C2932CCD1A23A12C431D929A25C7ECC9DA5B895262394605965A2207",
+                                                "cauldronsText":  "cauldrons: {}\n",
+                                                "corruptCount":  0,
+                                                "tmpCount":  0,
+                                                "purchaseInitConsumed":  true,
+                                                "purchaseInitApproval":  false
+                                            },
+                              "afterRun2":  {
+                                                "progressLen":  316,
+                                                "progressSha256":  "79D62F29D9A34DD70079D88A0FB79B3EF67E7A75792C769D594D91A33FB0B0AD",
+                                                "progressText":  "players:\n  cb6b4337-d129-3943-88eb-75710f561fa2:\n    xp: 1205\n    rank-level: 5\n    total-brews: 42\n    concentrated-brews: 3\n    minigame-enabled: false\n    master-title-unlocked: false\n    completion-reward-claimed: false\n    discovered:\n      magnet: 15\n      moon_leap: 6\n      dash_wind: 6\n      titan_reach: 6\n",
+                                                "cauldronsLen":  14,
+                                                "cauldronsSha256":  "E997A390C2932CCD1A23A12C431D929A25C7ECC9DA5B895262394605965A2207",
+                                                "cauldronsText":  "cauldrons: {}\n",
+                                                "corruptCount":  0,
+                                                "tmpCount":  0,
+                                                "purchaseInitConsumed":  true,
+                                                "purchaseInitApproval":  false
+                                            }
+                          },
+    "liveRuns":  [
+                     {
+                         "run":  1,
+                         "exitCode":  0,
+                         "evidencePath":  "distribution/spikes/evidence/live-test/20261220-193944-custom-p64964-b187-alchemy-potions.json",
+                         "evidenceSha256":  "6ECFFFE6E849DE271FCFB9F55EAC6E1E4BA3679F4407B4EE8B19E7F300B59008",
+                         "pass":  true,
+                         "fuguOrViaErrorCount":  0,
+                         "nodeExit":  0,
+                         "corruptCount":  0,
+                         "tmpCount":  0,
+                         "progressLen":  316,
+                         "cauldronsLen":  14
+                     },
+                     {
+                         "run":  2,
+                         "exitCode":  0,
+                         "evidencePath":  "distribution/spikes/evidence/live-test/20261220-194303-custom-p52048-b187-alchemy-potions.json",
+                         "evidenceSha256":  "7B2B902CA273E95E672EABD3D3E1B4743EA495C56FA2CA0561BBADF3D26558D1",
+                         "pass":  true,
+                         "fuguOrViaErrorCount":  0,
+                         "nodeExit":  0,
+                         "corruptCount":  0,
+                         "tmpCount":  0,
+                         "progressLen":  316,
+                         "cauldronsLen":  14
+                     }
+                 ],
+    "error":  ""
+}
