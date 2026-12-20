@@ -220,6 +220,52 @@ function Assert-BetaArtifactsLock {
   Write-Host "LOCK verified $count pinned artifacts"
 }
 
+function Get-BetaB243cSplit3Artifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, [System.Text.Encoding]::UTF8)
+  $manifest = $manifestText | ConvertFrom-Json
+  $selected = @($manifest.artifacts | Where-Object { ([string]$_.split) -eq 'B-243c-3' })
+  if ($selected.Count -ne 6) {
+    throw "B-243c-3 manifest entry count expected 6 got $($selected.Count): $manifestPath"
+  }
+  $verified = New-Object System.Collections.Generic.List[object]
+  foreach ($art in $selected) {
+    $artId = [string]$art.id
+    $localPath = [string]$art.localPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) {
+      throw "B-243c-3 artifact missing localPath: $artId"
+    }
+    $pin = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pin -PathType Leaf)) {
+      throw "B-243c-3 artifact missing ${artId}: $pin"
+    }
+    $item = Get-Item -LiteralPath $pin
+    if ([long]$art.size -ne [long]$item.Length) {
+      throw "B-243c-3 size mismatch ${artId}: got=$($item.Length) expected=$([long]$art.size)"
+    }
+    $expectedSha256 = [string]$art.sha256
+    if ($expectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+      throw "B-243c-3 sha256 is not canonical hex for $artId"
+    }
+    $actualSha256 = (Get-FileHash -LiteralPath $pin -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256.ToLowerInvariant()) {
+      throw "B-243c-3 sha256 mismatch ${artId}: got=$actualSha256 expected=$($expectedSha256.ToLowerInvariant())"
+    }
+    $expectedSha512 = [string]$art.sha512
+    if ($expectedSha512 -notmatch '^[0-9a-fA-F]{128}$') {
+      throw "B-243c-3 sha512 is not canonical hex for $artId"
+    }
+    $actualSha512 = (Get-FileHash -LiteralPath $pin -Algorithm SHA512).Hash.ToLowerInvariant()
+    if ($actualSha512 -ne $expectedSha512.ToLowerInvariant()) {
+      throw "B-243c-3 sha512 mismatch ${artId}: got=$actualSha512 expected=$($expectedSha512.ToLowerInvariant())"
+    }
+    $verified.Add($art)
+  }
+  Write-Host "LOCK verified $($verified.Count) B-243c-3 pinned artifacts"
+  return @($verified.ToArray())
+}
+
 function Get-BetaSha256Hex {
   param([string]$Path)
   return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -527,6 +573,7 @@ $PluginModules = @(
   @{ Module = 'fugu-player-ux'; Jar = 'FuguPlayerUx.jar' },
   @{ Module = 'fugu-potions'; Jar = 'FuguPotions.jar' },
   @{ Module = 'fugu-proposal-bridge'; Jar = 'FuguProposalBridge.jar' },
+  @{ Module = 'fugu-qol'; Jar = 'FuguQoL.jar' },
   @{ Module = 'fugu-raid'; Jar = 'FuguRaid.jar' },
   @{ Module = 'fugu-rpg'; Jar = 'FuguRpg.jar' },
   @{ Module = 'fugu-sign-shop'; Jar = 'FuguSignShop.jar' },
@@ -561,6 +608,7 @@ try {
   Assert-BetaTargetAllowed -TargetFull $TargetFull
   Assert-BetaTargetEmpty -TargetFull $TargetFull
   Assert-BetaArtifactsLock
+  $b243c3Artifacts = @(Get-BetaB243cSplit3Artifacts)
 
   $JavaHome = Get-FuguJavaHome $Root
   $env:JAVA_HOME = $JavaHome
@@ -625,6 +673,10 @@ try {
   $null = Copy-BetaFile -Src (Join-Path $Root 'distribution\artifacts\paper-26.2-87.jar') -DestRel 'paper.jar'
   foreach ($externalJar in $ExternalJars) {
     $null = Copy-BetaFile -Src (Join-Path $Root ('distribution\artifacts\' + $externalJar)) -DestRel ('plugins/' + $externalJar)
+  }
+  # B-243c-3 external jars (size/SHA-256/SHA-512 verified above).
+  foreach ($art in @($b243c3Artifacts)) {
+    $null = Copy-BetaFile -Src (Join-Path $Root ([string]$art.localPath)) -DestRel ('plugins/' + [string]$art.filename)
   }
   $betterModelArtifacts = Join-Path $Root 'distribution\artifacts\bettermodel-3.4.1-paper.jar'
   $betterModelThirdParty = Join-Path $Root 'distribution\third-party\bettermodel-3.4.1-paper.jar'
@@ -698,6 +750,23 @@ try {
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\levelledmobs\rules-fugu-day.yml') -DestRel 'plugins/LevelledMobs/rules-fugu-day.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\axminions\config.yml') -DestRel 'plugins/AxMinions/config.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-life\src\main\resources\config.yml') -DestRel 'plugins/FuguLife/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-qol\src\main\resources\config.yml') -DestRel 'plugins/FuguQoL/config.yml'
+
+  # B-243c-3 config seeds. PuddingAPI has no config file, so it is excluded.
+  foreach ($pluginName in @('VillagerInABukkit', 'SilkSpawners_v2', 'Hopplet', 'Bookshelf', 'MinecartTrains')) {
+    $seedDir = Join-Path $Root ('distribution\configs\b243c\' + $pluginName)
+    if (-not (Test-Path -LiteralPath $seedDir -PathType Container)) {
+      throw "Missing B-243c-3 seed dir: $seedDir"
+    }
+    $seedFiles = @(Get-ChildItem -LiteralPath $seedDir -Recurse -File -Force)
+    if ($seedFiles.Count -lt 1) {
+      throw "Missing B-243c-3 seed files: $seedDir"
+    }
+    foreach ($seedFile in $seedFiles) {
+      $seedRel = Get-BetaRelativePath -BaseDir $seedDir -FullPath $seedFile.FullName
+      Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $pluginName + '/' + $seedRel)
+    }
+  }
 
   $axMinionsSeedDir = Join-Path $Root 'distribution\configs\axminions\minions'
   if (-not (Test-Path -LiteralPath $axMinionsSeedDir -PathType Container)) {
@@ -939,10 +1008,11 @@ exit /b %ERRORLEVEL%
   )) { $required.Add($baseRel) }
   foreach ($entry in $PluginModules) { $required.Add('plugins/' + [string]$entry.Jar) }
   foreach ($externalJar in $ExternalJars) { $required.Add('plugins/' + $externalJar) }
+  foreach ($art in @($b243c3Artifacts)) { $required.Add('plugins/' + [string]$art.filename) }
   $required.Add('plugins/bettermodel-3.4.1-paper.jar')
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $ExternalJars.Count + 1
+  $expectedPluginJarCount = $PluginModules.Count + $ExternalJars.Count + 1 + $b243c3Artifacts.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 
