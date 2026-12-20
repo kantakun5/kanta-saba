@@ -1,0 +1,104 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "phase": "trial_a_post_removal",
+  "startedAt": "2026-12-20T10:55:49.441Z",
+  "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-1\\server",
+  "latestLogPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-1\\server\\logs\\latest.log",
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (70):\nPaper Plugins (8):\n - BetterModel, Chunky, ChunkyBorder, FuguSoundboard, magnetic, MiniMOTD, Veinminer, Veinminer_Enchantment\nBukkit Plugins (62):\n - AxInventoryRestore, AxMinions, Bookshelf, CMILib, CoreProtect, FreedomChat, FuguAuction, FuguBags, FuguCombat, FuguCommandHub\n FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox\n FuguLife, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge\n FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, GSit, Hopplet, ImageFrame\n InteractionVisualizer, InteractiveChat, InteractiveChat-PacketEvents, Jobs, LevelledMobs, LuckPerms, Maintenance, MinecartTrains, packetevents, PlaceholderAPI\n Plan, PuddingAPI, SilkSpawners_v2, TAB, TreeRecovery, Vault, ViaBackwards, ViaVersion, ViewDistanceTweaks, VillagerInABukkit\n WorldEdit, WorldGuard\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "checks": {
+    "pluginsPostRemoval": {
+      "present": [],
+      "absent": [
+        "no-build-limit"
+      ],
+      "missing": [],
+      "unexpectedlyPresent": [],
+      "presentConfirmed": [],
+      "absentConfirmed": [
+        "no-build-limit"
+      ]
+    },
+    "postRemovalBasePresent": {
+      "FuguCore": true,
+      "FuguMap": true,
+      "Chunky": true,
+      "WorldEdit": true,
+      "WorldGuard": true
+    }
+  },
+  "blockChecks": {},
+  "metrics": {},
+  "logScans": {},
+  "postRemoval": {
+    "recordedAt": "2026-12-20T10:56:20.060Z",
+    "note": "High blocks vanishing after JAR removal is the expected standard height=384 rollback impact; recorded as facts, not FAIL.",
+    "normalHeightBedrockAt160_-64_160": true,
+    "highBlocks": {
+      "diamond500": false,
+      "emerald1000": false,
+      "gold2031": false
+    }
+  },
+  "postRemovalFullLogScan": {
+    "totalLines": 1041,
+    "warnErrorExceptionTotal": 221,
+    "relevantCount": 116,
+    "relevantSamples": [
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [10, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [11, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #2/WARN]: Ignoring heightmap data for chunk [10, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #2/WARN]: Ignoring heightmap data for chunk [10, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [11, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [10, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #2/WARN]: Ignoring heightmap data for chunk [10, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [11, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #2/WARN]: Ignoring heightmap data for chunk [10, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [11, 9], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [10, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [11, 9] in world 'minecraft:overworld'",
+      "[19:55:49] [Paper Common Worker #2/ERROR]: Failed to parse light data for chunk [10, 9] in world 'minecraft:overworld'",
+      "[19:55:49] [Paper Common Worker #1/ERROR]: Failed to parse light data for chunk [9, 9] in world 'minecraft:overworld'",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [10, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [10, 10] in world 'minecraft:overworld'",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [11, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [9, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [9, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [11, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 11], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [11, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [9, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #1/WARN]: Ignoring heightmap data for chunk [9, 11], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #0/WARN]: Ignoring heightmap data for chunk [11, 10], size does not match; expected: 37, got: 52",
+      "[19:55:49] [Paper Common Worker #3/WARN]: Ignoring heightmap data for chunk [9, 10], size does not match; expected: 37, got: 52"
+    ],
+    "warnErrorSamples": [
+      "[19:55:19] [CrashReport preload thread/WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\PerfOS\\Performance\\Disable Performance Counters.",
+      "[19:55:21] [ServerMain/WARN]: Missing data pack no-build-limit/pack",
+      "[19:55:27] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!",
+      "[19:55:27] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.",
+      "[19:55:27] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.",
+      "[19:55:27] [Server thread/WARN]: To change this, set \"online-mode\" to \"true\" in the server.properties file.",
+      "[19:55:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:31] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:31] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:31] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN",
+      "[19:55:31] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN"
+    ]
+  }
+}
