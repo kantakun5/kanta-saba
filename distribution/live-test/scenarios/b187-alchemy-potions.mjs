@@ -1374,7 +1374,7 @@ export async function run(ctx) {
           const s = lylaWin.slots[i];
           if (!s || s.name !== "cauldron") continue;
           const blob = itemBlob(s);
-          if (blob.includes("禁断の錬金炉") && /(?:5,000|5000\.00)/.test(blob) && blob.includes("買うだけ・買取不可")) {
+          if (blob.includes("禁断の錬金炉") && /(?:5,000|5000\.00)/.test(blob) && blob.includes("設備・郵便でお届け")) {
             furnaceBuySlot = i;
             break;
           }
@@ -1386,36 +1386,87 @@ export async function run(ctx) {
         const buyMark = chatHistory.length;
         const buyStartP = ctx.bots.waitMessage(
           bot,
-          (t) => /購入中…|購入完了|失敗|残高が足りません|売り切れ|購入上限/.test(strip(t)),
+          (t) => /購入中…|購入完了|購入受付を停止しています|失敗|購入できません|残高が足りません|売り切れ|購入上限/.test(strip(t)),
           15_000
         );
         await bot.clickWindow(furnaceBuySlot, 0, 0);
         const buyStartMsg = strip(await buyStartP);
-        if (/失敗|残高が足りません|売り切れ|購入上限|購入できませんでした/.test(buyStartMsg)) {
-          throw new Error(`Lyla furnace buy did not start: ${buyStartMsg}`);
+        let buyOutcomeNote = "";
+        if (buyStartMsg.includes("購入受付を停止しています")) {
+          if (bot.currentWindow) {
+            try {
+              await bot.closeWindow(bot.currentWindow);
+            } catch {
+              // ignore
+            }
+            await ctx.sleep(300);
+          }
+          const balAfterGateCmd = await playerCommand(bot, "/fugu balance", (t) => t.includes("残高="));
+          const balAfterGate = parseBalance(balAfterGateCmd.matched);
+          if (balAfterGate !== bal) {
+            throw new Error(`balance changed while purchase gate active (before=${bal}, after=${balAfterGate}): ${buyStartMsg}`);
+          }
+          ctx.note(`B-271 purchase gate active (balance unchanged=${bal}): ${buyStartMsg}`);
+          await rcon("fugupotion givecauldron fugubot1 1");
+          await until("alchemy cauldron in inventory for SELL refusal check", () => countItem(bot, "cauldron") >= 1, 10_000);
+          buyOutcomeNote = `buy gated by B-271 (${buyStartMsg}, bal=${bal})`;
+        } else {
+          if (/失敗|購入できません|残高が足りません|売り切れ|購入上限/.test(buyStartMsg)) {
+            throw new Error(`Lyla furnace buy did not start: ${buyStartMsg}`);
+          }
+          const buyDoneMsg = await until(
+            "Lyla furnace purchase completion",
+            () => chatHistory.slice(buyMark).find((l) => /購入完了|郵便|失敗|購入できません|残高が足りません|売り切れ|購入上限/.test(l)),
+            15_000,
+            150
+          );
+          if (/失敗|購入できません|残高が足りません|売り切れ|購入上限/.test(buyDoneMsg) && !/購入完了|郵便/.test(buyDoneMsg)) {
+            throw new Error(`Lyla furnace purchase failed: ${buyDoneMsg}`);
+          }
+          // B-238: furnace is potion-trader (Lyla) equipment delivered by Core mail.
+          if (bot.currentWindow) {
+            try {
+              await bot.closeWindow(bot.currentWindow);
+            } catch {
+              // ignore
+            }
+            await ctx.sleep(300);
+          }
+          try {
+            const claimRes = await playerCommand(bot, "/fugu claim", (t) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(t), 30_000);
+            ctx.note(`claim: ${claimRes.matched}`);
+          } catch (e) {
+            ctx.note(`claim wait: ${e.message}`);
+          }
+          await until("purchased cauldron item in inventory", () => countItem(bot, "cauldron") >= 1, 15_000);
+          buyOutcomeNote = `Lyla buy OK (${buyDoneMsg})`;
         }
-        const buyDoneMsg = await until(
-          "Lyla furnace purchase completion",
-          () => chatHistory.slice(buyMark).find((l) => /購入完了|郵便|失敗|購入できませんでした|残高が足りません|売り切れ/.test(l)),
-          15_000,
-          150
-        );
-        if (/失敗|購入できませんでした|残高が足りません|売り切れ/.test(buyDoneMsg) && !/購入完了|郵便/.test(buyDoneMsg)) {
-          throw new Error(`Lyla furnace purchase failed: ${buyDoneMsg}`);
+
+        // Reopen Lyla GUI via /shop search (BUY window was closed before claim) for SELL verification.
+        const reopenedSearchWin = await openShopByChat("/shop search 禁断の錬金炉", "検索: 禁断の錬金炉");
+        let reopenedSearchSlot = -1;
+        for (let i = 0; i < 45; i += 1) {
+          const s = reopenedSearchWin.slots[i];
+          if (!s || s.name !== "cauldron") continue;
+          const blob = itemBlob(s);
+          if (blob.includes("禁断の錬金炉") && blob.includes("リラ") && /(?:5,000|5000\.00)/.test(blob)) {
+            reopenedSearchSlot = i;
+            break;
+          }
         }
-        // B-238: furnace is potion-trader (Lyla) equipment delivered by Core mail.
-        try {
-          const claimRes = await playerCommand(bot, "/fugu claim", (t) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(t), 10_000);
-          ctx.note(`claim: ${claimRes.matched}`);
-        } catch (e) {
-          ctx.note(`claim wait: ${e.message}`);
+        if (reopenedSearchSlot < 0) {
+          throw new Error("alchemy_cauldron (5,000C / リラ) not found in /shop search 禁断の錬金炉 (reopen for SELL)");
         }
-        await until("purchased cauldron item in inventory", () => countItem(bot, "cauldron") >= 1, 8_000);
+        const reopenedOpenP = waitWindowTitle("リラ", 15_000);
+        reopenedOpenP.catch(() => {});
+        await bot.clickWindow(reopenedSearchSlot, 0, 0);
+        const reopenedWin = await reopenedOpenP;
+        await ctx.sleep(400);
 
         // Switch to SELL tab (OFFSET_TAB_SELL = 5) and verify sell is refused
         const sellOpenP = waitWindowTitle("リラ", 15_000);
         sellOpenP.catch(() => {});
-        await bot.clickWindow(barBase + 5, 0, 0);
+        await bot.clickWindow((reopenedWin.inventoryStart ?? reopenedWin.slots.length - 36) - 9 + 5, 0, 0);
         const sellWin = await sellOpenP;
         await ctx.sleep(400);
 
@@ -1443,7 +1494,7 @@ export async function run(ctx) {
           await ctx.sleep(250);
         }
         await rcon("clear fugubot1");
-        return `Lyla buy OK (${buyDoneMsg}); sell refused (${sellRefuseMsg})`;
+        return `${buyOutcomeNote}; sell refused (${sellRefuseMsg})`;
       },
       120_000
     );

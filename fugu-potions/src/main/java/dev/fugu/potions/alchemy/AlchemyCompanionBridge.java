@@ -120,7 +120,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         if (!isCompanionReady(player) || !player.hasPermission(USE_PERM)) {
             return false;
         }
-        cauldronManager.tryRetryCompletionReward(player, true);
+        if (progressStore.isLoadedSuccessfully()) {
+            cauldronManager.tryRetryCompletionReward(player, true);
+        }
         UiSession session = sessions.computeIfAbsent(player.getUniqueId(), ignored -> new UiSession());
         session.open = true;
         session.nearbyCachedAtMs = 0L;
@@ -213,7 +215,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
     private void handleAction(Player player, UiSession session, AlchemyWireCodec.AlchemyAction action) {
         switch (action.action()) {
             case "OPEN" -> {
-                cauldronManager.tryRetryCompletionReward(player, true);
+                if (progressStore.isLoadedSuccessfully()) {
+                    cauldronManager.tryRetryCompletionReward(player, true);
+                }
                 session.open = true;
                 session.nearbyCachedAtMs = 0L;
                 if (!action.tab().isEmpty()) {
@@ -270,10 +274,15 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
             }
             case "TOGGLE_MINIGAME" -> {
                 session.open = true;
-                boolean next = progressStore.toggleMinigame(player.getUniqueId());
-                String notice = next
-                        ? "かき混ぜミニゲームを ON にしました"
-                        : "かき混ぜミニゲームを OFF（自動攪拌）にしました";
+                Boolean next = progressStore.tryToggleMinigame(player.getUniqueId());
+                String notice;
+                if (next == null) {
+                    notice = "錬金進捗データの保護中のため設定を変更できません";
+                } else if (next) {
+                    notice = "かき混ぜミニゲームを ON にしました";
+                } else {
+                    notice = "かき混ぜミニゲームを OFF（自動攪拌）にしました";
+                }
                 sendSnapshot(player, session, notice);
             }
             case "STIR_NEARBY" -> {
@@ -314,6 +323,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         }
         if (AlchemyCauldronManager.isRaidWorld(player.getWorld())) {
             return "レイド内では調合できません";
+        }
+        if (!progressStore.ensureHealthy()) {
+            return "錬金進捗データの保護中のため調合できません";
         }
         PotionKind kind = PotionKind.byId(targetId);
         if (kind == null) {
@@ -395,7 +407,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                     kind,
                     1);
         }
-        if (!wasDiscovered) {
+        if (!wasDiscovered && progressStore.isLoadedSuccessfully()) {
             session.sessionNewKinds.add(kind.id());
         }
         return (concentrated ? "★ 濃縮成功！ [濃縮] " : "調合完了: ") + PotionTexts.name(kind);
@@ -407,6 +419,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         }
         if (AlchemyCauldronManager.isRaidWorld(player.getWorld())) {
             return "レイド内では醸造できません";
+        }
+        if (!progressStore.ensureHealthy()) {
+            return "錬金進捗データの保護中のため醸造できません";
         }
         AlchemyRecipeCatalog.VanillaRecipe recipe = AlchemyRecipeCatalog.vanillaRecipe(targetId);
         if (recipe == null) {
@@ -477,7 +492,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         AlchemyCauldronManager.giveOrDrop(player, out, player.getLocation());
         player.getWorld().playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 0.9f, 1.0f);
         AlchemyProgressStore.BrewProgressResult res = progressStore.recordVanillaBrew(player.getUniqueId(), false);
-        if (res.newLevel() > res.oldLevel()) {
+        if (progressStore.isLoadedSuccessfully() && res.xpGained() > 0 && res.newLevel() > res.oldLevel()) {
             player.sendMessage(host.chatComponent(
                     "錬金ランクアップ！ Lv." + res.newLevel() + "「" + AlchemyRank.titleForLevel(res.newLevel()) + "」"));
             player.getWorld().playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
@@ -619,6 +634,15 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
             session.nearbyCachedAtMs = nowMs;
         }
 
+        String effectiveNotice = notice;
+        if (effectiveNotice == null || effectiveNotice.isEmpty()) {
+            if (!progressStore.isLoadedSuccessfully()) {
+                effectiveNotice = "錬金進捗データ保護中（調合・記録停止）";
+            } else if ("CAULDRON".equals(session.tab) && !cauldronManager.isLoadedSuccessfully()) {
+                effectiveNotice = "錬金炉データ保護中（設置・撤去停止）";
+            }
+        }
+
         return new AlchemyWireCodec.AlchemySnapshot(
                 session.open,
                 ++session.seq,
@@ -649,7 +673,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 List.copyOf(fuguEntries),
                 List.copyOf(vanillaEntries),
                 List.copyOf(activeEffects),
-                notice == null ? "" : notice);
+                effectiveNotice == null ? "" : effectiveNotice);
     }
 
     private static boolean listeningChannel(Player player, String channel) {
@@ -702,7 +726,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 return null;
             }
             Material mat = Material.matchMaterial(norm.toUpperCase(Locale.ROOT));
-            if (mat == null || !mat.isItem() || mat.isAir()) {
+            if (mat == null || AlchemyCauldronManager.isAirMaterial(mat) || !AlchemyCauldronManager.isItemMaterial(mat)) {
                 return null;
             }
             map.merge(mat, 1, Integer::sum);
@@ -726,17 +750,29 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
 
     private static boolean hasEmptyStorageSlot(Player player) {
         for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (item == null || item.getType().isAir()) {
+            if (item == null || AlchemyCauldronManager.isAirMaterial(item.getType())) {
                 return true;
             }
         }
         return false;
     }
 
+    /**
+     * Refined-residue lookup that never calls {@code BossPotionSpecs.refinedIdOf} for
+     * meta-less stacks (that method calls registry-backed {@code Material.isAir()} first,
+     * which fails class initialization in headless Paper 26.2 tests).
+     */
+    private static String refinedIdOfSafe(ItemStack item) {
+        if (item == null || !item.hasItemMeta() || AlchemyCauldronManager.isAirMaterial(item.getType())) {
+            return null;
+        }
+        return BossPotionSpecs.refinedIdOf(item);
+    }
+
     private static Map<String, Integer> refinedCounts(Player player) {
         HashMap<String, Integer> counts = new HashMap<>();
         for (ItemStack item : player.getInventory().getStorageContents()) {
-            String refinedId = BossPotionSpecs.refinedIdOf(item);
+            String refinedId = refinedIdOfSafe(item);
             if (refinedId != null) {
                 counts.merge(refinedId, item.getAmount(), Integer::sum);
             }
@@ -809,7 +845,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
             boolean consumed = false;
             for (int i = 0; i < copy.length && !consumed; i++) {
                 ItemStack item = copy[i];
-                if (item != null && refinedId.equals(BossPotionSpecs.refinedIdOf(item))) {
+                if (item != null && refinedId.equals(refinedIdOfSafe(item))) {
                     if (item.getAmount() <= 1) {
                         copy[i] = null;
                     } else {

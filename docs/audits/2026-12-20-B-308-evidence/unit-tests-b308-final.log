@@ -1,0 +1,327 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-map-core:compileJava
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-potions:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:446: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                meta.hasLocalizedName(),
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:470: 警告: [removal] PotionMetaのhasCustomName()は推奨されておらず、削除用にマークされています
+        return !meta.hasCustomName()
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:472: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                && !meta.hasLocalizedName()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2307: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                        && !meta.hasLocalizedName()
+                                ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告4個
+
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+> Task :fugu-potions:test
+
+> Task :fugu-bags:compileJava
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-bags\src\main\java\dev\fugu\bags\BagItems.javaは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-fishing-core:compileJava
+> Task :fugu-cooking:compileJava
+
+> Task :fugu-villager-bridge:compileJava
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-villager-bridge:processResources
+> Task :fugu-villager-bridge:classes
+
+> Task :fugu-villager-bridge:compileTestJava
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-villager-bridge\src\test\java\dev\fugu\villager\VillagerPurchaseJournalTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-villager-bridge:processTestResources NO-SOURCE
+> Task :fugu-villager-bridge:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-villager-bridge:test
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\ExternalMiningVisualCompatListener.java:1202: 警告: [removal] BlockCanBuildEventのBlockCanBuildEvent(@org.jetbrains.annotations.NotNull Block,@org.jetbrains.annotations.Nullable Player,@org.jetbrains.annotations.NotNull BlockData,boolean)は推奨されておらず、削除用にマークされています
+                    new BlockCanBuildEvent(target, player, saplingData, true);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 警告: [removal] MaterialのLEGACY_AIRは推奨されておらず、削除用にマークされています
+                || m == Material.LEGACY_AIR;
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:276: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのgetKnockbackStrength()は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:433: 警告: [removal] AbstractArrowのsetShotFromCrossbow(boolean)は推奨されておらず、削除用にマークされています
+        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\LootingNativeLootPolicy.java:282: 警告: [removal] GameRuleのDO_MOB_LOOTは推奨されておらず、削除用にマークされています
+                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告7個
+
+> Task :fugu-mob-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:196: 警告: [removal] GameRuleのDO_MOB_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:197: 警告: [removal] GameRuleのDO_DAYLIGHT_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:198: 警告: [removal] GameRuleのDO_WEATHER_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:199: 警告: [removal] GameRuleのDO_FIRE_TICKは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:200: 警告: [removal] GameRuleのMOB_GRIEFINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告5個
+
+> Task :fugu-combat:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-combat\src\main\java\dev\fugu\combat\CombatMotionBroadcaster.java:634: 警告: [removal] java.langのThreadDeathは推奨されておらず、削除用にマークされています
+        if (ex instanceof ThreadDeath td) {
+                          ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告1個
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:200: 警告: [removal] GameRuleのDO_MOB_SPAWNINGは推奨されておらず、削除用にマークされています
+            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:201: 警告: [removal] GameRuleのDO_DAYLIGHT_CYCLEは推奨されておらず、削除用にマークされています
+            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:202: 警告: [removal] GameRuleのDO_WEATHER_CYCLEは推奨されておらず、削除用にマークされています
+            world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:203: 警告: [removal] GameRuleのKEEP_INVENTORYは推奨されておらず、削除用にマークされています
+            world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:214: 警告: [removal] ItemMetaのhasPlaceableKeys()は推奨されておらず、削除用にマークされています
+                && !meta.hasPlaceableKeys()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:215: 警告: [removal] ItemMetaのhasDestroyableKeys()は推奨されておらず、削除用にマークされています
+                && !meta.hasDestroyableKeys();
+                        ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+警告6個
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+
+> Task :fugu-raid:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:397: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:568: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:580: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:609: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:612: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:624: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1040: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageByEntityEvent bigHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1050: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageByEntityEvent minHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1056: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageByEntityEvent lowHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1065: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageByEntityEvent killHit = new EntityDamageByEntityEvent(
+                                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1086: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageByEntityEvent heatHit = new EntityDamageByEntityEvent(
+                                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1357: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1369: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1378: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1396: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1516: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                                new EntityDamageByEntityEvent(
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1524: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1558: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidDownedServiceTest.java:225: 警告: [removal] PlayerDeathEventのPlayerDeathEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull List<ItemStack>,int,@org.jetbrains.annotations.Nullable String)は推奨されておらず、削除用にマークされています
+                    new PlayerDeathEvent(p1.player, dummySource, new ArrayList<>(), 0, (String) null);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidDownedServiceTest.java:260: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageEvent(p1.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 10.0);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidEncounterAndPeddlerTest.java:610: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                                new EntityDamageByEntityEvent(
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:574: 警告: [removal] RegistryAccessの<T>getRegistry(Class<T>)は推奨されておらず、削除用にマークされています
+                public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                                     ^
+  Tが型変数の場合:
+    メソッド <T>getRegistry(Class<T>)で宣言されているT extends Keyed
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:724: 警告: [removal] SoundのgetKey()は推奨されておらず、削除用にマークされています
+                                                                && key.equals(snd.getKey()));
+                                                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1523: 警告: [removal] PotionEffectTypeのgetId()は推奨されておらず、削除用にマークされています
+            public int getId() {
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1518: 警告: [removal] PotionEffectTypeのgetDurationModifier()は推奨されておらず、削除用にマークされています
+            public double getDurationModifier() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1488: 警告: [removal] TranslatableのgetTranslationKey()は推奨されておらず、削除用にマークされています
+            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1691: 警告: [removal] EnchantmentのtranslationKey()は推奨されておらず、削除用にマークされています
+            public String translationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1651: 警告: [removal] EnchantmentのgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityType)は推奨されておらず、削除用にマークされています
+            public float getDamageIncrease(int level, EntityType entityType) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1646: 警告: [removal] EnchantmentのgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityCategory)は推奨されておらず、削除用にマークされています
+            public float getDamageIncrease(int level, EntityCategory entityCategory) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1641: 警告: [removal] EnchantmentのgetRarity()は推奨されておらず、削除用にマークされています
+            public EnchantmentRarity getRarity() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 警告: [removal] EnchantmentのgetItemTarget()は推奨されておらず、削除用にマークされています
+            public EnchantmentTarget getItemTarget() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1571: 警告: [removal] EnchantmentのgetName()は推奨されておらず、削除用にマークされています
+            public String getName() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1686: 警告: [removal] TranslatableのgetTranslationKey()は推奨されておらず、削除用にマークされています
+            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 警告: [removal] org.bukkit.enchantmentsのEnchantmentTargetは推奨されておらず、削除用にマークされています
+            public EnchantmentTarget getItemTarget() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1587: 警告: [removal] org.bukkit.enchantmentsのEnchantmentTargetは推奨されておらず、削除用にマークされています
+                return EnchantmentTarget.ALL;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1587: 警告: [removal] EnchantmentTargetのALLは推奨されておらず、削除用にマークされています
+                return EnchantmentTarget.ALL;
+                                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1641: 警告: [removal] io.papermc.paper.enchantmentsのEnchantmentRarityは推奨されておらず、削除用にマークされています
+            public EnchantmentRarity getRarity() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1642: 警告: [removal] io.papermc.paper.enchantmentsのEnchantmentRarityは推奨されておらず、削除用にマークされています
+                return EnchantmentRarity.COMMON;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:723: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:761: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:801: 警告: [removal] ProjectileHitEventのProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)は推奨されておらず、削除用にマークされています
+            fixture.mobService().onProjectileHit(new ProjectileHitEvent(ownedArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:818: 警告: [removal] ProjectileHitEventのProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)は推奨されておらず、削除用にマークされています
+            fixture.mobService().onProjectileHit(new ProjectileHitEvent(foreignArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1034: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                        new EntityDamageByEntityEvent(
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1705: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageEvent hit = new EntityDamageEvent(clampedElite, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 100.0);
+                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1711: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+            EntityDamageEvent bossTaggedHit = new EntityDamageEvent(clampedElite, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 100.0);
+                                              ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1819: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1838: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1951: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 20.0);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1970: 警告: [removal] EntityDamageByEntityEventのEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)は推奨されておらず、削除用にマークされています
+                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1985: 警告: [removal] EntityDamageEventのEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)は推奨されておらず、削除用にマークされています
+                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 10.0);
+                    ^
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions\fugu-raid\src\test\java\dev\fugu\raid\RaidEncounterAndPeddlerTest.javaの操作は、未チェックまたは安全ではありません。
+ノート: 詳細は、-Xlint:uncheckedオプションを指定して再コンパイルしてください。
+警告50個
+
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime (file:/C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b308-p0-potions-4bebf6a6/fugu-raid/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of class dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
+> Task :fugu-raid:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b308-p0-potions/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 31s
+27 actionable tasks: 27 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
