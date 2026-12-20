@@ -7,8 +7,8 @@ Pinned jar verified sodium-fabric-0.9.4+mc26.2.jar sha256=bfafc72a526a9d4860c26f
 Pinned jar verified voxy-0.2.19-beta.jar sha256=a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12
 Launch spec found: C:\Users\12100f\AppData\Local\Temp\fugu-build\b243d-2-voxy-lod-and-bet-94a00434\fugu-companion-fabric\clientbot-launch-spec.json classpath entries=165
 Compiling Voxy/Sodium 0.9.4 compatibility shim ...
-Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-b89b76a4aee145ada50c65412056689a\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
-Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-b89b76a4aee145ada50c65412056689a\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5887 sha256=4d2113a522ac642eca69ef5c8a05539e94443878fb79ecbb10693716bdd99cf5
-Compat shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-b89b76a4aee145ada50c65412056689a\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-12cf46802d71466a84904fd5079ba620\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-12cf46802d71466a84904fd5079ba620\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5887 sha256=40d458f8fefcd617edb527258567533d2022b3efd8a71d14ae1adf00887e78a3
+Compat shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-12cf46802d71466a84904fd5079ba620\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
 Staged beta client mods verified
-Beta client mods export complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-stage2-cc88bf18\client-mods-beta modJars=12 files=16
+Beta client mods export complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-stage2-10610f12\client-mods-beta modJars=12 files=16

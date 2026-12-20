@@ -1,13 +1,13 @@
 # B-243d-2 検証記録（2026-12-20）— 超遠景 Voxy 実機検証 ＆ β環境横断統合仕上げ（Phase 2 正本）
 
-- **状態**: `CLOSED PASS`（2026-12-20 全工程完了・独立パトロール4体＋e4統合差分再監査 `P0=0 / P1=0`）
+- **状態**: `CLOSED PASS`（2026-12-20 全工程完了・独立パトロール4体＋e4統合差分再監査4体＋最終確認2体 `P0=0 / P1=0`）
 - **計画書**: [B-243D-2-VOXY-LOD-AND-BETA-PACK](../batches/B-243D-2-VOXY-LOD-AND-BETA-PACK.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)）
 - **作業ブランチ / worktree / レーン**: `feat/b243d-2-voxy-lod-and-beta-pack` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243d-2-voxy-lod-and-beta-pack` / `ses_d6da2066fffeh9CaRpp0ZizN95`（`distribution,docs`）
 - **対象 split ID**: `B-243d-2`（Phase 2 で `B-243c-e1` / `e2` / `e3` / 承認済み `e4` / `B-243d-1` / `B-243d-2` を横断統合）
 - **正本証跡**:
   - Phase 1 Voxy 実機: [2026-12-20-B-243d-2-voxy-evidence](./2026-12-20-B-243d-2-voxy-evidence/summary.json) / [Visual QA 監査](./2026-12-20-B-243d-2-visual-qa.md)
   - Phase 2 Stage 2（最終・100 JAR 構成）: [2026-12-20-B-243d-2-stage2-evidence](./2026-12-20-B-243d-2-stage2-evidence/stage2-summary.json)
-  - 失敗試行・参考証跡: `2026-12-20-B-243d-2-stage2-evidence-attempt1/`（初回 FAIL・未改変＋`NOTE.md`）、`2026-12-20-B-243d-2-stage2-evidence-pree4/`（e4 統合前 97 JAR 構成での PASS 参考証跡＋`NOTE.md`）
+  - 失敗試行・参考証跡: `2026-12-20-B-243d-2-stage2-evidence-attempt1/`（初回 FAIL・未改変＋`NOTE.md`）、`2026-12-20-B-243d-2-stage2-evidence-pree4/`（e4 統合前 97 JAR 構成での PASS 参考証跡＋`NOTE.md`）、`2026-12-20-B-243d-2-stage2-evidence-preB310/`（B-310 取込前 100 JAR 構成での PASS 参考証跡＋`NOTE.md`）
 
 ---
 
@@ -60,20 +60,21 @@
 - **試行履歴（失敗・参考証跡も未改変保存）**:
   - `attempt1/`（FAIL・`errors=6`）: ランナー判定側の 4 原因（Paper の RCON `datapack list` 省略表記、既存ベースライン `0.0.0.0:8165/8166`、H2 プローブの列名・認証方式、B-309 初回承認未発行の fail-closed 期待通知の severe 誤分類）。`NOTE.md` に記録し、ランナー修正。
   - `pree4/`（PASS・97 JAR 構成）: e4 統合前の参考証跡。別セッションの `B-243c-e4` が `main` へ統合（`e704cf83`）され、Gate 1 ユーザー確定「(a) 両方ともメインワールド込みでβ配備」となったため、e4 3 JAR＋設定 2 件を Phase 2 統合へ追加。
-  - `2026-12-20-B-243d-2-stage2-evidence/`（**最終 PASS・100 JAR 構成**）。
+  - `preB310/`（PASS・100 JAR 構成）: e4 統合後の B-310 取込前参考証跡。別セッションの `B-310`（Fugu TV 一般販売＋公開履歴の既定 ON 化、`fugu-tv/src/main/resources/config.yml` 変更）が `main` へ統合（`752477e2` / `6f619ef9`）されたため、最新 `main` を取り込んで `:fugu-tv:jar` を再ビルドし、最終証跡を再取得。
+  - `2026-12-20-B-243d-2-stage2-evidence/`（**最終 PASS・100 JAR 構成・最新 main〔B-310〕取込後**）。
 - **最終実行の実測値**:
-  - 一時パック: `%LOCALAPPDATA%\Temp\opencode\b243d2-stage2-cc88bf18\server`（543 ファイル＝マニフェスト 542 エントリ＋マニフェスト自身）／`...\client-mods-beta`（16 ファイル）。スモークコピーと台帳は後片付けで削除済み。
+  - 一時パック: `%LOCALAPPDATA%\Temp\opencode\b243d2-stage2-10610f12\server`（543 ファイル＝マニフェスト 542 エントリ＋マニフェスト自身）／`...\client-mods-beta`（16 ファイル）。スモークコピーと台帳は後片付けで削除済み。ステージ済み `plugins/FuguTv/config.yml` に B-310 の一般販売・公開履歴既定 ON 設定が反映されていることを確認。
   - **サーバー統合束 静的検証**（`static-server-verify.json`: `ok=true`）:
     - マニフェスト 542 エントリ全件 bytes・SHA-256 一致、余剰 0。
     - `plugins/*.jar` **100 本**、新規 30 本すべて在（e1 7 / e2 7 / e3 7＋`ExecutableItems-7.26.12.8.jar` / e4 3 / d1 4 / d2 1）、混入禁止（`NoLocatorBar-v2.jar` / `Slumber-2.0.0.jar` / FuguBlocks 等）0。
     - 必須シード全在＋e4 設定内容チェック 0 欠（`ProtocolLib/config.yml`, `AdvancedReplay/config.yml`）、`plugins/better-boat-movement/better-boat-movement.json`、`plugins/VoxyServerSide/vss-server-config.yaml`、`datapacks-seed/fugu_b243c_e1_overrides` **308 ファイル**。
     - `plugins/LuckPerms/fugu-default-group-seed.commands` **71 コマンド**（解析 71）、`server.properties` に `function-permission-level=3` / `pause-when-empty-seconds=60`、`start.bat` / `start.ps1` のデータパックコピー処理トークン確認、実秘密・`world*`・`logs`・DB・`bags.yml`・`pins.json` 混入 0。
   - **非本番βクライアント Mod パック 静的検証**（`static-client-verify.json`: `ok=true`）: `mods/*.jar` **12 本**（FuguCompanion, Fabric API 0.156.0+26.2, Sodium 0.9.4+mc26.2, YACL 3.9.12+26.2-fabric, FLK 1.14.4+kotlin.2.5.0, SwingingLanterns, BetterBoatMovement, LegacyFreecam, NotEnoughGlints, Voxy 0.2.19-beta, VSS Fabric 0.24.0, fugu-voxy-sodium094-compat 1.0.0）＋`config/fabric_loader_dependencies.json`・`config/voxy-config.json`（距離 12.0）・README・`fugu-beta-client-mods.json`（`modJarCount=12`、整合 OK）・余剰なし。
-  - **Boot 1**: `Done (289.030s)`、`Enabling` 97→**100 distinct**、有効化エラー 0、Fugu severe 0（秘密未設定の期待通知 3＋B-309 初回承認未発行の fail-closed 期待通知 1 を別集計）、`FuguCore state=ACTIVE`、データパック `Found new data pack file/fugu_b243c_e1_overrides` ロード確認（RCON `datapack list` は Paper の `...` 省略で名称非表示のためログ証跡と OR 判定）、`gamerule locator_bar=false`、LP シード RCON 適用 **71 コマンド exit 0**、`exitCode=0`・`stoppedCleanly=true`。
+  - **Boot 1**: `Done (274.651s)`、`Enabling` 100 distinct、有効化エラー 0、Fugu severe 0（秘密未設定の期待通知 3＋B-309 初回承認未発行の fail-closed 期待通知 1 を別集計）、`FuguCore state=ACTIVE`、データパック `Found new data pack file/fugu_b243c_e1_overrides` ロード確認（RCON `datapack list` は Paper の `...` 省略で名称非表示のためログ証跡と OR 判定）、`gamerule locator_bar=false`、LP シード RCON 適用 **71 コマンド exit 0**、`exitCode=0`・`stoppedCleanly=true`。
   - **e4 承認プラグイン有効化確認**: `ProtocolLib v5.5.0-SNAPSHOT`・`AdvancedReplay v1.8.20`・`no-build-limit v1-v3.1.3` すべて Enabling 確認。
   - **ポート検査**（各 Boot・java PID 単位）: ワイルドカードは既存ベースライン `0.0.0.0:8165`（FuguCore 統合RP）・`0.0.0.0:8166`（FuguRpg）のみ、他は `127.0.0.1`（Plan `8804`・`8790`・RCON/サーバー等）。**新規外部待受 0**。
   - **LuckPerms H2 永続検証**（`lp-h2-verify.txt`）: `LUCKPERMS_GROUP_PERMISSIONS` の `default` グループ **71 行**がシード 71 コマンドと完全一致（`H2 2.1.214`, `;NON_KEYWORDS=VALUE`）。
-  - **Boot 2**: `Done (53.592s)`、`Enabling` 100 distinct、有効化エラー 0、Fugu severe 0、`FuguCore state=ACTIVE`、FuguCore 外部台帳 `restore-ledger.jsonl` が `1306 B → 2042 B` に増加（`ledgerGrew=true`）、ポート分類 OK、`exitCode=0`・`stoppedCleanly=true`。
+  - **Boot 2**: `Done (52.588s)`、`Enabling` 100 distinct、有効化エラー 0、Fugu severe 0、`FuguCore state=ACTIVE`、FuguCore 外部台帳 `restore-ledger.jsonl` が `1306 B → 2042 B` に増加（`ledgerGrew=true`）、ポート分類 OK、`exitCode=0`・`stoppedCleanly=true`。
   - **保護境界**: `distribution/client-installer/pins.json` SHA-256 `2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63` 前後不変。実 `C:\Users\12100f\Desktop\26.2 beta` は 173 ファイル・フィンガープリント `22ae0a7bc317dbdb677ab7ac0ded37a4202858bdd1c58f134ea3fe2a107463e7` 前後不変（**Stage 3 未実施＝未接触クリーン維持**）。`overallOk=true`・`errors=[]`。全証跡ファイル UTF-8 BOM 0・人OP名ヒット 0。
 
 ---
@@ -122,6 +123,9 @@
 | **D2** | `opencode-go/subq-savant-1.4-free (max)` / `ses_d6cad77c4ffdWrKHOb7zE3Ugk8` | 敵対的独立再計算（e4 3 JAR size/SHA-256/SHA-512・残留一時パック 100 JAR/12 Mod・summary 機械照合・保護対象差分 0・173 ファイル・秘密/人OP名 0） | **PASS** | `P0=0 / P1=0 / P2=0 / P3=2` |
 
 - 差分再監査の P0/P1 は 0 件。指摘は文書側の記載整合（本節・数値訂正）のみで、修正のうえ最終記録へ反映した。P3 の将来防御強化（e4 フラグ反転時の固定 assert、100 本トークン検査の実計算式参照化、e4 JAR が gitignore 対象で main ツリーに存在しない旨など）は現行成果物の正しさに影響なく記録受容した。
+- その後 `B-310` 取込に伴い最終証跡を再取得（`b243d2-stage2-10610f12`、上記 §3 の最終値）したため、最終状態に対する確認監査を追加実施した:
+  - **A3**（`opencode-go/muse-ember-1.1 (max)` / `ses_d6ca157beffehsQ3Er6n8DWXlD`）: 最終 `stage2-summary.json` 独立照合（Boot1 `274.651s` / Boot2 `52.588s`・100/100 Enabling・0 エラー・H2 71 行・台帳増加・ポート・`pins.json`/実ベータ不変）、ステージ済み `FuguTv/config.yml` と `fugu-tv/src/main/resources/config.yml` の SHA-256 完全一致（B-310 `purchase.enabled:true` / `public-history.enabled:true` 反映）、監査記録/計画書数値一致、証跡 4 フォルダ＋文書 68 ファイル BOM 0・人OP名 0、保護対象差分 0 → **PASS（`P0=0 / P1=0 / P2=0 / P3=2`）**。P3（本節の A3/D3 追記・正本証跡一覧への preB310 追記）は本更新で解消済み。
+  - **D3**（`opencode-go/subq-savant-1.4-free (max)` / `ses_d6ca157bdffeD1zAsWOS4iFO43`）: 敵対的独立確認（summary 機械照合・残留一時パック 100 JAR/e4 3 在/NoLocatorBar・Slumber 不在/FuguTv B-310 反映/クライアント 12、保護対象差分 0、実ベータ 173 ファイル不変、変更・新規ファイル 31 件の人OP名・実秘密 0、証跡 4 フォルダ＋監査記録 123 ファイル BOM 0）→ **PASS（`P0=0 / P1=0 / P2=0 / P3=0`）**。
 
 ---
 

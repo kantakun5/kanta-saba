@@ -2,15 +2,15 @@
     "schemaVersion":  1,
     "batch":  "B-243d-2",
     "stage":  "Stage2",
-    "startedAtUtc":  "2026-12-20T11:49:03.9062538Z",
-    "finishedAtUtc":  "2026-12-20T11:56:15.7697975Z",
+    "startedAtUtc":  "2026-12-20T12:03:35.7456837Z",
+    "finishedAtUtc":  "2026-12-20T12:10:40.3266840Z",
     "repoRoot":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack",
     "tempBase":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode",
-    "workRoot":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18",
+    "workRoot":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12",
     "evidenceDir":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\b243d-2-voxy-lod-and-beta-pack\\docs\\audits\\2026-12-20-B-243d-2-stage2-evidence",
-    "serverPack":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\server",
-    "clientPack":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\client-mods-beta",
-    "smokeDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\smoke",
+    "serverPack":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\server",
+    "clientPack":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\client-mods-beta",
+    "smokeDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\smoke",
     "keepWork":  false,
     "skipBuild":  true,
     "javaExe":  "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
@@ -173,15 +173,15 @@
                          "voxySectionRenderDistance":  12
                      },
     "smoke":  {
-                  "serverPort":  49905,
-                  "rconPort":  49903,
+                  "serverPort":  52646,
+                  "rconPort":  52645,
                   "serverIpLoopback":  true,
                   "datapackCopiedFileCount":  308,
                   "boot1":  {
                                 "boot":  1,
-                                "pid":  6280,
+                                "pid":  39044,
                                 "done":  true,
-                                "doneSeconds":  289.03,
+                                "doneSeconds":  274.651,
                                 "exitCode":  0,
                                 "stoppedCleanly":  true,
                                 "killed":  false,
@@ -303,7 +303,7 @@
                                 "expectedSecretUnsetNotices":  3,
                                 "expectedInitApprovalAbsentNotices":  1,
                                 "expectedInitApprovalAbsentSamples":  [
-                                                                          "[20:53:29] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\smok"
+                                                                          "[21:07:54] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\smok"
                                                                       ],
                                 "excludedDevSecretCount":  0,
                                 "fuguCoreActive":  true,
@@ -313,16 +313,16 @@
                                               "allEndpoints":  [
                                                                    "0.0.0.0:8165",
                                                                    "0.0.0.0:8166",
-                                                                   "127.0.0.1:49903",
-                                                                   "127.0.0.1:49905",
-                                                                   "127.0.0.1:59691",
+                                                                   "127.0.0.1:52645",
+                                                                   "127.0.0.1:52646",
+                                                                   "127.0.0.1:56824",
                                                                    "127.0.0.1:8790",
                                                                    "127.0.0.1:8804"
                                                                ],
                                               "loopbackEndpoints":  [
-                                                                        "127.0.0.1:49903",
-                                                                        "127.0.0.1:49905",
-                                                                        "127.0.0.1:59691",
+                                                                        "127.0.0.1:52645",
+                                                                        "127.0.0.1:52646",
+                                                                        "127.0.0.1:56824",
                                                                         "127.0.0.1:8790",
                                                                         "127.0.0.1:8804"
                                                                     ],
@@ -345,9 +345,9 @@
                             },
                   "boot2":  {
                                 "boot":  2,
-                                "pid":  60516,
+                                "pid":  67128,
                                 "done":  true,
-                                "doneSeconds":  53.592,
+                                "doneSeconds":  52.588,
                                 "exitCode":  0,
                                 "stoppedCleanly":  true,
                                 "killed":  false,
@@ -469,7 +469,7 @@
                                 "expectedSecretUnsetNotices":  3,
                                 "expectedInitApprovalAbsentNotices":  1,
                                 "expectedInitApprovalAbsentSamples":  [
-                                                                          "[20:55:25] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\smok"
+                                                                          "[21:09:48] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\smok"
                                                                       ],
                                 "excludedDevSecretCount":  0,
                                 "fuguCoreActive":  true,
@@ -479,16 +479,16 @@
                                               "allEndpoints":  [
                                                                    "0.0.0.0:8165",
                                                                    "0.0.0.0:8166",
-                                                                   "127.0.0.1:49903",
-                                                                   "127.0.0.1:49905",
-                                                                   "127.0.0.1:64456",
+                                                                   "127.0.0.1:52645",
+                                                                   "127.0.0.1:52646",
+                                                                   "127.0.0.1:58827",
                                                                    "127.0.0.1:8790",
                                                                    "127.0.0.1:8804"
                                                                ],
                                               "loopbackEndpoints":  [
-                                                                        "127.0.0.1:49903",
-                                                                        "127.0.0.1:49905",
-                                                                        "127.0.0.1:64456",
+                                                                        "127.0.0.1:52645",
+                                                                        "127.0.0.1:52646",
+                                                                        "127.0.0.1:58827",
                                                                         "127.0.0.1:8790",
                                                                         "127.0.0.1:8804"
                                                                     ],
@@ -586,13 +586,13 @@
                                                    "worldeditdisplay.use.view.label.defaultenable=false",
                                                    "worldeditdisplay.use.view.list=false"
                                                ],
-                                     "driverJar":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\smoke\\plugins\\LuckPerms\\libs\\h2-driver-2.1.214.jar",
-                                     "dbPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\smoke\\plugins\\LuckPerms\\luckperms-h2-v2.mv.db",
+                                     "driverJar":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\smoke\\plugins\\LuckPerms\\libs\\h2-driver-2.1.214.jar",
+                                     "dbPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\smoke\\plugins\\LuckPerms\\luckperms-h2-v2.mv.db",
                                      "error":  "",
                                      "errorDetail":  "",
-                                     "probeOutputFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\h2-probe\\probe-output.txt"
+                                     "probeOutputFile":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\h2-probe\\probe-output.txt"
                                  },
-                  "ledgerPathUsed":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-cc88bf18\\fugu-core-ledger-beta\\restore-ledger.jsonl",
+                  "ledgerPathUsed":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243d2-stage2-10610f12\\fugu-core-ledger-beta\\restore-ledger.jsonl",
                   "ledgerBytesBoot1":  1306,
                   "ledgerBytesBoot2":  2042,
                   "ledgerGrew":  true

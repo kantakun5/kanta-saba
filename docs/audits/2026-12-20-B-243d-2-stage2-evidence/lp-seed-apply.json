@@ -76,5 +76,5 @@
                      "lp group default permission set openinv.self false",
                      "lp group default permission set openinv.usen false"
                  ],
-    "rconPort":  49903
+    "rconPort":  52645
 }
