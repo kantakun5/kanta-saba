@@ -3,7 +3,8 @@
 - 対象: `B-306-DISCORD-CHAT-AVATAR-WEBHOOK`
 - ブランチ / worktree: `feat/b306-discord-chat-avatar-webhook` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b306-discord-chat-avatar-webhook`
 - 基準 main: `e5716648`
-- 候補コミット: `c044e0d7`（実装）→ `627e9b66`（パトロール指摘修正）→ `907344f8`（ライブシナリオ・Webhook削除エンドポイント修正）→ 最終修正（verifyモード別判定・テスト65ケース化・手順書/計画書整合、本文書コミット）
+- 候補コミット: `c044e0d7`（実装）→ `627e9b66`（パトロール指摘修正）→ `907344f8`（ライブシナリオ・Webhook削除エンドポイント修正）→ `e891591b`（初回証跡）→ `26134af0`（verify モード別判定・テスト65ケース化・文書整合）→ `2626b758`（最終パトロール結果反映）
+- main 統合: `e6d7a63f`（統合前 main `8a8f47ce`、ブランチ tip `21ff1e9e`、2026-12-20 ユーザー main 統合承認済み）
 - ユーザー承認: 2026-12-19 18:18 JST 設計範囲承認（DiscordSRV Webhook、crafthead.net 顔取得、MC 名のみ、チャンネル/権限は手動）。2026-12-20「実装しよう」＋質問回答「検証スロット→後で本番」「Fugu 側ゲートも実装」「既存チャンネルで合成テスト」。
 - 保護境界: 本番 `26.2 - コピー`・`pins.json`・本番 DB/playerdata・`secrets/`・人 OP 名は未接触。本番適用は未実施（後日別承認）。
 - 正本: [計画書](../batches/B-306-DISCORD-CHAT-AVATAR-WEBHOOK.md) / [設計メモ](2026-12-20-B-306-discord-chat-avatar-webhook-design.md) / [運用書](../ops/DISCORD-BOT-CHANNELS.md)
@@ -117,4 +118,13 @@
 
 ## 6. 保護対象非接触
 
-本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 DB/playerdata、`secrets/`、人 OP 名 5 名、`ai-worker/` には触れていない。実 Discord は検証スロットの既存チャンネルへの合成テスト 2 件のみで、削除・Webhook 後片付け・ローカル復元を実施済み。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで未編集。
+本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 DB/playerdata、`secrets/`、人 OP 名 5 名、`ai-worker/` には触れていない。実 Discord は検証スロットの既存チャンネルへの合成テストのみ（Run1/Run2/Run3）で、削除・Webhook 後片付け・ローカル復元を実施済み。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集せず、main 統合・CLOSED 承認後に main 側で更新した。
+
+---
+
+## 7. main 統合・CLOSED 化（2026-12-20）
+
+- 統合前確認: 最新 main `8a8f47ce`（B-307/B-305 取り込み後）をブランチへ取り込み（`21ff1e9e`、競合なし）。共有差分を再照合し、取り込み後に合成テスト 65/65 PASS・`:fugu-discord-hub:test` / `discordSrvJdaTest` / `jar` 成功（UP-TO-DATE 含む）・Node 構文チェック PASS を再確認。
+- ユーザー main 統合承認後に `main` へ `--no-ff` マージ: **merge コミット `e6d7a63f`**（統合前 main `8a8f47ce`）。merge リース `lease-6d3e43cc35d9` を解放。
+- ユーザー CLOSED 承認後に計画書を `CLOSED PASS` 化し、本検証記録・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新。レーン登録解除と worktree 片付けを実施。
+- 未実施・別承認: アイコン見た目確認（`iconVisuallyVerified=false`）、β環境 `26.2 beta` への反映（ユーザー指定タイミング）、本番 `26.2 - コピー` への適用（本会話での明記まで完全待機）。
