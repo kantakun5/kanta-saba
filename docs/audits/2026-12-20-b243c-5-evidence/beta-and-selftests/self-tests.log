@@ -1,0 +1,136 @@
+=== test-b243c5 (exit=0) ===
+[PASS] syntax/ascii: apply-luckperms-default-seed.ps1 -- 
+[PASS] syntax/ascii: upgrade-b243c5-external-plugins.ps1 -- 
+[PASS] syntax/ascii: stage-beta-26.2.ps1 -- 
+[PASS] syntax/ascii: test-b243c5-configs-and-scripts.ps1 -- 
+[PASS] stage-beta: no Get-Content without -Encoding -- 
+[PASS] manifest: strict UTF-8 decode + B-243c-5 6 pin hashes -- 
+[PASS] seed(1/5): gsit/config.yml -- 
+[PASS] seed(2/5): tab/config.yml -- 
+[PASS] seed(3/5): vault/config.yml -- 
+[PASS] seed(4/5): luckperms/default-group-seed.commands -- 
+[PASS] seed(5/5): axminions/config.yml charge -- 
+[PASS] apply: production path refusal -- exit=1
+[PASS] apply: invalid seed line fail-closed -- exit=1
+[PASS] apply: dry-run 22 commands -- exit=0 commandCount=22
+[PASS] apply: mock RCON auth + 22 commands, password hidden -- exit=0 received=22 passwordLeaked=False
+[PASS] upgrade: production path refusal -- exit=1
+[PASS] upgrade: slot-1 refusal -- exit=1
+[PASS] upgrade: H2 lock file refusal -- exit=1
+[PASS] upgrade: plan on dummy slot -- exit=0 h2=2 seller=True
+[PASS] upgrade: old jars removed + new 6 pinned -- 
+[PASS] upgrade: seller removed + missing-only seeds (TAB kept) -- 
+[PASS] upgrade: H2 databases unchanged + backup json -- 
+[PASS] rollback: inventory + all hashes fully restored -- exit=0 equal=True
+B-243c-5 self-test: 23 passed, 0 failed
+
+=== test-tab-seed (exit=0) ===
+PASS seed exists: C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\distribution\configs\tab\groups.yml
+PASS seed has no UTF-8 BOM
+PASS seed has no tab characters
+PASS line endings are consistent CRLF (crlf=24 loneLf=0 loneCr=0)
+PASS seed does not use sync placeholders
+PASS seed does not use viewer-scoped fugucoords placeholders
+PASS seed does not use a bare jobs identifier
+PASS seed does not inline the raw jobsr placeholder
+PASS seed does not spell the Jobs 0-job value as a literal
+PASS seed has no pipe separator or YAML block scalar marker
+PASS seed defines _DEFAULT_ exactly once
+PASS seed has no unexpected top-level keys: 
+PASS seed keys are exactly customtabname/tabprefix/tagprefix: customtabname,tabprefix,tagprefix
+PASS tabprefix is the target presence column
+PASS tagprefix keeps the existing Discord presence nametag
+PASS tagprefix is not emptied
+PASS customtabname carries name, class, Jobs summary and coordinates
+PASS tabprefix has balanced % delimiters
+PASS tagprefix has balanced % delimiters
+PASS customtabname has balanced % delimiters
+PASS seed contains placeholders
+PASS FuguTabExpansion exposes row_presence (row,row_presence,row_status,row_name_fixed,row_class_fixed,row_jobs_fixed,row_vc,row_afk,row_coords,row_class,row_jobs,name)
+PASS FuguTabExpansion exposes fixed-width row_status
+PASS FuguTabExpansion exposes row_class/row_jobs/row_coords
+PASS FuguDiscordExpansion exposes fugudiscord_presence
+PASS fugudiscord_presence masks opt-out instead of exposing status
+PASS every placeholder is implemented or an allowed built-in: 
+PASS tabprefix uses only the fixed row_status: fugutab_row_status
+PASS tagprefix uses only the existing fugudiscord presence: fugudiscord_presence
+PASS customtabname fields are name/class/jobs/coords: fugutab_row_name_fixed,fugutab_row_class_fixed,fugutab_row_jobs_fixed,fugutab_row_coords
+PASS customtabname has no co-op/VC/AFK/duplicate-presence field: 
+PASS cash and lifetime XP are not row placeholders: 
+PASS Jobs column uses the fugutab representative summary, not raw jobsr
+PASS stage copies the seed only when groups.yml is missing
+PASS stage log no longer claims the old presence seed
+RESULT PASS
+
+=== test-b243c (exit=0) ===
+B243C self-test work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c-tests\20261220-094723-p52676
+[PASS] stage script syntax -- C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\distribution\scripts\b243c-stage-external-plugins.ps1
+[PASS] verify wrapper syntax -- C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\distribution\scripts\verify-b243c-external-plugins.ps1
+[PASS] self-test script syntax -- C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\distribution\scripts\test-b243c-external-plugins.ps1
+[PASS] scenario node --check -- exit=0
+[PASS] scenario static shape -- budgetMs/bots/manifest references present=True
+[PASS] wrapper contract: live-test -NoCoord/-NoShots -- wrapper live-test arg markers
+[PASS] wrapper contract: FUGU_B243C_SPLIT set/restore -- env set + restore markers
+[PASS] wrapper contract: finally restore/release -- finally restore/release markers
+[PASS] wrapper contract: EvidenceDir non-empty refusal -- non-empty EvidenceDir REFUSAL marker
+[PASS] wrapper contract: baselineAvailable required -- static baselineAvailable fail-closed marker
+[PASS] wrapper contract: Plan fail-closed + 8804 monitor -- Plan precheck + port monitor markers
+[PASS] wrapper contract: Maintenance fail-closed -- Maintenance missing-config fail-closed marker
+[PASS] wrapper contract: EvidenceDir refused defaults true -- fail-closed init marker
+[PASS] wrapper contract: EvidenceDir write gate + late clear -- summary written only when refused=False
+[PASS] wrapper contract: EvidenceDir check before acquire/backup-validation -- non-empty check precedes lease acquire and backup validation throws
+[PASS] wrapper contract: Plan Disable_Webserver strict true only -- literal true only (yes/on/1 rejected)
+[PASS] wrapper contract: Plan pre-live throw + monitor during live -- pre-live throw + monitor wraps live-test invocation
+[PASS] wrapper contract: Maintenance pre-live throw fail-closed -- pre-live throw + missing-config fail-closed markers
+[PASS] wrapper contract: manifest-unreadable fallback fail-closed -- Plan/Maintenance assumed selected when manifest unavailable
+[PASS] workroot delete guard accepts test area -- guard accepted a path under the test area
+[PASS] workroot delete guard refuses external path -- refused=True sentinelKept=True (external fixture cleaned up by this test)
+[PASS] refuse slot-1 alias -- exit=1 target=slot-1
+[PASS] refuse Desktop 26.2 (slot-1) -- exit=1 target=C:\Users\12100f\Desktop\26.2
+[PASS] refuse production copy folder -- exit=1 target=C:\Users\12100f\Desktop\26.2 - 繧ｳ繝斐・
+[PASS] real manifest present -- artifacts=31
+[PASS] real pinned JARs present (31 expected) -- all present under C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades\distribution\artifacts\b243c
+[PASS] manifest-missing refusal -- exit=1
+[PASS] manifest-missing leaves dummy unchanged -- inventory compared
+[PASS] tampered-JAR refusal -- exit=1 artifact=CoreProtect-CE-25.0.jar
+[PASS] tampered-JAR leaves dummy unchanged -- inventory compared
+[PASS] round-trip stage -- exit=0
+[PASS] no-split stage jarCount=31 -- jarCount=31
+[PASS] round-trip verify(staged) -- exit=0 state=staged
+[PASS] round-trip staged JAR hashes -- all staged JAR hashes match manifest
+[PASS] round-trip restore -- exit=0
+[PASS] round-trip verify(restored) -- exit=0 state=restored
+[PASS] round-trip SHA-256 exact + no extras -- files=4 dirs=3
+[PASS] config template placement -- exit=0
+[PASS] config template restore removes placed files -- exit=0 inventory compared
+[PASS] config collision refusal -- exit=1
+[PASS] config collision leaves dummy unchanged -- inventory compared
+[PASS] split stage B-243c-1 placement -- exit=0 selected=8 expected=8
+[PASS] split verify(staged) B-243c-1 -- exit=0 state=staged
+[PASS] split restore B-243c-1 exact -- exit=0 inventory compared
+[PASS] split stage B-243c-2 placement -- exit=0 selected=6 expected=6
+[PASS] split verify(staged) B-243c-2 -- exit=0 state=staged
+[PASS] split restore B-243c-2 exact -- exit=0 inventory compared
+[PASS] split stage B-243c-3 placement -- exit=0 selected=6 expected=6
+[PASS] split verify(staged) B-243c-3 -- exit=0 state=staged
+[PASS] split restore B-243c-3 exact -- exit=0 inventory compared
+[PASS] split stage B-243c-4 placement -- exit=0 selected=5 expected=5
+[PASS] split verify(staged) B-243c-4 -- exit=0 state=staged
+[PASS] split restore B-243c-4 exact -- exit=0 inventory compared
+[PASS] split stage B-243c-5 placement -- exit=0 selected=6 expected=6
+[PASS] split verify(staged) B-243c-5 -- exit=0 state=staged
+[PASS] split restore B-243c-5 exact -- exit=0 inventory compared
+[PASS] split stage B-243c-base 0 artifacts -- exit=0 jarCount=0
+[PASS] split verify B-243c-base -- exit=0 state=restored
+[PASS] split restore B-243c-base exact -- exit=0 inventory compared
+[PASS] unknown split refusal -- exit=1
+[PASS] external ledger stage backup (existed) -- exit=0
+[PASS] external ledger restore byte-exact (existed) -- exit=0
+[PASS] external ledger case-a plugins inventory exact -- inventory compared
+[PASS] external ledger verify(restored) (existed) -- exit=0 state=restored
+[PASS] external ledger stage absent (existed=false) -- exit=0
+[PASS] external ledger restore deletes created file -- exit=0 absent=True
+[PASS] external ledger unexpected path refusal -- exit=1 dummy unchanged
+[PASS] external ledger no-config-key no-op -- stageExit=0 restoreExit=0
+B243C self-test cleaned work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c-tests\20261220-094723-p52676
+B243C self-test: passed=68 failed=0 overallOk=True
