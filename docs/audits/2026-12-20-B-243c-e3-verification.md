@@ -1,6 +1,7 @@
 # B-243c-e3（追加外部 Paper 26.2 プラグイン 分割3：3D家具・構造物生成・省エネ＆最適化 8本）検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（2026-12-20 Gate 0 全6項目ユーザー確定・設定17件＋シード/手順書・`fugu-mob-bridge` 反射保護ガード＋単体テスト111件・設定自己テスト86/86 PASS・`slot-2` 2連続ライブ PASS・`0.0.0.0` 外部ポート露出0件・Paper 26.2 `pause-when-empty-seconds=60` ＆反射ガード隔離実機プローブ PASS・独立パトロール4体 P0=0/P1=0 合格）
+- **main 統合**: `40e062cf`（2026-12-20、`merge(B-243c-e3): 追加外部Paper 分割3 3D家具・構造物生成・省エネ＆最適化8本の設定シード・FuguMobBridge反射保護ガード・検証を統合`）
 - **計画書**: [B-243C-E3-FURNITURE-WORLD-OPTIMIZE](../batches/B-243C-E3-FURNITURE-WORLD-OPTIMIZE.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)、共通基盤監査: [2026-12-20-B-243c-e0-foundation-verification](./2026-12-20-B-243c-e0-foundation-verification.md)）
 - **ブランチ / worktree**: `feat/b243c-e3-furniture-world-optimize` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e3-furniture-world-optimize`（起点 `main` `1aaa168a`）
 - **レーン登録**: `ses_d6da3225dffeENXa9EBKwXpviD`（`modules=fugu-mob-bridge,distribution,docs` / Batch `B-243c-e3` — 着手時 `fugu-coord.ps1 status` で全稼働レーンとの `fugu-mob-bridge` 重複 0 件を確認済み）
