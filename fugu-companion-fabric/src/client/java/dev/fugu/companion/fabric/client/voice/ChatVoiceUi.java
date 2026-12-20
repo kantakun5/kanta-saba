@@ -26,7 +26,6 @@ import dev.fugu.companion.fabric.client.FuguCompanionClient;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import dev.fugu.companion.fabric.client.mixin.MultilineChatAccessor;
-import dev.fugu.companion.fabric.client.mixin.MultilineScrollAccessor;
 import dev.fugu.companion.fabric.media.UploadMessages;
 import dev.fugu.companion.fabric.media.VoiceMessages;
 import dev.fugu.companion.fabric.media.VoiceUiLayout;

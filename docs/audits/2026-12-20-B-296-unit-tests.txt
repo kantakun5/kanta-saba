@@ -61,6 +61,6 @@ WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b296-ui-overlap-wave1/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 1m 9s
+BUILD SUCCESSFUL in 53s
 26 actionable tasks: 26 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

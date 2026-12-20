@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client.mixin;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import dev.fugu.companion.fabric.client.ChatInputEnhancements;
 import dev.fugu.companion.fabric.client.ChatMultilineText;
+import dev.fugu.companion.fabric.client.voice.MultilineScrollAccessor;
 import java.util.List;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.Font;
