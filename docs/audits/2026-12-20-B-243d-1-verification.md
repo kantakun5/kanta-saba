@@ -1,6 +1,7 @@
 # B-243d-1 クライアント Fabric 26.2 基盤（Sodium/YACL/Kotlin）＋ サーバー連携4ペア実機検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（2026-12-20 検証完了・独立パトロール 4 体＋Visual QA 合格）
+- **main 統合**: `a28f8c6c`（2026-12-20、`merge(B-243d-1): クライアントFabric 26.2基盤（Sodium/YACL/Kotlin）＋サーバー連携4ペア設定シード・隔離実機OpenGL検証を統合`）
 - **計画書**: [B-243d-1](../batches/B-243D-1-CLIENT-FABRIC-CORE-AND-PAIRS.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)）
 - **ブランチ / worktree**: `feat/b243d-1-client-fabric-core-and-pairs` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243d-1-client-fabric-core`
 - **レーン登録**: `ses_d6da261a5ffenvo8D6kPDSno6f`（`distribution,docs` / Batch `B-243d-1`）

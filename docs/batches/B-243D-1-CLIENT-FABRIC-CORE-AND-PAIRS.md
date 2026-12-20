@@ -1,6 +1,6 @@
 # Batch B-243d-1: クライアント Fabric 26.2 基盤（Sodium/YACL/Kotlin）＋ サーバー連携4ペア実機検証
 
-- **状態**: `CLOSED PASS（2026-12-20 検証完了・独立パトロール4体＋Visual QA合格）`
+- **状態**: `CLOSED PASS（2026-12-20 検証完了・独立パトロール4体＋Visual QA合格・main統合 a28f8c6c）`
 - **作成日**: 2026-12-20
 - **対象 split ID**: `B-243d-1`
 - **親計画 / 関連分割**:
