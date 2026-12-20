@@ -1,0 +1,8 @@
+New worlds spawn structures: false
+Valid worlds v2:
+  world: true
+  world_nether: true
+  world_the_end: true
+  fugu_raid: false
+  fugu_hunt_arena: false
+  fugu_lounge: false

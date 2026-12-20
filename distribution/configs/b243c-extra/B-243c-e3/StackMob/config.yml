@@ -1,0 +1,171 @@
+# StackMob 5.10.9 (B-243c-e3 G0-4 + Fugu protection):
+# normal mobs only, max 16 per stack, SINGLE (one-by-one) kills,
+# no multiplied drops/XP, normal 3 worlds only.
+stack:
+  max-size: 16
+  interval: 100
+  merge-range: [8, 6, 8]
+  threshold: { enabled: true, amount: 5 }
+  check-location: { enabled: true, distance: 1.0, timeout: 20 }
+  on-spawn: false
+  line-of-sight: true
+  nametag-mode: IGNORE
+
+worlds-blacklist: [world, world_nether, world_the_end]
+worlds-blacklist-invert: true
+
+types-blacklist:
+  - VILLAGER
+  - WANDERING_TRADER
+  - ZOMBIE_VILLAGER
+  - TRADER_LLAMA
+  - ALLAY
+  - IRON_GOLEM
+  - SNOW_GOLEM
+  - COPPER_GOLEM
+  - ARMOR_STAND
+  - WATER
+  - RAIDER
+  - BOSS
+  - WITHER
+  - ENDER_DRAGON
+  - WARDEN
+  - ELDER_GUARDIAN
+  - WOLF
+  - CAT
+  - PARROT
+  - FOX
+  - AXOLOTL
+  - HORSE
+  - DONKEY
+  - MULE
+  - SKELETON_HORSE
+  - ZOMBIE_HORSE
+  - CAMEL
+  - HAPPY_GHAST
+  - SNIFFER
+types-blacklist-invert: false
+
+reason-blacklist: [NATURAL, SPAWNER, BREEDING, EGG, DISPENSE_EGG]
+reason-blacklist-invert: true
+
+display-name:
+  format: '&#20B2AA%type% &#778899(%size%)'
+  visibility: NEARBY
+  nearby: { radius: 12, interval: 50, ray-trace: true, armorstand: { enabled: true, offset: 0.0 } }
+  threshold: 1
+
+traits:
+  allay-owner: true
+  frog-variant: true
+  sheep-color: true
+  sheep-sheared: true
+  snowman-sheared: true
+  slime-size: true
+  horse-color: true
+  llama-color: true
+  parrot-variant: true
+  drowned-hand-item: true
+  age: true
+  breed-mode: true
+  love-mode: true
+  cat-type: true
+  mooshroom-variant: true
+  fox-type: true
+  bee-nectar: true
+  bee-stung: true
+  zoglin-baby: true
+  piglin-baby: true
+  leashed: true
+  villager-profession: true
+  potion-effect: true
+  has-egg: true
+
+disable-targeting:
+  enabled: false
+
+disable-knockback:
+  enabled: false
+
+events:
+  nametag: { enabled: true, mode: SLICE }
+  equip: { enabled: true, mode: PREVENT_STACK }
+  breed: { enabled: true, mode: SPLIT, limit: -1 }
+  dye: { enabled: true, mode: SPLIT, limit: -1 }
+  shear: { enabled: true, mode: SPLIT, limit: -1 }
+  explosion: { enabled: true, mode: SPLIT, limit: -1 }
+  multiply:
+    drops: false
+    slime-split: false
+  divide: { tame: true, enter-block: true, bucket-fill: true }
+
+death:
+  SINGLE:
+    priority: 1
+    type-blacklist: []
+    type-blacklist-invert: false
+    reason-blacklist: []
+    reason-blacklist-invert: false
+  STEP:
+    priority: 2
+    max-step: 1
+    min-step: 1
+    type-blacklist: []
+    type-blacklist-invert: false
+    reason-blacklist: []
+    reason-blacklist-invert: false
+  ALL:
+    priority: 3
+    type-blacklist: []
+    type-blacklist-invert: false
+    reason-blacklist: []
+    reason-blacklist-invert: false
+  STEP_DAMAGE:
+    priority: 4
+    type-blacklist: []
+    type-blacklist-invert: false
+    reason-blacklist: []
+    reason-blacklist-invert: false
+
+drops:
+  enabled: false
+  use-loot-tables: true
+  one-per-stack: []
+  one-per-stack-invert: false
+  item-blacklist: []
+  item-blacklist-invert: false
+  reason-blacklist: []
+  reason-blacklist-invert: false
+  type-blacklist: []
+  type-blacklist-invert: false
+
+experience:
+  enabled: false
+  multiplier-min: 0.5
+  multiplier-max: 0.8
+  type-blacklist: []
+  type-blacklist-invert: false
+
+player-stats: false
+
+wait-to-stack:
+  enabled: true
+  wait-time: 5
+  types-whitelist: [ZOMBIE, SKELETON, ZOMBIFIED_PIGLIN, CREEPER, ENDERMAN]
+  types-whitelist-invert: false
+  reasons-whitelist: [SPAWNER]
+  reasons-whitelist-invert: false
+
+hooks:
+  worldguard: true
+  mythicmobs:
+    stack: false
+    stack-blacklist: []
+    stack-blacklist-invert: false
+    prevent-stack: true
+  citizens: true
+  mcmmo: true
+  jobs: { enabled: true, mode: IGNORE }
+  protocollib: false
+  clearlagg: false
+  mypet: true

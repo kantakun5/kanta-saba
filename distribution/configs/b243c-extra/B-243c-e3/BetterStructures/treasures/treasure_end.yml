@@ -1,0 +1,88 @@
+isEnabled: true
+mean: 4.0
+standardDeviation: 3.0
+items:
+  common:
+    weight: 60
+    items:
+      - material: CHORUS_FRUIT
+        amount: "2-6"
+        weight: 5.0
+      - material: ENDER_PEARL
+        amount: "1-2"
+        weight: 4.0
+      - material: IRON_INGOT
+        amount: "2-4"
+        weight: 3.0
+      - material: COOKED_BEEF
+        amount: "2-4"
+        weight: 4.0
+      - material: SPECTRAL_ARROW
+        amount: "4-8"
+        weight: 4.0
+      - material: PURPUR_BLOCK
+        amount: "2-4"
+        weight: 2.0
+      - material: END_STONE
+        amount: "2-4"
+        weight: 2.0
+      - material: ARROW
+        amount: "4-8"
+        weight: 4.0
+  rare:
+    weight: 30
+    items:
+      - material: GOLD_INGOT
+        amount: "2-4"
+        weight: 2.0
+      - material: EMERALD
+        amount: "1-2"
+        weight: 1.2
+      - material: EXPERIENCE_BOTTLE
+        amount: "2-5"
+        weight: 2.0
+      - material: ENDER_PEARL
+        amount: "2-4"
+        weight: 1.5
+      - material: IRON_CHESTPLATE
+        amount: "1-1"
+        weight: 1.0
+        procedurallyGenerateEnchantments: true
+      - material: IRON_PICKAXE
+        amount: "1-1"
+        weight: 1.0
+        procedurallyGenerateEnchantments: true
+      - material: IRON_LEGGINGS
+        amount: "1-1"
+        weight: 0.8
+        procedurallyGenerateEnchantments: true
+      - material: CHORUS_FRUIT
+        amount: "3-6"
+        weight: 2.0
+  epic:
+    weight: 10
+    items:
+      - material: DIAMOND
+        amount: "1-2"
+        weight: 0.5
+      - material: SHULKER_SHELL
+        amount: "1-1"
+        weight: 0.4
+      - material: DRAGON_BREATH
+        amount: "1-2"
+        weight: 0.8
+      - material: GOLDEN_APPLE
+        amount: "1-2"
+        weight: 1.0
+      - material: BOW
+        amount: "1-1"
+        weight: 0.5
+        procedurallyGenerateEnchantments: true
+      - material: IRON_SWORD
+        amount: "1-1"
+        weight: 0.5
+        procedurallyGenerateEnchantments: true
+      - material: SHIELD
+        amount: "1-1"
+        weight: 0.6
+        procedurallyGenerateEnchantments: true

@@ -1,0 +1,18 @@
+config_12_04_2024: true
+checkVersionMsg: false
+whitelistedWorlds:
+  - world
+  - world_nether
+  - world_the_end
+giveLimit: 100
+silentGive: false
+premiumEnableCooldownForOp: true
+displayDefaultScale: 1.0
+displayDefaultPitch: 90
+displayDefaultTransform: NONE
+selfHostPack: false
+texturesPackUrl: ""
+texturesPackRequired: false
+obfuscatePack: false
+usePackSquash: false
+packSquashPath: "packsquash"

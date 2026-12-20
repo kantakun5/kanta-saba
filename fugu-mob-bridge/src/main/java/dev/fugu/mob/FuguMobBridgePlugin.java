@@ -1,5 +1,6 @@
 package dev.fugu.mob;
 
+import dev.fugu.mob.b243ce3.B243ce3ExternalPluginGuards;
 import dev.fugu.mob.koma.KomaBattleGuiListener;
 import dev.fugu.mob.koma.KomaBattleManager;
 import dev.fugu.mob.koma.KomaBattleService;
@@ -26,6 +27,7 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
     private HealthNametagService healthNametags;
     private RainbowMobHandler rainbowHandler;
     private Runnable mapEventCleanup;
+    private B243ce3ExternalPluginGuards b243ce3Guards;
 
     @Override
     public void onEnable() {
@@ -102,6 +104,8 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
             healthNametags.start();
         }
         mapEventCleanup = registerMapEventProvider();
+        b243ce3Guards = new B243ce3ExternalPluginGuards(this);
+        b243ce3Guards.start();
         getLogger()
                 .info(
                         "FuguMobBridge enabled (crazy chance="
@@ -119,6 +123,13 @@ public final class FuguMobBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (b243ce3Guards != null) {
+            try {
+                b243ce3Guards.shutdown();
+            } catch (LinkageError | RuntimeException ignored) {
+            }
+            b243ce3Guards = null;
+        }
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();

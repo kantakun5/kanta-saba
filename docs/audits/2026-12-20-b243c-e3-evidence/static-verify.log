@@ -1,0 +1,36 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=8 paperActive=7 runtimeSupport=1 fabricTarget=0 baselineAvailable=True priorAvailable=True failures=0 warnings=34 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=B-243c-e3
+WARN Stage-disabled artifact pinned only (excluded from active plugins pool): kind=paper id=slumber file=Slumber-2.0.0.jar loader=ignite
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=ProtocolLib
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=NBTAPI
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=PolymartHelper
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=Polymart
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=DecentHolograms
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=HolographicDisplaysAPI
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=HolographicDisplays
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=MyWorlds
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=ExcellentClaims
+WARN Softdepend not present (not a failure): plugin=SCore softdepend=FabledSkyBlock
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=EliteMobs
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=FreeMinecraftModels
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=MythicMobs
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=MMOItems
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Terralith
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Iris
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=Terra
+WARN Softdepend not present (not a failure): plugin=BetterStructures softdepend=TerraformGenerator
+WARN Softdepend not present (not a failure): plugin=AntiRedstoneClock-Remastered softdepend=PlotSquared
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=MythicMobs
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=ClearLag
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=MyPet
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=mcMMO
+WARN Softdepend not present (not a failure): plugin=StackMob softdepend=Citizens
+WARN Softdepend not present (not a failure): plugin=UltraChunkCollector softdepend=RoseStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=RoseStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=WildStacker
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=ModernShowcase
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=ProtocolLib
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=ItemsAdder
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=GriefPrevention
+WARN Softdepend not present (not a failure): plugin=ClearLaggEnhanced softdepend=GriefPrevention3D
+WARN Active paper plugins with no commands in descriptor (programmatic/Brigadier registration cannot be checked statically): AntiRedstoneClock-Remastered
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e3-furniture-world-optimize\docs\audits\2026-12-20-b243c-e3-evidence\static-verify.json
