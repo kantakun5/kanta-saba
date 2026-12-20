@@ -1,7 +1,7 @@
-# B-271 検証記録（2026-12-19〜2026-12-20・受付c81407d3返却・作業ブランチへのmain取り込み＆統合後単体/ライブ回帰・独立パトロール完了）
+# B-271 検証記録（2026-12-19〜2026-12-20・CLOSED PASS・`main` 統合 `fb912ecd` 完了）
 
-- 作業ブランチ: `feat/b271-p0-data-preservation` / 作業ツリー: `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b271-p0-data-preservation`
-- コミット履歴（作業ブランチ上、main への逆マージおよび計画書 CLOSED 化は未実施・最終承認待ち）: 分岐元 `eafb3052` → `c814-live-1` 保全コミット `0eac1e49` → `main`（`41c717e8`、先行446コミット）取り込みマージ `cfa2012a` → B-287 `GuideHookSourceTest` 整合 `8ae15e6b`（＋本証跡記録コミット）
+- 作業ブランチ: `feat/b271-p0-data-preservation`（先端 `8c215d78`） / `main` 統合コミット: `fb912ecd1d92156cb0a32379ad8c21ad0c125def`（`--no-ff`、`merge` リース `lease-c69f13caf261`）
+- コミット履歴: 分岐元 `eafb3052` → `c814-live-1` 保全コミット `0eac1e49` → `main`（`41c717e8`、先行446コミット）取り込みマージ `cfa2012a` → B-287 `GuideHookSourceTest` 整合 `8ae15e6b` → 統合後証跡記録 `8c215d78` → `main`（`9efdad01`）への `--no-ff` 統合 `fb912ecd` ＋クローズ記録コミット（§8）
 - 対象: じならし P0 5件（LB01 / LCO01 / CB210 / UX04 / PET04）＋ユーザー承認による呼出元拡張＋Dot改訂 §8（確定の境界・結果不明・横断ゲート）。LP10 / CB05 / CB101 は Wave 2 に分離（未変更）。
 - **受付65da006d追記（2026-12-20）**: 受付65da006dの保留4点とフレッシュ再監査で確認したP0/P1/P2の修正実装・独立パトロール・最終束縛を実施。詳細は §1末尾・§2・§3・§7および設計§10。
 - **受付f9492460追記（2026-12-20）**: 受付f9492460の独立静的再監査（返却保留）の未解決点6件を修正し、全8モジュール再実行・独立パトロール・最終束縛を実施。詳細は §1末尾・§2・§3・§7および設計§11。
@@ -269,7 +269,7 @@
   - 統合後 隔離ライブ1回目（真正初回ジャーナル初期化＋承認付き `purchase-orders.db` schema v5初期化＋旧Raidジャーナル12行compaction＋2Bot Raid完走＋正常停止保存）: `distribution/spikes/evidence/live-test/20261220-151106-slot-3-p39268-b149-raid-reborn.json`（`res-25374b00fe08` / `coordLeaseId=lease-38b3cc43fa23`、**`pass=true`、全5ステップPASS、`fuguOrViaErrorCount=0`、`nodeExit=0`**、スクリーンショット4枚、`server.properties`/`ops.json` バイト一致復元）。
   - 統合後 隔離ライブ2回目（1回目停止保存データをそのまま引き継ぐ連続再起動＋2Bot Raid完走＋正常停止保存）: `distribution/spikes/evidence/live-test/20261220-151329-slot-3-p47468-b149-raid-reborn.json`（`res-b111dc5bbe35` / `coordLeaseId=lease-1137a3ad6c86`、**`pass=true`、全5ステップPASS、`fuguOrViaErrorCount=0`、`nodeExit=0`**、スクリーンショット4枚、`server.properties`/`ops.json` バイト一致復元）。ロールバック前の実ディスク点検で `bags.yml` `7B 7D 0A`（3バイト、`.corrupt-*` 0件）・`raid-entry-billing-journal.tsv` 19列 `ENTERED` 16行（`R3-1a2921401f4` / `R3-1a292162a3c` 含む）・`purchase-orders.init-consumed=True` / `.init-approval=False` / `.generation=True` を確認。
   - 原状回復: `rollback-26.2.ps1`（`stage-20261220-150025`）実行後、退避73ファイル（元の `guide.yml`・`AxMinions` 含む）＋外部台帳をSHA-256全件照合（不一致0）で完全復元し `desiredState="ACTIVE"`（`dc7dd225…`）へ戻してリース解放済み（保持リース/予約0）。
-- 現状: **作業ブランチへのコミット保全・main（`41c717e8`）取り込み・統合後単体 `c814-merged-1`（2,972 tests）＆隔離ライブ連続2回PASS・独立パトロール4体PASS完了／main逆マージ・CLOSED最終承認待ち**。main ブランチ自体の更新・計画書 CLOSED 化・本番配備は行っていない。配備時注意: 既存の正本（bags.yml/death-escrow.yml/pets.yml等）だけがあり新操作ジャーナル/マーカーが無い環境は §8.1 の fail-closed により opsDegraded となるため、ジャーナル初期化/権威照合の運用手順を別途整備する必要がある。
+- 現状: **`CLOSED PASS`（2026-12-20 ユーザー最終承認を受け `main` 統合 `fb912ecd`・計画書 `CLOSED PASS` 化・`STATUS.md`/`NEXT-CONTEXT.md` 更新完了）**。本番配備（`26.2 - コピー`）は未実施（別承認）。配備時注意: 既存の正本（bags.yml/death-escrow.yml/pets.yml等）だけがあり新操作ジャーナル/マーカーが無い環境は §8.1 の fail-closed により opsDegraded となるため、ジャーナル初期化/権威照合の運用手順を別途整備する必要がある。
 
 ## 5. 台帳（§8.6）との差分・一次承認記録との照合
 - **照合方法**: ユーザー承認の一次記録は OpenCode セッション `ses_d7440dce5ffezgR7753Igm09mv` の質問ツール応答（`session_part` の `question` ツール結果）を直接確認した。以下は確認したメッセージID・時刻・選択肢の原文に対応する。
@@ -378,4 +378,14 @@
 - main（`41c717e8`）作業ブランチ取り込み・統合後回帰後の残置（2026-12-20・現行最終）:
   - 実施済み解消分: 先行446コミットの `main`（`41c717e8`）を作業ブランチへ取り込み、統合後8モジュール `--rerun-tasks` 単体束縛（`c814-merged-1`、2,972 tests / skip 16）・永続S0 preflight（`s0-preflight-c814-merged-1/preflight-local.json`）・隔離 `slot-3` Raid 代表ライブ連続2回PASS（`151106` / `151329`）・独立パトロール4体PASSを完了。
   - 統合パトロール新規残置: P2×1（`FeastDisplayManager.start()` を同一インスタンスで再実行した場合の `loadedSuccessfully=false` 明示リセット非実装。本番 `onEnable` 初回生成では `false`/`0L` fail-closed かつ変異操作は `isLifecycleBlocked()` で遮断）、P3×8（`GuideHookSourceTest` の `indexOf` 検査粒度×3、素手右クリックおやつガイド対象外、一部保存前パーティクル、既存 `CookingGui`/`CookingCompanionBridge` フォールバック非対称、他レーンによる `main` 先行3コミット `41c717e8..9efdad01`、`skip-breakdown.txt` ヘッダ→併記更新済み）。
-  - 未実施（最終承認・別作業対象）: `feat/b271-p0-data-preservation` から `main` へのマージ（直近 `main` 先行コミットおよび稼働中 `b304` レーンとの順次統合を含む）、計画書 `CLOSED` 化、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新、本番配備。
+  - 完了済み（§8）: `feat/b271-p0-data-preservation` から `main`（`9efdad01`）への `--no-ff` マージ（`fb912ecd`、競合0件）、計画書 `CLOSED PASS` 化、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新、`merge` リース解放・`lane-done`。
+  - 未実施（別承認対象）: 本番配備（`26.2 - コピー`）、既存正本のみ環境のジャーナル移行・権威照合運用手順、村人/Companion/共通装備の新規購入再開、Wave 2（LP10 / CB05 / CB101）。
+
+## 8. `main` 統合・クローズ記録（2026-12-20）
+
+- 承認: 2026-12-20 15:30 JST ユーザー指示（「１」：`main` へ統合して B-271 を正式クローズ、`STATUS.md`/`NEXT-CONTEXT.md` 更新、計画書 `CLOSED` 化）。
+- 統合手順:
+  1. `fugu-coord.ps1 acquire -Owner ses_d7440dce5ffezgR7753Igm09mv -Resources merge` で `lease-c69f13caf261` を取得し、`check-main-clean`（`clean=true`、`dirtyCount=0`）を確認。
+  2. `main`（`9efdad01`、`41c717e8..9efdad01` の先行5コミットはすべて B-243c-6 / B-243c-extra,d のスクリプト・設定・文書のみで B-271 対象 Java / `platform-s0-s3.json` との重複 0 件）へ `feat/b271-p0-data-preservation`（`8c215d78`）を `--no-ff` 統合（マージコミット **`fb912ecd1d92156cb0a32379ad8c21ad0c125def`**、競合 0 件）。
+  3. Dot受付27（`c81407d3…`）返却 `drafts-final2` 2文書のうち、`docs/audits/2026-12-19-B-271-p0-data-preservation-design.md` は `main` 上でも無変更バイト一致（SHA-256 `6485370A1056D5589C3BC7DA6D77630F6F74D9836349461483DED348FC18FF64`）を維持し、`docs/batches/B-271-P0-DATA-PRESERVATION.md` は `8c215d78` / `fb912ecd` に `drafts-final2` バイト一致（`E29C3F1867DB74B2B78127AA26714DF596ADFC0029904B8ECC5A6B6FF462B7D6`）を永久保全したうえで、本クローズコミットにて `CLOSED PASS` 状態を追記。
+  4. `docs/STATUS.md` および `docs/NEXT-CONTEXT.md` に B-271 完了記録を反映し、`check-main-clean` 確認後に `merge` リース `lease-c69f13caf261` を解放、`fugu-coord.ps1 lane-done -Session ses_d7440dce5ffezgR7753Igm09mv` でレーン完了処理を実施。
