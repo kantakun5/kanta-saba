@@ -73,5 +73,5 @@
 
 ## 5. main 統合・クローズ記録（2026-12-20）
 
-- ユーザー承認を受け、merge リース（$(@{ok=True; leaseId=lease-cb5c456db22c; slot=; targetPath=; serverPort=0; rconPort=0; resources=System.Object[]; expiresAt=2026-12-20T08:34:23.5769432+00:00; reservationId=}.leaseId)）および check-main-clean（clean=true）確認のもと eat/b305-p0-combat-rpg（77f471b3）を main へ --no-ff 統合（マージコミット $mergeSha）。
-- 計画書を CLOSED PASS へ更新し、docs/STATUS.md および docs/NEXT-CONTEXT.md を更新済み。次順の LP10（ugu-potions）は並行レーン採番（B-306/B-307）と衝突しない **B-308** として実施する。
+- ユーザー承認を受け、merge リース（lease-cb5c456db22c）および check-main-clean（clean=true）確認のもと feat/b305-p0-combat-rpg（77f471b3）を main へ --no-ff 統合（マージコミット 35af94be）。
+- 計画書を CLOSED PASS へ更新し、docs/STATUS.md および docs/NEXT-CONTEXT.md を更新済み。次順の LP10（fugu-potions）は並行レーン採番（B-306/B-307）と衝突しない **B-308** として実施する。
