@@ -1,6 +1,6 @@
 # Batch B-243c-3: 外部 Paper 26.2 プラグイン — 物流・村人・乗物6本（実運用設定確定・Fugu連携ガード・検証）
 
-- **状態**: `IN PROGRESS`（2026-12-20 ユーザー全13項目合意済み・実装／検証中）
+- **状態**: `CLOSED PASS`（2026-12-20 完了 — 監査記録: [2026-12-20-B-243c-3-verification.md](../audits/2026-12-20-B-243c-3-verification.md)）
 - **作成日**: 2026-12-20
 - **親計画 / 共通基盤**: [B-243C-EXTERNAL-PAPER-PLUGINS](./B-243C-EXTERNAL-PAPER-PLUGINS.md)
 - **スコープ正本**: [2026-12-13-B-243-selected-scope-and-links.md](../audits/2026-12-13-B-243-selected-scope-and-links.md)
@@ -92,11 +92,11 @@
 
 ## 4. 完了条件
 
-- [ ] 実運用設定テンプレート5プラグイン6ファイル＋`distribution/configs/b243c-3/README.md`＋`stage-beta-26.2.ps1`（ASCII 0違反）連携完了（一時空フォルダステージ検証 PASS）
-- [ ] `fugu-qol` の B-243c-3 保護・上限ガード一式実装＆`:fugu-qol:test` 全実行 PASS
-- [ ] `-Split B-243c-3` ピン6/6・静的検証 PASS（依存不足0・衝突0）
-- [ ] 実運用設定適用状態で `slot-2` ライブ検証 2 回連続 PASS（6プラグイン＋Fugu 回帰、Fugu/Via エラー0）
-- [ ] スロット SHA-256 完全復元・リース解放
-- [ ] 独立パトロール4体 P0=0 / P1=0
-- [ ] 監査記録・計画 CLOSED PASS・`main` 統合・片付け
+- [x] 実運用設定テンプレート5プラグイン6ファイル＋`distribution/configs/b243c-3/README.md`＋`stage-beta-26.2.ps1`（ASCII 0違反）連携完了（一時空フォルダステージ検証 PASS）
+- [x] `fugu-qol` の B-243c-3 保護・上限ガード一式実装＆`:fugu-qol:test` 全実行 PASS（51スイート 509件 PASS／新規69件 PASS）
+- [x] `-Split B-243c-3` ピン6/6・静的検証 PASS（依存不足0・衝突0）
+- [x] 実運用設定適用状態で `slot-2` ライブ検証 2 回連続 PASS（6プラグイン＋Fugu 回帰、Fugu/Via エラー0）
+- [x] スロット SHA-256 完全復元・リース解放
+- [x] 独立パトロール4体 P0=0 / P1=0
+- [x] 監査記録・計画 CLOSED PASS・`main` 統合・片付け
 - **未検証明記**: 実クライアント（FuguCompanion 導入 GUI）での各プラグイン網羅的操作・バケツ捕獲拒否実操作・トロッコ8両走行手触り等の最終目視確認（ユーザー担当）、本番配備（B-092 ゲート）

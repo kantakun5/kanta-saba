@@ -1,0 +1,7 @@
+OK villager-in-a-bucket VillagerInABukkit-paper-1.6.4.jar size=64440
+OK silkspawners SilkSpawners_v2.jar size=1074634
+OK hopplet Hopplet-0.1.22.jar size=230857
+OK bookshelf Bookshelf-2026.1.4.0.jar size=2945573
+OK minecarttrains MinecartTrains-1.4.3.jar size=26793
+OK puddingapi PuddingAPI-2611162255.jar size=71977
+PASS artifacts=6 split=B-243c-3 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-3-logistics-vehicle\distribution\artifacts\b243c verifyOnly=True
