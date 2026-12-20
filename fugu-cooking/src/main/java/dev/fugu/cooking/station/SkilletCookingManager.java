@@ -1,6 +1,7 @@
 package dev.fugu.cooking.station;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.plaza.AdventurePlazaConstants;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
@@ -242,6 +243,35 @@ public final class SkilletCookingManager {
         return runtime == null ? Optional.empty() : Optional.of(runtime.row);
     }
 
+    /** B-304: 広場公共設備（システム所有者）のフライパンか。 */
+    public static boolean isPlazaOwnedSkillet(PlacedSkilletRow row) {
+        return row != null && AdventurePlazaConstants.PLAZA_SYSTEM_OWNER.toString().equals(row.ownerUuid());
+    }
+
+    /**
+     * B-304: 広場公共設備シード用の冪等登録。既存ランタイムがあればビジュアルのみ同期し、
+     * 無ければ DB 行（呼び出し側で保存確定済み）からランタイム＋フライパン3Dビジュアルを生成する。
+     * 同一座標に別 ID のランタイムがある場合は上書きせず {@code false}。
+     */
+    public boolean registerPublicSkillet(PlacedSkilletRow row, World world) {
+        if (row == null || world == null) {
+            return false;
+        }
+        BlockPosKey posKey = new BlockPosKey(row.world(), row.x(), row.y(), row.z());
+        String existingId = idByPos.get(posKey);
+        if (existingId != null && !existingId.equals(row.id())) {
+            return false;
+        }
+        SkilletRuntime runtime = runtimesById.get(row.id());
+        if (runtime == null) {
+            runtime = new SkilletRuntime(row);
+            runtimesById.put(row.id(), runtime);
+            idByPos.put(posKey, row.id());
+        }
+        ensureVisuals(world, runtime);
+        return true;
+    }
+
     public boolean canPlayerBreak(Player player, Block campfireBlock) {
         if (player == null || campfireBlock == null) {
             return true;
@@ -251,10 +281,14 @@ public final class SkilletCookingManager {
         if (rowOpt.isEmpty()) {
             return true;
         }
+        PlacedSkilletRow row = rowOpt.get();
+        // B-304: 広場公共設備は一般プレイヤー（OP含む）の破壊・回収対象外。
+        if (isPlazaOwnedSkillet(row)) {
+            return false;
+        }
         if (player.isOp() || player.hasPermission("fugu.cooking.admin")) {
             return true;
         }
-        PlacedSkilletRow row = rowOpt.get();
         if (!player.getUniqueId().toString().equals(row.ownerUuid())) {
             return false;
         }
@@ -474,6 +508,11 @@ public final class SkilletCookingManager {
         SkilletRuntime runtime = runtimesById.get(skilletId);
         if (runtime == null || runtime.state.isCooking()) {
             return false;
+        }
+        // B-304: 広場公共設備は回収できない。
+        if (isPlazaOwnedSkillet(runtime.row)) {
+            ActionBarOutbox.show("FuguCooking", player, Component.text("冒険者広場の公共設備は回収できません", NamedTextColor.RED));
+            return true;
         }
         boolean isOwner = player.getUniqueId().toString().equals(runtime.row.ownerUuid());
         if (!isOwner && !player.isOp() && !player.hasPermission("fugu.cooking.admin")) {
@@ -831,6 +870,8 @@ public final class SkilletCookingManager {
     }
 
     private void completeSkilletCooking(Player player, World world, SkilletRuntime runtime) {
+        // B-304: クリア前に練習素材使用を捕捉する。
+        boolean trialIngredientUsed = runtime.state.hasTrialIngredient();
         pitchTrackers.remove(player.getUniqueId());
         removeIngredientDisplays(runtime.state);
         runtime.state.clearIngredients();
@@ -861,7 +902,8 @@ public final class SkilletCookingManager {
                 aiFuture,
                 successes,
                 soul,
-                rankLevel);
+                rankLevel,
+                trialIngredientUsed);
     }
 
     private void scanTrackedDrops(long nowMs, Set<UUID> handledThisTick) {
@@ -1077,6 +1119,10 @@ public final class SkilletCookingManager {
             boolean refundable) {
         if (runtime.state.ownerUuid() == null && ownerUuid != null) {
             runtime.state.setOwnerUuid(ownerUuid);
+        }
+        // B-304: 元スタックの PDC がトークン化で消える前に練習タグを捕捉する。
+        if (CookingItems.hasTrialKitTag(snapshot)) {
+            runtime.state.noteTrialIngredientUsed();
         }
         int idx = runtime.state.totalCount();
         ItemDisplay itemDisp = spawnSkilletIngredientDisplay(world, runtime.row, snapshot, idx, Math.max(1, idx + 1));

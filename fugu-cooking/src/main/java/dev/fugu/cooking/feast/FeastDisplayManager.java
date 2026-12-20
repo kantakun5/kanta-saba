@@ -2555,6 +2555,17 @@ public final class FeastDisplayManager {
         return (id == null || id.isBlank()) ? Optional.empty() : Optional.of(id);
     }
 
+    /**
+     * B-304 P1-1: {@code true} when the dish came from practice-kit materials
+     * ({@code fugu:trial_kit_item} tag present, any PDC type). Such dishes must
+     * never become a placed feast: reclaiming one via {@code reconstructDishItem}
+     * would regenerate an untagged, sellable/tradable dish and launder the
+     * practice-kit material. Pure static guard for {@link #placeFeast}.
+     */
+    public static boolean isTrialDishBlockedForFeast(ItemStack handItem) {
+        return handItem != null && CookingItems.hasTrialKitTag(handItem);
+    }
+
     public boolean placeFeast(Player player, Block supportBlock, ItemStack handItem, EquipmentSlot hand) {
         if (isLifecycleBlocked()) {
             plugin.getLogger().log(Level.WARNING,
@@ -2566,6 +2577,13 @@ public final class FeastDisplayManager {
         }
         Optional<StoredDishMeta> metaOpt = CookingItems.readDishMeta(handItem);
         if (metaOpt.isEmpty() || !metaOpt.get().feastTable()) {
+            return false;
+        }
+        // B-304 P1-1: fail closed before any DB insert / journal stage. A trial-kit
+        // dish placed as a feast could be reclaimed as a fresh untagged dish
+        // (reconstructDishItem), so it must never reach PlacedFeastRow.
+        if (isTrialDishBlockedForFeast(handItem)) {
+            CookingTexts.sendWarn(player, "練習キット素材で作った料理は大皿として設置できません。");
             return false;
         }
         StoredDishMeta meta = metaOpt.get();

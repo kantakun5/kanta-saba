@@ -10,6 +10,11 @@ depend:
 softdepend:
   - FuguEnchantBridge
   - FuguBags
+  - FuguCombat
+  - FuguCooking
+  - FuguLounge
+  - FuguPotions
+  - FuguVillagerBridge
 commands:
   rtp:
     description: Random safe overworld teleport (D-070)
@@ -45,6 +50,12 @@ commands:
     description: 冒険ガイド（必須プラグイン相互連携チュートリアル7章）
     usage: /guide [status|ui|next|help]
     permission: fugu.guide.use
+  # B-304: 権限検査は PlazaCommand 内で分岐実施するため permission 行は書かない
+  # （実効OFF時は /hub = 従来の /menu へ委譲する後方互換を Command 側で担保）
+  hub:
+    description: 冒険者広場へ移動（広場OFF時はメニューを開く）
+    usage: /hub [back|kit|admin status]
+    aliases: [plaza, tutorial]
 permissions:
   fugu.rtp.use:
     default: true
@@ -68,3 +79,9 @@ permissions:
   fugu.guide.use:
     description: 冒険ガイドを見る
     default: true
+  fugu.plaza.use:
+    description: 冒険者広場を利用する
+    default: true
+  fugu.plaza.admin:
+    description: 冒険者広場の管理状態を表示する
+    default: op

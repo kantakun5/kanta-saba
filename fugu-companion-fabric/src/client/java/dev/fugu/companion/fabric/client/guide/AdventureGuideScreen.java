@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -54,6 +55,7 @@ public final class AdventureGuideScreen extends Screen {
 
     private McLightDisabledButton prevButton;
     private McLightDisabledButton nextButton;
+    private Button hubButtonWidget;
 
     public AdventureGuideScreen(Screen parent, GuideSnapshot snapshot) {
         super(Component.literal(TITLE));
@@ -63,6 +65,46 @@ public final class AdventureGuideScreen extends Screen {
                 snapshot.chapterIndexOf(snapshot.nextStepId()), snapshot.chapters().size());
         if (selectedChapter < 0) {
             selectedChapter = 0;
+        }
+    }
+
+    /**
+     * B-304: サーバーが {@code plaza} ルートを公開している場合のみ true（広場実効可用性のシグナル）。
+     * {@code PlayerCommandSendEvent} が無効時はこのルートを除去するため、OFF 環境では常に false。
+     */
+    public static boolean isPlazaCommandAvailable(Minecraft mc) {
+        try {
+            return mc != null
+                    && mc.getConnection() != null
+                    && mc.getConnection().getCommands() != null
+                    && mc.getConnection().getCommands().getRoot() != null
+                    && mc.getConnection().getCommands().getRoot().getChild("plaza") != null;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 広場へ移動ボタンが現在のレイアウトに配置されているか（clientBot 検証用）。 */
+    public boolean isHubButtonVisible() {
+        return layout != null && !layout.hubButton().isEmpty();
+    }
+
+    /**
+     * 広場へ移動する（ボタン有効時のみ {@code hub} を送信）。Dot R3: 画面は閉じないため、
+     * サーバーが CD 中・交戦中などで拒否しても章・スクロール状態が失われない。
+     */
+    public boolean triggerHubMove() {
+        if (!isHubButtonVisible()) {
+            return false;
+        }
+        try {
+            if (minecraft == null || minecraft.getConnection() == null) {
+                return false;
+            }
+            minecraft.getConnection().sendCommand("hub");
+            return true;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -108,7 +150,8 @@ public final class AdventureGuideScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        layout = GuideUiLayout.compute(width, height);
+        boolean showHub = isPlazaCommandAvailable(this.minecraft);
+        layout = GuideUiLayout.compute(width, height, showHub);
         selectedChapter = GuideUiLayout.clampChapter(selectedChapter, snapshot.chapters().size());
         scrollOffset = GuideUiLayout.clampScroll(
                 scrollOffset, lastContentHeight, layout.detail().height());
@@ -127,6 +170,15 @@ public final class AdventureGuideScreen extends Screen {
                 new McLightDisabledButton(
                         next.x(), next.y(), next.width(), next.height(),
                         Component.literal("次章 ›"), b -> selectChapter(selectedChapter + 1)));
+        if (!layout.hubButton().isEmpty()) {
+            GuideUiLayout.Rect hub = layout.hubButton();
+            hubButtonWidget = addRenderableWidget(
+                    Button.builder(Component.literal("広場へ移動"), b -> triggerHubMove())
+                            .bounds(hub.x(), hub.y(), hub.width(), hub.height())
+                            .build());
+        } else {
+            hubButtonWidget = null;
+        }
         addRenderableWidget(
                 Button.builder(Component.literal("戻る"), b -> onClose())
                         .bounds(back.x(), back.y(), back.width(), back.height())
@@ -152,7 +204,7 @@ public final class AdventureGuideScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         try {
             if (layout == null) {
-                layout = GuideUiLayout.compute(width, height);
+                layout = GuideUiLayout.compute(width, height, isPlazaCommandAvailable(this.minecraft));
             }
             clickBoxes.clear();
             GuideUiLayout.Rect panel = layout.panel();
@@ -371,7 +423,7 @@ public final class AdventureGuideScreen extends Screen {
             return;
         }
         int x1 = layout.nextButton().right() + 8;
-        int x2 = layout.backButton().x() - 8;
+        int x2 = (!layout.hubButton().isEmpty() ? layout.hubButton().x() : layout.backButton().x()) - 8;
         if (x2 - x1 < 90) {
             return;
         }

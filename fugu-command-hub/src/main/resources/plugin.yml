@@ -44,7 +44,7 @@ commands:
   menu:
     description: Open the Fugu command hub GUI
     usage: /menu
-    aliases: [hub, fmenu, cmds, commandhub]
+    aliases: [fmenu, cmds, commandhub]
     permission: fugu.hub.use
   kasegi:
     description: サーバー総合ガイド（歩き方＆稼ぎ方）を開く

@@ -1,9 +1,11 @@
 package dev.fugu.hub;
 
+import dev.fugu.api.plaza.PlazaAvailabilitySpi;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -374,8 +376,41 @@ public final class HubGui {
         return false;
     }
 
+    /**
+     * B-304: {@code adventure_hub} のみ実効可用性で絞る純粋ゲート（SPI 未登録・例外時は Fail-Closed）。
+     * 広場エントリ以外は常に許可し、通常のプラグイン／権限判定に委ねる。
+     */
+    static boolean plazaGateAllows(String entryId, PlazaAvailabilitySpi spi, UUID playerId) {
+        if (!"adventure_hub".equals(entryId)) {
+            return true;
+        }
+        try {
+            return spi != null
+                    && playerId != null
+                    && spi.isPlazaAvailable()
+                    && spi.isPlazaAvailableFor(playerId);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static PlazaAvailabilitySpi loadPlazaSpi() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            return Bukkit.getServicesManager().load(PlazaAvailabilitySpi.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     static boolean visible(Player player, HubCatalog.Entry entry) {
         if (player == null || entry == null) {
+            return false;
+        }
+        if ("adventure_hub".equals(entry.id())
+                && !plazaGateAllows(entry.id(), loadPlazaSpi(), player.getUniqueId())) {
             return false;
         }
         boolean pluginBacked = entry.plugin() != null && !entry.plugin().isBlank();

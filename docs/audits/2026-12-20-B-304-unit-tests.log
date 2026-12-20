@@ -1,0 +1,575 @@
+=== B-304 Candidate-Bound Unit Tests & Bot-Isolation Verification (Final) ===
+TIMESTAMP_UTC=2026-12-20T18:17:21.921668+00:00
+BASE_HEAD=7e027be4e6df76cbffea1cda3c677646746a3a0c
+GRADLE_EXIT=0
+SWAP_EXIT=0
+COMPANION_JAR=C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b304-adventure-hub-pl-cea69196/fugu-companion-fabric/libs/FuguCompanion-0.1.6-S9.jar BYTES=17791324 ENTRIES=782 JIJ=8 BOT_HITS=0 JIJ_BOT_HITS=0 SHA256=6C4523D6E34C2FA7BA21FC382B861F4412B682DA0537AB604C53DD809539008A
+STAGED_PLUGIN=FuguCore.jar BYTES=18566781 SHA256=7B3975A7E6E4A8D9A3812B00460FBEA7447B03E6563E928947AF0111E7D0DE98
+STAGED_PLUGIN=FuguPlayerUx.jar BYTES=1043082 SHA256=914C7AD2ACC0B39ED21BAAE3CB4F75F7DED02F0D86577973DB3295D01B8A748F
+STAGED_PLUGIN=FuguCommandHub.jar BYTES=180676 SHA256=165950859259D32C5D9CDFC5483C676F76BB7C0863C8A8CBF92A81224C22B702
+STAGED_PLUGIN=FuguVillagerBridge.jar BYTES=657939 SHA256=B197852741943DDADB65C16180AC33A019684511F4BCB2B4A5BF68C27072CB95
+STAGED_PLUGIN=FuguCooking.jar BYTES=959654 SHA256=60A56E09DDB807AA2E1F07DA124FEF300B0E5B8ACC61C6FAA67F8A2CCE97B1A1
+STAGED_PLUGIN=FuguLounge.jar BYTES=1284936 SHA256=1979C3E7711B4A4FAD929C57C9D44E17B7B4B7312B7BB5FA9C75644523BDD01F
+STAGED_PLUGIN=FuguPotions.jar BYTES=382719 SHA256=C7A035ACC4D2B06FC6E7D2B82C771C564E866FEDDAA802F4586ACFB47F40CA7D
+STAGED_PLUGIN=FuguTrade.jar BYTES=128344 SHA256=3E223CEC68ED213491F6EB50954DAD6E72BEAE8F2F319537BEAD1942F4BA7CAC
+STAGED_PLUGIN=FuguAuction.jar BYTES=250917 SHA256=47A9FCE8A79D0B2A63D45666FD015A9637A787B234E1C502910C29B4F1DCA268
+STAGED_PLUGIN=FuguSignShop.jar BYTES=395595 SHA256=0D8547107894716A273B2D7BA1E064FEC7C7B1C8078EA268F04F40E84C965BE5
+STAGED_PLUGIN=FuguEnchantBridge.jar BYTES=570846 SHA256=F783F0B3E0DAAC525CAF156766B513C3D5B8318B826B5E92A6910D88BDEA4D18
+
+--- config-swap selftest ---
+selftest ok
+
+--- gradlew output ---
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+
+Daemon will be stopped at the end of the build 
+
+
+
+> Configure project :fugu-companion-fabric
+
+Fabric Loom: 1.17.19
+
+
+
+> Task :fugu-contracts:compileJava
+
+> Task :fugu-core-api:compileJava
+
+> Task :fugu-core-api:processResources NO-SOURCE
+
+> Task :fugu-core-api:classes
+
+> Task :fugu-core-api:jar
+
+> Task :fugu-contracts:processResources NO-SOURCE
+
+> Task :fugu-contracts:classes
+
+> Task :fugu-contracts:jar
+
+> Task :fugu-core-api:compileTestJava
+
+> Task :fugu-core-api:processTestResources NO-SOURCE
+
+> Task :fugu-core-api:testClasses
+
+> Task :fugu-core-api:test
+
+
+
+> Task :fugu-bags:compileJava
+
+
+
+> Task :fugu-player-ux:compileJava
+
+
+
+> Task :fugu-player-ux:processResources
+
+> Task :fugu-player-ux:classes
+
+> Task :fugu-player-ux:compileTestJava
+
+> Task :fugu-player-ux:processTestResources NO-SOURCE
+
+> Task :fugu-player-ux:testClasses
+
+> Task :fugu-player-ux:test
+
+
+
+> Task :fugu-command-hub:compileJava
+
+
+
+> Task :fugu-command-hub:processResources
+
+> Task :fugu-command-hub:classes
+
+
+
+> Task :fugu-command-hub:compileTestJava
+
+
+
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+
+> Task :fugu-command-hub:testClasses
+
+> Task :fugu-command-hub:test
+
+> Task :fugu-map-core:compileJava
+
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+
+> Task :fugu-companion-bridge:classes
+
+> Task :fugu-companion-bridge:jar
+
+> Task :fugu-companion-client:compileJava
+
+> Task :fugu-companion-client:processResources
+
+> Task :fugu-companion-client:classes
+
+> Task :fugu-companion-client:jar
+
+> Task :fugu-jukebox-core:compileJava
+
+> Task :fugu-life-core:compileJava
+
+> Task :fugu-tv-core:compileJava
+
+> Task :fugu-companion-fabric:compileJava
+
+> Task :fugu-companion-fabric:processResources
+
+> Task :fugu-companion-fabric:classes
+
+> Task :fugu-companion-fabric:compileClientJava
+
+> Task :fugu-companion-fabric:processClientResources
+
+> Task :fugu-companion-fabric:clientClasses
+
+> Task :fugu-companion-fabric:compileTestJava
+
+> Task :fugu-companion-fabric:processTestResources NO-SOURCE
+
+> Task :fugu-companion-fabric:testClasses
+
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+
+> Task :fugu-jukebox-core:classes
+
+> Task :fugu-jukebox-core:jar
+
+> Task :fugu-life-core:processResources NO-SOURCE
+
+> Task :fugu-life-core:classes
+
+> Task :fugu-life-core:jar
+
+> Task :fugu-map-core:processResources NO-SOURCE
+
+> Task :fugu-map-core:classes
+
+> Task :fugu-map-core:jar
+
+> Task :fugu-tv-core:processResources NO-SOURCE
+
+> Task :fugu-tv-core:classes
+
+> Task :fugu-tv-core:jar
+
+> Task :fugu-companion-fabric:test
+
+
+
+> Task :fugu-companion-fabric:compileClientBotJava
+
+
+
+> Task :fugu-fishing-core:compileJava
+
+> Task :fugu-cooking:compileJava
+
+
+
+> Task :fugu-potions:compileJava
+
+
+
+> Task :fugu-villager-bridge:compileJava
+
+
+
+> Task :fugu-villager-bridge:processResources
+
+> Task :fugu-villager-bridge:classes
+
+
+
+> Task :fugu-villager-bridge:compileTestJava
+
+
+
+> Task :fugu-villager-bridge:processTestResources NO-SOURCE
+
+> Task :fugu-villager-bridge:testClasses
+
+> Task :fugu-villager-bridge:test
+
+> Task :fugu-cooking:processResources
+
+> Task :fugu-cooking:classes
+
+> Task :fugu-cooking:compileTestJava
+
+> Task :fugu-cooking:processTestResources NO-SOURCE
+
+> Task :fugu-cooking:testClasses
+
+> Task :fugu-fishing-core:processResources NO-SOURCE
+
+> Task :fugu-fishing-core:classes
+
+> Task :fugu-fishing-core:jar
+
+> Task :fugu-cooking:test
+
+> Task :fugu-lounge:compileJava
+
+> Task :fugu-lounge:processResources
+
+> Task :fugu-lounge:classes
+
+> Task :fugu-lounge:compileTestJava
+
+> Task :fugu-lounge:processTestResources NO-SOURCE
+
+> Task :fugu-lounge:testClasses
+
+> Task :fugu-lounge:test
+
+> Task :fugu-potions:processResources
+
+> Task :fugu-potions:classes
+
+> Task :fugu-potions:compileTestJava
+
+> Task :fugu-potions:processTestResources NO-SOURCE
+
+> Task :fugu-potions:testClasses
+
+> Task :fugu-potions:test
+
+> Task :fugu-trade:compileJava
+
+> Task :fugu-trade:processResources
+
+> Task :fugu-trade:classes
+
+> Task :fugu-trade:compileTestJava
+
+> Task :fugu-trade:processTestResources NO-SOURCE
+
+> Task :fugu-trade:testClasses
+
+> Task :fugu-trade:test
+
+> Task :fugu-auction:compileJava
+
+> Task :fugu-auction:processResources
+
+> Task :fugu-auction:classes
+
+> Task :fugu-auction:compileTestJava
+
+> Task :fugu-auction:processTestResources NO-SOURCE
+
+> Task :fugu-auction:testClasses
+
+> Task :fugu-auction:test
+
+
+
+> Task :fugu-sign-shop:compileJava
+
+
+
+> Task :fugu-sign-shop:processResources
+
+> Task :fugu-sign-shop:classes
+
+
+
+> Task :fugu-sign-shop:compileTestJava
+
+
+
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+
+> Task :fugu-sign-shop:testClasses
+
+> Task :fugu-sign-shop:test
+
+
+
+> Task :fugu-gacha:compileJava
+
+
+
+> Task :fugu-enchant-bridge:compileJava
+
+
+
+> Task :fugu-enchant-bridge:processResources
+
+> Task :fugu-enchant-bridge:classes
+
+
+
+> Task :fugu-enchant-bridge:compileTestJava
+
+
+
+> Task :fugu-enchant-bridge:processTestResources NO-SOURCE
+
+> Task :fugu-enchant-bridge:testClasses
+
+> Task :fugu-enchant-bridge:test
+
+
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b304-adventure-hub-plaza/build/reports/problems/problems-report.html
+
+
+
+BUILD SUCCESSFUL in 2m 14s
+
+70 actionable tasks: 70 executed
+
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-bags\src\main\java\dev\fugu\bags\BagItems.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:338: 警告: [removal] GameRuleのDO_DAYLIGHT_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:339: 警告: [removal] GameRuleのDO_WEATHER_CYCLEは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:340: 警告: [removal] GameRuleのDO_MOB_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:341: 警告: [removal] GameRuleのDO_PATROL_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_PATROL_SPAWNING, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:342: 警告: [removal] GameRuleのDO_TRADER_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_TRADER_SPAWNING, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:343: 警告: [removal] GameRuleのDO_WARDEN_SPAWNINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_WARDEN_SPAWNING, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:344: 警告: [removal] GameRuleのDO_INSOMNIAは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_INSOMNIA, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:345: 警告: [removal] GameRuleのDO_FIRE_TICKは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:346: 警告: [removal] GameRuleのMOB_GRIEFINGは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:347: 警告: [removal] GameRuleのKEEP_INVENTORYは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:348: 警告: [removal] GameRuleのSPAWN_RADIUSは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.SPAWN_RADIUS, 0);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaWorldService.java:349: 警告: [removal] GameRuleのRANDOM_TICK_SPEEDは推奨されておらず、削除用にマークされています
+        world.setGameRule(GameRule.RANDOM_TICK_SPEED, 0);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-player-ux\src\main\java\dev\fugu\playerux\plaza\PlazaProtectionListener.java:324: 警告: [removal] TeleportCauseのCHORUS_FRUITは推奨されておらず、削除用にマークされています
+                        || cause == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT)) {
+                                                                     ^
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+警告13個
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-command-hub\src\main\java\dev\fugu\hub\MailboxIcons.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-command-hub\src\test\java\dev\fugu\hub\HubChannelHandlerSessionTest.java:172: 警告: [removal] PlayerQuitEventのPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable String)は推奨されておらず、削除用にマークされています
+        handler.onQuit(new PlayerQuitEvent(player, "quit"));
+                       ^
+
+警告1個
+
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by org.joml.MemUtil$MemUtilUnsafe (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.joml/joml/1.10.8/fc0a71dad90a2cf41d82a76156a0e700af8e4f8d/joml-1.10.8.jar)
+WARNING: Please consider reporting this to the maintainers of class org.joml.MemUtil$MemUtilUnsafe
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-companion-fabric\src\clientBot\java\dev\fugu\companion\bot\FishingUiBotScenario.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:451: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                meta.hasLocalizedName(),
+                    ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:475: 警告: [removal] PotionMetaのhasCustomName()は推奨されておらず、削除用にマークされています
+        return !meta.hasCustomName()
+                    ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:477: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                && !meta.hasLocalizedName()
+                        ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2344: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                        && !meta.hasLocalizedName()
+                                ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2393: 警告: [removal] ItemMetaのhasLocalizedName()は推奨されておらず、削除用にマークされています
+                    || meta.hasLocalizedName()
+                           ^
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+警告5個
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-villager-bridge\src\test\java\dev\fugu\villager\VillagerPurchaseJournalTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-sign-shop\src\main\java\dev\fugu\signshop\ItemNames.java:78: 警告: [removal] MaterialのgetTranslationKey()は推奨されておらず、削除用にマークされています
+            String legacy = type.getTranslationKey();
+                                ^
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+警告1個
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:220: 警告: [removal] BlockBurnEventのBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)は推奨されておらず、削除用にマークされています
+        BlockBurnEvent burnSign = new BlockBurnEvent(sign);
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.java:224: 警告: [removal] BlockBurnEventのBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)は推奨されておらず、削除用にマークされています
+        BlockBurnEvent burnDirt = new BlockBurnEvent(dirt);
+                                  ^
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopProtectionTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-sign-shop\src\test\java\dev\fugu\signshop\ShopItemRulesBossLifeTest.javaの操作は、未チェックまたは安全ではありません。
+
+ノート: 詳細は、-Xlint:uncheckedオプションを指定して再コンパイルしてください。
+
+警告2個
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\ExternalMiningVisualCompatListener.java:1202: 警告: [removal] BlockCanBuildEventのBlockCanBuildEvent(@org.jetbrains.annotations.NotNull Block,@org.jetbrains.annotations.Nullable Player,@org.jetbrains.annotations.NotNull BlockData,boolean)は推奨されておらず、削除用にマークされています
+                    new BlockCanBuildEvent(target, player, saplingData, true);
+                    ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 警告: [removal] MaterialのLEGACY_AIRは推奨されておらず、削除用にマークされています
+                || m == Material.LEGACY_AIR;
+                                ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:276: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+            arrow.setKnockbackStrength(0);
+                 ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのgetKnockbackStrength()は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:429: 警告: [removal] AbstractArrowのsetKnockbackStrength(int)は推奨されておらず、削除用にマークされています
+        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:433: 警告: [removal] AbstractArrowのsetShotFromCrossbow(boolean)は推奨されておらず、削除用にマークされています
+        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\LootingNativeLootPolicy.java:282: 警告: [removal] GameRuleのDO_MOB_LOOTは推奨されておらず、削除用にマークされています
+                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+
+ノート: 一部の入力ファイルは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+警告7個
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\B150Lane1ACapsAndReentryTest.java:231: 警告: [removal] PlayerQuitEventのPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable Component)は推奨されておらず、削除用にマークされています
+                .onQuit(new PlayerQuitEvent(player, Component.empty()));
+                        ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\ExternalMiningVisualCompatTest.java:1211: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+    private static final sun.misc.Unsafe UNSAFE = loadUnsafe();
+                                 ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\ExternalMiningVisualCompatTest.java:1213: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+    private static sun.misc.Unsafe loadUnsafe() {
+                           ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\ExternalMiningVisualCompatTest.java:1215: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+            Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                                  ^
+
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\ExternalMiningVisualCompatTest.java:1217: 警告: Unsafeは内部所有のAPIであり、今後のリリースで削除される可能性があります
+            return (sun.misc.Unsafe) field.get(null);
+                            ^
+
+ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza\fugu-enchant-bridge\src\test\java\dev\fugu\enchant\ExternalMiningVisualCompatTest.javaは推奨されないAPIを使用またはオーバーライドしています。
+
+ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+
+警告5個
+
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+

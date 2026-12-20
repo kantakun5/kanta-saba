@@ -4,6 +4,7 @@ import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.RecipeMatcher;
+import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.ItemTokenResolver;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -88,6 +89,9 @@ public final class CookingPotState {
     private FishBonusLogic.FishEvaluation fishEvaluation = FishBonusLogic.FishEvaluation.NONE;
     private CompletableFuture<AiRecipeRecord> aiFuture;
     private PendingFishConfirm pendingFishConfirm;
+    // B-304: 投入時に捕捉した練習キット素材使用フラグ。clearIngredients() では消さず
+    // （完成経路がクリア後に読むため）、resetCookingState() でのみリセットする。
+    private boolean trialIngredientUsed;
 
     public List<AddedIngredient> ingredients() {
         return Collections.unmodifiableList(ingredients);
@@ -139,8 +143,38 @@ public final class CookingPotState {
         if (!canAdd(resolved)) {
             return false;
         }
+        // B-304: トークン化で元スタックの PDC が消える前に、スナップショットから
+        // 練習キットタグを捕捉する（全器具・ドロップ吸収・燻製復元の共通経路）。
+        if (CookingItems.hasTrialKitTag(returnSnapshot)) {
+            trialIngredientUsed = true;
+        }
         ingredients.add(new AddedIngredient(resolved, returnSnapshot, refundable, displayEntityUuid));
         return true;
+    }
+
+    /** B-304: 練習キット素材が1つでも投入されたか（捕捉フラグ＋現存スナップショットの走査）。 */
+    public boolean hasTrialIngredient() {
+        if (trialIngredientUsed) {
+            return true;
+        }
+        for (AddedIngredient item : ingredients) {
+            if (CookingItems.hasTrialKitTag(item.returnSnapshot())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** B-304: 投入経路から明示的に練習素材使用を記録する（OR セマンティクス）。 */
+    public void noteTrialIngredientUsed() {
+        this.trialIngredientUsed = true;
+    }
+
+    /** B-304: 永続化フラグの復元用（{@code true} のときだけ立てる）。 */
+    public void restoreTrialIngredientUsed(boolean used) {
+        if (used) {
+            this.trialIngredientUsed = true;
+        }
     }
 
     public List<IngredientToken> tokens() {
@@ -260,6 +294,7 @@ public final class CookingPotState {
         this.matchResult = null;
         this.fishEvaluation = FishBonusLogic.FishEvaluation.NONE;
         this.aiFuture = null;
+        this.trialIngredientUsed = false;
     }
 
     public PendingFishConfirm setPendingFishConfirm(

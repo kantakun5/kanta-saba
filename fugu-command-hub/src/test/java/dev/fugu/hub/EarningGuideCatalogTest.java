@@ -156,11 +156,20 @@ class EarningGuideCatalogTest {
                                                         "fugu claim",
                                                         "deathkeep",
                                                         "mirror",
-                                                        "kasegi",
+                                                        "kasegi", "hub",
                                                         "matome",
                                                         "guide")
                                                 .contains(c.command())),
                 commands);
+        // B-304 plaza card: honest facility guide at /hub.
+        assertTrue(joined.contains("冒険者広場"), joined);
+        assertTrue(joined.contains("最大9商人［登録状況による］"), joined);
+        assertTrue(joined.contains("/hub back"), joined);
+        assertTrue(joined.contains("3秒静止詠唱"), joined);
+        assertTrue(
+                walk.stream()
+                        .anyMatch(
+                                c -> "hub".equals(c.command()) && "FuguPlayerUx".equals(c.plugin())));
         // Forbidden spoiler words stay out (also covered generically by the all-tabs test).
         assertFalse(joined.contains("-10%"), joined);
         assertFalse(joined.contains("3D回転"), joined);
@@ -171,7 +180,7 @@ class EarningGuideCatalogTest {
     @Test
     void walkTabHasAdventureGuideCardInAnUnusedSlot() {
         List<Card> walk = EarningGuideCatalog.cardsFor(Tab.WALK);
-        assertEquals(8, walk.size());
+        assertEquals(9, walk.size());
         Card guide =
                 walk.stream().filter(c -> "guide".equals(c.command())).findFirst().orElseThrow();
         assertEquals(37, guide.slot());
@@ -188,6 +197,53 @@ class EarningGuideCatalogTest {
         for (Card card : walk) {
             assertTrue(slots.add(card.slot()), "duplicate WALK slot " + card.slot());
         }
+    }
+
+    @Test
+    void walkTabHasPlazaCardAtSlot39WithHubGate() {
+        List<Card> walk = EarningGuideCatalog.cardsFor(Tab.WALK);
+        assertEquals(9, walk.size());
+        Card plaza =
+                walk.stream().filter(c -> "hub".equals(c.command())).findFirst().orElseThrow();
+        assertEquals(39, plaza.slot());
+        assertEquals("LODESTONE", plaza.material());
+        assertEquals("冒険者広場：体験設備と商店街", plaza.title());
+        assertEquals("練習・拠点", plaza.tag());
+        assertEquals("FuguPlayerUx", plaza.plugin());
+        String joined =
+                plaza.title() + " " + plaza.tag() + " " + String.join(" ", plaza.lines());
+        assertTrue(joined.contains("最大9商人［登録状況による］"), joined);
+        assertTrue(joined.contains("調理"), joined);
+        assertTrue(joined.contains("釣り"), joined);
+        assertTrue(joined.contains("かかし"), joined);
+        assertTrue(joined.contains("ラウンジ"), joined);
+        assertTrue(joined.contains("ペット牧場"), joined);
+        assertTrue(joined.contains("ハント/レイド出発案内"), joined);
+        assertTrue(joined.contains("無料"), joined);
+        assertTrue(joined.contains("3秒静止詠唱"), joined);
+        assertTrue(joined.contains("/hub"), joined);
+        assertTrue(joined.contains("/hub back"), joined);
+        assertFalse(joined.contains("必ず9人"), joined);
+        assertFalse(joined.contains("全章ここで達成"), joined);
+
+        // EarningGuideGui.hubGateAllows: SPI + 権限の純粋ゲート（OFF 時は停止中表示になる前提）。
+        java.util.UUID id = java.util.UUID.randomUUID();
+        dev.fugu.api.plaza.PlazaAvailabilitySpi on =
+                new dev.fugu.api.plaza.PlazaAvailabilitySpi() {
+                    @Override
+                    public boolean isPlazaAvailable() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean isPlazaAvailableFor(java.util.UUID playerId) {
+                        return true;
+                    }
+                };
+        assertTrue(EarningGuideGui.hubGateAllows(on, id, true));
+        assertFalse(EarningGuideGui.hubGateAllows(on, id, false));
+        assertFalse(EarningGuideGui.hubGateAllows(null, id, true));
+        assertFalse(EarningGuideGui.hubGateAllows(on, null, true));
     }
 
     @Test

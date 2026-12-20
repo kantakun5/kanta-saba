@@ -685,6 +685,8 @@ public final class CauldronCookingManager {
     }
 
     private void completePotCooking(Player player, Block cauldronBlock, ActivePot pot) {
+        // B-304: クリア前に練習素材使用を捕捉する（複数皿・副産物を含む全完成スタックへ伝播）。
+        boolean trialIngredientUsed = pot.state.hasTrialIngredient();
         removeDisplayEntities(pot.state);
         pot.state.clearIngredients();
 
@@ -716,10 +718,14 @@ public final class CauldronCookingManager {
             int outputCount = recipe != null ? recipe.outputCount() : 2;
             boolean agedCheese = recipe == null || "aged_cheese".equals(recipe.id());
             ItemStack result = CookingItems.createIngredient(output, outputCount);
+            // B-304: 副レシピ完成品（＋返却バケツを含む全スタック）へ練習タグを伝播する。
+            CookingItems.stampTrialKitIfNeeded(result, trialIngredientUsed);
             StationListener.giveOrDrop(player, result);
             boolean bucketReturned = recipe == null || recipe.consumesMilkBucket();
             if (bucketReturned) {
-                StationListener.giveOrDrop(player, new ItemStack(Material.BUCKET, 1));
+                ItemStack bucket = new ItemStack(Material.BUCKET, 1);
+                CookingItems.stampTrialKitIfNeeded(bucket, trialIngredientUsed);
+                StationListener.giveOrDrop(player, bucket);
             }
             cauldronBlock.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 10, 0.25, 0.2, 0.25, 0.0);
             cauldronBlock.getWorld().playSound(fxLoc, Sound.BLOCK_BREWING_STAND_BREW, 0.9f, 1.15f);
@@ -759,7 +765,8 @@ public final class CauldronCookingManager {
                 aiFuture,
                 successes,
                 soul,
-                rankLevel);
+                rankLevel,
+                trialIngredientUsed);
     }
 
     private void scanTrackedDrops(long nowMs, Set<UUID> handledThisTick) {
@@ -983,6 +990,10 @@ public final class CauldronCookingManager {
             boolean refundable) {
         if (pot.state.ownerUuid() == null && ownerUuid != null) {
             pot.state.setOwnerUuid(ownerUuid);
+        }
+        // B-304: 元スタックの PDC がトークン化で消える前に練習タグを捕捉する。
+        if (CookingItems.hasTrialKitTag(snapshot)) {
+            pot.state.noteTrialIngredientUsed();
         }
         int index = pot.state.totalCount();
         ItemDisplay display = spawnPotIngredientDisplay(cauldron, snapshot, pot.key, index);

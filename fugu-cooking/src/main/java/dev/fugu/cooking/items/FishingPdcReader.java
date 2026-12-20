@@ -30,8 +30,20 @@ public final class FishingPdcReader {
         return readCaughtFish(stack).map(CaughtFishData::fishInput);
     }
 
+    /** headless 安全なエア判定。 */
+    private static boolean isAirType(Material type) {
+        if (type == null || type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
+            return type != null;
+        }
+        try {
+            return type.isAir();
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
     public static Optional<String> readCatcherName(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || isAirType(stack.getType()) || !stack.hasItemMeta()) {
             return Optional.empty();
         }
         ItemMeta meta = stack.getItemMeta();
@@ -43,7 +55,7 @@ public final class FishingPdcReader {
     }
 
     public static Optional<CaughtFishData> readCaughtFish(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || isAirType(stack.getType()) || !stack.hasItemMeta()) {
             return Optional.empty();
         }
         ItemMeta meta = stack.getItemMeta();

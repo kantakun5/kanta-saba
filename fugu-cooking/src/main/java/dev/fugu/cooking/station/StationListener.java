@@ -760,9 +760,28 @@ public final class StationListener implements Listener {
             int minigameSuccesses,
             boolean soulCampfire,
             int rankLevel) {
+        completeCookingOutcome(plugin, config, callback, player, station, fxLoc, match, fishEval,
+                aiFuture, minigameSuccesses, soulCampfire, rankLevel, false);
+    }
+
+    /** B-304: 練習キット素材使用時は完成品へ trial マーカーを伝播する。 */
+    static void completeCookingOutcome(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            Player player,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean trialIngredientUsed) {
         deliverCookedResult(plugin,
                 config, callback, player, station, fxLoc, match, fishEval, aiFuture,
-                minigameSuccesses, soulCampfire, rankLevel, false);
+                minigameSuccesses, soulCampfire, rankLevel, false, trialIngredientUsed);
     }
 
     /**
@@ -870,6 +889,25 @@ public final class StationListener implements Listener {
             int rankLevel,
             boolean forceThreeStarsFromStation,
             Player collector) {
+        return buildCookedResult(config, chefUuid, chefName, station, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation, false, collector);
+    }
+
+    /** B-304: 練習キット素材を使った調理では完成品へ trial マーカーを伝播する。 */
+    public static CookedDish buildCookedResult(
+            CookingConfig config,
+            UUID chefUuid,
+            String chefName,
+            DishStation station,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation,
+            boolean trialIngredientUsed,
+            Player collector) {
         Objects.requireNonNull(match, "match");
         UUID effectiveChefUuid = chefUuid != null ? chefUuid
                 : (collector != null ? collector.getUniqueId() : UUID.randomUUID());
@@ -962,6 +1000,9 @@ public final class StationListener implements Listener {
                     finalBuffs,
                     hasSatiety);
         }
+
+        // B-304: 練習キット素材由来の完成品にはロンダリング防止タグを必ず伝播する。
+        CookingItems.stampTrialKitIfNeeded(resultItem, trialIngredientUsed);
 
         int stars = bizarre ? 1 : quality.stars();
         return new CookedDish(
@@ -1118,6 +1159,31 @@ public final class StationListener implements Listener {
                 minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation);
     }
 
+    /** B-304: plugin-aware・プレイヤー兼務版へ trial フラグを通す。 */
+    static void deliverCookedResult(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            Player player,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation,
+            boolean trialIngredientUsed) {
+        deliverCookedResult(plugin,
+                config, callback,
+                player == null ? null : player.getUniqueId(),
+                player == null ? null : player.getName(),
+                player, station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation,
+                trialIngredientUsed);
+    }
+
     /** Chef/collector-separated overload (R2-P2-1): item metadata and callback attribution name the chef. */
     static void deliverCookedResult(
             CookingConfig config,
@@ -1157,12 +1223,36 @@ public final class StationListener implements Listener {
             boolean soulCampfire,
             int rankLevel,
             boolean forceThreeStarsFromStation) {
+        deliverCookedResult(plugin, config, callback, chefUuid, chefName, collector, station, fxLoc,
+                match, fishEval, aiFuture, minigameSuccesses, soulCampfire, rankLevel,
+                forceThreeStarsFromStation, false);
+    }
+
+    /** B-304: 練習キット素材使用時は完成品へ trial マーカーを伝播する。 */
+    static void deliverCookedResult(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            UUID chefUuid,
+            String chefName,
+            Player collector,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation,
+            boolean trialIngredientUsed) {
         if (match == null || collector == null) {
             return;
         }
         CookedDish dish = buildCookedResult(
                 config, chefUuid, chefName, station, match, fishEval, aiFuture,
-                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation, collector);
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation,
+                trialIngredientUsed, collector);
         giveOrDrop(collector, dish.resultItem());
         playCompletionFeedback(fxLoc, dish, collector);
         fireCookComplete(callback, dish, chefUuid, chefName, collector);

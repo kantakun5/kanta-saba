@@ -100,13 +100,43 @@ class EquipmentProtectionPolicyTest {
                     EquipmentProtectionPolicy.KEY_RAID_LOOT,
                     EquipmentProtectionPolicy.KEY_RAID_RUN_ID,
                     EquipmentProtectionPolicy.KEY_RAID_SEALED_SKILL_TIER,
-                    EquipmentProtectionPolicy.KEY_RAID_KEY_TIER
+                    EquipmentProtectionPolicy.KEY_RAID_KEY_TIER,
+                    EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM
                 }) {
             Map<String, Object> pdc = Map.of(key, "anything");
             assertTrue(EquipmentProtectionPolicy.isProtected(pdc), key);
             assertFalse(EquipmentProtectionPolicy.isMalformedEquipmentPdc(pdc), key);
             assertFalse(EquipmentProtectionPolicy.isEquipmentPdc(pdc), key);
         }
+    }
+
+    @Test
+    void trialKitKeyIsTableBProtectedOnPresenceOnly() {
+        // B-304: KEY_TRIAL_KIT_ITEM is the canonical AdventurePlazaConstants key.
+        assertEquals("fugu:trial_kit_item", EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM);
+        assertEquals(
+                dev.fugu.api.plaza.AdventurePlazaConstants.TRIAL_KIT_NAMESPACED_KEY,
+                EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM);
+        // Table B: mere presence protects regardless of value or type, never equipment/malformed.
+        assertTrue(EquipmentProtectionPolicy.isProtected(
+                Map.of(EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM, (byte) 1)));
+        assertTrue(EquipmentProtectionPolicy.isProtected(
+                Map.of(EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM, "anything")));
+        Map<String, Object> nullValued = new java.util.HashMap<>();
+        nullValued.put(EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM, null);
+        assertTrue(EquipmentProtectionPolicy.isProtected(nullValued));
+        assertFalse(EquipmentProtectionPolicy.isMalformedEquipmentPdc(nullValued));
+        assertFalse(EquipmentProtectionPolicy.isEquipmentPdc(nullValued));
+        assertTrue(EquipmentProtectionPolicy.isProtectedKey(
+                EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM, (byte) 1));
+        // Case-normalized spelling (Bukkit NamespacedKey canonical form) is protected too.
+        String normalized = EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM.toUpperCase(java.util.Locale.ROOT)
+                .toLowerCase(java.util.Locale.ROOT);
+        assertTrue(EquipmentProtectionPolicy.isProtected(Map.of(normalized, (byte) 1)));
+        assertTrue(EquipmentProtectionPolicy.isProtectedKey(
+                EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM.toUpperCase(java.util.Locale.ROOT), (byte) 1));
+        // Ordinary items stay unprotected.
+        assertFalse(EquipmentProtectionPolicy.isProtected(Map.of("fugu:trial_kit_items", (byte) 1)));
     }
 
     @Test

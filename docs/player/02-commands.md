@@ -6,7 +6,8 @@
 
 | コマンド | 内容 |
 |---|---|
-| `/menu`（別名 `/hub` `/fmenu` `/cmds` `/commandhub`） | 主要機能のハブメニューを開く |
+| `/menu`（別名 `/fmenu` `/cmds` `/commandhub`、Hキー） | 主要機能のハブメニューを開く |
+| `/hub`（別名 `/plaza` `/tutorial`） | 冒険者広場（拠点街）へ移動する。無料・3秒静止詠唱、`/hub back` で元の場所へ帰還。広場が無効な環境では `/menu` を開く（`/plaza`・`/tutorial` は休止案内のみ） |
 | `/kasegi`（別名 `/guide` `/earn` `/moneyguide`） | 歩き方・稼ぎ方の総合ガイド |
 | `/bukka`（別名 `/prices`） | 主な品目5品の物価かご（現在価格は画面表示が優先） |
 | `/ai`（別名 `/a`） | AIアシスタントへの質問、`/ai docs` でガイド閲覧 |

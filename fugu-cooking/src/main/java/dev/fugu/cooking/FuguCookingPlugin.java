@@ -37,7 +37,9 @@ import dev.fugu.cooking.hub.CookingHubPanelBridge;
 import dev.fugu.cooking.visual.CookingVisualAiClient;
 import dev.fugu.cooking.visual.CookingVisualService;
 import dev.fugu.cooking.items.CookingItems;
+import dev.fugu.api.plaza.PlazaCookingSeeder;
 import dev.fugu.cooking.pack.CookingResourcePackService;
+import dev.fugu.cooking.plaza.PlazaCookingSeederImpl;
 import dev.fugu.cooking.station.CauldronCookingManager;
 import dev.fugu.cooking.station.CookCompletionCallback;
 import dev.fugu.cooking.station.KitchenStationManager;
@@ -109,6 +111,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private CookingCompanionBridge companionBridge;
     private CookingQolQueryBridge qolBridge;
     private DailyCookingRequestService dailyRequestService;
+    private PlazaCookingSeeder plazaCookingSeeder;
     private Runnable hubPanelUnregister;
     private final Map<UtensilType, NamespacedKey> utensilRecipeKeys = new EnumMap<>(UtensilType.class);
     private final Set<UUID> inFlightDeliveries = ConcurrentHashMap.newKeySet();
@@ -295,6 +298,14 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 this,
                 org.bukkit.plugin.ServicePriority.Normal);
 
+        // B-304: 冒険者広場「公共キッチン」シード SPI（全6種＋練習キット試作素材）。
+        plazaCookingSeeder = new PlazaCookingSeederImpl(this, database, kitchenStationManager, skilletManager);
+        Bukkit.getServicesManager().register(
+                PlazaCookingSeeder.class,
+                plazaCookingSeeder,
+                this,
+                org.bukkit.plugin.ServicePriority.Normal);
+
         // B-238 Wave C2b: common equipment provider (food / マロン, 5 utensils).
         try {
             if (Class.forName("dev.fugu.api.trader.TraderEquipmentProvider", false,
@@ -423,6 +434,15 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        // B-304: 広場シーダ登録の解除（後段の unregisterAll と二重でも安全）。
+        if (plazaCookingSeeder != null) {
+            try {
+                Bukkit.getServicesManager().unregister(PlazaCookingSeeder.class, plazaCookingSeeder);
+            } catch (RuntimeException ignored) {
+                // Services may already be gone during shutdown.
+            }
+            plazaCookingSeeder = null;
+        }
         unregisterQolBridges();
         if (hubPanelUnregister != null) {
             try {

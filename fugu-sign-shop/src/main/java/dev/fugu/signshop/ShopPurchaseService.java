@@ -1687,8 +1687,9 @@ public final class ShopPurchaseService {
                 bossLife = ShopItemRules.hasBossLifePdc(pdc);
             }
         }
+        boolean trialKitItem = ShopItemRules.hasTrialKitItem(stack);
         return ShopItemRules.rejectReason(
-                bag, ShopItemRules.hasContainerContents(stack), bossLife);
+                bag, ShopItemRules.hasContainerContents(stack), bossLife, trialKitItem);
     }
 
     private MailOutcome mailOrDrop(

@@ -5,6 +5,7 @@ import dev.fugu.api.entitlement.MailboxItemPayloadVerifier;
 import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.operation.OperationService;
 import dev.fugu.api.operation.PrincipalHandle;
+import dev.fugu.api.plaza.PlazaTraderSeeder;
 import dev.fugu.api.reward.DailyChallengeProgressService;
 import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.api.trader.TraderStateService;
@@ -51,6 +52,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private EquipmentOrderCoordinator equipmentCoordinator;
     private TraderUnlockVerifier traderUnlockVerifier;
     private VillagerPurchaseJournal purchaseJournal;
+    private PlazaTraderSeederImpl plazaTraderSeeder;
 
     @Override
     public void onEnable() {
@@ -82,6 +84,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         locationStore.load();
         traderSpawn = new TraderSpawnService(traders, traderKeys, betterModel, locationStore);
         traderSpawn.setAuthorityStore(traderAuthorityStore);
+        plazaTraderSeeder =
+                new PlazaTraderSeederImpl(this, traders, traderSpawn, traderAuthorityStore);
+        Bukkit.getServicesManager()
+                .register(PlazaTraderSeeder.class, plazaTraderSeeder, this, ServicePriority.Normal);
         traderRestock = new TraderRestockService(this, traderKeys, traderSpawn, traders);
         traderDelivery = new TraderDeliveryService(this, traders);
         traderSell = new TraderSellService(this, traders);
@@ -436,6 +442,15 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (plazaTraderSeeder != null) {
+            try {
+                getServer()
+                        .getServicesManager()
+                        .unregister(PlazaTraderSeeder.class, plazaTraderSeeder);
+            } catch (RuntimeException | LinkageError ignored) {
+            }
+            plazaTraderSeeder = null;
+        }
         // The PrincipalHandle is revoked by Core on PluginDisableEvent; drop our reference so no
         // further token/NPC-sync call can be attempted with a stale handle.
         principalHandle = null;
@@ -595,6 +610,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public TraderUnlockVerifier traderUnlockVerifier() {
         return traderUnlockVerifier;
+    }
+
+    public PlazaTraderSeeder plazaTraderSeeder() {
+        return plazaTraderSeeder;
     }
 
     public DailyChallengeProgressService dailyProgress() {

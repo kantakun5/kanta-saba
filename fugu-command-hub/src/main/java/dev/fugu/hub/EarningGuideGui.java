@@ -2,11 +2,14 @@ package dev.fugu.hub;
 
 import dev.fugu.api.guide.AdventureGuideSignals;
 import dev.fugu.api.guide.AdventureGuideSteps;
+import dev.fugu.api.plaza.AdventurePlazaConstants;
+import dev.fugu.api.plaza.PlazaAvailabilitySpi;
 import dev.fugu.hub.EarningGuideCatalog.Card;
 import dev.fugu.hub.EarningGuideCatalog.Tab;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -44,7 +47,7 @@ public final class EarningGuideGui {
         Holder holder = new Holder(tab);
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
-        fill(inv, tab);
+        fill(player, inv, tab);
         player.openInventory(inv);
         try {
             AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH1_KASEGI);
@@ -58,11 +61,11 @@ public final class EarningGuideGui {
             return;
         }
         holder.activeTab = tab;
-        fill(holder.inventory, tab);
+        fill(player, holder.inventory, tab);
         player.updateInventory();
     }
 
-    private void fill(Inventory inv, Tab activeTab) {
+    private void fill(Player player, Inventory inv, Tab activeTab) {
         ItemStack filler = GuiUtil.filler();
         for (int i = 0; i < inv.getSize(); i++) {
             inv.setItem(i, filler);
@@ -98,7 +101,7 @@ public final class EarningGuideGui {
 
         // Guide cards for the active tab
         for (Card card : EarningGuideCatalog.cardsFor(activeTab)) {
-            boolean available = isCommandAvailable(card.plugin(), card.command());
+            boolean available = isCommandAvailable(player, card.plugin(), card.command());
             List<String> lore = new ArrayList<>();
             if (card.tag() != null && !card.tag().isBlank()) {
                 lore.add("【" + card.tag() + "】");
@@ -165,9 +168,58 @@ public final class EarningGuideGui {
         }
     }
 
-    private static boolean isCommandAvailable(String pluginName, String command) {
+    /**
+     * B-304: {@code hub} カードはプラグイン有効化に加え、広場実効可用性と
+     * {@code fugu.plaza.use} 権限を満たすときのみ有効（OFF 時は「停止中」表示に縮退する）。
+     */
+    static boolean hubGateAllows(PlazaAvailabilitySpi spi, UUID playerId, boolean hasPlazaPermission) {
+        try {
+            return spi != null
+                    && playerId != null
+                    && hasPlazaPermission
+                    && spi.isPlazaAvailable()
+                    && spi.isPlazaAvailableFor(playerId);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static PlazaAvailabilitySpi loadPlazaSpi() {
+        try {
+            if (Bukkit.getServer() == null) {
+                return null;
+            }
+            return Bukkit.getServicesManager().load(PlazaAvailabilitySpi.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** クリック時再検証でも使う広場可用判定（サーバー未起動・例外時は Fail-Closed）。 */
+    static boolean isHubCommandAvailable(Player player) {
+        if (player == null) {
+            return false;
+        }
+        try {
+            Plugin other = Bukkit.getPluginManager().getPlugin("FuguPlayerUx");
+            if (other == null || !other.isEnabled()) {
+                return false;
+            }
+            return hubGateAllows(
+                    loadPlazaSpi(),
+                    player.getUniqueId(),
+                    player.hasPermission(AdventurePlazaConstants.PERM_USE));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isCommandAvailable(Player player, String pluginName, String command) {
         if (command == null || command.isBlank()) {
             return false;
+        }
+        if ("hub".equals(command)) {
+            return isHubCommandAvailable(player);
         }
         if (pluginName != null && !pluginName.isBlank()) {
             Plugin other = Bukkit.getPluginManager().getPlugin(pluginName);

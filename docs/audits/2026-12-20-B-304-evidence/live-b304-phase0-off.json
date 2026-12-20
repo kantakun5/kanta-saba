@@ -1,0 +1,77 @@
+{
+  "scenario": "b304-adventure-hub-plaza",
+  "startedAt": "2026-12-20T19:07:42.329Z",
+  "finishedAt": "2026-12-20T19:08:20.317Z",
+  "durationMs": 37988,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "setup: mode detect, join bots, arena, funds",
+      "pass": true,
+      "durationMs": 5707,
+      "detail": "joined fugubot1/fugubot2; arena ready; effectiveOff=true freshMode=true"
+    },
+    {
+      "name": "phase0 OFF: config + world folder posture",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "config posture recorded"
+    },
+    {
+      "name": "phase0 OFF: /plaza dormant + /hub menu fallback",
+      "pass": true,
+      "durationMs": 31964,
+      "detail": "OFF compatibility verified"
+    },
+    {
+      "name": "phase0 OFF: final gate",
+      "pass": true,
+      "durationMs": 0,
+      "detail": "B-304 OFF phase PASS (6 checks passed)"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "mode env=off effectiveOff=true fixtureMode=auto freshMode=true config exists=true section=false enabled=false plazaYml exists=false kit=NONE practice=0 halted=false guideStepsAtStart=0",
+    "funds: bot1 grant=職業収入 50000 コインを fugubot1 に通します bot2 grant=職業収入 20000 コインを fugubot2 に通します",
+    "check OFF: plaza.enabled=false in slot config: PASS (file=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguPlayerUx\\config.yml sectionFound=false enabled=false)",
+    "OFF posture: fugu_hub folder exists=true dir=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\world\\dimensions\\minecraft\\fugu_hub plaza-ownership.yml exists=true (residue from a previous ON run is acceptable; OFF must simply not load/use it)",
+    "check OFF: bot is in survival world, not plaza spawn: PASS (pos={\"x\":10000.5,\"y\":150,\"z\":10000.5})",
+    "check OFF: /plaza returns dormant notice: PASS (冒険者広場は現在無効です（/menu をご利用ください）。)",
+    "check OFF: /hub falls back to /menu chest GUI: PASS (window inventoryStart=54 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...)",
+    "/hub menu window slot50=\"Gray Stained Glass Pane\"",
+    "check OFF: /guide chest slot 50 has no plaza button: PASS (window=inventoryStart=54 slot50=(empty))",
+    "check OFF: /hub did not teleport bot into plaza: PASS (pos={\"x\":10000.5,\"y\":150,\"z\":10000.5})",
+    "guide_s2c frames seen=0 onboarding snapshots=2"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[04:07:40] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "lease-80b5a2a908cf",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b304-adventure-hub-plaza",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}

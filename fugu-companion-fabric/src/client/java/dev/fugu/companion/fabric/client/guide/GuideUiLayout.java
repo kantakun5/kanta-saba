@@ -67,6 +67,7 @@ public final class GuideUiLayout {
             Rect detail,
             Rect prevButton,
             Rect nextButton,
+            Rect hubButton,
             Rect backButton,
             boolean narrow) {
         public Layout {
@@ -75,9 +76,14 @@ public final class GuideUiLayout {
     }
 
     public static Layout compute(int screenW, int screenH) {
+        return compute(screenW, screenH, false);
+    }
+
+    public static Layout compute(int screenW, int screenH, boolean hubAvailable) {
         Rect empty = new Rect(0, 0, 0, 0);
         if (screenW <= 0 || screenH <= 0) {
-            return new Layout(empty, empty, empty, empty, List.of(), empty, empty, empty, empty, false);
+            return new Layout(
+                    empty, empty, empty, empty, List.of(), empty, empty, empty, empty, empty, false);
         }
         int panelW = Math.min(PREFERRED_PANEL_WIDTH, Math.max(0, screenW - SCREEN_MARGIN * 2));
         int panelH = Math.min(PREFERRED_PANEL_HEIGHT, Math.max(0, screenH - SCREEN_MARGIN * 2));
@@ -95,9 +101,21 @@ public final class GuideUiLayout {
         int contentY = progressY + 12 + 4;
         int contentH = Math.max(0, footerY - 4 - contentY);
 
-        Rect prevButton = new Rect(innerX, footerY, 64, FOOTER_HEIGHT);
-        Rect nextButton = new Rect(innerX + 68, footerY, 64, FOOTER_HEIGHT);
-        Rect backButton = new Rect(panel.right() - INNER_PADDING - 72, footerY, 72, FOOTER_HEIGHT);
+        Rect prevButton;
+        Rect nextButton;
+        Rect hubButton;
+        Rect backButton;
+        if (hubAvailable && innerW >= 304) {
+            prevButton = new Rect(innerX, footerY, 56, FOOTER_HEIGHT);
+            nextButton = new Rect(innerX + 60, footerY, 56, FOOTER_HEIGHT);
+            backButton = new Rect(panel.right() - INNER_PADDING - 68, footerY, 68, FOOTER_HEIGHT);
+            hubButton = new Rect(backButton.x() - 4 - 88, footerY, 88, FOOTER_HEIGHT);
+        } else {
+            prevButton = new Rect(innerX, footerY, 64, FOOTER_HEIGHT);
+            nextButton = new Rect(innerX + 68, footerY, 64, FOOTER_HEIGHT);
+            backButton = new Rect(panel.right() - INNER_PADDING - 72, footerY, 72, FOOTER_HEIGHT);
+            hubButton = empty;
+        }
 
         boolean narrow = panel.width() < WIDE_MIN_PANEL_WIDTH;
         Rect chapterList;
@@ -129,7 +147,7 @@ public final class GuideUiLayout {
         }
         return new Layout(
                 panel, header, progressBar, chapterList, rows, detail,
-                prevButton, nextButton, backButton, narrow);
+                prevButton, nextButton, hubButton, backButton, narrow);
     }
 
     // ------------------------------------------------------------------ selection

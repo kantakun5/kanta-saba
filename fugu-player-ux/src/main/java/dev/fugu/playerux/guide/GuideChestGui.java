@@ -1,14 +1,19 @@
 package dev.fugu.playerux.guide;
 
+import dev.fugu.api.plaza.AdventurePlazaConstants;
+import dev.fugu.api.plaza.PlazaAvailabilitySpi;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -38,6 +43,12 @@ public final class GuideChestGui {
     static final int TOP_NEXT_SLOT = 22;
     static final int TOP_UI_SLOT = 48;
     static final int TOP_CLOSE_SLOT = 49;
+    /** B-304 冒険者広場ボタン（実効可用なときのみ表示）。 */
+    static final int TOP_PLAZA_SLOT = 50;
+    static final String PLAZA_TITLE_TEXT = "冒険者広場へ行く";
+    static final String PLAZA_LORE_LINE_1 = "体験設備・出発案内・最大9商人の広場へ移動";
+    static final String PLAZA_LORE_LINE_2 = "無料・3秒静止詠唱（/hub back で元の場所へ帰還）";
+    static final String PLAZA_LORE_LINE_3 = "クリックで /hub を実行します";
 
     /** 詳細画面のステッポット（2行目に3枠）。 */
     static final int[] DETAIL_STEP_SLOTS = {10, 13, 16};
@@ -45,9 +56,62 @@ public final class GuideChestGui {
     static final int DETAIL_BACK_SLOT = 26;
 
     private final GuideService service;
+    private final Predicate<Player> plazaAvailability;
 
     public GuideChestGui(GuideService service) {
+        this(service, GuideChestGui::defaultPlazaAvailable);
+    }
+
+    public GuideChestGui(GuideService service, Predicate<Player> plazaAvailability) {
         this.service = service;
+        this.plazaAvailability = plazaAvailability;
+    }
+
+    /** 広場実効可用性の既定判定（SPI 未登録・例外時は Fail-Closed で常に false）。 */
+    private static boolean defaultPlazaAvailable(Player player) {
+        try {
+            if (Bukkit.getServer() == null || player == null) {
+                return false;
+            }
+            PlazaAvailabilitySpi spi =
+                    Bukkit.getServicesManager().load(PlazaAvailabilitySpi.class);
+            return evaluatePlazaAvailability(
+                    spi,
+                    player.getUniqueId(),
+                    player.hasPermission(AdventurePlazaConstants.PERM_USE));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** 純粋判定ヘルパー（SPI・権限・例外を Fail-Closed で集約する）。 */
+    static boolean evaluatePlazaAvailability(
+            PlazaAvailabilitySpi spi, UUID playerId, boolean hasPermission) {
+        try {
+            return spi != null
+                    && playerId != null
+                    && hasPermission
+                    && spi.isPlazaAvailable()
+                    && spi.isPlazaAvailableFor(playerId);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** {@code player} に対して広場ボタン／遷移を許可するかどうか（null・例外時は false）。 */
+    boolean isPlazaAvailable(Player player) {
+        if (player == null || plazaAvailability == null) {
+            return false;
+        }
+        try {
+            return plazaAvailability.test(player);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static boolean isPlazaTopSlot(int rawSlot) {
+        return rawSlot == TOP_PLAZA_SLOT;
     }
 
     static Optional<GuideCatalog.Chapter> chapterForTopSlot(int rawSlot) {
@@ -148,6 +212,18 @@ public final class GuideChestGui {
                         List.of(
                                 line("クリックすると /guide ui を実行します", NamedTextColor.GRAY),
                                 line("Companion未接続時は /guide status を案内します", NamedTextColor.DARK_GRAY))));
+        if (isPlazaAvailable(player)) {
+            inv.setItem(
+                    TOP_PLAZA_SLOT,
+                    item(
+                            Material.COMPASS,
+                            PLAZA_TITLE_TEXT,
+                            NamedTextColor.GREEN,
+                            List.of(
+                                    line(PLAZA_LORE_LINE_1, NamedTextColor.WHITE),
+                                    line(PLAZA_LORE_LINE_2, NamedTextColor.GRAY),
+                                    line(PLAZA_LORE_LINE_3, NamedTextColor.GRAY))));
+        }
         inv.setItem(
                 TOP_CLOSE_SLOT,
                 item(
@@ -305,6 +381,20 @@ public final class GuideChestGui {
                 } else if (slot == TOP_UI_SLOT) {
                     player.closeInventory();
                     player.performCommand("guide ui");
+                } else if (slot == TOP_PLAZA_SLOT) {
+                    if (!gui.isPlazaAvailable(player)) {
+                        player.sendMessage(
+                                Component.text(
+                                                "現在、冒険者広場は利用できません。ガイドの進捗はそのままです。",
+                                                NamedTextColor.GRAY)
+                                        .decoration(TextDecoration.ITALIC, false));
+                        gui.open(player);
+                    } else {
+                        player.playSound(
+                                player.getLocation(), Sound.UI_BUTTON_CLICK, 0.4f, 1.2f);
+                        player.closeInventory();
+                        player.performCommand("hub");
+                    }
                 } else if (slot == TOP_CLOSE_SLOT) {
                     player.closeInventory();
                 }

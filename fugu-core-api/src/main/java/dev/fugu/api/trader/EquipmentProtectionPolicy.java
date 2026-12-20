@@ -1,5 +1,7 @@
 package dev.fugu.api.trader;
 
+import dev.fugu.api.plaza.AdventurePlazaConstants;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,6 +57,8 @@ public final class EquipmentProtectionPolicy {
     public static final String KEY_RAID_RUN_ID = "fugu_raid:raid_run_id";
     public static final String KEY_RAID_SEALED_SKILL_TIER = "fugu_raid:sealed_skill_tier";
     public static final String KEY_RAID_KEY_TIER = "fugu_raid:raid_key_tier";
+    /** B-304 trial-kit item marker; mere presence protects (Table B, design §3.5 layer 1). */
+    public static final String KEY_TRIAL_KIT_ITEM = AdventurePlazaConstants.TRIAL_KIT_NAMESPACED_KEY;
 
     /** All 24 canonical equipment stable keys (design §2.1, B-234b-2 adds the 3 TV SKUs). */
     public static final Set<String> EQUIPMENT_STABLE_KEYS =
@@ -124,7 +128,8 @@ public final class EquipmentProtectionPolicy {
                     KEY_RAID_LOOT,
                     KEY_RAID_RUN_ID,
                     KEY_RAID_SEALED_SKILL_TIER,
-                    KEY_RAID_KEY_TIER);
+                    KEY_RAID_KEY_TIER,
+                    KEY_TRIAL_KIT_ITEM);
 
     private EquipmentProtectionPolicy() {}
 
@@ -154,7 +159,11 @@ public final class EquipmentProtectionPolicy {
         if (namespacedKey == null) {
             return false;
         }
-        return EQUIPMENT_KEYS.contains(namespacedKey) || PREEXISTING_PROTECTED_KEYS.contains(namespacedKey);
+        // Bukkit NamespacedKey strings are canonical lowercase; normalize here so a snapshot
+        // built from any non-canonical spelling still fails closed (B-304 trial-kit key).
+        String normalizedKey = namespacedKey.toLowerCase(Locale.ROOT);
+        return EQUIPMENT_KEYS.contains(normalizedKey)
+                || PREEXISTING_PROTECTED_KEYS.contains(normalizedKey);
     }
 
     /**
