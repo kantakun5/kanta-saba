@@ -477,8 +477,14 @@ final class AxMinionPlatform {
             if (ds == null) {
                 throw new IllegalStateException("AxMinions dataSource unavailable");
             }
+            // axminions_minions.type_id is the numeric FK into axminions_types (5 = lumber etc.);
+            // callers compare DbRow.typeId() against AxMinions type names ("lumber"), so resolve
+            // the name via the types table (found in B-302 isolation verification: selecting the
+            // raw TINYINT made every pre-charge probe fail with "db type mismatch").
             String sql =
-                    "SELECT id, level, actions, owner_id, type_id, location_id FROM axminions_minions WHERE location_id = ?";
+                    "SELECT m.id, m.level, m.actions, m.owner_id, t.name AS type_id, m.location_id "
+                            + "FROM axminions_minions m JOIN axminions_types t ON t.id = m.type_id "
+                            + "WHERE m.location_id = ?";
             try (Connection conn = ds.getConnection();
                     PreparedStatement stmt = conn.prepareStatement(sql)) {
                 stmt.setQueryTimeout(JDBC_TIMEOUT_SECONDS);

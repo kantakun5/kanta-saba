@@ -2602,6 +2602,9 @@ try {
   } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
     # B-302 enabled run: standard 10000 arena plus forceload over the commander-placed
     # lumber minion fixture at (10030,150,10000) so its chunk stays loaded for the probes.
+    # The trailing unset clears the explicit false node a previous run left behind (the bot
+    # deops itself in the permission-denied stage, so its own cleanup unset cannot run);
+    # RCON console has full rights. The standard "op $BotUser" grant below still applies.
     @(
       "forceload add 9990 9990 10010 10010",
       "fill 9990 149 9990 10010 149 10010 minecraft:stone",
@@ -2609,7 +2612,8 @@ try {
       "kill @e[tag=fugu_combat_training_dummy]",
       "time set noon",
       "weather clear",
-      "forceload add 10012 9990 10045 10010"
+      "forceload add 10012 9990 10045 10010",
+      "lp user $BotUser permission unset fugu.minion.sell"
     )
   } elseif ($Scenario -eq "minion-overhaul-native-stop") {
     # B-302 native-stop run: standard 10000 arena plus AxMinions reset for the bot user.

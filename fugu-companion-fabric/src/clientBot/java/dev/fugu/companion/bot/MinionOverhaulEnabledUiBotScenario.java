@@ -51,8 +51,11 @@ import org.slf4j.LoggerFactory;
  * <p>Requires the verify slot prepared by the commander: overhaul flags all true,
  * {@code interval-minutes: 5}, AxMinions migrated, FuguLife installed, a fugubot1-owned lumber
  * minion placed at (10030,150,10000) with forceload, DB actions &gt;= 100, sufficient Core balance.
- * The bot user must be OP (for the {@code /lp permission set ... false} stage); cleanup always
- * sends the matching {@code permission unset} on both success and failure paths.
+ * The bot user must be OP (for the {@code /lp permission set ... false} + {@code deop} stage:
+ * while OP, LuckPerms keeps {@code hasPermission} true despite the explicit false node, so the
+ * deop is required for the denied view to appear). Cleanup always sends the matching
+ * {@code permission unset} on both success and failure paths (harmless after deop: it just
+ * queues a chat command inside a catch-all; any residue is cleared by the ps1 prep unset).
  */
 public final class MinionOverhaulEnabledUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
@@ -745,8 +748,20 @@ public final class MinionOverhaulEnabledUiBotScenario {
 
     private void tickPermDenyAct(Minecraft client) {
         requireHubScreen(client);
-        clearClientChat(client);
-        sendCommand(client, "lp user " + user + " permission set fugu.minion.sell false");
+        if (subTicks == 0) {
+            // Step 1: explicit false node. Alone this is NOT enough while the bot is OP:
+            // LuckPerms OP handling keeps hasPermission("fugu.minion.sell") true (found in the
+            // real-client runs: the /lp set executed correctly but the panel never denied).
+            clearClientChat(client);
+            sendCommand(client, "lp user " + user + " permission set fugu.minion.sell false");
+            subTicks = 1;
+            tickWait = 10;
+            return;
+        }
+        // Step 2 (still OP, a few ticks later): deop so the false node actually denies.
+        // The following sendInspect travels the companion plugin channel, not a command,
+        // so it keeps working after the bot loses OP.
+        sendCommand(client, "deop " + user);
         permInspectSent = false;
         subTicks = 0;
         tickWait = 20;
@@ -786,7 +801,7 @@ public final class MinionOverhaulEnabledUiBotScenario {
         captureScreenshot(client, "07-permission-denied.png");
         recordPass(
                 "07_permission_denied",
-                "After /lp permission set fugu.minion.sell false the panel shows the "
+                "After /lp permission set fugu.minion.sell false + deop the panel shows the "
                         + "permission-denied view: "
                         + panelSummary,
                 now);
@@ -1157,6 +1172,10 @@ public final class MinionOverhaulEnabledUiBotScenario {
             if (client.getConnection() != null && client.getConnection().getConnection().isConnected()) {
                 // Always restore the permission revoked in the permission-denied stage,
                 // on both the success (tickCleanup) and failure (failAndStop) paths.
+                // After the deop this command is permission-denied server-side, which is
+                // harmless (client-side sendCommand only queues the chat packet and the
+                // whole cleanup is catch-all guarded); the ps1 prep unset clears any residue
+                // before the next run, and the unset still works when failing before deop.
                 client.getConnection().sendCommand("lp user " + user + " permission unset fugu.minion.sell");
             }
         } catch (Throwable ignored) {
