@@ -1,0 +1,30 @@
+{
+    "ok":  true,
+    "backupDir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\pre-b315-20261220-235043",
+    "betaFilesAfter":  596,
+    "betaUnbootedCleanMaintained":  true,
+    "betaPreserved16G":  true,
+    "b313CheckOnlyExit":  0,
+    "b313CheckOnlyStatusLine":  null,
+    "betaCheck":  {
+                      "ok":  true,
+                      "status":  "READY",
+                      "reasonCode":  "OK",
+                      "target":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+                      "checkOnly":  true,
+                      "startBatMarker":  true,
+                      "startPs1Marker":  true,
+                      "rconReady":  true
+                  },
+    "slot1Check":  {
+                       "ok":  true,
+                       "status":  "READY",
+                       "reasonCode":  "OK",
+                       "target":  "C:\\Users\\12100f\\Desktop\\26.2",
+                       "checkOnly":  true,
+                       "startBatMarker":  true,
+                       "startPs1Marker":  true,
+                       "rconReady":  true
+                   },
+    "preB313BackupFiles":  596
+}

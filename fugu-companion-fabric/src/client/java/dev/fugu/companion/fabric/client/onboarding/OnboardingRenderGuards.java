@@ -7,6 +7,7 @@ import dev.fugu.companion.client.market.MarketLayoutMath;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FuguHudGate;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 
@@ -17,7 +18,7 @@ import net.minecraft.client.Minecraft;
  * onboarding-only additional conditions: raid active, boss present, and live market
  * toasts. No probe counting happens inside this class.
  */
-final class OnboardingRenderGuards {
+public final class OnboardingRenderGuards {
 
     private OnboardingRenderGuards() {}
 
@@ -95,6 +96,67 @@ final class OnboardingRenderGuards {
         }
         return computeMarketStackBottom(
                 screenW, screenH, toasts.size(), isRaidActive(), isPerformanceVisible());
+    }
+
+    /**
+     * B-297 P2-2: live effective onboarding rects (mini-HUD / first-action toast) after
+     * the shared stack resolver, for external obstacle consumers (e.g. Jukebox).
+     * Returns an empty {@code Resolved} when suppressed (bad size / raid / boss),
+     * when neither element is showing, or on any failure. Never calls the
+     * {@link FuguHudGate} ID probe.
+     */
+    public static OnboardingStackLayoutResolver.Resolved resolveLiveEffective(
+            Minecraft client, int screenW, int screenH, long nowMs) {
+        OnboardingLayoutBridge.Rect emptyRect = new OnboardingLayoutBridge.Rect(0, 0, 0, 0);
+        OnboardingStackLayoutResolver.Resolved emptyResolved =
+                new OnboardingStackLayoutResolver.Resolved(emptyRect, emptyRect);
+        try {
+            if (screenW <= 0 || screenH <= 0 || isRaidActive() || isBossPresent(nowMs)) {
+                return emptyResolved;
+            }
+            OnboardingLayoutBridge.Rect baseMini =
+                    OnboardingClientController.get()
+                                    .snapshot()
+                                    .orElse(OnboardingSnapshotView.empty())
+                                    .isMiniHudVisible()
+                            ? OnboardingLayoutBridge.computeMiniHud(screenW, screenH)
+                            : emptyRect;
+            if (baseMini == null) {
+                baseMini = emptyRect;
+            }
+            OnboardingLayoutBridge.Rect baseToast =
+                    OnboardingClientController.get().activeToast(nowMs).isPresent()
+                            ? OnboardingLayoutBridge.computeToast(screenW, screenH)
+                            : emptyRect;
+            if (baseToast == null) {
+                baseToast = emptyRect;
+            }
+            if (baseMini.isEmpty() && baseToast.isEmpty()) {
+                return emptyResolved;
+            }
+            return OnboardingStackLayoutResolver.resolve(
+                    baseMini,
+                    baseToast,
+                    screenW,
+                    screenH,
+                    marketStackBottom(screenW, screenH, nowMs),
+                    resolvedRightColumnBottom(client, nowMs));
+        } catch (Throwable t) {
+            return emptyResolved;
+        }
+    }
+
+    /**
+     * B-297: bottom edge of the effective right column (perf line / minimap / dummy /
+     * market toasts) from the shared solver, or {@code -1} when nothing is showing.
+     */
+    static int resolvedRightColumnBottom(Minecraft client, long nowMs) {
+        try {
+            return LiveHudLayoutCoordinator.resolveLive(client, nowMs)
+                    .rightColumnBottomForOnboarding();
+        } catch (Throwable t) {
+            return -1;
+        }
     }
 
     /** Pure bottom-edge computation with the renderer's own layout inputs (testable). */

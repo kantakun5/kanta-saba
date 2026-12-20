@@ -1,0 +1,14 @@
+{
+    "ok":  true,
+    "totalFiles":  543,
+    "manifestFileCount":  542,
+    "pluginJars":  100,
+    "startBatNonAscii":  0,
+    "startPs1NonAscii":  0,
+    "startBatHasDpTokens":  true,
+    "startPs1HasMarker":  true,
+    "hookWithWorktreeRepoExit":  0,
+    "hookWithWorktreeRepoOut":  "[start-server-console-detached] skipped (unregistered target dir)",
+    "hookWithMissingRepoExit":  0,
+    "hookWithMissingRepoOut":  ""
+}

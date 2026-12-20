@@ -19,12 +19,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>Docs: https://docs.typesafe.ai/api , https://docs.typesafe.ai/primitives/score ,
  * https://docs.typesafe.ai/confidence , https://docs.typesafe.ai/models . Model is pinned to
- * {@code jev-1.13.0} unless {@code --jev-model} overrides it. The API key is never written to a
+ * {@code jev-1.16.0} unless {@code --jev-model} overrides it. The API key is never written to a
  * log line.
  */
 final class JevClient {
     static final String DEFAULT_BASE = "https://api.typesafe.ai";
-    static final String DEFAULT_MODEL = "jev-1.13.0";
+    static final String DEFAULT_MODEL = "jev-1.16.0";
     /** Seed catalog is ~42 items. Above this, questions are split across requests. */
     static final int DEFAULT_MAX_QUESTIONS = 48;
 

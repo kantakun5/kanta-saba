@@ -1667,6 +1667,12 @@ setlocal
 cd /d "%~dp0"
 __JAVA_BLOCK__
 if exist "datapacks-seed\fugu_b243c_e1_overrides" if not exist "world\datapacks\fugu_b243c_e1_overrides" xcopy /E /I /Q /Y "datapacks-seed\fugu_b243c_e1_overrides" "world\datapacks\fugu_b243c_e1_overrides"
+REM BEGIN FUGU-SERVER-CONSOLE-AUTOSTART
+if not "%FUGU_SKIP_SERVER_CONSOLE%"=="1" (
+  set "FUGU_CONSOLE_SERVER_DIR=%~dp0"
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { $roots = @(); if (-not [string]::IsNullOrWhiteSpace($env:FUGU_CONSOLE_REPO_ROOT)) { $roots += $env:FUGU_CONSOLE_REPO_ROOT }; if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $roots += (Join-Path $env:USERPROFILE ('Desktop\' + (-join @([char]0x3058,[char]0x3055,[char]0x304F)))) }; $found = $null; foreach ($r in $roots) { $cand = Join-Path $r 'distribution\scripts\start-server-console-detached.ps1'; if (Test-Path -LiteralPath $cand -PathType Leaf) { $found = $cand; break } }; if ($found) { & $found -ServerDir $env:FUGU_CONSOLE_SERVER_DIR } } catch { Write-Host ('WARN: [start-server-console-detached] autostart skipped: ' + $_.Exception.Message) }"
+)
+REM END FUGU-SERVER-CONSOLE-AUTOSTART
 echo Starting Fugu Paper 26.2 beta ...
 "%JAVA_EXE%" __JVM_LINE__ -jar paper.jar --nogui
 echo Server stopped.
@@ -1697,6 +1703,28 @@ if ((Test-Path -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -PathType C
   New-Item -ItemType Directory -Force -Path 'world\datapacks' | Out-Null
   Copy-Item -LiteralPath 'datapacks-seed\fugu_b243c_e1_overrides' -Destination 'world\datapacks\fugu_b243c_e1_overrides' -Recurse -Force
 }
+# BEGIN FUGU-SERVER-CONSOLE-AUTOSTART
+try {
+  if ($env:FUGU_SKIP_SERVER_CONSOLE -ne '1') {
+    $env:FUGU_CONSOLE_SERVER_DIR = $PSScriptRoot
+    $fuguConsoleRoots = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:FUGU_CONSOLE_REPO_ROOT)) { $fuguConsoleRoots += $env:FUGU_CONSOLE_REPO_ROOT }
+    if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) { $fuguConsoleRoots += (Join-Path $env:USERPROFILE ('Desktop\' + (-join @([char]0x3058,[char]0x3055,[char]0x304F)))) }
+    $fuguConsoleScript = $null
+    foreach ($fuguConsoleRoot in $fuguConsoleRoots) {
+      $fuguConsoleCandidate = Join-Path $fuguConsoleRoot 'distribution\scripts\start-server-console-detached.ps1'
+      if (Test-Path -LiteralPath $fuguConsoleCandidate -PathType Leaf) { $fuguConsoleScript = $fuguConsoleCandidate; break }
+    }
+    if ($fuguConsoleScript) {
+      $null = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $fuguConsoleScript -ServerDir $env:FUGU_CONSOLE_SERVER_DIR
+    }
+  }
+} catch {
+  Write-Host ('WARN: [start-server-console-detached] autostart skipped: ' + $_.Exception.Message)
+} finally {
+  $global:LASTEXITCODE = 0
+}
+# END FUGU-SERVER-CONSOLE-AUTOSTART
 $FuguPaperJvmArgs = @(__JVM_LITERAL__)
 & $JavaExe @FuguPaperJvmArgs -jar paper.jar --nogui
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,47 +1,81 @@
 # Fugu サーバー運営 Web コンソール（Phase 1）
 
-- バッチ: [B-282](../batches/B-282-SERVER-ADMIN-CONSOLE.md)
-- 設計: [2026-12-19-B-282-server-admin-console-design.md](../audits/2026-12-19-B-282-server-admin-console-design.md)
-- 配置: `distribution/server-console/`（Node.js 24・外部依存 0）、起動ラッパー `distribution/scripts/start-server-console.ps1`
-- 対象: **検証スロット `slot-2` / `slot-3` のみ**（`slot-1`・本番は起動拒否）
+- バッチ: [B-282](../batches/B-282-SERVER-ADMIN-CONSOLE.md) / [B-293](../batches/B-293-CONSOLE-SYSTEM-METRICS.md) / [B-299](../batches/B-299-CONSOLE-METRICS-UI-SIMPLIFY.md) / [B-315](../batches/B-315-CONSOLE-TARGETS-AND-AUTOSTART.md)
+- 設計: [B-282 設計](../audits/2026-12-19-B-282-server-admin-console-design.md) / [B-293 設計](../audits/2026-12-19-B-293-console-system-metrics-design.md) / [B-315 設計](../audits/2026-12-20-B-315-console-targets-autostart-design.md)
+- 配置: `distribution/server-console/`（Node.js 24・外部依存 0）、起動ラッパー `distribution/scripts/start-server-console.ps1`・バックグラウンド起動 `distribution/scripts/start-server-console-detached.ps1`・環境構成 `distribution/scripts/configure-console-target.ps1`
+- 対象: **検証 3 スロット `slot-1` / `slot-2` / `slot-3` およびベータ `beta`（`C:\Users\12100f\Desktop\26.2 beta`）**（本番 `C:\Users\12100f\Desktop\26.2 - コピー` はファイル ID 同一性判定を含め常に起動拒否 `TARGET_REFUSED`）
 
-Phase 1 は「ローカル Web 運営コンソール＋見やすいログ＋エラー対処」の MVP です。AI 提案＋承認（Phase 2）とプレイヤー進行不能復旧（Phase 3）は別バッチで追加します。
+Phase 1 は「ローカル Web 運営コンソール＋システムメトリクス＋見やすいログ＋エラー対処」です。AI 提案＋承認（Phase 2）とプレイヤー進行不能復旧（Phase 3）は別バッチで追加します。
 
 ---
 
-## 1. 起動方法
+## 1. 起動方法（手動起動＆`start.bat` バックグラウンド自動起動）
+
+### 1.1 `start.bat` / `start.ps1` からのバックグラウンド自動起動（`slot-1` / `beta`）
+
+人間が確認・運用する **`Desktop\26.2`（`slot-1`）** と **`Desktop\26.2 beta`（`beta`）** では、マイクラサーバーの `start.bat`（または `start.ps1`）を立ち上げると Web コンソールも **最小化ウィンドウでバックグラウンド自動起動** します（ユーザー設定により **ブラウザタブは自動で開きません**。既に起動中なら二重起動しません）。
+
+裏で起動中のコンソールをブラウザで開きたいときは、次のコマンドを実行してください（二重起動せず、稼働中インスタンスの認証付き URL を自動でブラウザ表示します）:
 
 ```powershell
-# 推奨（ラッパー）
-distribution\scripts\start-server-console.ps1 -Target slot-2 -CoordOwner <owner>
+# ベータ（26.2 beta）の稼働中コンソールをブラウザで開く（未起動なら起動して開く）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\12100f\Desktop\じさく\distribution\scripts\start-server-console.ps1" -Target beta -CoordOwner user -Open
 
-# 直接起動
-node distribution\server-console\server.mjs --target slot-2 --coord-owner <owner> [--port 8899] [--open] [--data-dir <dir>] [--max-log-buffer 2000]
+# slot-1（Desktop\26.2）を開く場合
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\12100f\Desktop\じさく\distribution\scripts\start-server-console.ps1" -Target slot-1 -CoordOwner user -Open
 ```
 
-- `--target`: `slot-2` または `slot-3` のみ（必須）。`slot-1`・本番パス・未知の値は `TARGET_REFUSED` で起動拒否。
-- `--coord-owner`: 変更系アクションを実行するときの `fugu-coord.ps1` 所有者名（例: 自分のセッション ID）。**省略時は閲覧・読み取りのみ**（変更系は `OWNER_REQUIRED` で実行不可）。
-- `--port`: 既定 `8899`（`127.0.0.1` 固定バインド。外部公開オプションは無い）。
-- `--open`: 起動後に既定ブラウザで URL を開く。
-- `--data-dir`: 監査ログ保存先（既定 `%LOCALAPPDATA%\fugu-console\`）。
-- `--max-log-buffer`: メモリ上のログ保持件数（既定 2000、1〜10000）。
+- 自動起動を一時的に抑止したい場合は環境変数 `FUGU_SKIP_SERVER_CONSOLE=1` を設定して `start.bat` を起動します。
+- AI 自動検証専用スロット `slot-2` / `slot-3`（および本番連動 `stage-prod-26.2.ps1`）の `start.bat` には自動起動フックを入れていません（他セッションの自動テストとの干渉防止）。
+- `configure-beta-runtime.ps1` を再実行して `Desktop\26.2 beta\start.bat` がテンプレート再生成された場合は、以下の 1 コマンドで既存 JVM フラグ（`16G` 等）と RCON パスワードを保持したまま自動起動フックを冪等復元できます:
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\12100f\Desktop\じさく\distribution\scripts\configure-console-target.ps1" -Target "C:\Users\12100f\Desktop\26.2 beta" -AllowBeta -EnableLocalRcon -RconPort 25578
+  ```
+
+### 1.2 手動起動・ターゲット別ポート一覧
+
+```powershell
+# 推奨（ラッパー：-Port 省略時はターゲット別既定ポートを使用）
+distribution\scripts\start-server-console.ps1 -Target <slot-1|slot-2|slot-3|beta> [-CoordOwner user] [-Open]
+
+# 直接起動（server.mjs 単体の --port 既定は 8899）
+node distribution\server-console\server.mjs --target <slot-1|slot-2|slot-3|beta> [--coord-owner <owner>] [--port 8899] [--open] [--data-dir <dir>] [--max-log-buffer 2000]
+```
+
+| `--target` | 対象フォルダ | ラッパー既定ポート | `fugu-coord` 台帳連携 | コンソールからの `server-restart` |
+|---|---|---|---|---|
+| `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `8899` | あり（TTL 30 秒） | 対応（`start-all.ps1`） |
+| `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `8900` | あり（TTL 30 秒） | 対応（`start-all.ps1`） |
+| `slot-1` | `C:\Users\12100f\Desktop\26.2` | `8901` | あり（TTL 60 秒・未閲覧時 0 回） | 非対応（`start.bat` 手動再起動） |
+| `beta` | `C:\Users\12100f\Desktop\26.2 beta` | `8902` | **対象外（呼び出し 0 回）** | 非対応（`start.bat` 手動再起動） |
+
+- `--coord-owner`: 変更系アクション（`fugu-reload` / `pack-reload` / `slot-2,3` の `server-restart`）を実行するときの所有者名（例: `user` やセッション ID）。**省略時は閲覧・読み取りのみ**（変更系は `OWNER_REQUIRED` で実行不可）。
+- `--data-dir`: 監査ログおよび稼働ポインタ `active-<target>.json` の保存先（既定 `%LOCALAPPDATA%\fugu-console\`、Windows ユーザープロファイル継承 ACL で保護）。`active-<target>.json` は `http.listen` 成功時に作成され、終了時（`SIGINT`/`SIGTERM`/`SIGHUP`/`close()`）に所有 PID 一致確認のうえ自動削除されます。
 
 起動するとコンソールに 1 回だけ次の形式の URL が表示されます。
 
 ```
-[fugu-server-console] URL: http://127.0.0.1:8899/?token=<起動ごとのランダムトークン>
+[fugu-server-console] URL: http://127.0.0.1:8902/?token=<起動ごとのランダムトークン>
 ```
 
 ブラウザで開くと Cookie を発行して `/` へ 302 リダイレクトし、URL からトークンが消えます。トークンは起動ごとに変わります。
 
-### 起動時の安全チェック
+### 1.3 起動時の安全チェックとベータ RCON 外部遮断
 
-1. `FUGU_VERIFY_SLOTS_ROOT` が設定されていれば `fugu-coord.ps1` と同じルールで解決（未設定は `%LOCALAPPDATA%\fugu-verify\slot-N`）。
-2. 起動時に `fugu-coord.ps1 status -Json` を取得し、対象スロットの `targetPath`・`serverPort`・`rconPort` と実ディレクトリ（`realpath`、シンボリックリンク/ジャンクション拒否）を照合。不一致は `TARGET_MISMATCH`。
-3. `server.properties` の `server-port` / `rcon.port` が slot 定義（slot-2: 1124 / 25576、slot-3: 1125 / 25577）と一致しなければ `TARGET_MISMATCH`。
-4. `fugu-coord.ps1 status -Json` の取得失敗は `COORD_UNAVAILABLE` で起動拒否（起動時は 1 回のみ呼び出し、以後は 30 秒キャッシュ）。
-
-> `fugu-coord.ps1 status -Json` は内部で reap が走り台帳へ書き込むことがあるため、厳密には読み取り専用ではありません。コンソールは呼び出しを起動時・30 秒ごと・アクション prepare/execute 時に限定しています。
+1. **本番絶対拒否**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` はトークン・パス一致に加え `fs.statSync(..., { bigint: true })` の `(dev, ino)` ファイル ID 同一性で照合し、`subst` や短縮名等の別名経由でも `TARGET_REFUSED` で拒否します。テスト用環境変数上書き（`FUGU_CONSOLE_SLOT1_DIR` / `FUGU_CONSOLE_BETA_DIR`）も OS 一時ディレクトリの厳密子孫のみに制限されます。
+2. **`slot-1` / `slot-2` / `slot-3`**: 起動時に `fugu-coord.ps1 status -Json` の `targetPath`・`serverPort`・`rconPort` と実ディレクトリ（`realpath`、symlink/junction 拒否）および `server.properties` のポート定義（`slot-1`: 1123/25575、`slot-2`: 1124/25576、`slot-3`: 1125/25577）を照合します。ブラウザ未接続（SSE 0 本）の間は定期取得を行わず、`slot-1` 閲覧中も 60 秒キャッシュで台帳 reap を抑制します。
+3. **`beta`**: `fugu-coord.ps1` 台帳対象外のため `fugu-coord.ps1` を一切呼び出しません（概要カードには `予約台帳: 対象外（ベータ環境）` と表示）。`server.properties` の `server-port`（`1..65535`）および `enable-rcon=true` 時の `rcon.port`（`25578`、非重複）を検証します。
+4. **`beta` の RCON（ポート `25578`）と Windows Firewall 受信ブロック規則**:
+   - `26.2 beta` で TPS / MSPT / プレイヤー一覧を取得するため、`configure-console-target.ps1 -EnableLocalRcon -RconPort 25578` で CSPRNG 64-hex 強パスワードを設定します（秘密値は非出力）。
+   - `26.2 beta` は `server-ip=` 空欄で起動するため、RCON ポート `25578` が LAN / VPN 側から到達しないよう Windows Firewall の受信ブロック規則を併用します（2026-12-20 ユーザー承認済み）:
+     ```powershell
+     # 追加（管理者）
+     New-NetFirewallRule -DisplayName 'Fugu Console Beta RCON 25578 Block' -Direction Inbound -Protocol TCP -LocalPort 25578 -Action Block -Profile Any -Enabled True
+     # 確認
+     Get-NetFirewallRule -DisplayName 'Fugu Console Beta RCON 25578 Block' | Get-NetFirewallPortFilter
+     # 不要になったら削除（管理者）
+     Remove-NetFirewallRule -DisplayName 'Fugu Console Beta RCON 25578 Block'
+     ```
 
 ---
 
@@ -83,11 +117,11 @@ node distribution\server-console\server.mjs --target slot-2 --coord-owner <owner
 | `rcon-tps` | TPS 取得 | - | RCON 必須 |
 | `plugins-list` | プラグイン一覧取得 | - | RCON 必須 |
 | `fugu-status` | FuguCore 状態取得 | - | RCON 必須 |
-| `fugu-reload` | `fugu reload` | **要** | 所有リース必須 |
-| `pack-reload` | `fugu pack reload` | **要** | 所有リース必須。MAINTENANCE 中は実行不可 |
-| `server-restart` | RCON `stop` → `start-all.ps1` | **要** | 所有リース必須。起動中・`media-gateway/start-gateway.bat` 必須 |
+| `fugu-reload` | `fugu reload` | **要** | `--coord-owner` 必須（`slot-1..3` は所有リース取得、`beta` はリース不要・2 段階確認） |
+| `pack-reload` | `fugu pack reload` | **要** | 同上。MAINTENANCE 中は実行不可 |
+| `server-restart` | RCON `stop` → `start-all.ps1` | **要** | **`slot-2` / `slot-3` のみ対応**（`slot-1` / `beta` は `ACTION_UNAVAILABLE` で拒否・`start.bat` 手動再起動） |
 
-- **変更系アクション**は `--coord-owner` 必須です。
+- **変更系アクション**は `--coord-owner` 必須です（`beta` は `fugu-coord.ps1` 対象外のためリース取得は行わず、確認トークン検証後に実行して監査ログへ記録します）。
   - prepare 時: `fugu-coord.ps1 status -Json` を強制取得し、対象スロットに他人の有効リース・他人/無所有者の予約（60 秒以内開始・開始済み未終了・no-show 猶予中を含む）があれば `SLOT_BUSY`。
   - execute 時: 直前に再確認し、自分の有効リースがあれば再利用（release しない）、無ければ `fugu-coord.ps1 acquire -Owner <owner> -Slot <slot> -Resources verify-server -DurationMinutes 10 -TtlMinutes 20 -Purpose "server-console:<actionId>" -Json`（自分の予約がある場合は `-ReservationId <id>` で消費）。実行後は `finally` で**新規取得したリースのみ** `release`。
 - **`server-restart` の安全条件**:
@@ -139,7 +173,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 
 ## 8. 既知の制限（Phase 1）
 
-- 対象は検証スロット `slot-2`/`slot-3` のみ。本番・`slot-1` には接続・閲覧しない（本番対応は本番保護ルールと別承認）。
+- 対象は `slot-1` / `slot-2` / `slot-3` / `beta`（`Desktop\26.2 beta`）の 4 環境のみ。本番（`Desktop\26.2 - コピー`）には接続・閲覧しない（ファイル ID 同一性を含め `TARGET_REFUSED` で拒否）。`slot-1` と `beta` は `start-all.ps1` 非対応のためコンソールからの `server-restart` は実行不可（`start.bat` で手動再起動）。
 - 任意 RCON コマンド入力、AI 解析・修復案（Phase 2）、プレイヤー進行不能復旧（Phase 3）は未実装。
 - バックアップ取得・保守チェックポイントはアクションに含まない。
 - `server-restart` の実 Paper に対する RCON `stop`→`start-all.ps1` の実機確認は、検証スロットで実施した検証記録を参照（未実施なら未検証と明記）。

@@ -172,10 +172,29 @@ public final class JukeboxHudLayout {
             boolean showVisualizer,
             boolean customPosition,
             CombatHudLayout.HudPartConfig partCfg) {
+        return computeStyled(ctx, style, showCover, showVisualizer, customPosition, partCfg, List.of());
+    }
+
+    public static HudLayout computeStyled(
+            HudContext ctx,
+            JukeboxHudStyle style,
+            boolean showCover,
+            boolean showVisualizer,
+            boolean customPosition,
+            CombatHudLayout.HudPartConfig customCfg,
+            java.util.List<JukeboxLayoutMath.Rect> extraObstacles) {
         HudContext safeCtx = ctx != null ? ctx : HudContext.simple(640, 360);
         JukeboxHudStyle safeStyle = style != null ? style : JukeboxHudStyle.STONE_FULL;
         CombatHudLayout.HudPartConfig safeCfg =
-                partCfg != null ? partCfg : CombatHudLayout.HudPart.JUKEBOX_HUD.defaultConfig();
+                customCfg != null ? customCfg : CombatHudLayout.HudPart.JUKEBOX_HUD.defaultConfig();
+        List<Rect> safeExtraObstacles = new ArrayList<>();
+        if (extraObstacles != null) {
+            for (Rect extra : extraObstacles) {
+                if (extra != null && !extra.isEmpty()) {
+                    safeExtraObstacles.add(extra);
+                }
+            }
+        }
         int sw = Math.max(240, safeCtx.screenW());
         int sh = Math.max(180, safeCtx.screenH());
         Rect screen = new Rect(0, 0, sw, sh);
@@ -199,6 +218,7 @@ public final class JukeboxHudLayout {
             hudPanel = new Rect(sr.x(), sr.y(), sr.width(), sr.height());
         } else {
             List<Rect> hudObstacles = buildHudObstacles(sw, sh, safeCtx);
+            hudObstacles.addAll(safeExtraObstacles);
             int scaledW = Math.max(1, Math.round(baseW * safeCfg.scale()));
             int scaledH = Math.max(1, Math.round(baseH * safeCfg.scale()));
             boolean allowRequested =
@@ -206,7 +226,7 @@ public final class JukeboxHudLayout {
                             || (sw >= MIN_WIDTH_FOR_FULL && sh >= MIN_HEIGHT_FOR_FULL);
             hudPanel = allowRequested
                     ? pickCollisionFreeCandidate(
-                            buildPanelCandidates(sw, sh, scaledW, scaledH, safeCtx),
+                            buildPanelCandidates(sw, sh, scaledW, scaledH, safeCtx, safeExtraObstacles),
                             screen,
                             hudObstacles)
                     : null;
@@ -221,7 +241,7 @@ public final class JukeboxHudLayout {
                         Math.max(110, sw - HUD_MARGIN * 2));
                 int cScaledH = Math.max(1, Math.round(cBaseH * safeCfg.scale()));
                 hudPanel = pickCollisionFreeCandidate(
-                        buildPanelCandidates(sw, sh, cScaledW, cScaledH, safeCtx),
+                        buildPanelCandidates(sw, sh, cScaledW, cScaledH, safeCtx, safeExtraObstacles),
                         screen,
                         hudObstacles);
                 if (hudPanel == null) {
@@ -472,6 +492,10 @@ public final class JukeboxHudLayout {
     }
 
     private static List<Rect> buildPanelCandidates(int sw, int sh, int w, int h, HudContext ctx) {
+        return buildPanelCandidates(sw, sh, w, h, ctx, List.of());
+    }
+
+    private static List<Rect> buildPanelCandidates(int sw, int sh, int w, int h, HudContext ctx, List<Rect> extraObstacles) {
         List<Rect> candidates = new ArrayList<>(6);
         int centerY = Math.max(HUD_MARGIN, Math.min(sh - HUD_MARGIN - h, (sh - h) / 2));
         // 1. Primary left-center
@@ -497,6 +521,18 @@ public final class JukeboxHudLayout {
 
         // 6. Mid-left above hotbar (even if narrower screen pushes left above bottom obstacles)
         candidates.add(new Rect(HUD_MARGIN, Math.max(HUD_MARGIN, sh - 60 - h), w, h));
+
+        // 7. Directly below each left-aligned extra obstacle (e.g. PET_HUD at (6,8,136x96) -> (6,108))
+        if (extraObstacles != null) {
+            for (Rect obs : extraObstacles) {
+                if (obs != null && !obs.isEmpty() && obs.x() < sw / 2) {
+                    Rect below = new Rect(HUD_MARGIN, obs.bottom() + 4, w, h);
+                    if (!candidates.contains(below)) {
+                        candidates.add(below);
+                    }
+                }
+            }
+        }
         return candidates;
     }
 

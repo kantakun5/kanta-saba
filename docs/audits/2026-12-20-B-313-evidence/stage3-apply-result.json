@@ -1,0 +1,171 @@
+{
+    "batch":  "B-313",
+    "stage":  3,
+    "result":  "PASS",
+    "ok":  true,
+    "note":  "First pass completed backup, diff sync, client-mods clean replace, configure apply, CheckOnly and post-checks, then failed only at the temp cleanup guard; this resume pass re-verified against the persisted backup, re-applied configure idempotently, re-ran CheckOnly, and completed cleanup.",
+    "appliedAt":  "2026-12-20T14:31:44.3817307Z",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "sourceCommit":  "8c4fc449c4eebb2942bf24c74e3c6565581292eb",
+    "preGate":  {
+                    "pinsSha256":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                    "scripts":  {
+                                    "configure-beta-runtime.ps1":  {
+                                                                       "bytesOver7f":  0,
+                                                                       "parserErrors":  0
+                                                                   },
+                                    "test-configure-beta-runtime.ps1":  {
+                                                                            "bytesOver7f":  0,
+                                                                            "parserErrors":  0
+                                                                        },
+                                    "export-beta-client-mods.ps1":  {
+                                                                        "bytesOver7f":  0,
+                                                                        "parserErrors":  0
+                                                                    }
+                                },
+                    "betaJavaProcessCount":  0,
+                    "worldDirCount":  0,
+                    "levelDatCount":  0,
+                    "dbFileCount":  0,
+                    "logsExists":  false,
+                    "sessionLockCount":  0,
+                    "ledgerBetaExists":  false,
+                    "clean":  true,
+                    "cleanVerifiedBeforeApplyInFirstPass":  true,
+                    "fileCount":  596
+                },
+    "backup":  {
+                   "backupRoot":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\pre-b313-20261220-233054",
+                   "ledgerPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\pre-b313-20261220-233054.ledger.json",
+                   "fileCount":  596,
+                   "copied":  596,
+                   "missing":  0,
+                   "mismatch":  0,
+                   "extra":  0,
+                   "byteIdentical":  true,
+                   "redactedEntryCount":  10
+               },
+    "stage2Sync":  {
+                       "manifestPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b313-stage2-pack\\fugu-beta-stage.json",
+                       "sourceCommit":  "8c4fc449c4eebb2942bf24c74e3c6565581292eb",
+                       "fileCount":  542,
+                       "currentManifestSourceCommitBeforeSync":  "7e027be4e6df76cbffea1cda3c677646746a3a0c",
+                       "changedFileCount":  14,
+                       "copiedFiles":  [
+                                           "client-mods/FuguCompanion.jar",
+                                           "media-gateway/packs/FuguLounge3D.zip",
+                                           "media-gateway/packs/FuguPotions3D.zip",
+                                           "media-gateway/packs/FuguUnifiedPack.manifest.json",
+                                           "media-gateway/packs/FuguUnifiedPack.zip",
+                                           "plugins/LuckPerms/fugu-default-group-seed.commands",
+                                           "plugins/ViewDistanceTweaks/config.yml",
+                                           "plugins/VoxyServerSide/vss-server-config.yaml",
+                                           "resourcepacks/FuguCooking3D.zip",
+                                           "resourcepacks/FuguGachaTickets.zip",
+                                           "resourcepacks/FuguLounge3D.zip",
+                                           "resourcepacks/FuguPotions3D.zip",
+                                           "resourcepacks/FuguUnifiedPack.manifest.json",
+                                           "resourcepacks/FuguUnifiedPack.zip",
+                                           "fugu-beta-stage.json"
+                                       ],
+                       "copiedCount":  15,
+                       "protectedFilesIncludedInCopyCount":  0,
+                       "allCopiedHashMatched":  true
+                   },
+    "clientMods":  {
+                       "sourceRoot":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b313-stage2-client-mods",
+                       "manifestFileCount":  15,
+                       "diskFileCountBeforeReplace":  16,
+                       "destination":  "C:\\Users\\12100f\\Desktop\\26.2 beta\\client-mods-beta",
+                       "replacedFileCount":  16,
+                       "allHashMatched":  true,
+                       "companionJarHashMatchesClientModsBeta":  true,
+                       "fabricApiMissingInStage2BeforeRestore":  true,
+                       "fabricApiRestoredFromManifestHashVerifiedSource":  true
+                   },
+    "configure":  {
+                      "exitCode":  0,
+                      "ok":  true,
+                      "status":  "CONFIGURED"
+                  },
+    "checkOnly":  {
+                      "exitCode":  0,
+                      "ok":  true,
+                      "status":  "READY",
+                      "paperHeap":  "16G",
+                      "paperJvmAligned":  true,
+                      "gatewayHeapAligned":  true,
+                      "viewDistanceTuned":  true,
+                      "opsCount":  5,
+                      "initApprovalState":  "present",
+                      "mediaSecretSynced":  true,
+                      "mapSecretSynced":  true,
+                      "cookieSecretPresent":  true,
+                      "proposalSecretSynced":  true,
+                      "proposalSecretPresent":  true,
+                      "axMinionsMigrated":  true
+                  },
+    "postChecks":  {
+                       "snapshotFilesUnchangedCount":  15,
+                       "snapshotFilesTotal":  15,
+                       "snapshotFilesAllUnchanged":  true,
+                       "snapshotUnchangedByPath":  {
+                                                       "media-gateway/media-gateway.secret":  true,
+                                                       "plugins/FuguMediaBridge/media-gateway.secret":  true,
+                                                       "map-gateway/map-gateway.secret":  true,
+                                                       "plugins/FuguMap/map-gateway.secret":  true,
+                                                       "map-gateway/cookie-signing.secret":  true,
+                                                       "ai-worker/proposal-secret.txt":  true,
+                                                       "plugins/FuguProposalBridge/proposal-secret.txt":  true,
+                                                       "ai-worker/sarashina-api-key.txt":  true,
+                                                       "ai-worker/typesafe-api-key.txt":  true,
+                                                       "plugins/FuguDiscordHub/kimi-api-key.txt":  true,
+                                                       "setup-beta-keys.bat":  true,
+                                                       "setup-beta-keys.ps1":  true,
+                                                       "plugins/FuguVillagerBridge/purchase-orders.init-approval":  true,
+                                                       "ops.json":  true,
+                                                       "whitelist.json":  true
+                                                   },
+                       "internalSecretPairsByteEqual":  {
+                                                            "media":  true,
+                                                            "map":  true,
+                                                            "proposal":  true
+                                                        },
+                       "discordHubKimiModelPreserved":  true,
+                       "discordHubLinkRequiredPreserved":  true,
+                       "startBatPaperJvmAligned":  true,
+                       "startPs1PaperJvmAligned":  true,
+                       "startGatewaysMediaHeapAligned":  true,
+                       "startGatewaysWorkerHeapAligned":  true,
+                       "startGatewaysMapHeapAligned":  true,
+                       "jevModelOccurrenceCount":  1,
+                       "individualGatewayBatMediaHeapAligned":  true,
+                       "individualGatewayBatMapHeapAligned":  true,
+                       "individualGatewayBatWorkerHeapAligned":  true,
+                       "viewDistanceConfigNoBom":  true,
+                       "viewDistanceConfigLfOnly":  true,
+                       "viewDistanceWorldView8To12Sim6To8":  true,
+                       "fuguLoungeExcluded":  true,
+                       "fuguLoungeOccurrenceCount":  1,
+                       "readmeBetaClientMemoryGuidePresent":  true,
+                       "betaSetupGuideMemoryGuidePresent":  true,
+                       "cleanAfterApply":  {
+                                               "javaProcessCount":  0,
+                                               "worldDirCount":  0,
+                                               "levelDatCount":  0,
+                                               "dbFileCount":  0,
+                                               "logsExists":  false,
+                                               "sessionLockCount":  0,
+                                               "ledgerBetaExists":  false,
+                                               "clean":  true
+                                           },
+                       "pinsSha256":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                       "pinsSha256Unchanged":  true
+                   },
+    "cleanup":  {
+                    "stage2PackPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b313-stage2-pack",
+                    "stage2PackDeleted":  true,
+                    "stage2ClientModsPath":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b313-stage2-client-mods",
+                    "stage2ClientModsDeleted":  true
+                }
+}

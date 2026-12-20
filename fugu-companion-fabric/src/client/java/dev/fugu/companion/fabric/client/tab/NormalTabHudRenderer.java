@@ -9,6 +9,7 @@ import dev.fugu.companion.client.tab.TabRowLayout;
 import dev.fugu.companion.client.tab.TabRowRect;
 import dev.fugu.companion.client.tab.TabStatusStyle;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.jukebox.core.model.ListeningEntry;
@@ -152,6 +153,33 @@ public final class NormalTabHudRenderer {
 
             int reservedRight = resolveMinimapReservedRight(safeScreenWidth, screenHeight);
 
+            // B-297: widen the right reservation to the effective solved panel
+            // (RAID_HUD while raiding, otherwise MINIMAP_HUD) and push the panel
+            // below the effective top-center stack via reservedTop.
+            int reservedTop = 0;
+            try {
+                var solved =
+                        LiveHudLayoutCoordinator.resolveLive(client, System.currentTimeMillis());
+                CombatHudLayout.ScreenRect raidRect = solved.raidHudRect();
+                boolean raidPanelShown =
+                        raidRect != null && raidRect.width() > 0 && raidRect.height() > 0;
+                CombatHudLayout.ScreenRect rightPanelRect =
+                        raidPanelShown ? raidRect : solved.minimapRect();
+                boolean rightPanelVisible = raidPanelShown || !solved.minimapSuppressed();
+                int solvedReservedRight =
+                        reservedRightForMinimap(
+                                safeScreenWidth, rightPanelRect, rightPanelVisible);
+                if (raidPanelShown || solved.minimapSuppressed()) {
+                    reservedRight = solvedReservedRight;
+                } else {
+                    reservedRight = Math.max(reservedRight, solvedReservedRight);
+                }
+                int topCenterBottom = solved.topCenterReservedBottom();
+                reservedTop = topCenterBottom >= 0 ? topCenterBottom + 4 : 0;
+            } catch (Throwable ignored) {
+                reservedTop = 0;
+            }
+
             NormalTabLayout.Layout layout =
                     NormalTabLayout.compute(
                             safeScreenWidth,
@@ -164,7 +192,8 @@ public final class NormalTabHudRenderer {
                             classWant,
                             jobsWant,
                             coordsWant,
-                            reservedRight);
+                            reservedRight,
+                            reservedTop);
 
             paintPanel(
                     graphics,

@@ -516,7 +516,7 @@ export function createStateCollector({
 
     // coord
     let coord = null;
-    const coordRaw = await fetchCoordRaw();
+    const coordRaw = target?.coordManaged === false ? null : await fetchCoordRaw();
     if (coordRaw && typeof coordRaw === 'object') {
       const slotKey = target?.slot;
       const slotRaw = slotKey ? coordRaw.slots?.[slotKey] : null;

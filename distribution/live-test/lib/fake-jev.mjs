@@ -31,7 +31,7 @@ function scoreBody(ids, moveItem) {
     };
   }
   return {
-    model: "jev-1.13.0",
+    model: "jev-1.16.0",
     answers,
     usage: { input_tokens: 40 + ids.length * 30, output_tokens: 4 + ids.length },
   };
@@ -100,7 +100,7 @@ export function startFakeJev(port) {
         const raw = await readBody(req);
         rememberRequest(raw);
         const body = JSON.parse(raw);
-        if (body.model !== "jev-1.13.0" || !body.questions || typeof body.questions !== "object") {
+        if (body.model !== "jev-1.16.0" || !body.questions || typeof body.questions !== "object") {
           send(res, 422, { error: "bad request" });
           return;
         }

@@ -118,6 +118,7 @@ function jsonResponse(body, ok = true, status = 200) {
 const EXPOSE = [
   'globalThis.__app = {',
   '  el: el,',
+  '  applyMeta: applyMeta,',
   '  loadOverviewEvents: loadOverviewEvents,',
   '  renderOverview: renderOverview,',
   '  renderSystemMetrics: renderSystemMetrics,',
@@ -1048,6 +1049,45 @@ test('数値 null と process:null でも -- 表示で落ちない', async () =>
   assert.ok(bars.length >= 3);
   assert.ok(bars.every((b) => b.getAttribute('max') === '100' && b.getAttribute('value') === '0'));
   assert.ok(bars[0].getAttribute('aria-label').includes('--'));
+});
+
+test('B-315 beta（coordManaged:false / coord:null）は「予約台帳: 対象外（ベータ環境）」を表示し不明表示を出さない', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.applyMeta({
+    tool: 'fugu-server-console',
+    version: '0.1.0',
+    coordOwner: 'user',
+    target: { slot: 'beta', coordManaged: false, restartSupported: false },
+  });
+
+  app.renderOverview(makeSystemState({}, { coord: null }));
+
+  assert.ok(leafTexts(el.overviewCards).includes('スロット予約・所有権'), 'スロット予約・所有権カードがある');
+  assert.equal(rowValue(el.overviewCards, '予約台帳'), '対象外（ベータ環境）');
+  assert.ok(
+    !leafTexts(el.overviewCards).includes('取得できません（不明）'),
+    'beta では「取得できません（不明）」が出ない',
+  );
+});
+
+test('B-315 slot-2（coord:null）は従来どおり「取得できません（不明）」を表示する', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.applyMeta({
+    tool: 'fugu-server-console',
+    version: '0.1.0',
+    coordOwner: 'test-owner',
+    target: { slot: 'slot-2', coordManaged: true, restartSupported: true },
+  });
+
+  app.renderOverview(makeSystemState({}, { coord: null }));
+
+  assert.ok(leafTexts(el.overviewCards).includes('スロット予約・所有権'), 'スロット予約・所有権カードがある');
+  assert.equal(rowValue(el.overviewCards, '予約情報'), '取得できません（不明）');
+  assert.equal(rowValue(el.overviewCards, '予約台帳'), null, 'slot-2 では予約台帳（対象外）行は出ない');
 });
 
 test('ホスト稼働時間が1日未満のとき Xh Ym 形式になる', async () => {

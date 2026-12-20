@@ -60,26 +60,35 @@ public final class MoneyHudOverlay {
         if (!showMoney && stats.isEmpty() && !perf && hit.isEmpty() && update.isEmpty()) {
             return;
         }
+        // B-297: shared solved layout (notice Y, delta pitch, damage-popup Y).
+        var solved = LiveHudLayoutCoordinator.resolveLive(client, now);
 
         var pose = context.pose();
         if (!update.isEmpty()) {
             int noticeColor = 0xFFFFD24A;
             int noticeWidth = Math.round(font.width(update) * TEXT_SCALE);
             pose.pushMatrix();
-            pose.translate((sw - noticeWidth) / 2f, MARGIN);
+            pose.translate((sw - noticeWidth) / 2f, solved.updateNoticeRect().y());
             pose.scale(TEXT_SCALE, TEXT_SCALE);
             context.text(font, update, 0, 0, noticeColor, true);
             pose.popMatrix();
         }
         if (showMoney) {
-            boolean reduceMotion = false;
+            boolean reduceMotion = FovClientSettings.reduceMotion();
             String balanceLine = MoneyHudDisplay.formatBalanceLine(model.balanceText());
             int balanceWidth = Math.round(font.width(balanceLine) * TEXT_SCALE);
             int balanceX = sw - MARGIN - balanceWidth;
             pose.pushMatrix();
             pose.translate(balanceX, balanceY);
             pose.scale(TEXT_SCALE, TEXT_SCALE);
-            for (BalanceDeltaAnimator.Line line : hud.deltaLines()) {
+            // B-297 HUD13: guarantee a minimum pitch between simultaneous delta lines.
+            var deltaLines = hud.deltaLines();
+            int[] deltaYs =
+                    BalanceDeltaAnimator.resolveNonOverlappingLocalYs(
+                            deltaLines, now, reduceMotion, TEXT_SCALE, FLOAT_BASE_OFFSET, 10);
+            int deltaCount = Math.min(deltaLines.size(), deltaYs.length);
+            for (int i = 0; i < deltaCount; i++) {
+                BalanceDeltaAnimator.Line line = deltaLines.get(i);
                 float progress = line.progress(now);
                 int baseRgb =
                         line.rainbow()
@@ -87,10 +96,9 @@ public final class MoneyHudOverlay {
                                 : (line.positive() ? DELTA_POS : DELTA_NEG);
                 int alpha = BalanceDeltaAnimator.floatAlpha(progress, reduceMotion, line.rainbow());
                 int color = BalanceDeltaAnimator.colorWithAlpha(baseRgb, alpha);
-                float offsetY = BalanceDeltaAnimator.floatOffsetY(progress, reduceMotion, line.rainbow());
                 int lineWidth = font.width(line.text());
                 int x = font.width(balanceLine) - lineWidth;
-                int y = -FLOAT_BASE_OFFSET + (int) (offsetY / TEXT_SCALE);
+                int y = deltaYs[i];
                 context.text(font, line.text(), x, y, color, true);
             }
             context.text(font, balanceLine, 0, 0, GOLD, true);
@@ -123,8 +131,7 @@ public final class MoneyHudOverlay {
                 int hitColor = DamagePopupDisplay.hudArgb(hit);
                 int hitWidth = Math.round(font.width(shown) * scale);
                 pose.pushMatrix();
-                pose.translate(
-                        (sw - hitWidth) / 2f, sh / 2f + DamagePopupDisplay.BELOW_CROSSHAIR_Y);
+                pose.translate((sw - hitWidth) / 2f, (float) solved.damagePopupY());
                 pose.scale(scale, scale);
                 context.text(font, shown, 0, 0, hitColor, true);
                 pose.popMatrix();

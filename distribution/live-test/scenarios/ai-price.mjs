@@ -115,7 +115,7 @@ export async function run(ctx) {
           try {
             const res = await fetch("http://127.0.0.1:8791/health");
             last = await res.text();
-            if (res.ok && last.includes('"mode":"jev"') && last.includes("jev-1.13.0")) {
+            if (res.ok && last.includes('"mode":"jev"') && last.includes("jev-1.16.0")) {
               return last;
             }
           } catch {
@@ -205,7 +205,7 @@ export async function run(ctx) {
         for (const line of applied) {
           const id = line.split(/\s+/)[0];
           last = String(await ctx.rcon.command(`fuguai show ${id}`));
-          if (last.includes("jev-1.13.0") && !last.includes("jev-fallback-heuristic")) {
+          if (last.includes("jev-1.16.0") && !last.includes("jev-fallback-heuristic")) {
             return last.slice(0, 400);
           }
         }

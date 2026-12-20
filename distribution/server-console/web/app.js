@@ -681,7 +681,11 @@ function renderOverview(st) {
   c5.appendChild(kvRow("coord 所有者",
     (owner === null || owner === undefined || owner === "") ? "未設定（閲覧のみ）" : String(owner)));
   if (!coord) {
-    c5.appendChild(kvRow("予約情報", "取得できません（不明）"));
+    if (metaData && metaData.target && (metaData.target.coordManaged === false || metaData.target.slot === "beta")) {
+      c5.appendChild(kvRow("予約台帳", "対象外（ベータ環境）"));
+    } else {
+      c5.appendChild(kvRow("予約情報", "取得できません（不明）"));
+    }
   } else {
     var activeLines = leaseLines(coord.activeLease);
     if (activeLines) {

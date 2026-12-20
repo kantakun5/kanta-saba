@@ -1,0 +1,60 @@
+B-243d client mods verified 8 pinned artifacts
+B-243d-2 VSS client mod verified 1 pinned artifact
+Fabric API jar found in Gradle cache: C:\gradle-home-fugu\caches\modules-2\files-2.1\net.fabricmc.fabric-api\fabric-api\0.156.0+26.2\d96e0d9ef8ea3604fac4ca7495d7c6148f3ac816\fabric-api-0.156.0+26.2.jar
+Building :fugu-companion-fabric:jar ...
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava UP-TO-DATE
+> Task :fugu-map-core:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-client:compileJava UP-TO-DATE
+> Task :fugu-jukebox-core:compileJava UP-TO-DATE
+> Task :fugu-life-core:compileJava UP-TO-DATE
+> Task :fugu-tv-core:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:processResources UP-TO-DATE
+> Task :fugu-companion-fabric:classes UP-TO-DATE
+> Task :fugu-companion-fabric:compileClientJava UP-TO-DATE
+> Task :fugu-companion-fabric:processClientResources UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-companion-client:processResources UP-TO-DATE
+> Task :fugu-companion-client:classes UP-TO-DATE
+> Task :fugu-companion-client:jar UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes UP-TO-DATE
+> Task :fugu-jukebox-core:jar UP-TO-DATE
+> Task :fugu-life-core:processResources NO-SOURCE
+> Task :fugu-life-core:classes UP-TO-DATE
+> Task :fugu-life-core:jar UP-TO-DATE
+> Task :fugu-map-core:processResources NO-SOURCE
+> Task :fugu-map-core:classes UP-TO-DATE
+> Task :fugu-map-core:jar UP-TO-DATE
+> Task :fugu-tv-core:processResources NO-SOURCE
+> Task :fugu-tv-core:classes UP-TO-DATE
+> Task :fugu-tv-core:jar UP-TO-DATE
+> Task :fugu-companion-fabric:processIncludeJars UP-TO-DATE
+> Task :fugu-companion-fabric:jar UP-TO-DATE
+
+BUILD SUCCESSFUL in 5s
+22 actionable tasks: 22 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+Building Voxy/Sodium 0.9.4 compatibility shim ...
+Pinned jar verified sodium-fabric-0.9.4+mc26.2.jar sha256=bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9
+Pinned jar verified voxy-0.2.19-beta.jar sha256=a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12
+Launch spec found: C:\Users\12100f\AppData\Local\Temp\fugu-build\b260-jukebox-mob-headban-98ef3498\fugu-companion-fabric\clientbot-launch-spec.json classpath entries=165
+Compiling Voxy/Sodium 0.9.4 compatibility shim ...
+Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-dc850f7f67f04d9292165ee158b0e8e8\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-dc850f7f67f04d9292165ee158b0e8e8\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5887 sha256=ac455150fccde209ed356368ba16eaf245304fa64f697d6031a3d1adec7880da
+Compat shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-dc850f7f67f04d9292165ee158b0e8e8\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Staged beta client mods verified
+Beta client mods export complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-client-mods modJars=12 files=16

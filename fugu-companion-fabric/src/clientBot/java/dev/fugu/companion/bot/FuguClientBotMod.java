@@ -500,6 +500,18 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("ui-overlap-wave2".equals(scenario)) {
+            if (!java.util.Set.of("fugubot1", "fugubot2", "fugubot3").contains(user)) {
+                LOG.error("Disallowed bot username for ui-overlap-wave2: {} (not registered)", user);
+                return;
+            }
+            UiOverlapWave2BotScenario runner =
+                    new UiOverlapWave2BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         CombatP1BotScenario runner = new CombatP1BotScenario(scenario, outDir, host, port, user);
         ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
         ClientPlayConnectionEvents.DISCONNECT.register(

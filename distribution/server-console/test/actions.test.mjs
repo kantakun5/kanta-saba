@@ -42,6 +42,22 @@ function coordStatus(slot2 = {}) {
   };
 }
 
+function slotCoordStatus(slot, { serverPort, rconPort }, slotOverrides = {}) {
+  return {
+    ok: true,
+    now: iso(BASE_NOW),
+    slots: {
+      [slot]: {
+        name: slot, targetPath: `C:\\fugu-verify\\${slot}`, dirExists: true,
+        serverPort, rconPort, priority: 1,
+        activeLease: null, nextReservation: null, reservations: [],
+        ...slotOverrides,
+      },
+    },
+    leases: [], reservations: [], queue: [], lanes: {}, laneConflicts: [],
+  };
+}
+
 function myLease() {
   return {
     leaseId: 'lease-mine', owner: 'me', slot: 'slot-2', resources: ['verify-server'],
@@ -106,6 +122,7 @@ function makeEngine(t, overrides = {}) {
     releaseCalls: [],
     spawnCalls: [],
     coord: overrides.coord ?? coordStatus(),
+    coordLoads: 0,
     loadThrows: false,
     startSucceeds: true,
     spawnImplOverride: null,
@@ -128,6 +145,7 @@ function makeEngine(t, overrides = {}) {
   });
   const coordCache = overrides.coordCache ?? createCoordCache({
     load: async () => {
+      state.coordLoads += 1;
       if (state.loadThrows) {
         const e = new Error('coord unavailable');
         e.code = 'COORD_UNAVAILABLE';
@@ -147,7 +165,11 @@ function makeEngine(t, overrides = {}) {
     return { stdout: `起動しました password=${SECRET}`, stderr: '', code: 0 };
   };
   const engine = createActionEngine({
-    target: { slot: 'slot-2', path: targetPath },
+    target: {
+      slot: overrides.targetSlot ?? 'slot-2',
+      path: targetPath,
+      ...(overrides.targetFlags ?? {}),
+    },
     serverProps: overrides.serverProps ?? {
       'server-port': '1124', 'rcon.port': '25576', 'rcon.password': SECRET, 'enable-rcon': 'true',
     },
@@ -697,4 +719,102 @@ test('server-restart: bat --port の値検証（範囲・変数展開・不定�
 
   const commented = mk('@echo off\r\nREM java -jar gw.jar --port abc\r\njava -jar gw.jar --port 8165\r\n');
   assert.equal(findAction(commented.engine, 'server-restart').available, true);
+});
+
+// ---- B-315: slot-1 / beta の server-restart 無効化と beta の coord 非接触 ----
+
+test('B-315 slot-1: server-restart は ACTION_UNAVAILABLE で stop せず、fugu-reload は coord リース経由で実行できる', async (t) => {
+  const ctx = makeEngine(t, {
+    targetSlot: 'slot-1',
+    targetFlags: { coordManaged: true, restartSupported: false },
+    serverProps: {
+      'server-port': '1123', 'rcon.port': '25575', 'rcon.password': SECRET, 'enable-rcon': 'true',
+    },
+    coord: slotCoordStatus('slot-1', { serverPort: 1123, rconPort: 25575 }),
+  });
+
+  const restart = findAction(ctx.engine, 'server-restart');
+  assert.equal(restart.available, false);
+  assert.match(restart.unavailableReason, /対応していません/);
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  await assert.rejects(() => ctx.engine.execute('server-restart', 'dummy-token'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  assert.ok(!ctx.state.commands.includes('stop'), 'RCON stop が 1 回も呼ばれない');
+  assert.equal(ctx.state.spawnCalls.length, 0);
+
+  // fugu-reload は従来どおり coord リース（acquire/release）経由で実行できる
+  const prep = await ctx.engine.prepare('fugu-reload');
+  const r = await ctx.engine.execute('fugu-reload', prep.confirmToken);
+  assert.equal(r.ok, true);
+  assert.ok(ctx.state.commands.includes('fugu reload'));
+  assert.equal(ctx.state.acquireCalls.length, 1);
+  assert.equal(ctx.state.acquireCalls[0].slot, 'slot-1');
+  assert.equal(ctx.state.releaseCalls.length, 1);
+});
+
+test('B-315 beta（owner 無し）: server-restart は ACTION_UNAVAILABLE、変更系 RCON は OWNER_REQUIRED', async (t) => {
+  const ctx = makeEngine(t, {
+    targetSlot: 'beta',
+    targetFlags: { coordManaged: false, restartSupported: false },
+    coordOwner: null,
+    serverProps: {
+      'server-port': '25565', 'rcon.port': '25578', 'rcon.password': SECRET, 'enable-rcon': 'true',
+    },
+    coord: slotCoordStatus('beta', { serverPort: 25565, rconPort: 25578 }),
+  });
+
+  const restart = findAction(ctx.engine, 'server-restart');
+  assert.equal(restart.available, false);
+  assert.match(restart.unavailableReason, /対応していません/);
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  await assert.rejects(() => ctx.engine.execute('server-restart', 'dummy-token'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  assert.ok(!ctx.state.commands.includes('stop'), 'RCON stop が 1 回も呼ばれない');
+  assert.equal(ctx.state.spawnCalls.length, 0);
+
+  await assert.rejects(() => ctx.engine.prepare('fugu-reload'), (e) => e.code === 'OWNER_REQUIRED');
+  await assert.rejects(() => ctx.engine.prepare('pack-reload'), (e) => e.code === 'OWNER_REQUIRED');
+});
+
+test('B-315 beta（--coord-owner user）: coord 台帳を一切呼ばず 2 段階確認で RCON 実行＆監査される', async (t) => {
+  const ctx = makeEngine(t, {
+    targetSlot: 'beta',
+    targetFlags: { coordManaged: false, restartSupported: false },
+    coordOwner: 'user',
+    serverProps: {
+      'server-port': '25565', 'rcon.port': '25578', 'rcon.password': SECRET, 'enable-rcon': 'true',
+    },
+    coord: slotCoordStatus('beta', { serverPort: 25565, rconPort: 25578 }),
+  });
+
+  // server-restart は owner があっても ACTION_UNAVAILABLE（stop 送信前拒否）
+  assert.equal(findAction(ctx.engine, 'server-restart').available, false);
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  assert.ok(!ctx.state.commands.includes('stop'));
+
+  const loadsBefore = ctx.state.coordLoads;
+
+  const prep = await ctx.engine.prepare('fugu-reload');
+  const r = await ctx.engine.execute('fugu-reload', prep.confirmToken);
+  assert.equal(r.ok, true);
+  assert.ok(ctx.state.commands.includes('fugu reload'));
+  assert.equal(ctx.state.acquireCalls.length, 0, 'beta では coord acquire しない');
+  assert.equal(ctx.state.releaseCalls.length, 0, 'beta では coord release しない');
+  assert.equal(ctx.state.coordLoads, loadsBefore, 'beta では coord 台帳を読まない');
+
+  const audit = ctx.engine.getAudit(10).find((e) => e.phase === 'execute' && e.actionId === 'fugu-reload');
+  assert.ok(audit, 'fugu-reload の execute 監査がある');
+  assert.equal(audit.leaseId, null);
+  assert.equal(audit.leaseAcquired, false);
+  assert.equal(audit.coordOwner, 'user');
+
+  const prep2 = await ctx.engine.prepare('pack-reload');
+  const r2 = await ctx.engine.execute('pack-reload', prep2.confirmToken);
+  assert.equal(r2.ok, true);
+  assert.ok(ctx.state.commands.includes('fugu pack reload'));
+  assert.equal(ctx.state.acquireCalls.length, 0);
+  assert.equal(ctx.state.releaseCalls.length, 0);
+  assert.equal(ctx.state.coordLoads, loadsBefore, 'pack-reload でも coord 台帳を読まない');
+  const audit2 = ctx.engine.getAudit(10).find((e) => e.phase === 'execute' && e.actionId === 'pack-reload');
+  assert.ok(audit2, 'pack-reload の execute 監査がある');
+  assert.equal(audit2.leaseId, null);
+  assert.equal(audit2.leaseAcquired, false);
 });

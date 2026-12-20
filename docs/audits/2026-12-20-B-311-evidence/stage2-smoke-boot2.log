@@ -1,0 +1,1412 @@
+[21:46:54] [ServerMain/INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[21:46:54] [ServerMain/INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[21:46:54] [ServerMain/INFO]: [PluginInitializerManager] Initializing plugins...
+[21:46:54] [CrashReport preload thread/WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[21:46:55] [ServerMain/INFO]: [PluginInitializerManager] Initialized 100 plugins
+[21:46:55] [ServerMain/INFO]: [PluginInitializerManager] Paper plugins (19):
+ - AntiRedstoneClock-Remastered (2.10.1), BetterBoatMovement (3.2.0-26.1+paper), BetterModel (3.4.1), Chunky (1.5.120), ChunkyBorder (1.2.87), FuguSoundboard (0.1.0-SOUNDBOARD), MiniMOTD (2.2.5), NotEnoughGlints (1.5.51), ProtocolLib (5.5.0-SNAPSHOT), Veinminer (2.14.1), Veinminer_Enchantment (2.14.1), bigger-stack-size (1-v2.8.0), custom-breed-cooldown (1-v2.7.2), cutter (1-v3.2.0), leash-fences (1-v1.2.2), lib-5555ff (1-v1.4.1), magnetic (3.17.0-26.1+paper), no-build-limit (1-v3.1.3), sleep (1-v4.5.1)
+[21:46:55] [ServerMain/INFO]: [PluginInitializerManager] Bukkit plugins (81):
+ - AdvancedReplay (1.8.20), AxInventoryRestore (3.19.0), AxMinions (1.0.20), BetterStructures (2.7.17), BigDoors (0.1.8.72), Bookshelf (2026.1.4.0), CMILib (1.5.9.6), ChestSorter (2.1.0-MC26.2), ClearLaggEnhanced (26.12.0), CoreProtect (25.0), DiscordSRV (1.30.5), Enderchest (1.0.0), ExecutableItems (7.26.12.8), FarmAssistReboot (1.5.2), FreedomChat (1.7.9), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLife (0.1.0-LIFE), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguQoL (0.1.0-B243A), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), GSit (3.9.0), Hopplet (0.1.22), ImageFrame (2026.1.6.0), InteractionVisualizer (2026.1.5.0), InteractiveChat (2026.1.3.0), InteractiveChat-PacketEvents (1.3.2), InteractiveChatDiscordSrvAddon (2026.1.3.0), Jobs (5.2.6.6), LegacyFreecam (2.0.0), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.95), Maintenance (5.1.1), MinecartTrains (1.4.3), MyFurniture (1.26.12.8), OpenInv (1.5.1), PlaceholderAPI (2.12.3), Plan (5.9 build 3945), PuddingAPI (2611162255), SCore (5.26.12.8), SignManager (1.0.1), SilkSpawners_v2 (3.1.0), SimpleCarryOn (1.0.2), StackMob (5.10.9), SwingingLanterns (1.0.1), TAB (6.2.1), TreeRecovery (3.3), UltraChunkCollector (3.0.0), Vault (2.21.0), ViewDistanceTweaks (2.19.1-RELEASE), VillagerInABukkit (1.6.4), VoxyServerSide (0.24.0), WorldEdit (7.4.6+7648-00664b0), WorldEditDisplay (2.8.1), WorldGuard (7.0.19+2400-f395a16), packetevents (2.15.1)
+[21:46:55] [ServerMain/INFO]: [NotEnoughGlints] [NotEnoughGlints] Using pack catalog 'custom'.
+[21:46:55] [ServerMain/INFO]: [NotEnoughGlints] [NotEnoughGlints] Datapack cache found — skipping download.
+[21:46:56] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[21:46:56] [ServerMain/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[21:46:56] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 236.0ms
+[21:46:57] [ServerMain/INFO]: [NotEnoughGlints] [NotEnoughGlints] Datapack 'not_enough_glints' registered.
+[21:46:57] [ServerMain/INFO]: Loaded 4883 recipes
+[21:46:57] [ServerMain/INFO]: Loaded 1813 advancements
+[21:46:57] [Server thread/INFO]: Starting minecraft server version 26.2
+[21:46:57] [Server thread/INFO]: Loading properties
+[21:46:57] [Server thread/INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[21:46:58] [Server thread/INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[21:46:58] [Server thread/INFO]: Server Ping Player Sample Count: 12
+[21:46:58] [Server thread/INFO]: Using 4 threads for Netty based IO
+[21:46:58] [Server thread/INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[21:46:58] [Server thread/INFO]: Default game type: SURVIVAL
+[21:46:58] [Server thread/INFO]: Generating keypair
+[21:46:58] [Server thread/INFO]: Starting Minecraft server on *:35565
+[21:46:58] [Server thread/INFO]: Paper: Using Java compression from Velocity.
+[21:46:58] [Server thread/INFO]: Paper: Using Java cipher from Velocity.
+[21:46:58] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loading 4 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-all\4.1.118.Final\netty-all-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-buffer\4.1.118.Final\netty-buffer-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-dns\4.1.118.Final\netty-codec-dns-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-haproxy\4.1.118.Final\netty-codec-haproxy-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-http\4.1.118.Final\netty-codec-http-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-http2\4.1.118.Final\netty-codec-http2-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-memcache\4.1.118.Final\netty-codec-memcache-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-mqtt\4.1.118.Final\netty-codec-mqtt-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-redis\4.1.118.Final\netty-codec-redis-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-smtp\4.1.118.Final\netty-codec-smtp-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-socks\4.1.118.Final\netty-codec-socks-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-stomp\4.1.118.Final\netty-codec-stomp-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-codec-xml\4.1.118.Final\netty-codec-xml-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-common\4.1.118.Final\netty-common-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-handler\4.1.118.Final\netty-handler-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-unix-common\4.1.118.Final\netty-transport-native-unix-common-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-handler-proxy\4.1.118.Final\netty-handler-proxy-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-handler-ssl-ocsp\4.1.118.Final\netty-handler-ssl-ocsp-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-resolver\4.1.118.Final\netty-resolver-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-resolver-dns\4.1.118.Final\netty-resolver-dns-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport\4.1.118.Final\netty-transport-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-rxtx\4.1.118.Final\netty-transport-rxtx-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-sctp\4.1.118.Final\netty-transport-sctp-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-udt\4.1.118.Final\netty-transport-udt-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-classes-epoll\4.1.118.Final\netty-transport-classes-epoll-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-classes-kqueue\4.1.118.Final\netty-transport-classes-kqueue-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-resolver-dns-classes-macos\4.1.118.Final\netty-resolver-dns-classes-macos-4.1.118.Final.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-x86_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-aarch_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-riscv64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-kqueue\4.1.118.Final\netty-transport-native-kqueue-4.1.118.Final-osx-x86_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-transport-native-kqueue\4.1.118.Final\netty-transport-native-kqueue-4.1.118.Final-osx-aarch_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-resolver-dns-native-macos\4.1.118.Final\netty-resolver-dns-native-macos-4.1.118.Final-osx-x86_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\netty\netty-resolver-dns-native-macos\4.1.118.Final\netty-resolver-dns-native-macos-4.1.118.Final-osx-aarch_64.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-minimessage\4.17.0\adventure-text-minimessage-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-api\4.17.0\adventure-api-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-key\4.17.0\adventure-key-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-api\1.3.0\examination-api-1.3.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-string\1.3.0\examination-string-1.3.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\24.1.0\annotations-24.1.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-legacy\4.17.0\adventure-text-serializer-legacy-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library com.artillexstudios.axapi.nms.v26_2:axapi:2.2.0-DEV-NEW-VERSION-7 loaded in 1ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library org.jetbrains:annotations:13.0 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library org.jetbrains.kotlin:kotlin-stdlib:2.3.21 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library com.h2database:h2:2.2.220 loaded in 1ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library org.apache.commons:commons-math3:3.6.1 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library org.jspecify:jspecify:1.0.0 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library com.google.errorprone:error_prone_annotations:2.43.0 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [com.artillexstudios.axminions.libs.axapi.libraries.LibraryDownloader] Library com.github.ben-manes.caffeine:caffeine:3.2.3 loaded in 0ms from cache!
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [CoreProtect] Loading 1 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [CoreProtect] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\duckdb\duckdb_jdbc\1.4.5.0\duckdb_jdbc-1.4.5.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loading 2 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-platform-bukkit\4.3.4\adventure-platform-bukkit-4.3.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-platform-api\4.3.4\adventure-platform-api-4.3.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-bungeecord\4.3.4\adventure-text-serializer-bungeecord-4.3.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-legacy\4.13.1\adventure-text-serializer-legacy-4.13.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-nbt\4.13.1\adventure-nbt-4.13.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-api\1.3.0\examination-api-1.3.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-string\1.3.0\examination-string-1.3.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\24.0.1\annotations-24.0.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-gson\4.13.1\adventure-text-serializer-gson-4.13.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-gson-legacy-impl\4.13.1\adventure-text-serializer-gson-legacy-impl-4.13.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-platform-facet\4.3.4\adventure-platform-facet-4.3.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-platform-viaversion\4.3.4\adventure-platform-viaversion-4.3.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-minimessage\4.17.0\adventure-text-minimessage-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-api\4.17.0\adventure-api-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [SignManager] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-key\4.17.0\adventure-key-4.17.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loading 2 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-databind\2.13.4.2\jackson-databind-2.13.4.2.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-annotations\2.13.4\jackson-annotations-2.13.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-core\2.13.4\jackson-core-2.13.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\java3d\j3d-core\1.3.1\j3d-core-1.3.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\java3d\vecmath\1.3.1\vecmath-1.3.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loading 3 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-minimessage\5.2.0\adventure-text-minimessage-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-api\5.2.0\adventure-api-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-key\5.2.0\adventure-key-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\26.1.0\annotations-26.1.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-gson\5.2.0\adventure-text-serializer-gson-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-json\5.2.0\adventure-text-serializer-json-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\option\1.1.0\option-1.1.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\code\gson\gson\2.13.2\gson-2.13.2.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\errorprone\error_prone_annotations\2.41.0\error_prone_annotations-2.41.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\auto\service\auto-service-annotations\1.1.1\auto-service-annotations-1.1.1.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-serializer-commons\5.2.0\adventure-text-serializer-commons-5.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jspecify\jspecify\1.0.0\jspecify-1.0.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [InteractiveChat-PacketEvents] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\bytebuddy\byte-buddy\1.18.4\byte-buddy-1.18.4.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loading 1 libraries... please wait
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\spongepowered\configurate-gson\4.2.0\configurate-gson-4.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\spongepowered\configurate-core\4.2.0\configurate-core-4.2.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\io\leangen\geantyref\geantyref\1.3.16\geantyref-1.3.16.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\option\1.1.0\option-1.1.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\26.0.2\annotations-26.0.2.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jspecify\jspecify\1.0.0\jspecify-1.0.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\checkerframework\checker-qual\3.49.0\checker-qual-3.49.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\errorprone\error_prone_annotations\2.36.0\error_prone_annotations-2.36.0.jar
+[21:46:59] [Server thread/INFO]: [SpigotLibraryLoader] [Hopplet] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\code\gson\gson\2.8.0\gson-2.8.0.jar
+[21:46:59] [Server thread/WARN]: [org.bukkit.craftbukkit.legacy.CraftLegacy] Initializing Legacy Material Support. Unless you have legacy plugins and/or data this is a bug!
+[21:47:03] [Server thread/WARN]: Legacy plugin Enderchest v1.0.0 does not specify an api-version.
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loading 4 libraries... please wait
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\zaxxer\HikariCP\7.1.0\HikariCP-7.1.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\slf4j\slf4j-api\2.0.17\slf4j-api-2.0.17.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\xerial\sqlite-jdbc\3.55.0.0\sqlite-jdbc-3.55.0.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\mysql\mysql-connector-j\9.6.0\mysql-connector-j-9.6.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\protobuf\protobuf-java\4.31.1\protobuf-java-4.31.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-text-minimessage\4.25.0\adventure-text-minimessage-4.25.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-api\4.25.0\adventure-api-4.25.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\adventure-key\4.25.0\adventure-key-4.25.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-api\1.3.0\examination-api-1.3.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\kyori\examination-string\1.3.0\examination-string-1.3.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\26.0.2-1\annotations-26.0.2-1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [BigDoors] Loading 1 libraries... please wait
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [BigDoors] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\bytebuddy\byte-buddy\1.18.2\byte-buddy-1.18.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loading 1 libraries... please wait
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\dv8tion\JDA\5.2.2\JDA-5.2.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\slf4j\slf4j-api\2.0.13\slf4j-api-2.0.13.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\neovisionaries\nv-websocket-client\2.14\nv-websocket-client-2.14.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\squareup\okhttp3\okhttp\4.12.0\okhttp-4.12.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\squareup\okio\okio\3.6.0\okio-3.6.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\squareup\okio\okio-jvm\3.6.0\okio-jvm-3.6.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\kotlin\kotlin-stdlib-common\1.9.10\kotlin-stdlib-common-1.9.10.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\kotlin\kotlin-stdlib-jdk8\1.8.21\kotlin-stdlib-jdk8-1.8.21.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\kotlin\kotlin-stdlib\1.8.21\kotlin-stdlib-1.8.21.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\annotations\13.0\annotations-13.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\jetbrains\kotlin\kotlin-stdlib-jdk7\1.8.21\kotlin-stdlib-jdk7-1.8.21.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\club\minnced\opus-java\1.1.1\opus-java-1.1.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\club\minnced\opus-java-api\1.1.1\opus-java-api-1.1.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\java\dev\jna\jna\4.4.0\jna-4.4.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\club\minnced\opus-java-natives\1.1.1\opus-java-natives-1.1.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\org\apache\commons\commons-collections4\4.4\commons-collections4-4.4.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\net\sf\trove4j\core\3.1.0\core-3.1.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-core\2.17.2\jackson-core-2.17.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-databind\2.17.2\jackson-databind-2.17.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\fasterxml\jackson\core\jackson-annotations\2.17.2\jackson-annotations-2.17.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\crypto\tink\tink\1.14.1\tink-1.14.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\code\findbugs\jsr305\3.0.2\jsr305-3.0.2.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\code\gson\gson\2.10.1\gson-2.10.1.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\errorprone\error_prone_annotations\2.22.0\error_prone_annotations-2.22.0.jar
+[21:47:03] [Server thread/INFO]: [SpigotLibraryLoader] [AxInventoryRestore] Loaded library C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\libraries\com\google\protobuf\protobuf-java\3.25.3\protobuf-java-3.25.3.jar
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.artillexstudios.axapi.nms.v26_2:axapi:2.3.0-DEV-NEW-VERSION-5 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.google.protobuf:protobuf-java:4.29.0 loaded in 1ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.mysql:mysql-connector-j:9.2.0 loaded in 1ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.h2database:h2:2.1.214 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library org.checkerframework:checker-qual:3.48.3 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library org.postgresql:postgresql:42.7.5 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library org.slf4j:slf4j-api:2.0.17 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.zaxxer:HikariCP:7.1.0 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library org.apache.commons:commons-math3:3.6.1 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library org.jspecify:jspecify:1.0.0 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.google.errorprone:error_prone_annotations:2.43.0 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [AxInventoryRestore] Library com.github.ben-manes.caffeine:caffeine:3.2.3 loaded in 0ms from cache!
+[21:47:03] [Server thread/INFO]: [PlaceholderAPI] Loading server plugin PlaceholderAPI v2.12.3
+[21:47:03] [Server thread/INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.95
+[21:47:04] [Server thread/INFO]: [LuckPerms] Loading configuration...
+[21:47:04] [Server thread/INFO]: [Vault] Loading server plugin Vault v2.21.0
+[21:47:04] [Server thread/INFO]: [WorldEdit] Loading server plugin WorldEdit v7.4.6+7648-00664b0
+[21:47:04] [Server thread/INFO]: Got request to register class com.sk89q.worldedit.bukkit.BukkitServerInterface with WorldEdit [com.sk89q.worldedit.extension.platform.PlatformManager@166011b9]
+[21:47:04] [Server thread/INFO]: [WorldGuard] Loading server plugin WorldGuard v7.0.19+2400-f395a16
+[21:47:04] [Server thread/INFO]: [DiscordSRV] Loading server plugin DiscordSRV v1.30.5
+[21:47:04] [Server thread/INFO]: [GSit] Loading server plugin GSit v3.9.0
+[21:47:04] [Server thread/INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[21:47:04] [Server thread/INFO]: [FuguGacha] Loading server plugin FuguGacha v0.1.0-S7
+[21:47:04] [Server thread/INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[21:47:04] [Server thread/INFO]: [FuguEnchantBridge] Loading server plugin FuguEnchantBridge v0.1.0-S10
+[21:47:04] [Server thread/INFO]: [LevelledMobs] Loading server plugin LevelledMobs v4.5.3.2 b159
+[21:47:04] [Server thread/INFO]: [CMILib] Loading server plugin CMILib v1.5.9.6
+[21:47:04] [Server thread/INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[21:47:04] [Server thread/INFO]: [Jobs] Loading server plugin Jobs v5.2.6.6
+[21:47:04] [Server thread/INFO]: [BetterModel] Loading server plugin BetterModel v3.4.1
+[21:47:04] [Server thread/INFO]: [FuguBags] Loading server plugin FuguBags v0.1.0-BAG
+[21:47:04] [Server thread/INFO]: [FuguCooking] Loading server plugin FuguCooking v0.1.0-COOKING
+[21:47:04] [Server thread/INFO]: [FuguRpg] Loading server plugin FuguRpg v0.1.0-S8
+[21:47:04] [Server thread/INFO]: [ProtocolLib] Loading server plugin ProtocolLib v5.5.0-SNAPSHOT
+[21:47:04] [Server thread/INFO]: [FuguLife] Loading server plugin FuguLife v0.1.0-LIFE
+[21:47:04] [Server thread/INFO]: [TAB] Loading server plugin TAB v6.2.1
+[21:47:04] [Server thread/INFO]: [FuguMediaBridge] Loading server plugin FuguMediaBridge v0.1.0-S9
+[21:47:04] [Server thread/INFO]: [FuguPlayerUx] Loading server plugin FuguPlayerUx v0.1.0-UX
+[21:47:04] [Server thread/INFO]: [FuguVillagerBridge] Loading server plugin FuguVillagerBridge v0.1.0-VILLAGER
+[21:47:04] [Server thread/INFO]: [FuguAuction] Loading server plugin FuguAuction v0.1.0-AUCTION
+[21:47:04] [Server thread/INFO]: [FuguCrafting] Loading server plugin FuguCrafting v0.1.0-CRAFTING
+[21:47:04] [Server thread/INFO]: [FuguCombat] Loading server plugin FuguCombat v0.1.0-COMBAT
+[21:47:04] [Server thread/INFO]: [SCore] Loading server plugin SCore v5.26.12.8
+[21:47:04] [Server thread/INFO]: [AxMinions] Loading server plugin AxMinions v1.0.20
+[21:47:04] [Server thread/INFO]: [FuguFishing] Loading server plugin FuguFishing v0.1.0-FISHING
+[21:47:04] [Server thread/INFO]: [FuguDiscordHub] Loading server plugin FuguDiscordHub v0.1.0-S0
+[21:47:04] [Server thread/INFO]: [FuguJukebox] Loading server plugin FuguJukebox v0.1.0-JUKEBOX
+[21:47:04] [Server thread/INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[21:47:04] [Server thread/INFO]: [OpenInv] Loading server plugin OpenInv v1.5.1
+[21:47:04] [Server thread/INFO]: [packetevents] Loading server plugin packetevents v2.15.1
+[21:47:04] [Server thread/INFO]: [packetevents] Loading packetevents...
+[21:47:05] [Server thread/INFO]: [packetevents] Loading block mappings for V_26_4/24...
+[21:47:05] [Server thread/INFO]: [packetevents] Finished loading block mappings for V_26_4/24 in 206.3938ms
+[21:47:05] [Server thread/INFO]: [packetevents] Loaded packetevents v2.15.1
+[21:47:05] [Server thread/INFO]: [Veinminer] Loading server plugin Veinminer v2.14.1
+[21:47:05] [Server thread/INFO]: [Veinminer] Detected platform: Paper
+[21:47:05] [Server thread/INFO]: [CoreProtect] Loading server plugin CoreProtect v25.0
+[21:47:05] [Server thread/INFO]: [ExecutableItems] Loading server plugin ExecutableItems v7.26.12.8
+[21:47:05] [Server thread/INFO]: [PuddingAPI] Loading server plugin PuddingAPI v2611162255
+[21:47:05] [Server thread/INFO]: [ImageFrame] Loading server plugin ImageFrame v2026.1.6.0
+[21:47:05] [Server thread/INFO]: [InteractiveChat] Loading server plugin InteractiveChat v2026.1.3.0
+[21:47:05] [Server thread/INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[21:47:05] [Server thread/INFO]: [FuguMarket] Loading server plugin FuguMarket v0.1.0-MARKET
+[21:47:05] [Server thread/INFO]: [FuguSignShop] Loading server plugin FuguSignShop v0.1.0-S6F
+[21:47:05] [Server thread/INFO]: [FuguHoldings] Loading server plugin FuguHoldings v0.1.0-HOLDINGS
+[21:47:05] [Server thread/INFO]: [FuguTrade] Loading server plugin FuguTrade v0.1.0-TRADE
+[21:47:05] [Server thread/INFO]: [FuguJobsBridge] Loading server plugin FuguJobsBridge v0.1.0-S0
+[21:47:05] [Server thread/INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[21:47:05] [Server thread/INFO]: [FuguProposalBridge] Loading server plugin FuguProposalBridge v0.1.0-S11
+[21:47:05] [Server thread/INFO]: [FuguMap] Loading server plugin FuguMap v0.1.0-MAP
+[21:47:05] [Server thread/INFO]: [FuguSoundboard] Loading server plugin FuguSoundboard v0.1.0-SOUNDBOARD
+[21:47:05] [Server thread/INFO]: [Chunky] Loading server plugin Chunky v1.5.120
+[21:47:05] [Server thread/INFO]: [InteractionVisualizer] Loading server plugin InteractionVisualizer v2026.1.5.0
+[21:47:05] [Server thread/INFO]: [WorldEditDisplay] Loading server plugin WorldEditDisplay v2.8.1
+[21:47:05] [Server thread/INFO]: [VoxyServerSide] Loading server plugin VoxyServerSide v0.24.0
+[21:47:05] [Server thread/INFO]: [VillagerInABukkit] Loading server plugin VillagerInABukkit v1.6.4
+[21:47:05] [Server thread/INFO]: [ViewDistanceTweaks] Loading server plugin ViewDistanceTweaks v2.19.1-RELEASE
+[21:47:05] [Server thread/INFO]: [Veinminer_Enchantment] Loading server plugin Veinminer_Enchantment v2.14.1
+[21:47:05] [Server thread/INFO]: [UltraChunkCollector] Loading server plugin UltraChunkCollector v3.0.0
+[21:47:05] [Server thread/INFO]: [TreeRecovery] Loading server plugin TreeRecovery v3.3
+[21:47:05] [Server thread/INFO]: [SwingingLanterns] Loading server plugin SwingingLanterns v1.0.1
+[21:47:05] [Server thread/INFO]: [StackMob] Loading server plugin StackMob v5.10.9
+[21:47:05] [Server thread/INFO]: [StackMob] Registered WorldGuard region flag.
+[21:47:05] [Server thread/INFO]: [sleep] Loading server plugin sleep v1-v4.5.1
+[21:47:05] [Server thread/INFO]: [SimpleCarryOn] Loading server plugin SimpleCarryOn v1.0.2
+[21:47:05] [Server thread/INFO]: [SilkSpawners_v2] Loading server plugin SilkSpawners_v2 v3.1.0
+[21:47:05] [Server thread/INFO]: [SignManager] Loading server plugin SignManager v1.0.1
+[21:47:05] [Server thread/INFO]: [AdvancedReplay] Loading server plugin AdvancedReplay v1.8.20
+[21:47:05] [Server thread/INFO]: [Plan] Loading server plugin Plan v5.9 build 3945
+[21:47:05] [Server thread/INFO]: [NotEnoughGlints] Loading server plugin NotEnoughGlints v1.5.51
+[21:47:05] [Server thread/INFO]: [no-build-limit] Loading server plugin no-build-limit v1-v3.1.3
+[21:47:05] [Server thread/INFO]: [MyFurniture] Loading server plugin MyFurniture v1.26.12.8
+[21:47:05] [Server thread/INFO]: [MyFurniture] PacketEvents found in classpath; skipping dynamic load.
+[21:47:05] [Server thread/INFO]: [MiniMOTD] Loading server plugin MiniMOTD v2.2.5
+[21:47:05] [Server thread/INFO]: [MinecartTrains] Loading server plugin MinecartTrains v1.4.3
+[21:47:05] [Server thread/INFO]: [Maintenance] Loading server plugin Maintenance v5.1.1
+[21:47:05] [Server thread/INFO]: [magnetic] Loading server plugin magnetic v3.17.0-26.1+paper
+[21:47:05] [Server thread/INFO]: [lib-5555ff] Loading server plugin lib-5555ff v1-v1.4.1
+[21:47:05] [Server thread/INFO]: [LegacyFreecam Plugin] Loading server plugin LegacyFreecam v2.0.0
+[21:47:05] [Server thread/INFO]: [leash-fences] Loading server plugin leash-fences v1-v1.2.2
+[21:47:05] [Server thread/INFO]: [InteractiveChatDiscordSRVAddon] Loading server plugin InteractiveChatDiscordSrvAddon v2026.1.3.0
+[21:47:05] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechatdiscordsrvaddon.listeners.DiscordCommandEvents が購読を開始しました (メソッド数: 1 )
+[21:47:05] [Server thread/INFO]: [InteractiveChat-PacketEvents] Loading server plugin InteractiveChat-PacketEvents v1.3.2
+[21:47:05] [Server thread/INFO]: [Hopplet] Loading server plugin Hopplet v0.1.22
+[21:47:05] [Server thread/INFO]: [FuguTv] Loading server plugin FuguTv v0.1.0-TV
+[21:47:05] [Server thread/INFO]: [FuguQoL] Loading server plugin FuguQoL v0.1.0-B243A
+[21:47:05] [Server thread/INFO]: [FuguQoL] [FUGU-BOOT-IDENTITY] plugin=FuguQoL boot_id=0435ce1b-1959-4ba9-8e5e-8e4dfc32d431 boot_gen=2 pid=57544 start_ms=1797770813490
+[21:47:05] [Server thread/INFO]: [FuguQoL] FuguQoL Stage A 完了: heads=0 committed=0 review_required=0 loaders_review_required=0 claims_review_required=0 payouts_unknown=0 static_verification_skipped=false elapsed_ms=1
+[21:47:05] [Server thread/INFO]: [FuguCommandHub] Loading server plugin FuguCommandHub v0.1.0-HUB
+[21:47:05] [Server thread/INFO]: [FreedomChat] Loading server plugin FreedomChat v1.7.9
+[21:47:05] [Server thread/INFO]: [FarmAssistReboot] Loading server plugin FarmAssistReboot v1.5.2
+[21:47:05] [Server thread/INFO]: [Enderchest] Loading server plugin Enderchest v1.0.0
+[21:47:05] [Server thread/INFO]: [cutter] Loading server plugin cutter v1-v3.2.0
+[21:47:05] [Server thread/INFO]: [custom-breed-cooldown] Loading server plugin custom-breed-cooldown v1-v2.7.2
+[21:47:05] [Server thread/INFO]: [ClearLaggEnhanced] Loading server plugin ClearLaggEnhanced v26.12.0
+[21:47:05] [Server thread/INFO]: [ChunkyBorder] Loading server plugin ChunkyBorder v1.2.87
+[21:47:05] [Server thread/INFO]: [ChestSorter] Loading server plugin ChestSorter v2.1.0-MC26.2
+[21:47:05] [Server thread/INFO]: [BookShelf] Loading server plugin Bookshelf v2026.1.4.0
+[21:47:05] [Server thread/INFO]: [bigger-stack-size] Loading server plugin bigger-stack-size v1-v2.8.0
+[21:47:05] [Server thread/INFO]: [BigDoors] Loading server plugin BigDoors v0.1.8.72
+[21:47:05] [Server thread/INFO]: [BetterStructures] Loading server plugin BetterStructures v2.7.17
+[21:47:05] [Server thread/INFO]: [BetterStructures] MagmaCore v1.29-SNAPSHOT initialized!
+[21:47:05] [Server thread/INFO]: [BetterStructures] Registered /logify command
+[21:47:05] [Server thread/INFO]: [BetterStructures] Registered /nightbreaklogin command
+[21:47:05] [Server thread/INFO]: [BetterStructures] Registered /nightbreaklogout command
+[21:47:05] [Server thread/INFO]: [BetterStructures] Registered /nightbreak command
+[21:47:05] [Server thread/INFO]: [BetterStructures] No account token found. Run /nightbreaklogin to link this server to a Nightbreak account.
+[21:47:05] [Server thread/INFO]: [BetterStructures] WorldGuard is not enabled! WorldGuard is recommended when using the EliteMobs integration.
+[21:47:05] [Server thread/INFO]: [BetterBoatMovement] Loading server plugin BetterBoatMovement v3.2.0-26.1+paper
+[21:47:06] [Server thread/INFO]: [AxInventoryRestore] Loading server plugin AxInventoryRestore v3.19.0
+[21:47:06] [Server thread/INFO]: [AntiRedstoneClock-Remastered] Loading server plugin AntiRedstoneClock-Remastered v2.10.1
+[21:47:06] [Server thread/INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.RegionServiceFactory] Using BukkitRegionService
+[21:47:06] [Server thread/INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.SchedulerServiceFactory] Using BukkitSchedulerService
+[21:47:06] [Server thread/INFO]: [net.onelitefeather.antiredstoneclockremastered.injection.TranslationModule] Using modern translation service
+[21:47:06] [Server thread/INFO]: [net.onelitefeather.antiredstoneclockremastered.injection.ExternalSupportModule] Flag redstoneclock registered
+[21:47:06] [Server thread/INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.DecisionServiceFactory] Using BukkitDecisionService as DecisionService implementation.
+[21:47:06] [Server thread/INFO]: [LuckPerms] Enabling LuckPerms v5.5.95
+[21:47:06] [Server thread/INFO]:         __    
+[21:47:06] [Server thread/INFO]:   |    |__)   LuckPerms v5.5.95
+[21:47:06] [Server thread/INFO]:   |___ |      Running on Bukkit - Paper
+[21:47:06] [Server thread/INFO]: 
+[21:47:06] [Server thread/INFO]: [LuckPerms] Loading storage provider... [H2]
+[21:47:06] [Server thread/INFO]: [LuckPerms] Loading internal permission managers...
+[21:47:07] [Server thread/INFO]: [LuckPerms] Performing initial data load...
+[21:47:07] [Server thread/INFO]: [LuckPerms] Successfully enabled. (took 997ms)
+[21:47:07] [Server thread/INFO]: [Vault] Enabling Vault v2.21.0
+[21:47:07] [Server thread/INFO]: [Vault] Enabled Version 2.21.0
+[21:47:07] [Server thread/INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[21:47:07] [Server thread/INFO]: [WorldEdit] Enabling WorldEdit v7.4.6+7648-00664b0
+[21:47:07] [Server thread/INFO]: Registering commands with com.sk89q.worldedit.bukkit.BukkitServerInterface
+[21:47:07] [Server thread/INFO]: WEPIF: Vault detected! Using Vault for permissions
+[21:47:07] [Server thread/INFO]: Using com.sk89q.worldedit.bukkit.adapter.impl.v26_2.PaperweightAdapter as the Bukkit adapter
+[21:47:07] [Server thread/INFO]: [ProtocolLib] Enabling ProtocolLib v5.5.0-SNAPSHOT
+[21:47:07] [Server thread/INFO]: [Veinminer] Enabling Veinminer v2.14.1
+[21:47:07] [Server thread/INFO]: [Veinminer_Enchantment] Enabling Veinminer_Enchantment v2.14.1
+[21:47:07] [Server thread/INFO]: [Veinminer_Enchantment] Veinminer_Enchantment loaded (paper)
+[21:47:07] [Server thread/INFO]: [FuguQoL] Enabling FuguQoL v0.1.0-B243A
+[21:47:07] [DefaultDispatcher-worker-1/INFO]: [de.miraculixx.veinminer.Veinminer] veinminer is up to date
+[21:47:07] [Server thread/INFO]: [FuguQoL] FuguQoL 機能の結線が完了しました (全ストア・全サービス・全リスナー・周期タスク)
+[21:47:08] [Server thread/INFO]: [FuguQoL] FuguQoL standalone 判定: safe=false (deployed inventory unknown (unreadable JARs or unknown --add-plugin args): fail-closed)
+[21:47:08] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[21:47:08] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[21:47:08] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[21:47:08] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[21:47:08] [Server thread/INFO]: Preparing level "world"
+[21:47:08] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[21:47:08] [Server thread/INFO]: Prepared spawn area in 2 ms
+[21:47:08] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[21:47:08] [Server thread/INFO]: Prepared spawn area in 14 ms
+[21:47:08] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[21:47:08] [Server thread/INFO]: Prepared spawn area in 15 ms
+[21:47:08] [Server thread/INFO]: Done preparing level "world" (0.393s)
+[21:47:08] [Server thread/INFO]: [PlaceholderAPI] Enabling PlaceholderAPI v2.12.3
+[21:47:08] [Server thread/INFO]: [PlaceholderAPI] Fetching available expansion information...
+[21:47:08] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
+[21:47:08] [Server thread/INFO]: [WorldGuard] Enabling WorldGuard v7.0.19+2400-f395a16
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world) TNT ignition is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world) Lighters are PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world) Lava fire is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world) Fire spread is UNRESTRICTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world'
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_nether) TNT ignition is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_nether) Lighters are PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_nether) Lava fire is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_nether) Fire spread is UNRESTRICTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world_nether'
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_the_end) TNT ignition is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_the_end) Lighters are PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_the_end) Lava fire is PERMITTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] (world_the_end) Fire spread is UNRESTRICTED.
+[21:47:08] [Server thread/INFO]: [WorldGuard] Loaded configuration for world 'world_the_end'
+[21:47:08] [Server thread/INFO]: [WorldGuard] Loading region data...
+[21:47:08] [Server thread/INFO]: [DiscordSRV] Enabling DiscordSRV v1.30.5
+[21:47:08] [Server thread/INFO]: [GSit] Enabling GSit v3.9.0
+[21:47:08] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: gsit [3.9.0]
+[21:47:08] [Server thread/INFO]: [WorldGuard] Registering session handler dev.geco.gsit.link.worldguard.RegionFlagHandler
+[21:47:08] [Server thread/INFO]: [GSit] プラグインは正常に有効になりました。
+[21:47:08] [Server thread/INFO]: [GSit] PlaceholderAPI と正常に連携されました！
+[21:47:08] [Server thread/INFO]: [GSit] WorldGuard と正常に連携されました！
+[21:47:08] [Server thread/INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[21:47:08] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord.
+[21:47:08] [Server thread/INFO]: [FuguCore] unified resource pack hosted on port 8165 url=http://127.0.0.1:38787/packs/FuguUnifiedPack.zip sha1=1a9ef631ac2d3af3cb5d6658af93fed23e9be93b
+[21:47:08] [Server thread/INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[21:47:09] [Server thread/INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[21:47:09] [Server thread/INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered CompanionSessionService (priority=Highest)
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered ActionBarService (priority=Highest)
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered AnonymousAggregateService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered CashTopService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered PriceOracleService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered ItemTradeLogService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered ItemHoldingsService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered JobsDailyIncomeService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered TraderStateService
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered EntitlementService (priority=Highest) for mailbox access
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered DailyChallengeProgressService
+[21:47:09] [Server thread/INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[21:47:09] [Server thread/INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[21:47:09] [Server thread/INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[21:47:09] [Server thread/INFO]: [FuguCore] TAB coordinates visible worlds=[] (all hidden)
+[21:47:09] [Server thread/INFO]: [FuguCore] TAB snapshot started intervalTicks=20 ttlMs=5000
+[21:47:09] [Server thread/INFO]: [FuguCore] TAB vanish entity hiding started intervalTicks=20 seePermission=fugu.tab.see-vanished
+[21:47:09] [Server thread/INFO]: [FuguCore] TAB Core services registered providers=3 cashPublicByDefault=true hideVanished=true
+[21:47:09] [Server thread/INFO]: [FuguCore] TAB Companion channel registered c2s=fugu:tab_c2s s2c=fugu:tab_s2c
+[21:47:09] [Server thread/INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[21:47:09] [Server thread/INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[21:47:09] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugucoords [1.0.0]
+[21:47:09] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugucoords registered=true
+[21:47:09] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugu [1.0.0]
+[21:47:09] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugu (server_day) registered=true
+[21:47:09] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugutab [1.0.0]
+[21:47:09] [Server thread/INFO]: [FuguCore] PlaceholderAPI expansion fugutab registered=true
+[21:47:09] [Server thread/INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2
+[21:47:09] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:09] [Server thread/INFO]: [FuguQoL] FuguQoL SPI 結線完了: spiDirectoryVersion=2 core_db=C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\plugins\FuguCore\fugu-core.db own_registered=true
+[21:47:09] [Server thread/INFO]: [FuguQoL] FuguQoL Stage B SPI 同期完了 (PluginEnableEvent)
+[21:47:09] [Server thread/INFO]: [FuguGacha] Enabling FuguGacha v0.1.0-S7
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha ledger startup: StartupResult[step=STEP2_EXISTING, initMode=CLEAN_FIRST_INIT, transitionEpoch=1]
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha recovery: pending-charge lookup phase LookupPhaseReport[scanned=0, confirmed=0, rejected=0, contradiction=0, unknownFrozen=0, lookedUp=0, deadlineExceeded=0]
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha ledger startup recovery (3a-3d): RecoveryReport[ticketConsumptionsFrozen=0, deliveryEntitlementsFrozen=0, paymentAttemptsFrozen=0, wagerHoldsFrozen=0, slotLegsFrozen=0, companionRequestsReconciled=0, statsRedriven=0, statsConflictFrozen=0, statsPending=0, jackpotReconciled=0, jackpotUnknownFrozen=0]
+[21:47:09] [Server thread/INFO]: [FuguGacha] Loaded ja_jp translations entries=8270
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha prize pool items=1434 enchants=45 sessions=0 gokujoWin%=1.0E-4
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha resource pack delegated to unified host url=http://127.0.0.1:38787/packs/FuguUnifiedPack.zip
+[21:47:09] [Server thread/INFO]: [FuguGacha] gacha recovery: refulfill phase candidates=0 succeeded=0 returnedFalse=0 skippedCompleted=0 skippedEvidence=0 failed=0
+[21:47:09] [Server thread/INFO]: [FuguGacha] Slot: GSit linked
+[21:47:09] [Server thread/INFO]: [FuguGacha] B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)=true slotListener(gachaBusy)=true
+[21:47:09] [Server thread/INFO]: [FuguGacha] FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack=true + slot=true gsit=true)
+[21:47:09] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:09] [Server thread/INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[21:47:09] [Server thread/INFO]: [FuguPotions] potions resource pack delegated to unified host url=http://127.0.0.1:38787/packs/FuguUnifiedPack.zip
+[21:47:09] [Server thread/INFO]: [FuguPotions] FuguPotions enabled mixes=13 kinds=23
+[21:47:09] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:09] [Server thread/INFO]: [FuguEnchantBridge] Enabling FuguEnchantBridge v0.1.0-S10
+[21:47:09] [Server thread/INFO]: [FuguEnchantBridge] [FUGU-BOOT-IDENTITY] plugin=FuguEnchantBridge boot_id=ec2c78e4-26ab-4b5d-afc8-837521ce72bf boot_gen=2 pid=57544 start_ms=1797770813490
+[21:47:10] [Server thread/INFO]: [FuguEnchantBridge] FuguEnchantBridge enabled (flat-prot+stat-lore=true; dropRecovery=true; ranged+trident+mace; flatCap=1048576.0)
+[21:47:10] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Enabling LevelledMobs v4.5.3.2 b159
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Building reflection cache, use simple names: true
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading files...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'settings.yml'...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'messages.yml'...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'externalplugins.yml'...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'rules.yml'...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Current rules hash: a6c83d6d3d71ef551ae2bc7e8b7e4e2efe2c5b6b7e620ea29a42600bbcd62372
+[21:47:10] [Server thread/INFO]: [LevelledMobs] File Loader: Loading file 'customdrops.yml'...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Listeners: Registering event listeners...
+[21:47:10] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: LevelledMobs [4.5.3.2 b159]
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Running misc procedures
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Tasks: Starting async nametag auto update task...
+[21:47:10] [Server thread/INFO]: [LevelledMobs] Start-up complete (took 77ms)
+[21:47:10] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:10] [Server thread/INFO]: [CMILib] Enabling CMILib v1.5.9.6
+[21:47:10] [Server thread/INFO]: Server version detection by new method: v26_2_0 Legacy: false Mojang Mappings: true
+[21:47:10] [Server thread/INFO]: Server version: v26_2_0 - 26.2.0 - paper  26.2-87-a95ae8d (MC: 26.2)
+[21:47:10] [pool-41-thread-1/INFO]: [DiscordSRV] DiscordSRV is up-to-date. (da9e027f7acd76e0f91d53a11e5b53832ac36e92)
+[21:47:10] [Server thread/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[21:47:10] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: cmil [1.5.9.6]
+[21:47:10] [Server thread/INFO]: PlaceholderAPI hooked.
+[21:47:11] [Server thread/INFO]: Updated (EN) language file. Took 24ms
+[21:47:11] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:11] [Server thread/INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[21:47:11] [Server thread/INFO]: [FuguMobBridge] crazy pack spawn enabled minPlayers=2 cooldown=600s size=4-7
+[21:47:11] [Server thread/INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[21:47:11] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:11] [Server thread/INFO]: [Jobs] Enabling Jobs v5.2.6.6
+[21:47:11] [Server thread/INFO]: ------------- Jobs -------------
+[21:47:11] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: jobsr [5.2.6.6]
+[21:47:11] [Server thread/INFO]: PlaceholderAPI hooked.
+[21:47:11] [Server thread/INFO]: Connected to database (SqLite)
+[21:47:11] [Server thread/INFO]: Loaded 8 titles
+[21:47:11] [Server thread/INFO]: Loaded 2 restricted areas!
+[21:47:11] [Server thread/INFO]: Loaded 53 protected blocks timers
+[21:47:11] [Server thread/INFO]: Loaded 1661 custom item names
+[21:47:11] [Server thread/INFO]: Loaded 92 custom entity names
+[21:47:11] [Server thread/INFO]: Loaded 2 custom MythicMobs names
+[21:47:11] [Server thread/INFO]: Loaded 45 custom enchant names
+[21:47:11] [Server thread/INFO]: Loaded 46 custom enchant names
+[21:47:11] [Server thread/INFO]: Loaded 16 custom color names
+[21:47:11] [Server thread/INFO]: Update shops items icon section and use 'ItemStack' instead
+[21:47:11] [Server thread/INFO]: Loaded 4 shop items
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Weaponsmith
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Farmer
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Explorer
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Builder
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Brewer
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Digger
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Crafter
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Fisherman
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Hunter
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Miner
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Woodcutter
+[21:47:11] [Server thread/INFO]: Loaded 1 quests for Enchanter
+[21:47:11] [Server thread/INFO]: Loaded 12 jobs
+[21:47:11] [Server thread/INFO]: Loaded 0 boosted items
+[21:47:11] [Jobs-DatabaseSaveTask/INFO]: Started database save task.
+[21:47:11] [Jobs-BufferedPaymentThread/INFO]: Started buffered payment thread.
+[21:47:11] [Server thread/INFO]: StackMob detected.
+[21:47:11] [Server thread/INFO]: WorldGuard detected.
+[21:47:11] [Server thread/INFO]: Registering listeners...
+[21:47:11] [Server thread/INFO]: Listeners registered successfully
+[21:47:11] [Server thread/INFO]: Plugin has been enabled successfully.
+[21:47:11] [Server thread/INFO]: ------------------------------------
+[21:47:11] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:11] [Server thread/INFO]: [BetterModel] Enabling BetterModel v3.4.1
+[21:47:12] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:12] [Server thread/INFO]: [FuguBags] Enabling FuguBags v0.1.0-BAG
+[21:47:12] [Server thread/INFO]: [FuguBags] FuguBags enabled (D-036) rarities=5 stored=0
+[21:47:12] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:12] [Server thread/INFO]: [FuguCooking] Enabling FuguCooking v0.1.0-COOKING
+[21:47:12] [Server thread/INFO]: [FuguCooking] cooking resource pack delegated to unified host url=http://127.0.0.1:38787/packs/FuguUnifiedPack.zip
+[21:47:12] [Server thread/INFO]: [FuguCooking] FuguCooking enabled: dishes=40 pack=true:8165 ai=true:sarashina3-nano
+[21:47:12] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:12] [Server thread/INFO]: [FuguRpg] Enabling FuguRpg v0.1.0-S8
+[21:47:12] [Server thread/INFO]: [FuguRpg] TAB data provider registered (jobsRefresh=20t jobsStale=5000ms afk=300s papiCheck=10s/10cycle)
+[21:47:12] [Server thread/INFO]: [FuguRpg] hunt pack mirror url=http://127.0.0.1:38787/packs/nikillum.zip
+[21:47:12] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090
+[21:47:12] [Server thread/INFO]: [FuguRpg] FuguRpg enabled (ATK + job skills daily-work + hunt minPlayers=1; Jobs=true)
+[21:47:12] [Server thread/INFO]: [FuguRpg] catch-up on max=25% perDay=500 grace=3 mobCut=on
+[21:47:12] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:12] [Server thread/INFO]: [FuguLife] Enabling FuguLife v0.1.0-LIFE
+[21:47:12] [Server thread/INFO]: [FuguLife] FuguLife 探検家報酬の許可ワールド数=0
+[21:47:12] [Server thread/INFO]: [FuguLife] FuguLife Wave 2 Slice 4 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、FuguFishing SPI 接続・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。他 SPI・実スキル等は OFF）
+[21:47:12] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:12] [Server thread/INFO]: [TAB] Enabling TAB v6.2.1
+[21:47:12] [Server thread/INFO]: [TAB] Found NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider
+[21:47:13] [Server thread/INFO]: [TAB] Enabled in 77ms
+[21:47:13] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:13] [Server thread/INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
+[21:47:13] [Server thread/WARN]: [FuguMediaBridge] public-gateway-url が loopback/LAN アドレスです (http://127.0.0.1:38787) — 外部プレイヤーへ届きません。公開トンネル等の URL を設定してください。
+[21:47:13] [Server thread/INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener が購読を開始しました (メソッド数: 1 )
+[21:47:13] [Server thread/INFO]: [FuguMediaBridge] Discord image listen attached (click-to-load, no auto display)
+[21:47:13] [Server thread/INFO]: [FuguMediaBridge] FuguMediaBridge enabled (B-074 click-to-load) gateway=http://127.0.0.1:38787 channel=fugu:media_offer voice-channel=fugu:voice_offer config-channel=fugu:media_config
+[21:47:13] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:13] [Server thread/INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
+[21:47:13] [Server thread/INFO]: [FuguPlayerUx] B-239 onboarding/quick-action enabled (digest >= 6h)
+[21:47:13] [Server thread/INFO]: [FuguPlayerUx] B-287 guide advancements registered=29 total=29 skippedExisting=0
+[21:47:13] [Server thread/INFO]: [FuguPlayerUx] B-287 adventure guide enabled
+[21:47:13] [Server thread/INFO]: [FuguPlayerUx] FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)
+[21:47:13] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:13] [Server thread/INFO]: [FuguVillagerBridge] Enabling FuguVillagerBridge v0.1.0-VILLAGER
+[21:47:13] [Server thread/INFO]: [FuguVillagerBridge] Loaded 9 fixed traders
+[21:47:13] [Server thread/INFO]: [FuguVillagerBridge] FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + 9 fixed traders + /shop hub)
+[21:47:13] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:13] [Server thread/INFO]: [FuguAuction] Enabling FuguAuction v0.1.0-AUCTION
+[21:47:13] [Server thread/INFO]: [FuguAuction] FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=120 bidSec=120
+[21:47:13] [Server thread/INFO]: [FuguAuction] FuguAuctionHouse enabled maxPerPlayer=5 maxActive=200 tax=5% wire=FAH1/FAA1
+[21:47:13] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:13] [Server thread/INFO]: [FuguCrafting] Enabling FuguCrafting v0.1.0-CRAFTING
+[21:47:14] [Server thread/INFO]: [FuguCrafting] FuguCrafting enabled
+[21:47:14] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:14] [Server thread/INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
+[21:47:14] [Server thread/INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
+[21:47:14] [Server thread/INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; 自然湧きのイカれモブを全部強化: HP+50% / 与ダメ+20% / 移動+10%)
+[21:47:14] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:14] [Server thread/INFO]: [SCore] Enabling SCore v5.26.12.8
+[21:47:14] [Server thread/INFO]: SCore The library part of SCore is initializing ... (by SCore)
+[21:47:14] [Server thread/INFO]: SCore ExecutableItems hooked !  (7.26.12.8) Load After
+[21:47:14] [Server thread/INFO]: SCore PlaceholderAPI hooked !  (2.12.3)  Load Before
+[21:47:14] [Server thread/INFO]: SCore WorldGuard hooked !  (7.0.19+2400-f395a16)  Load Before
+[21:47:14] [Server thread/INFO]: SCore Vault hooked !  (2.21.0)  Load Before
+[21:47:14] [Server thread/INFO]: SCore CoreProtect hooked !  (25.0) Load After
+[21:47:14] [Server thread/INFO]: SCore packetevents hooked !  (2.15.1) Load After
+[21:47:14] [Server thread/INFO]: SCore ProtocolLib hooked !
+[21:47:14] [Server thread/INFO]: SCore Locale setup: EN
+[21:47:14] [Server thread/INFO]: SCore TAB hooked !  (6.2.1)  Load Before
+[21:47:14] [Server thread/INFO]: SCore MyFurniture hooked !  (1.26.12.8) Load After
+[21:47:14] [Server thread/INFO]: SCore WorldEdit hooked !  (7.4.6+7648-00664b0)  Load Before
+[21:47:14] [Server thread/INFO]: SCore Language of the editor setup on EN
+[21:47:14] [Server thread/INFO]: SCore will connect to the database hosted: In Local
+[21:47:14] [Server thread/INFO]: SCore Connection to the db...
+[21:47:14] [Server thread/INFO]: SCore will connect to the database hosted: In Local
+[21:47:14] [Server thread/INFO]: SCore Creating table SecurityOP if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table Commands if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table Cooldowns if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table Commands Player if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table Commands Entity if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table Commands Block if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table UsePerDay if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table AbsorptionQuery if not exists...
+[21:47:14] [Server thread/INFO]: SCore Creating table ATemporaryAttributesQuery if not exists...
+[21:47:14] [Server thread/INFO]: SCore SCore loaded 0 delayed commands saved
+[21:47:14] [Server thread/INFO]: ================ SCore ================
+[21:47:14] [Server thread/INFO]: SCore is running on Folia
+[21:47:14] [Server thread/INFO]: SCore is running on Paper or fork
+[21:47:14] [Server thread/INFO]: SCore Version of the server 26.2-87-a95ae8d (MC: 26.2) !
+[21:47:14] [Server thread/INFO]: SCore Language for in-game messages setup on EN
+[21:47:14] [Server thread/INFO]: SCore SCore loaded 1 variables from local files !
+[21:47:14] [Server thread/INFO]: [SCore] CustomListsManager: Loaded 0 entity lists and 0 block lists
+[21:47:14] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: SCore [1.0.0]
+[21:47:14] [Server thread/INFO]: ================ SCore ================
+[21:47:14] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:14] [Server thread/INFO]: [AxMinions] Enabling AxMinions v1.0.20
+[21:47:15] [Server thread/INFO]: [AxMinions] ShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one!
+[21:47:15] [Server thread/INFO]: [AxMinions] Hooked into WorldGuard!
+[21:47:15] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: axminions [1.0.20]
+[21:47:15] [Server thread/INFO]: [AxMinions] Hooked into PlaceholderAPI!
+[21:47:15] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Starting...
+[21:47:15] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.pool.HikariPool] HikariPool-1 - Added connection conn0: url=jdbc:h2:async:./plugins\AxMinions/data user=
+[21:47:15] [Server thread/INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Start completed.
+[21:47:15] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:15] [Server thread/INFO]: [FuguFishing] Enabling FuguFishing v0.1.0-FISHING
+[21:47:15] [Server thread/INFO]: [FuguFishing] FuguFishing enabled (species=67, displays=0, lifeSpi=true)
+[21:47:15] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] Enabling FuguDiscordHub v0.1.0-S0
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] TAB presence provider=discord voice=on hidden=0
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] Identity registry open revision=1
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] chat summary off (kimi key file missing or empty)
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] Chat relay left to DiscordSRV (no Bukkit HandlerList hook). Hub records MC chat + /fugudiscord inject only.
+[21:47:15] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugudiscord [0.1.0-S0]
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] PlaceholderAPI expansion fugudiscord registered=true
+[21:47:15] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches.
+[21:47:15] [Server thread/INFO]: [FuguDiscordHub] FuguDiscordHub enabled linkRequired=true graceSeconds=120 identityRevision=1 catchup=true emojiGuildPinned=false eventLogEnabled=false
+[21:47:15] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:15] [Server thread/INFO]: [FuguJukebox] Enabling FuguJukebox v0.1.0-JUKEBOX
+[21:47:15] [Server thread/INFO]: [FuguJukebox] egressProxy bound host=127.0.0.1 port=59433
+[21:47:15] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugujukebox [0.1.0-JUKEBOX]
+[21:47:15] [Server thread/INFO]: [FuguJukebox] PlaceholderAPI expansion fugujukebox registered=true
+[21:47:15] [Server thread/INFO]: [FuguJukebox] FuguJukebox enabled mode=GATEWAY mediaRoot=C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\plugins\FuguJukebox\media deployment=deploy-s3-paper-26.2-87
+[21:47:16] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:16] [Server thread/INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[21:47:16] [Server thread/INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[21:47:16] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:16] [Server thread/INFO]: [OpenInv] Enabling OpenInv v1.5.1
+[21:47:16] [Server thread/INFO]: 
+[21:47:16] [Server thread/INFO]:   ____  _____  ______ _   _   _____ _   _ __      __ 
+[21:47:16] [Server thread/INFO]:  / __ \|  __ \|  ____| \ | | |_   _| \ | |\ \    / / 
+[21:47:16] [Server thread/INFO]: | |  | | |__) | |__  |  \| |   | | |  \| | \ \  / /  
+[21:47:16] [Server thread/INFO]: | |  | |  ___/|  __| | . ` |   | | | . ` |  \ \/ /   
+[21:47:16] [Server thread/INFO]: | |__| | |    | |____| |\  |  _| |_| |\  |   \  /    
+[21:47:16] [Server thread/INFO]:  \____/|_|    |______|_| \_| |_____|_| \_|    \/     
+[21:47:16] [Server thread/INFO]:                 1.5.1 by INFIE03
+[21:47:16] [Server thread/INFO]: 
+[21:47:16] [Server thread/INFO]:   ✦ Platform:  Paper 26.2-87-a95ae8d (MC: 26.2)
+[21:47:16] [Server thread/INFO]:   ✦ Java:      25.0.4
+[21:47:16] [Server thread/INFO]:   ✦ Storage:   SQLITE
+[21:47:16] [Server thread/INFO]:   ✦ Language:  English
+[21:47:16] [Server thread/INFO]:   ✦ Auto-Save: DISABLED
+[21:47:16] [Server thread/INFO]:   ✦ Snapshots: DISABLED
+[21:47:16] [Server thread/INFO]:   ✦ Vault Hook: NONE
+[21:47:16] [Server thread/INFO]: 
+[21:47:16] [Server thread/INFO]:   [OpenInv] Successfully enabled plugin modules.
+[21:47:16] [Server thread/INFO]: 
+[21:47:16] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:16] [Server thread/INFO]: [packetevents] Enabling packetevents v2.15.1
+[21:47:16] [packetevents-update-check-thread/INFO]: [packetevents] Checking for updates, please wait...
+[21:47:16] [packetevents-update-check-thread/INFO]: [packetevents] You are running the latest release: 2.15.1
+[21:47:16] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:16] [Server thread/INFO]: [CoreProtect] Enabling CoreProtect v25.0
+[21:47:16] [Server thread/INFO]: [CoreProtect] CoreProtect Community Edition has been successfully enabled! 
+[21:47:16] [Server thread/INFO]: [CoreProtect] Using DuckDB for data storage.
+[21:47:16] [Server thread/INFO]: --------------------
+[21:47:16] [Server thread/INFO]: [CoreProtect] Enjoy CoreProtect? Join our Discord!
+[21:47:16] [Server thread/INFO]: [CoreProtect] Discord: www.coreprotect.net/discord/
+[21:47:16] [Server thread/INFO]: --------------------
+[21:47:17] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:17] [Server thread/INFO]: [ExecutableItems] Enabling ExecutableItems v7.26.12.8
+[21:47:17] [Server thread/INFO]: ================ ExecutableItems ================
+[21:47:19] [Server thread/INFO]: ExecutableItems Amount of Executable Items configurations loaded: 361
+[21:47:19] [Server thread/INFO]: ExecutableItems WARNING 1 item(s) lose the vanilla damage / armor of their material (no attributes of their own): Free_Spit_v1_12
+[21:47:19] [Server thread/INFO]: ExecutableItems To keep them, add keepDefaultAttributes: true and ignoreKeepDefaultAttributesFeature: false to these items (for all items at once: /ei util-set-keepdefaultattributes-all-ei true). Ignore this if it is wanted.
+[21:47:19] [Server thread/INFO]: ExecutableItems Items with display conditions :  
+[21:47:19] [Server thread/INFO]: ================ ExecutableItems ================
+[21:47:19] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: ExecutableItems [1.0.0]
+[21:47:19] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:19] [Server thread/INFO]: [PuddingAPI] Enabling PuddingAPI v2611162255
+[21:47:19] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:19] [Server thread/INFO]: [ImageFrame] Enabling ImageFrame v2026.1.6.0
+[21:47:21] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: imageframe [1.0.0]
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered ImageMapLoader imageframe:url_static
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered ImageMapLoader imageframe:url_animated
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered ImageMapLoader imageframe:url_static_overlay
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered ImageMapLoader imageframe:non_updatable_static
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered MediaLoader imageframe:gif_reader to ImageMapLoader imageframe:url_animated
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered MediaLoader imageframe:imageio to ImageMapLoader imageframe:url_static
+[21:47:21] [Server thread/INFO]: [ImageFrame] Registered MediaLoader imageframe:imageio to ImageMapLoader imageframe:url_static_overlay
+[21:47:21] [Server thread/INFO]: [ImageFrame] ImageFrame has been Enabled!
+[21:47:21] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:21] [Server thread/INFO]: [InteractiveChat] Enabling InteractiveChat v2026.1.3.0
+[21:47:22] [Server thread/INFO]: [InteractiveChat] Using ProtocolProvider net.skullian.platform.PacketEventsPlatform in InteractiveChat-PacketEvents
+[21:47:22] [Server thread/INFO]: [InteractiveChat] Opened Sqlite database successfully
+[21:47:22] [Server thread/INFO]: [InteractiveChat] InteractiveChat has hooked into DiscordSRV!
+[21:47:22] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechat.hooks.discordsrv.DiscordSRVEvents が購読を開始しました (メソッド数: 2 )
+[21:47:22] [Server thread/INFO]: [InteractiveChat] InteractiveChat has hooked into LuckPerms!
+[21:47:22] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: interactivechat [2026.1.3.0]
+[21:47:22] [Server thread/INFO]: [InteractiveChat] InteractiveChat has been Enabled!
+[21:47:23] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:23] [Server thread/INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[21:47:23] [Server thread/INFO]: [FuguLounge] lounge resource pack delegated to unified host url=http://127.0.0.1:38787/packs/FuguUnifiedPack.zip
+[21:47:23] [Server thread/INFO]: [FuguLounge] Loaded 0 FuguLounge installations.
+[21:47:23] [fugu-lounge-db/INFO]: [FuguLounge] Lounge legacy purchase gate: scanned=0 deliveredArchived=0 refundedArchived=0 intentTombstoned=0 quarantined=0 gateOpen=true
+[21:47:23] [Server thread/INFO]: [FuguLounge] FuguLounge enabled.
+[21:47:23] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:23] [Server thread/INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
+[21:47:23] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:23] [Server thread/INFO]: [FuguSignShop] Enabling FuguSignShop v0.1.0-S6F
+[21:47:23] [Server thread/INFO]: [FuguSignShop] Loaded ja_jp translations entries=8270
+[21:47:23] [Server thread/INFO]: [FuguSignShop] Loaded 0 sign shops
+[21:47:23] [Server thread/INFO]: [FuguSignShop] FuguSignShop enabled currency=fugu_coin tax=2% shops=0 oracle=true
+[21:47:23] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:23] [Server thread/INFO]: [FuguHoldings] Enabling FuguHoldings v0.1.0-HOLDINGS
+[21:47:23] [Server thread/INFO]: [FuguHoldings] FuguHoldings enabled
+[21:47:23] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:23] [Server thread/INFO]: [FuguTrade] Enabling FuguTrade v0.1.0-TRADE
+[21:47:23] [Server thread/INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
+[21:47:24] [Server thread/INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
+[21:47:24] [Server thread/INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEY→0 remainder)
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[21:47:24] [Server thread/INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=5 capCoins=0
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11
+[21:47:24] [Server thread/INFO]: [FuguProposalBridge] oracle schedule started delayTicks=600 pollTicks=1200 safetyTicks=1728000 (24h safety net)
+[21:47:24] [Server thread/INFO]: [FuguProposalBridge] FuguProposalBridge enabled autoApply=false schedule=true bootstrap=false dualApprove=true worker=http://127.0.0.1:38788
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [FuguMap] Enabling FuguMap v0.1.0-MAP
+[21:47:24] [Server thread/INFO]: [dev.fugu.map.gateway.InternalGatewayServer] InternalGatewayServer listening on 127.0.0.1:38790
+[21:47:24] [Server thread/INFO]: [FuguMap] FuguMap enabled (gateway=true)
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [FuguSoundboard] Enabling FuguSoundboard v0.1.0-SOUNDBOARD
+[21:47:24] [Server thread/INFO]: [FuguSoundboard] FuguSoundboard enabled (24 sounds)
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [Chunky] Enabling Chunky v1.5.120
+[21:47:24] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:24] [Server thread/INFO]: [InteractionVisualizer] Enabling InteractionVisualizer v2026.1.5.0
+[21:47:24] [Server thread/INFO]: [InteractionVisualizer] InteractionVisualizer has hooked into OpenInv!
+[21:47:27] [Server thread/INFO]: [InteractionVisualizer] Opened Sqlite database successfully
+[21:47:28] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: interactionvisualizer [2.0.0]
+[21:47:28] [Server thread/INFO]: [InteractionVisualizer] InteractionVisualizer has been enabled!
+[21:47:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Enabling WorldEditDisplay v2.8.1
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Loaded language: zh_tw
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Loaded language: zh_cn
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Loaded language: en_us
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Language system initialized, default language: en_us
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] bStats is disabled in configuration.
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] renderer types registered: 5
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] particle renderer types registered: 5
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] Particle fallback tick interval: 20 ticks
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] RenderManager started
+[21:47:28] [Server thread/INFO]: [WorldEditDisplay] WorldEditDisplay enabled - Visualization rendering system ready
+[21:47:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:28] [Server thread/INFO]: [VoxyServerSide] Enabling VoxyServerSide v0.24.0
+[21:47:28] [Server thread/INFO]: [VSS] Inactive on this platform: serialization.selective_nbt_parse
+[21:47:28] [Server thread/INFO]: [VSS] LOD store active (driver=private/3.49.1.0). It stores served LOD bytes under <world>/vss-lod/ and, once fully warmed, occupies roughly as much space as the region files themselves. It is DERIVED data — deleting vss-lod/ is always safe. Set storage.lod_store.enabled to false and restart to disable; storage.lod_store.max_size_mib bounds its size after reload.
+[21:47:28] [Server thread/INFO]: [VSS] Effective config: useNbtTranscode=true, diskReaderThreads=8, useCompressedColumns=true, useBackgroundReadSplit=true, useSelectiveNbtParse=true, maxConcurrentDiskReads=4
+[21:47:28] [Server thread/INFO]: [VSS] Starting VSS LOD request processing service
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPlaceEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockBreakEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockExplodeEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.entity.EntityExplodeEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockBurnEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockFadeEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockFormEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockGrowEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockSpreadEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.LeavesDecayEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPistonExtendEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPistonRetractEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.entity.EntityChangeBlockEvent
+[21:47:28] [Server thread/INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.world.StructureGrowEvent
+[21:47:28] [Server thread/INFO]: [VSS] Voxy Server Side (Paper) enabled
+[21:47:28] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:28] [Server thread/INFO]: [VillagerInABukkit] Enabling VillagerInABukkit v1.6.4
+[21:47:28] [Server thread/INFO]: [VillagerInABukkit] Detected WorldGuard, registered listener integration
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [ViewDistanceTweaks] Enabling ViewDistanceTweaks v2.19.1-RELEASE
+[21:47:29] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: viewdistancetweaks [2.19.1-RELEASE]
+[21:47:29] [Server thread/INFO]: [ViewDistanceTweaks] PlaceholderAPI integration enabled.
+[21:47:29] [Server thread/INFO]: [ViewDistanceTweaks] bStats metrics enabled.
+[21:47:29] [Server thread/INFO]: [ViewDistanceTweaks] ViewDistanceTweaks started. Mode: mixed | Plugin active: true | Platform: Paper/Bukkit (main-thread scheduler)
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [UltraChunkCollector] Enabling UltraChunkCollector v3.0.0
+[21:47:29] [Server thread/INFO]: [UltraChunkCollector] Loaded 0 chunk collector(s).
+[21:47:29] [Server thread/INFO]: [UltraChunkCollector] UltraChunkCollector v3.0.0 (Free) enabled with 0 collector(s).
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [TreeRecovery] Enabling TreeRecovery v3.3
+[21:47:29] [Server thread/INFO]: [TreeRecovery] TreeRecovery 3.3 has been enabled!
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [SwingingLanterns] Enabling SwingingLanterns v1.0.1
+[21:47:29] [Server thread/INFO]: [SwingingLanterns] Speaking the Swinging Lanterns 1.20.5+ protocol. Lantern pass-through on, Swinging Bells ring on and pass-through on, Swinging Chains pass-through on.
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [StackMob] Enabling StackMob v5.10.9
+[21:47:29] [Server thread/INFO]: [StackMob] StackMob v5.10.9 by antiPerson and contributors.
+[21:47:29] [Server thread/INFO]: [StackMob] GitHub: https://github.com/Nathat23/StackMob-5 Discord: https://discord.gg/fz9xzuB
+[21:47:29] [Server thread/INFO]: [StackMob] Loading config files...
+[21:47:29] [Server thread/INFO]: [StackMob] Registering hooks and trait checks...
+[21:47:29] [Server thread/INFO]: [StackMob] Registering events, commands and tasks...
+[21:47:29] [Server thread/INFO]: [StackMob] Detected server version MC26_2
+[21:47:29] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:29] [Server thread/INFO]: [FuguMobBridge] B243ce3: registered StackMob HIGHEST guard for uk.antiperson.stackmob.events.StackSpawnEvent
+[21:47:29] [Server thread/INFO]: [FuguMobBridge] B243ce3: registered StackMob HIGHEST guard for uk.antiperson.stackmob.events.StackMergeEvent
+[21:47:29] [Server thread/INFO]: [sleep] Enabling sleep v1-v4.5.1
+[21:47:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:30] [Server thread/INFO]: [SimpleCarryOn] Enabling SimpleCarryOn v1.0.2
+[21:47:30] [Server thread/INFO]: [SimpleCarryOn] SimpleCarryOn enabled (Bukkit/Spigot/Paper).
+[21:47:30] [ForkJoinPool.commonPool-worker-5/INFO]: [StackMob] No update is currently available.
+[21:47:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:30] [Server thread/INFO]: [SilkSpawners_v2] Enabling SilkSpawners_v2 v3.1.0
+[21:47:30] [Server thread/INFO]: [SilkSpawners_v2] Loading configuration...
+[21:47:30] [Server thread/INFO]: [SilkSpawners_v2] Configuration is up to date
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Loading locale file
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Loading Cross-Version support
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Loaded support for version 26.2
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Loading server platform
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Initialized plugin for bukkit server
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Interactive messages are enabled
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [WARN]: Update checking is disabled
+[21:47:30] [Server thread/INFO]: [SilkSpawners] [INFO]: Enabled SilkSpawners v3.1.0 (13 components in 104ms)
+[21:47:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:30] [Server thread/INFO]: [SignManager] Enabling SignManager v1.0.1
+[21:47:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:30] [Server thread/INFO]: [AdvancedReplay] Enabling AdvancedReplay v1.8.20
+[21:47:30] [Server thread/INFO]: [AdvancedReplay] Loading Replay v1.8.20 by Jumper251
+[21:47:30] [Server thread/INFO]: [AdvancedReplay] Finished (35ms)
+[21:47:30] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:30] [Server thread/INFO]: [Plan] Enabling Plan v5.9 build 3945
+[21:47:31] [Server thread/INFO]: [Plan] 
+[21:47:31] [Server thread/INFO]: [Plan]            ██▌
+[21:47:31] [Server thread/INFO]: [Plan]      ██▌   ██▌
+[21:47:31] [Server thread/INFO]: [Plan]   ██▌██▌██▌██▌  Player Analytics
+[21:47:31] [Server thread/INFO]: [Plan]   ██▌██▌██▌██▌  v5.9 build 3945
+[21:47:31] [Server thread/INFO]: [Plan] 
+[21:47:31] [Server thread/INFO]: [Plan] Locale: '日本語' by yukieji, inductor, lis2a, yu_solt, Jumala9163, Zaemong & ringoXD
+[21:47:31] [Server thread/INFO]: [Plan] SQLite ドライバーをダウンロードしています。時間がかかる場合があります...
+[21:47:31] [Plan SQLiteDB-transaction-thread-1/INFO]: [Plan] データべース:  最新バージョンかどうか確認しています...
+[21:47:31] [Server thread/INFO]: [Plan] SQLiteのデータベースの接続が確立しました
+[21:47:31] [Plan SQLiteDB-transaction-thread-1/INFO]: [Plan] データベースに全てのパッチが正常に適用されました
+[21:47:31] [Server thread/INFO]: [Plan] Webサーバー: 次のパスに保存された認証キーファイルが存在しません: plugins\Plan\Cert.jks
+[21:47:31] [Server thread/INFO]: [Plan] Webサーバー: 証明書が存在しません -> HTTPサーバーを使用します
+[21:47:31] [Server thread/INFO]: [Plan] Webサーバー: ユーザー認証を無効にします (HTTP経由だと安全ではないためです)
+[21:47:31] [Server thread/INFO]: [Plan] Webサーバーは次のポートで実行されています: 8804 ( http://localhost:8804 )
+[21:47:31] [Server thread/INFO]: [Plan] Downloading IP Address parsing library for Allowlist checking, this may take a while...
+[21:47:31] [Server thread/INFO]: [Plan] サーバー識別情報を読み込んでいます...
+[21:47:31] [Server thread/INFO]: [Plan] サーバー識別情報が読み込まれました: a0688cb4-09ab-49df-9e6b-bd889d8efda5
+[21:47:31] [Server thread/INFO]: [Plan] 位置情報サービスが有効ではありません。 (Data.Geolocations: false)
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: DiscordSRV
+[21:47:31] [Server thread/INFO]: [DiscordSRV] API listener net.playeranalytics.extension.discordsrv.DiscordSRVListener が購読を開始しました (メソッド数: 2 )
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: Jobs
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: LuckPerms
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: PlaceholderAPI
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: Economy (Vault)
+[21:47:31] [Server thread/INFO]: [Plan] 拡張機能を登録しました: Permission Groups (Vault)
+[21:47:31] [Server thread/INFO]: [Plan] プレイヤー分析が有効になりました
+[21:47:32] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Enabling NotEnoughGlints v1.5.51
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Pack catalog       : custom
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Auto-select packs  : false
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Resource pack SHA-1 : 9f7776d9f6c5b9f53b515fcbb00725244c7e836b
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Resource pack UUID  : 9a68230a-f180-45cd-9c91-1ddec6392829
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Resource pack URL   : https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsResource-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Datapack URL        : https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsData-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] Skip Fabric-mod clients : true
+[21:47:32] [Server thread/INFO]: [NotEnoughGlints] NotEnoughGlints enabled — resource pack is sent on join unless the Fabric mod is detected.
+[21:47:32] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:32] [Server thread/INFO]: [no-build-limit] Enabling no-build-limit v1-v3.1.3
+[21:47:32] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:32] [Server thread/INFO]: [MyFurniture] Enabling MyFurniture v1.26.12.8
+[21:47:32] [Server thread/INFO]: ================ MyFurniture ================
+[21:47:32] [Server thread/INFO]: [MyFurniture] MyFurniture is enabled only in the worlds: 
+[21:47:32] [Server thread/INFO]: [MyFurniture] world
+[21:47:32] [Server thread/INFO]: [MyFurniture] world_nether
+[21:47:32] [Server thread/INFO]: [MyFurniture] world_the_end
+[21:47:32] [Server thread/INFO]: GUI textures injected into resource pack (up to date)
+[21:47:32] [Server thread/INFO]: Loading 1 animation model(s)...
+[21:47:32] [Server thread/INFO]: [AnimGen] Textures: [crate], Bones: 2
+[21:47:32] [Server thread/INFO]: [AnimGen] Bone: crate_body (1 elements, scale=1.000)
+[21:47:32] [Server thread/INFO]: [AnimGen] Bone: crate_lid (1 elements, scale=1.000)
+[21:47:32] [Server thread/INFO]: [AnimGen] Full model: 2 elements, scale=1.000
+[21:47:32] [Server thread/INFO]: Created animated furniture: test_crate
+[21:47:32] [Server thread/INFO]: MyFurniture ERROR, Couldn't load the ExecutableItemID, because it's empty (Furniture: test_crate)
+[21:47:32] [Server thread/INFO]: MyFurniture Auto-fix, MyFurniture generated the ExecutableItem: test_crate automatically.
+[21:47:32] [Server thread/INFO]: MyFurniture ERROR, Couldn't load the Activator of stop_animation from config, (Furniture: test_crate) >> Because it requires the premium version to have more than 1 activator !
+[21:47:33] [Server thread/INFO]: MyFurniture Amount of Furniture configurations loaded: 278
+[21:47:33] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: MyFurniture [1.0.0]
+[21:47:33] [Server thread/INFO]: ================ MyFurniture ================
+[21:47:33] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:33] [Server thread/INFO]: [MiniMOTD] Enabling MiniMOTD v2.2.5
+[21:47:33] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:33] [Server thread/INFO]: [MinecartTrains] Enabling MinecartTrains v1.4.3
+[21:47:33] [Server thread/INFO]: [MinecartTrains] PuddingAPI version is newer than expected but should work fine.
+[21:47:33] [Server thread/INFO]: [MinecartTrains] Expected version would be: 2602011954
+[21:47:33] [Server thread/INFO]: [MinecartTrains] Successfully (re)loaded config.yml
+[21:47:33] [Server thread/INFO]: [MinecartTrains] Successfully (re)loaded physics.yml
+[21:47:33] [Server thread/INFO]: [MinecartTrains] Successfully (re)loaded messages.yml
+[21:47:33] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:33] [Server thread/INFO]: [Maintenance] Enabling Maintenance v5.1.1
+[21:47:33] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:33] [Server thread/INFO]: [magnetic] Enabling magnetic v3.17.0-26.1+paper
+[21:47:34] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:34] [Server thread/INFO]: [lib-5555ff] Enabling lib-5555ff v1-v1.4.1
+[21:47:34] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:34] [Server thread/INFO]: [LegacyFreecam Plugin] Enabling LegacyFreecam v2.0.0
+[21:47:34] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:34] [Server thread/INFO]: [leash-fences] Enabling leash-fences v1-v1.2.2
+[21:47:34] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:34] [Server thread/INFO]: [InteractiveChatDiscordSRVAddon] Enabling InteractiveChatDiscordSrvAddon v2026.1.3.0
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "bungeecord-chat-1.16-R0.4-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "eclipse-collections-11.0.0-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "eclipse-collections-api-11.0.0-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "eclipse-collections-forkjoin-11.0.0-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "elsa-3.0.0-M5-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "fastutil-8.5.9-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "fest-reflect-1.4.1-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "icu4j-71.1-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "kotlin-stdlib-1.6.21-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "lz4-1.3.0-remapped.jar"
+[21:47:34] [Server thread/INFO]: [ICDiscordSrvAddon] Loaded library "mapdb-3.0.8-remapped.jar"
+[21:47:34] [Server thread/INFO]: [InteractiveChat] Loading languages...
+[21:47:34] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechatdiscordsrvaddon.listeners.DiscordReadyEvents が購読を開始しました (メソッド数: 1 )
+[21:47:34] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechatdiscordsrvaddon.listeners.LegacyDiscordCommandEvents が購読を開始しました (メソッド数: 1 )
+[21:47:34] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechatdiscordsrvaddon.listeners.OutboundToDiscordEvents が購読を開始しました (メソッド数: 16 )
+[21:47:34] [Server thread/INFO]: [DiscordSRV] API listener com.loohp.interactivechatdiscordsrvaddon.listeners.InboundToGameEvents が購読を開始しました (メソッド数: 8 )
+[21:47:35] [Server thread/INFO]: [ICDiscordSrvAddon] InteractiveChat DiscordSRV Addon has hooked into ImageFrame!
+[21:47:35] [Server thread/INFO]: [ICDiscordSrvAddon] InteractiveChat DiscordSRV Addon has been Enabled!
+[21:47:35] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:35] [Server thread/INFO]: [InteractiveChat-PacketEvents] Enabling InteractiveChat-PacketEvents v1.3.2
+[21:47:35] [Server thread/INFO]: [InteractiveChat-PacketEvents] Initialising ProtocolProvider.
+[21:47:35] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:35] [Server thread/INFO]: [Hopplet] Enabling Hopplet v0.1.22
+[21:47:35] [Server thread/INFO]: [Hopplet] Registering functions: hopplet:amount, hopplet:armor_trim_material, hopplet:armor_trim_pattern, hopplet:book_author, hopplet:book_generation, hopplet:book_title, hopplet:display_name_contains, hopplet:display_name_ends_with, hopplet:display_name, hopplet:display_name_starts_with, hopplet:durability, hopplet:enchantment, hopplet:has_armor_trim, hopplet:has_custom_name, hopplet:has_lore, hopplet:is_compostable, hopplet:is_damaged, hopplet:is_edible, hopplet:is_enchanted, hopplet:is_fuel, hopplet:is_repairable, hopplet:is_smeltable, hopplet:is_stackable, hopplet:is_thrown, hopplet:is_unbreakable, hopplet:lore_contains, hopplet:lore_ends_with, hopplet:lore, hopplet:lore_starts_with, hopplet:map_id, hopplet:material_contains, hopplet:material_ends_with, hopplet:material, hopplet:material_starts_with, hopplet:potion_duration, hopplet:potion_effect, hopplet:potion_type, hopplet:rarity, hopplet:skull_owner, hopplet:skull_texture, hopplet:smeltable_by, hopplet:source_inventory_type, bottlet:stored_experience, hopplet:tag, hopplet:thrower, towny:thrower_nation, towny:thrower_town
+[21:47:35] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:35] [Server thread/INFO]: [FuguTv] Enabling FuguTv v0.1.0-TV
+[21:47:35] [Server thread/INFO]: [FuguTv] FuguTv boot channel=wave2a-general verifyCompiled=false dbMode=rw_normal reason=standalone
+[21:47:35] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:35] [Server thread/WARN]: Plugin FuguCommandHub v0.1.0-HUB tried to register permission 'fugu.guide.use' but it's already registered
+[21:47:35] [Server thread/INFO]: [FuguCommandHub] Enabling FuguCommandHub v0.1.0-HUB
+[21:47:35] [Server thread/INFO]: [FuguCommandHub] FuguCommandHub enabled — /menu (9 categories + home) /kasegi /bukka
+[21:47:35] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:35] [Server thread/INFO]: [FreedomChat] Enabling FreedomChat v1.7.9
+[21:47:36] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:36] [Server thread/INFO]: [FarmAssistReboot] Enabling FarmAssistReboot v1.5.2
+[21:47:36] [Server thread/INFO]: [FarmAssistReboot] [ACF] Enabled Asynchronous Tab Completion Support!
+[21:47:36] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: farmassist [1.0.0]
+[21:47:36] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:36] [Server thread/INFO]: [Enderchest] Enabling Enderchest v1.0.0*
+[21:47:36] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:36] [Server thread/INFO]: [cutter] Enabling cutter v1-v3.2.0
+[21:47:36] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:36] [Server thread/INFO]: [custom-breed-cooldown] Enabling custom-breed-cooldown v1-v2.7.2
+[21:47:36] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] Enabling ClearLaggEnhanced v26.12.0
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] Database: SQLite connected (clearlagg.db)
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] Modules: 4 enabled, 8 disabled.
+[21:47:36] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: clearlaggenhanced [26.12.0]
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] ======================================================
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] Heads up: ClearLaggEnhanced is moving to its own built-in
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] entity stacking feature. The RoseStacker and WildStacker
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] integrations will be removed in a future update.
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] ======================================================
+[21:47:36] [Server thread/INFO]: [ClearLaggEnhanced] ClearLaggEnhanced is ready!
+[21:47:37] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:37] [Server thread/INFO]: [FuguMobBridge] B243ce3: registered ClearLaggEnhanced EntityProtection proxy (countsTowardsMobLimits=false)
+[21:47:37] [Server thread/INFO]: [ChunkyBorder] Enabling ChunkyBorder v1.2.87
+[21:47:37] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:37] [Server thread/INFO]: [ChestSorter] Enabling ChestSorter v2.1.0-MC26.2
+[21:47:37] [Server thread/INFO]: [ChestSorter] ChestSorter enabled successfully!
+[21:47:37] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:37] [Server thread/INFO]: [BookShelf] Enabling Bookshelf v2026.1.4.0
+[21:47:37] [Server thread/INFO]: [Bookshelf] Hooked into OpenInv!
+[21:47:37] [Server thread/INFO]: [Bookshelf] Hooked into WorldGuard!
+[21:47:37] [Server thread/INFO]: [Bookshelf] Hooked into InteractionVisualizer!
+[21:47:38] [Server thread/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in world: 100%
+[21:47:38] [Server thread/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in world_nether: 100%
+[21:47:38] [Server thread/INFO]: [Bookshelf] Preparing bookshelves in spawn chunks in world_the_end: 100%
+[21:47:38] [Server thread/INFO]: [Bookshelf] BookShelf has been Enabled!
+[21:47:38] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:38] [Server thread/INFO]: [bigger-stack-size] Enabling bigger-stack-size v1-v2.8.0
+[21:47:38] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:38] [Server thread/INFO]: [BigDoors] Enabling BigDoors v0.1.8.72
+[21:47:38] [Server thread/INFO]: [BigDoors] Power Block Types:
+[21:47:38] [Server thread/INFO]: [BigDoors]  - GOLD_BLOCK
+[21:47:38] [Server thread/INFO]: [BigDoors] Blacklisted materials:
+[21:47:38] [Server thread/INFO]: [BigDoors]  - BEDROCK
+[21:47:38] [Server thread/INFO]: [BigDoors]  - END_PORTAL
+[21:47:38] [Server thread/INFO]: [BigDoors]  - END_PORTAL_FRAME
+[21:47:38] [Server thread/INFO]: [BigDoors]  - NETHER_PORTAL
+[21:47:38] [Server thread/INFO]: [BigDoors]  - SPAWNER
+[21:47:38] [Server thread/INFO]: [BigDoors]  - TRIAL_SPAWNER
+[21:47:38] [Server thread/INFO]: [BigDoors]  - LODESTONE
+[21:47:38] [Server thread/INFO]: [BigDoors]  - BARRIER
+[21:47:38] [Server thread/INFO]: [BigDoors]  - LIGHT
+[21:47:38] [Server thread/INFO]: [BigDoors]  - COMMAND_BLOCK
+[21:47:38] [Server thread/INFO]: [BigDoors]  - CHAIN_COMMAND_BLOCK
+[21:47:38] [Server thread/INFO]: [BigDoors]  - REPEATING_COMMAND_BLOCK
+[21:47:38] [Server thread/INFO]: [BigDoors]  - STRUCTURE_BLOCK
+[21:47:38] [Server thread/INFO]: [BigDoors]  - JIGSAW
+[21:47:38] [Server thread/INFO]: [BigDoors]  - REINFORCED_DEEPSLATE
+[21:47:38] [Server thread/INFO]: [BigDoors] No materials Whitelisted!
+[21:47:38] [Server thread/INFO]: [BigDoors] DestroyListed materials:
+[21:47:38] [Server thread/INFO]: [BigDoors]  - LAVA
+[21:47:38] [Server thread/INFO]: [BigDoors]  - WATER
+[21:47:38] [Server thread/INFO]: [BigDoors]  - SNOW
+[21:47:38] [Server thread/INFO]: [BigDoors]  - FERN
+[21:47:38] [Server thread/INFO]: [BigDoors]  - SHORT_GRASS
+[21:47:38] [Server thread/INFO]: [BigDoors]  - TALL_GRASS
+[21:47:38] [Server thread/INFO]: [BigDoors]  - SEAGRASS
+[21:47:38] [Server thread/INFO]: [BigDoors]  - TALL_SEAGRASS
+[21:47:39] [Server thread/INFO]: [BigDoors] Generated Class FakePlayer$Generated in 463ms.
+[21:47:39] [Server thread/INFO]: [BigDoors] Stats disabled, not laoding stats :(... Please consider enabling it! I am a simple man, seeing higher user numbers helps me stay motivated!
+[21:47:39] [Server thread/INFO]: [BigDoors] Successfully hooked into "WorldGuard"!
+[21:47:39] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:39] [Server thread/INFO]: [BetterStructures] Enabling BetterStructures v2.7.17
+[21:47:39] [Server thread/INFO]:     ____       __  __            _____ __                  __                      
+[21:47:39] [Server thread/INFO]:    / __ )___  / /_/ /____  _____/ ___// /________  _______/ /___  __________  _____
+[21:47:39] [Server thread/INFO]:   / __  / _ \/ __/ __/ _ \/ ___/\__ \/ __/ ___/ / / / ___/ __/ / / / ___/ _ \/ ___/
+[21:47:39] [Server thread/INFO]:  / /_/ /  __/ /_/ /_/  __/ /   ___/ / /_/ /  / /_/ / /__/ /_/ /_/ / /  /  __(__  ) 
+[21:47:39] [Server thread/INFO]: /_____/\___/\__/\__/\___/_/   /____/\__/_/   \__,_/\___/\__/\__,_/_/   \___/____/
+[21:47:39] [Server thread/INFO]: [BetterStructures] Initialized version 2.7.17!
+[21:47:39] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:39] [Server thread/INFO]: [BetterBoatMovement] Enabling BetterBoatMovement v3.2.0-26.1+paper
+[21:47:40] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:40] [Server thread/INFO]: [AxInventoryRestore] Enabling AxInventoryRestore v3.19.0
+[21:47:40] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:40] [Server thread/INFO]: [AntiRedstoneClock-Remastered] Enabling AntiRedstoneClock-Remastered v2.10.1
+[21:47:40] [Server thread/INFO]: [AntiRedstoneClock-Remastered] [AntiRedstoneClock] 動的チェックモードが有効です。CPU 負荷は上がりますが、検知精度はかなり高くなります。
+[21:47:40] [Server thread/INFO]: [AntiRedstoneClock-Remastered] このプロジェクトは皆さまのご支援で成り立っています: https://opencollective.com/onelitefeather/projects/antiredstoneclock-remastered
+[21:47:41] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:41] [Server thread/INFO]: [spark] Starting background profiler...
+[21:47:41] [Server thread/INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[21:47:42] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:42] [Server thread/INFO]: [FuguQoL] FuguQoL SPI 結線完了: spiDirectoryVersion=181 core_db=C:\Users\12100f\AppData\Local\Temp\opencode\b311-stage2-smoke\server\plugins\FuguCore\fugu-core.db own_registered=true
+[21:47:42] [Server thread/INFO]: [FuguQoL] FuguQoL Stage B SPI 同期完了 (ServerLoadEvent)
+[21:47:42] [Server thread/INFO]: [FuguQoL] FuguQoL Stage B 完了: 受付を開始しました (boot_gen=2)
+[21:47:42] [Server thread/INFO]: [FuguQoL] FuguQoL Stage B: Q-12 world_provenance_epoch プリロード対象 3 件
+[21:47:42] [Server thread/INFO]: [FuguQoL] FuguQoL Stage B: 保持フラグ再適用 0 件
+[21:47:42] [Server thread/INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
+[21:47:42] [Server thread/INFO]: 0 placeholder hook(s) registered!
+[21:47:42] [Server thread/INFO]: [BetterModel] Plugin is loaded. (352 ms)
+[21:47:42] [Server thread/INFO]: [BetterModel] Minecraft version: 26.2.0, NMS version: V26_R2
+[21:47:42] [Server thread/INFO]: [BetterModel] Platform: Paper
+[21:47:42] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[21:47:42] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[21:47:42] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[21:47:42] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[21:47:42] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[21:47:42] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[21:47:42] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[21:47:42] [Server thread/INFO]: Running delayed init tasks
+[21:47:42] [Server thread/INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
+[21:47:42] [Craft Scheduler Thread - 14 - PuddingAPI/INFO]: [PuddingAPI] Checking for a plugin update on Modrinth...
+[21:47:42] [Craft Scheduler Thread - 18 - InteractiveChat/INFO]: [InteractiveChat] Loading languages...
+[21:47:42] [Craft Scheduler Thread - 26 - InteractionVisualizer/INFO]: [InteractionVisualizer] Downloading and extracting latest Language files...
+[21:47:42] [Craft Scheduler Thread - 25 - FuguLounge/INFO]: [FuguLounge] Lounge startup recovery: players=0 released=0 quarantined=0 resumed=0 pending=0 financialGateOpened=true
+[21:47:42] [Craft Scheduler Thread - 39 - MinecartTrains/INFO]: [MinecartTrains] Checking for a plugin update on Modrinth...
+[21:47:42] [Craft Scheduler Thread - 15 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403
+[21:47:42] [Craft Scheduler Thread - 10 - CMILib/INFO]: New version of CMILib was detected. Please update it (1.5.9.6 -> 1.6.1.6)
+[21:47:42] [Craft Scheduler Thread - 42 - BetterStructures/INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 19 ms to scan 1 urls, producing 1 keys and 11 values
+[21:47:42] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:42] [Server thread/INFO]: [Jobs] Successfully linked with Vault. (FuguCore)
+[21:47:42] [Server thread/INFO]: [Jobs] Successfully linked with Vault. (LuckPerms)
+[21:47:42] [Server thread/INFO]: [CoreProtect] WorldEdit logging successfully initialized.
+[21:47:42] [Server thread/INFO]: [PlaceholderAPI] Successfully registered internal expansion: plan [5.9 build 3945]
+[21:47:42] [Craft Scheduler Thread - 42 - BetterStructures/INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 8 ms to scan 1 urls, producing 1 keys and 29 values
+[21:47:42] [Server thread/INFO]: [de.miraculixx.veinminer.Veinminer] All events enabled!
+[21:47:42] [Server thread/INFO]: [de.miraculixx.veinminer.Veinminer] Veinminer sends anonymous usage statistics once a day (versions, settings, amounts). Opt out with "metrics": false in plugins\Veinminer\settings.json
+[21:47:42] [Server thread/INFO]: Done (48.919s)! For help, type "help"
+[21:47:42] [Craft Scheduler Thread - 37 - ImageFrame/INFO]: [ImageFrame] Data loading completed! Loaded 0 ImageMaps!
+[21:47:42] [Server thread/INFO]: [MyFurniture] Seats left by older versions removed: 0 (text displays loaded: 0)
+[21:47:42] [Craft Scheduler Thread - 42 - BetterStructures/INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 7 ms to scan 1 urls, producing 1 keys and 1 values
+[21:47:42] [Craft Scheduler Thread - 42 - BetterStructures/INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 8 ms to scan 105 urls, producing 0 keys and 0 values
+[21:47:42] [Craft Scheduler Thread - 42 - BetterStructures/INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 3 ms to scan 1 urls, producing 1 keys and 14 values
+[21:47:42] [Craft Scheduler Thread - 26 - InteractionVisualizer/INFO]: [InteractionVisualizer] Sucessfully downloaded the latest Language files!
+[21:47:42] [Craft Scheduler Thread - 39 - MinecartTrains/INFO]: [MinecartTrains] No update available for this game version!
+[21:47:42] [Paper Async Task Handler Thread - 1/WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[21:47:42] [Paper Async Task Handler Thread - 1/WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[21:47:42] [Craft Scheduler Thread - 14 - PuddingAPI/INFO]: [PuddingAPI] No update available for this game version!
+[21:47:42] [Server thread/INFO]: [BetterStructures] Supported server version detected: v26
+[21:47:42] [Server thread/INFO]: [BetterStructures] BetterStructures fully initialized!
+[21:47:43] [Craft Scheduler Thread - 12 - InteractiveChatDiscordSrvAddon/INFO]: [ICDiscordSrvAddon] Hash changed! Re-downloading default resources! Please wait... (EMPTY -> e6d9c077d3f6761e011e67a0587815a6a07b38ff)
+[21:47:43] [Server thread/INFO]: [FuguMinionBridge] AxMinions money schedule verified
+[21:47:44] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090
+[21:47:44] [Server thread/INFO]: [FuguDiscordHub] summary vc skipped: ClassNotFoundException. mc and dc stay on.
+[21:47:44] [Server thread/INFO]: [FuguDiscordHub] emoji hook unavailable ClassNotFoundException
+[21:47:44] [Server thread/INFO]: [FuguDiscordHub] eventlog hook unavailable ClassNotFoundException
+[21:47:44] [Craft Scheduler Thread - 19 - InteractiveChat/INFO]: [InteractiveChat] Loaded all 2 languages!
+[21:47:45] [Craft Scheduler Thread - 8 - AxInventoryRestore/INFO]: AxInventoryRestore »  There is a new version of AxInventoryRestore available! (current: 3.19.0 | latest: 3.20.0)
+[21:47:46] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090
+[21:47:46] [Craft Scheduler Thread - 40 - InteractiveChat/INFO]: [InteractiveChat] Loaded all 2 languages!
+[21:47:47] [InteractionVisualizer Async Processing Thread #4/INFO]: [InteractionVisualizer] A new version is available on SpigotMC: 2026.1.6
+[21:47:47] [InteractionVisualizer Async Processing Thread #4/INFO]: Download: https://www.spigotmc.org/resources/77050
+[21:47:52] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090
+[21:47:52] [Server thread/INFO]: [FuguVillagerBridge] BetterModel model keys={raid_arch_lich, nikillum, glacies_mech, raid_iron_warden, raid_forge_titan, raid_void_sovereign, ignis_rex, chogath}
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'weapons' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'armor' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'food' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'potion' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'ores' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'magic' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'blocks' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'blackmarket' is not loaded; that trader uses vanilla skins
+[21:47:52] [Server thread/WARN]: [FuguVillagerBridge] BetterModel model 'general' is not loaded; that trader uses vanilla skins
+[21:47:53] [Server thread/INFO]: Stopping the server
+[21:47:53] [Server thread/INFO]: Stopping server
+[21:47:53] [Server thread/INFO]: [AntiRedstoneClock-Remastered] Disabling AntiRedstoneClock-Remastered v2.10.1
+[21:47:53] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:53] [Server thread/INFO]: [AxInventoryRestore] Disabling AxInventoryRestore v3.19.0
+[21:47:53] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [BetterBoatMovement] Disabling BetterBoatMovement v3.2.0-26.1+paper
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [BetterStructures] Disabling BetterStructures v2.7.17
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [BetterStructures] Shutdown!
+[21:47:54] [Server thread/INFO]: [BigDoors] Disabling BigDoors v0.1.8.72
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [bigger-stack-size] Disabling bigger-stack-size v1-v2.8.0
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [BookShelf] Disabling Bookshelf v2026.1.4.0
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [Bookshelf] Saving bookshelves..
+[21:47:54] [Server thread/INFO]: [Bookshelf] Saving bookshelves for world world
+[21:47:54] [Server thread/INFO]: [Bookshelf] (world): All bookshelves are saved
+[21:47:54] [Server thread/INFO]: [Bookshelf] Saving bookshelves for world world_nether
+[21:47:54] [Server thread/INFO]: [Bookshelf] (world_nether): All bookshelves are saved
+[21:47:54] [Server thread/INFO]: [Bookshelf] Saving bookshelves for world world_the_end
+[21:47:54] [Server thread/INFO]: [Bookshelf] (world_the_end): All bookshelves are saved
+[21:47:54] [Server thread/INFO]: [Bookshelf] Bookshelves saved! (0ms)
+[21:47:54] [Server thread/INFO]: [Bookshelf] BookShelf has been Disabled!
+[21:47:54] [Server thread/INFO]: [ChestSorter] Disabling ChestSorter v2.1.0-MC26.2
+[21:47:54] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:54] [Server thread/INFO]: [ChunkyBorder] Disabling ChunkyBorder v1.2.87
+[21:47:55] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:55] [Server thread/INFO]: [ClearLaggEnhanced] Disabling ClearLaggEnhanced v26.12.0
+[21:47:55] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:55] [Server thread/INFO]: [ClearLaggEnhanced] ClearLaggEnhanced has been disabled!
+[21:47:55] [Server thread/INFO]: [custom-breed-cooldown] Disabling custom-breed-cooldown v1-v2.7.2
+[21:47:55] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:55] [Server thread/INFO]: [cutter] Disabling cutter v1-v3.2.0
+[21:47:55] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:55] [Server thread/INFO]: [Enderchest] Disabling Enderchest v1.0.0
+[21:47:55] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:55] [Server thread/INFO]: [FarmAssistReboot] Disabling FarmAssistReboot v1.5.2
+[21:47:56] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:56] [Server thread/INFO]: [FreedomChat] Disabling FreedomChat v1.7.9
+[21:47:56] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:56] [Server thread/INFO]: [FuguCommandHub] Disabling FuguCommandHub v0.1.0-HUB
+[21:47:56] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:56] [Server thread/INFO]: [FuguQoL] Disabling FuguQoL v0.1.0-B243A
+[21:47:56] [Server thread/WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[21:47:56] [Server thread/INFO]: [FuguQoL] FuguQoL 停止時 Q-10 保持ドロップ解禁: 0 件
+[21:47:56] [Server thread/INFO]: [FuguQoL] FuguQoL 停止収束: paused_shutdown=0 out_of_fuel=0 rolled_back=0 returns_voided=0 returns_restored=0 creeper_skipped=0
+[21:47:56] [Server thread/INFO]: [FuguTv] Disabling FuguTv v0.1.0-TV
+[21:47:56] [Server thread/INFO]: [Hopplet] Disabling Hopplet v0.1.22
+[21:47:56] [Server thread/INFO]: [InteractiveChat-PacketEvents] Disabling InteractiveChat-PacketEvents v1.3.2
+[21:47:56] [Server thread/INFO]: [InteractiveChatDiscordSRVAddon] Disabling InteractiveChatDiscordSrvAddon v2026.1.3.0
+[21:47:56] [Server thread/ERROR]: Error occurred while disabling InteractiveChatDiscordSrvAddon v2026.1.3.0
+java.lang.NoClassDefFoundError: github/scarsz/discordsrv/dependencies/jda/api/hooks/ListenerAdapter
+	at java.base/java.lang.ClassLoader.defineClass1(Native Method) ~[?:?]
+	at java.base/java.lang.ClassLoader.defineClass(ClassLoader.java:962) ~[?:?]
+	at java.base/java.security.SecureClassLoader.defineClass(SecureClassLoader.java:144) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:263) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:557) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:180) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at InteractiveChatDiscordSrvAddon-2026.1.3.0.jar//com.loohp.interactivechatdiscordsrvaddon.InteractiveChatDiscordSrvAddon.onDisable(InteractiveChatDiscordSrvAddon.java:448) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:285) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.disablePlugin(PaperPluginInstanceManager.java:236) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.disablePlugins(PaperPluginInstanceManager.java:160) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.disablePlugins(PaperPluginManagerImpl.java:97) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.disablePlugins(SimplePluginManager.java:540) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.disablePlugins(CraftServer.java:606) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.stopServer(MinecraftServer.java:1028) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.stopServer(DedicatedServer.java:909) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1385) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: github.scarsz.discordsrv.dependencies.jda.api.hooks.ListenerAdapter
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 20 more
+[21:47:56] [Server thread/INFO]: [leash-fences] Disabling leash-fences v1-v1.2.2
+[21:47:56] [Server thread/INFO]: [LegacyFreecam Plugin] Disabling LegacyFreecam v2.0.0
+[21:47:56] [Server thread/INFO]: [lib-5555ff] Disabling lib-5555ff v1-v1.4.1
+[21:47:56] [Server thread/INFO]: [magnetic] Disabling magnetic v3.17.0-26.1+paper
+[21:47:56] [Server thread/INFO]: [Maintenance] Disabling Maintenance v5.1.1
+[21:47:56] [Server thread/INFO]: [MinecartTrains] Disabling MinecartTrains v1.4.3
+[21:47:56] [Server thread/INFO]: [MiniMOTD] Disabling MiniMOTD v2.2.5
+[21:47:56] [Server thread/INFO]: [MyFurniture] Disabling MyFurniture v1.26.12.8
+[21:47:56] [Server thread/INFO]: [no-build-limit] Disabling no-build-limit v1-v3.1.3
+[21:47:56] [Server thread/INFO]: [NotEnoughGlints] Disabling NotEnoughGlints v1.5.51
+[21:47:56] [Server thread/INFO]: [NotEnoughGlints] NotEnoughGlints disabled.
+[21:47:56] [Server thread/INFO]: [Plan] Disabling Plan v5.9 build 3945
+[21:47:56] [Server thread/INFO]: [Plan] 処理が完了しました
+[21:47:56] [Server thread/INFO]: [Plan] データの破損を防ぐため、未完了のトランザクションを待機します...
+[21:47:56] [Server thread/INFO]: [Plan] トランザクションキューが閉じられました
+[21:47:56] [Server thread/INFO]: [Plan] SQLiteによる、JVMのクラッシュを防ぐため、クエリが完了するのを待ちます...
+[21:47:56] [Server thread/INFO]: [Plan] SQLite接続が閉じられました
+[21:47:56] [Server thread/INFO]: [Plan] プレイヤー分析が無効になりました
+[21:47:56] [Server thread/INFO]: [AdvancedReplay] Disabling AdvancedReplay v1.8.20
+[21:47:56] [Server thread/INFO]: [SignManager] Disabling SignManager v1.0.1
+[21:47:56] [Server thread/INFO]: [SilkSpawners_v2] Disabling SilkSpawners_v2 v3.1.0
+[21:47:56] [Server thread/INFO]: [SilkSpawners] [INFO]: Stopping bStats integration
+[21:47:56] [Server thread/INFO]: [SimpleCarryOn] Disabling SimpleCarryOn v1.0.2
+[21:47:56] [Server thread/INFO]: [sleep] Disabling sleep v1-v4.5.1
+[21:47:56] [Server thread/INFO]: [StackMob] Disabling StackMob v5.10.9
+[21:47:56] [Server thread/INFO]: [SwingingLanterns] Disabling SwingingLanterns v1.0.1
+[21:47:56] [Server thread/INFO]: [TreeRecovery] Disabling TreeRecovery v3.3
+[21:47:56] [Server thread/INFO]: [TreeRecovery] TreeRecovery has been disabled.
+[21:47:56] [Server thread/INFO]: [UltraChunkCollector] Disabling UltraChunkCollector v3.0.0
+[21:47:56] [Server thread/INFO]: [Veinminer_Enchantment] Disabling Veinminer_Enchantment v2.14.1
+[21:47:56] [Server thread/INFO]: [ViewDistanceTweaks] Disabling ViewDistanceTweaks v2.19.1-RELEASE
+[21:47:56] [Server thread/INFO]: [ViewDistanceTweaks] ViewDistanceTweaks disabled.
+[21:47:56] [Server thread/INFO]: [VillagerInABukkit] Disabling VillagerInABukkit v1.6.4
+[21:47:56] [Server thread/INFO]: [VoxyServerSide] Disabling VoxyServerSide v0.24.0
+[21:47:56] [Server thread/INFO]: [VSS] Stopping VSS LOD request processing service
+[21:47:56] [Server thread/INFO]: [VSS] Voxy Server Side (Paper) disabled
+[21:47:56] [Server thread/INFO]: [WorldEditDisplay] Disabling WorldEditDisplay v2.8.1
+[21:47:56] [Server thread/INFO]: [WorldEditDisplay] shutdown render manager
+[21:47:56] [Server thread/INFO]: [WorldEditDisplay] WorldEditDisplay disabled
+[21:47:56] [Server thread/INFO]: [InteractionVisualizer] Disabling InteractionVisualizer v2026.1.5.0
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Unregistered placeholder expansion interactionvisualizer
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Reason: required plugin InteractionVisualizer was disabled.
+[21:47:56] [Server thread/INFO]: [InteractionVisualizer] Saving player preferences bitmask index, do not halt the server.
+[21:47:56] [Server thread/INFO]: [InteractionVisualizer] InteractionVisualizer has been disabled!
+[21:47:56] [Server thread/INFO]: [Chunky] Disabling Chunky v1.5.120
+[21:47:56] [Server thread/INFO]: [FuguSoundboard] Disabling FuguSoundboard v0.1.0-SOUNDBOARD
+[21:47:56] [Server thread/INFO]: [FuguMap] Disabling FuguMap v0.1.0-MAP
+[21:47:56] [Server thread/INFO]: [FuguProposalBridge] Disabling FuguProposalBridge v0.1.0-S11
+[21:47:56] [Server thread/INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[21:47:56] [Server thread/INFO]: [FuguJobsBridge] Disabling FuguJobsBridge v0.1.0-S0
+[21:47:56] [Server thread/INFO]: [FuguTrade] Disabling FuguTrade v0.1.0-TRADE
+[21:47:56] [Server thread/INFO]: [FuguHoldings] Disabling FuguHoldings v0.1.0-HOLDINGS
+[21:47:56] [Server thread/INFO]: [FuguSignShop] Disabling FuguSignShop v0.1.0-S6F
+[21:47:56] [Server thread/INFO]: [FuguMarket] Disabling FuguMarket v0.1.0-MARKET
+[21:47:56] [Server thread/INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[21:47:56] [Server thread/INFO]: [FuguLounge] FuguLounge disabled.
+[21:47:56] [Server thread/INFO]: [InteractiveChat] Disabling InteractiveChat v2026.1.3.0
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Unregistered placeholder expansion interactivechat
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Reason: required plugin InteractiveChat was disabled.
+[21:47:56] [Server thread/ERROR]: Error occurred while disabling InteractiveChat v2026.1.3.0
+java.lang.ExceptionInInitializerError
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.InteractiveChat.onDisable(InteractiveChat.java:750) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:285) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.disablePlugin(PaperPluginInstanceManager.java:236) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.disablePlugins(PaperPluginInstanceManager.java:160) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.disablePlugins(PaperPluginManagerImpl.java:97) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.disablePlugins(SimplePluginManager.java:540) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.disablePlugins(CraftServer.java:606) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.stopServer(MinecraftServer.java:1028) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.stopServer(DedicatedServer.java:909) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1385) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: org.bukkit.plugin.IllegalPluginAccessException: Plugin attempted to register task while disabled
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.validate(CraftScheduler.java:532) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.runTaskTimer(CraftScheduler.java:218) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.runTaskTimer(CraftScheduler.java:209) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.libs.com.loohp.platformscheduler.platform.bukkit.BukkitScheduler.runTaskTimer(BukkitScheduler.java:202) ~[?:?]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.libs.com.loohp.platformscheduler.platform.bukkit.BukkitScheduler.runTaskTimer(BukkitScheduler.java:34) ~[?:?]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.libs.com.loohp.platformscheduler.Scheduler.runTaskTimer(Scheduler.java:202) ~[?:?]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.objectholders.AsyncChatSendingExecutor.packetSender(AsyncChatSendingExecutor.java:269) ~[?:?]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.objectholders.AsyncChatSendingExecutor.<init>(AsyncChatSendingExecutor.java:89) ~[?:?]
+	at InteractiveChat-2026.1.3.0.jar//com.loohp.interactivechat.listeners.packet.MessagePacketHandler.<clinit>(MessagePacketHandler.java:41) ~[?:?]
+	... 12 more
+[21:47:56] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:56] [Server thread/INFO]: [ImageFrame] Disabling ImageFrame v2026.1.6.0
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Unregistered placeholder expansion imageframe
+[21:47:56] [Server thread/INFO]: [PlaceholderAPI] Reason: required plugin ImageFrame was disabled.
+[21:47:56] [Server thread/INFO]: [ImageFrame] ImageFrame has been Disabled!
+[21:47:56] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:56] [Server thread/INFO]: [PuddingAPI] Disabling PuddingAPI v2611162255
+[21:47:56] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:56] [Server thread/INFO]: [ExecutableItems] Disabling ExecutableItems v7.26.12.8
+[21:47:57] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:57] [Server thread/INFO]: [CoreProtect] Disabling CoreProtect v25.0
+[21:47:57] [Server thread/INFO]: [CoreProtect] WorldEdit logging successfully disabled.
+[21:47:57] [Server thread/INFO]: [CoreProtect] Finishing up data logging. Please wait...
+[21:47:57] [Server thread/INFO]: [CoreProtect] Success! Disabled CoreProtect v25.0
+[21:47:57] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:57] [Server thread/INFO]: [Veinminer] Disabling Veinminer v2.14.1
+[21:47:57] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:57] [Server thread/INFO]: [packetevents] Disabling packetevents v2.15.1
+[21:47:57] [Server thread/INFO]: [OpenInv] Disabling OpenInv v1.5.1
+[21:47:57] [Server thread/INFO]: [OpenInv] Saving all player inventories before shutdown...
+[21:47:57] [Server thread/INFO]: [OpenInv] Disconnected from SQLITE database.
+[21:47:57] [Server thread/INFO]: 
+[21:47:57] [Server thread/INFO]:   [OpenInv] Disabling plugin... Saving all data.
+[21:47:57] [Server thread/INFO]:   Goodbye!
+[21:47:57] [Server thread/INFO]: 
+[21:47:57] [Server thread/INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[21:47:57] [Server thread/INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
+[21:47:57] [Server thread/INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=59433
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [AxMinions] Disabling AxMinions v1.0.20
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [SCore] Disabling SCore v5.26.12.8
+[21:47:58] [Server thread/INFO]: SCore Save UsagePerDay....
+[21:47:58] [Server thread/INFO]: SCore Save UsagePerDay done !
+[21:47:58] [Server thread/INFO]: SCore Save Commands...
+[21:47:58] [Server thread/INFO]: SCore Save Commands done !
+[21:47:58] [Server thread/INFO]: SCore Save Cooldowns...
+[21:47:58] [Server thread/INFO]: SCore 0 cooldowns saved
+[21:47:58] [Server thread/INFO]: SCore Save Cooldowns done !
+[21:47:58] [Server thread/INFO]: SCore Run delayed saving tasks...
+[21:47:58] [Server thread/INFO]: SCore Run delayed saving tasks done !
+[21:47:58] [Server thread/INFO]: SCore Clear scheduled tasks...
+[21:47:58] [Server thread/INFO]: SCore Clear scheduled tasks done !
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
+[21:47:58] [Server thread/INFO]: [FuguCombat] Unregistered TabDataSource (combat)
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [FuguCrafting] Disabling FuguCrafting v0.1.0-CRAFTING
+[21:47:58] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:58] [Server thread/INFO]: [FuguAuction] Disabling FuguAuction v0.1.0-AUCTION
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
+[21:47:59] [Server thread/INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener が購読を終了しました
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [TAB] Disabling TAB v6.2.1
+[21:47:59] [Server thread/INFO]: [TAB] Disabled in 0ms
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [FuguLife] Disabling FuguLife v0.1.0-LIFE
+[21:47:59] [Server thread/INFO]: [ProtocolLib] Disabling ProtocolLib v5.5.0-SNAPSHOT
+[21:47:59] [Server thread/INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
+[21:47:59] [Server thread/INFO]: [FuguCooking] Disabling FuguCooking v0.1.0-COOKING
+[21:47:59] [Server thread/INFO]: [FuguBags] Disabling FuguBags v0.1.0-BAG
+[21:47:59] [Server thread/INFO]: [BetterModel] Disabling BetterModel v3.4.1
+[21:47:59] [Server thread/INFO]: [Jobs] Disabling Jobs v5.2.6.6
+[21:47:59] [Server thread/INFO]: ------------- Jobs -------------
+[21:47:59] [Jobs-DatabaseSaveTask/INFO]: Database save task shutdown!
+[21:47:59] [Server thread/INFO]: Cleared boss bar cache
+[21:47:59] [Jobs-BufferedPaymentThread/INFO]: Buffered payment thread shutdown.
+[21:47:59] [Server thread/INFO]: Saved player data
+[21:47:59] [Server thread/INFO]: Closed database connection
+[21:47:59] [Server thread/INFO]: ------------------------------------
+[21:47:59] [Server thread/INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[21:47:59] [Server thread/INFO]: [CMILib] Disabling CMILib v1.5.9.6
+[21:47:59] [Server thread/INFO]: [LevelledMobs] Disabling LevelledMobs v4.5.3.2 b159
+[21:47:59] [Server thread/INFO]: [LevelledMobs] Tasks: Shutting down other async tasks...
+[21:47:59] [Server thread/INFO]: [LevelledMobs] Shut-down complete (took 0ms)
+[21:47:59] [Server thread/INFO]: [FuguEnchantBridge] Disabling FuguEnchantBridge v0.1.0-S10
+[21:47:59] [Server thread/INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[21:47:59] [Server thread/INFO]: [FuguGacha] Disabling FuguGacha v0.1.0-S7
+[21:47:59] [Server thread/WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[21:47:59] [Craft Scheduler Thread - 7 - LevelledMobs/INFO]: [LevelledMobs] Nametag update queue Manager has exited
+[21:47:59] [Craft Scheduler Thread - 6 - LevelledMobs/INFO]: [LevelledMobs] Mob processing queue Manager has exited
+[21:47:59] [Craft Scheduler Thread - 4 - LevelledMobs/INFO]: [LevelledMobs] Mob processing queue Manager has exited
+[21:47:59] [Craft Scheduler Thread - 5 - LevelledMobs/INFO]: [LevelledMobs] Mob processing queue Manager has exited
+[21:47:59] [Server thread/INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered ActionBarService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered ServerDayQuery
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered ControlPlaneService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered OperationService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered EntitlementService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered CompanionSessionService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered PriceOracleService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered TraderStateService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered ItemHoldingsService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered ItemTradeLogService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered CashTopService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered CurrencyService
+[21:47:59] [Server thread/INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[21:47:59] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:47:59] [Server thread/INFO]: [GSit] Disabling GSit v3.9.0
+[21:47:59] [Server thread/INFO]: [WorldGuard] Unregistering session handler dev.geco.gsit.link.worldguard.RegionFlagHandler
+[21:47:59] [Server thread/INFO]: [GSit] プラグインは正常に無効になりました。
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:00] [Server thread/INFO]: [WorldGuard] Disabling WorldGuard v7.0.19+2400-f395a16
+[21:48:00] [Server thread/INFO]: [WorldGuard] Shutting down executor and cancelling any pending tasks...
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:00] [Server thread/INFO]: [WorldEdit] Disabling WorldEdit v7.4.6+7648-00664b0
+[21:48:00] [Server thread/INFO]: Unregistering com.sk89q.worldedit.bukkit.BukkitServerInterface from WorldEdit
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:00] [Server thread/INFO]: [Vault] Disabling Vault v2.21.0
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:00] [Server thread/INFO]: [LuckPerms] Disabling LuckPerms v5.5.95
+[21:48:00] [Server thread/INFO]: [LuckPerms] Starting shutdown process...
+[21:48:00] [Server thread/INFO]: [LuckPerms] Closing storage...
+[21:48:00] [Server thread/INFO]: [LuckPerms] Goodbye!
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:00] [Server thread/INFO]: [PlaceholderAPI] Disabling PlaceholderAPI v2.12.3
+[21:48:00] [Server thread/WARN]: Failed to flush log messages before plugin unload.
+[21:48:06] [Server thread/ERROR]: Nag author(s): '[loohp]' of 'InteractiveChatDiscordSrvAddon v2026.1.3.0' about the following: This plugin is not properly shutting down its async tasks when it is being shut down. This task may throw errors during the final shutdown logs and might not complete before process dies.
+[21:48:06] [Server thread/INFO]: Saving players
+[21:48:06] [Server thread/INFO]: Saving worlds
+[21:48:06] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.00s
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[21:48:06] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[21:48:06] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[21:48:06] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[21:48:06] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[21:48:06] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[21:48:06] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[21:48:06] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[21:48:06] [Server thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[21:48:06] [Server thread/INFO]: All RegionFile I/O tasks to complete
+[21:48:06] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[21:48:06] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

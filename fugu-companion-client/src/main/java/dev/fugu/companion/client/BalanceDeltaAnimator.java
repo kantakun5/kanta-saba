@@ -182,6 +182,32 @@ public final class BalanceDeltaAnimator {
         return (int) (255 * (1f - Math.min(1f, fade)));
     }
 
+    /**
+     * Resolves non-overlapping local Ys (HUD13): newest line keeps its raw Y, older lines are
+     * pushed up so successive lines keep at least {@code minPitchLocalPx}. Single-line input is
+     * byte-for-byte the legacy {@code -floatBaseOffset + offsetY/textScale} formula.
+     */
+    public static int[] resolveNonOverlappingLocalYs(java.util.List<Line> lines, long nowMillis, boolean reduceMotion, float textScale, int floatBaseOffset, int minPitchLocalPx) {
+        if (lines == null || lines.isEmpty()) {
+            return new int[0];
+        }
+        float safeScale = Float.isFinite(textScale) && textScale > 0f ? textScale : 1f;
+        int pitch = Math.max(1, minPitchLocalPx);
+        int n = lines.size();
+        int[] raw = new int[n];
+        for (int i = 0; i < n; i++) {
+            Line line = lines.get(i);
+            float offset = line == null ? 0f : floatOffsetY(line.progress(nowMillis), reduceMotion, line.rainbow());
+            raw[i] = -floatBaseOffset + (int) (offset / safeScale);
+        }
+        int[] ys = new int[n];
+        ys[n - 1] = raw[n - 1];
+        for (int i = n - 2; i >= 0; i--) {
+            ys[i] = Math.min(raw[i], ys[i + 1] - pitch);
+        }
+        return ys;
+    }
+
     /** Saturated RGB cycle, no alpha. */
     public static int rainbowRgb(long nowMillis) {
         float h = ((nowMillis % RAINBOW_CYCLE_MILLIS) / (float) RAINBOW_CYCLE_MILLIS) * 6f;

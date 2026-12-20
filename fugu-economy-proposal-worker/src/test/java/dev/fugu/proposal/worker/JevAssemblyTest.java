@@ -163,7 +163,7 @@ class JevAssemblyTest {
         ProposalDocument jev =
                 assemble(List.of(item("minecraft:diamond", 100)), Map.of("minecraft:diamond", answerForPercent(0)));
         assertEquals(heuristic.observations(), jev.observations());
-        assertTrue(jev.warnings().contains("jev-1.13.0"));
+        assertTrue(jev.warnings().contains("jev-1.16.0"));
         ProposalVerifier.Result verified = new ProposalVerifier(SECRET, DEPLOY).verify(jev, 1_700_000_000L);
         assertTrue(verified.ok(), verified.code() + " " + verified.detail());
     }
@@ -207,7 +207,7 @@ class JevAssemblyTest {
         }
         String json =
                 EconomyProposalWorkerMain.diagnosisJson(
-                        "jev-1.13.0", 10, 2, "src \"x\"", "v2", 1, capped);
+                        "jev-1.16.0", 10, 2, "src \"x\"", "v2", 1, capped);
         assertTrue(json.contains("\"cut_by_top12\": 1"));
         assertTrue(json.contains("\"kept\": 12"));
         assertTrue(json.contains("src \\\"x\\\""));
@@ -318,7 +318,7 @@ class JevAssemblyTest {
         assertEquals(99.0, doc.proposals().get(2).proposed(), 1e-9);
         assertEquals("medium", doc.proposals().get(2).risk());
         String report =
-                EconomyProposalWorkerMain.diagnosisJson("jev-1.13.0", 1, 1, "gate", "v4", 1, rows);
+                EconomyProposalWorkerMain.diagnosisJson("jev-1.16.0", 1, 1, "gate", "v4", 1, rows);
         assertTrue(report.contains("\"few_trades\": 7"));
         assertTrue(report.contains("\"hold\": \"few_trades\""));
         ProposalSchemaValidator.Result schema = ProposalSchemaValidator.validateDocument(doc);
@@ -755,7 +755,7 @@ class JevAssemblyTest {
                 "live-2023-11-14",
                 new JevAssembly.Metrics(0.4, 3, 400000, 50000, 10000, 1.0),
                 catalog,
-                "jev-1.13.0",
+                "jev-1.16.0",
                 answers);
     }
 
@@ -770,7 +770,7 @@ class JevAssemblyTest {
                 "live-2023-11-14",
                 new JevAssembly.Metrics(0.4, 3, 400000, 50000, 10000, 1.0),
                 catalog,
-                "jev-1.13.0",
+                "jev-1.16.0",
                 answers,
                 signals);
     }

@@ -499,6 +499,44 @@ test('coord: 対象スロットを抽出し、coordキャッシュと invalidate
   assert.equal(calls, 2); // invalidate で coord キャッシュも破棄される
 });
 
+test('B-315 beta（coordManaged:false）: getCoordStatus を呼ばず coord=null で RCON tps/mspt/players を取得する', async (t) => {
+  const dir = makeTarget(t);
+  let coordCalls = 0;
+  const collector = createStateCollector({
+    target: { slot: 'beta', path: dir, coordManaged: false, restartSupported: false },
+    serverProps: {
+      'enable-rcon': 'true', 'rcon.port': '25578', 'rcon.password': SECRET,
+    },
+    getCoordStatus: async () => {
+      coordCalls += 1;
+      return {
+        ok: true,
+        slots: {
+          beta: { activeLease: { leaseId: 'should-not-be-read' }, nextReservation: null, reservations: [] },
+        },
+      };
+    },
+    rconFactory: () => ({
+      async connect() {},
+      async command(cmd) {
+        if (cmd === 'list') return 'There are 1 of a max of 20 players online: Alice';
+        if (cmd === 'tps') return 'TPS from last 1m, 5m, 15m: 20.0, 19.9, 19.8';
+        if (cmd === 'mspt') return 'MSPT from last 5s, 1m, 5m: 12.3, 10.4, 9.8';
+        throw new Error(`unknown command ${cmd}`);
+      },
+      close() {},
+    }),
+    lockCheck: async () => false,
+  });
+  const state = await collector.collect();
+  assert.equal(coordCalls, 0, 'beta では getCoordStatus を呼ばない');
+  assert.equal(state.coord, null);
+  assert.deepEqual(state.players, { online: 1, max: 20, names: ['Alice'] });
+  assert.equal(state.tps, '1m 20.0 / 5m 19.9 / 15m 19.8');
+  assert.equal(state.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null });
+});
+
 // ---- isSessionLockHeld 実動テスト（実 PowerShell 排他オープン）----
 
 test('isSessionLockHeld: 偽 spawnImpl で FREE/LOCKED/ABSENT・環境変数渡し・タイムアウト=null を検証', async (t) => {

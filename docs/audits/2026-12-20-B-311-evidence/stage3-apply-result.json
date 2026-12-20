@@ -1,0 +1,241 @@
+{
+    "ok":  true,
+    "batch":  "B-311",
+    "stage":  "Stage3-A",
+    "startedAt":  "2026-12-20T12:54:34.8695091Z",
+    "repoRoot":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b311-beta-prelaunch-setup",
+    "headCommit":  "7e027be4e6df76cbffea1cda3c677646746a3a0c",
+    "betaRoot":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "unitTest":  {
+                     "exitCode":  0,
+                     "logPath":  "docs/audits/2026-12-20-B-311-evidence/unit-test-run.log",
+                     "logBytes":  573,
+                     "hasUtf8Bom":  false,
+                     "hasUtf16Bom":  false
+                 },
+    "pinsSha256Before":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+    "preGate":  {
+                    "pass":  true,
+                    "javaBetaProcessCount":  0,
+                    "scriptProcessCount":  0,
+                    "clean":  {
+                                  "totalFiles":  173,
+                                  "worldDirCount":  0,
+                                  "levelDatCount":  0,
+                                  "dbFileCount":  0,
+                                  "logsDirCount":  0,
+                                  "logsFileCount":  0,
+                                  "sessionLockCount":  0,
+                                  "realSecretFileCount":  0
+                              },
+                    "ledgerDirExists":  false,
+                    "ledgerRestoreExists":  false,
+                    "manifest":  {
+                                     "sourceCommit":  "bb23ee91811260000b79e011dbe660130f253353",
+                                     "fileCount":  172,
+                                     "entryCount":  172,
+                                     "totalFiles":  173,
+                                     "missing":  0,
+                                     "mismatch":  0,
+                                     "extra":  0
+                                 }
+                },
+    "backup":  {
+                   "dir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\prestage-20261220-215448",
+                   "ledgerPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\prestage-20261220-215448.ledger.json",
+                   "copiedFiles":  173,
+                   "sourceFiles":  173,
+                   "destFiles":  173,
+                   "missing":  0,
+                   "mismatch":  0,
+                   "extra":  0
+               },
+    "restage":  {
+                    "exitCode":  0,
+                    "logPath":  "docs/audits/2026-12-20-B-311-evidence/stage3-restage.log",
+                    "sourceCommit":  "7e027be4e6df76cbffea1cda3c677646746a3a0c",
+                    "fileCount":  542,
+                    "entryCount":  542,
+                    "totalFiles":  543,
+                    "pluginJarCount":  100,
+                    "missing":  0,
+                    "mismatch":  0,
+                    "extra":  0,
+                    "restoredOnFailure":  false
+                },
+    "clientExport":  {
+                         "exitCode":  0,
+                         "logPath":  "docs/audits/2026-12-20-B-311-evidence/stage3-client-export.log",
+                         "modJarCount":  12,
+                         "fileCount":  15,
+                         "totalFiles":  16,
+                         "filesMissing":  0,
+                         "filesMismatch":  0,
+                         "jarsMissing":  0,
+                         "jarsMismatch":  0,
+                         "extra":  0,
+                         "pinsSha256After":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                         "pinsUnchanged":  true
+                     },
+    "configureApply":  {
+                           "exitCode":  0,
+                           "ok":  true,
+                           "status":  "CONFIGURED"
+                       },
+    "configureCheck":  {
+                           "exitCode":  0,
+                           "ok":  true,
+                           "status":  "READY",
+                           "opsCount":  5,
+                           "initApprovalState":  "present",
+                           "mediaSecretSynced":  true,
+                           "mapSecretSynced":  true,
+                           "cookieSecretPresent":  true,
+                           "proposalSecretSynced":  true,
+                           "axMinionsMigrated":  true
+                       },
+    "secrets":  [
+                    {
+                        "path":  "media-gateway/media-gateway.secret",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "plugins/FuguMediaBridge/media-gateway.secret",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "map-gateway/map-gateway.secret",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "plugins/FuguMap/map-gateway.secret",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "map-gateway/cookie-signing.secret",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "ai-worker/proposal-secret.txt",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    },
+                    {
+                        "path":  "plugins/FuguProposalBridge/proposal-secret.txt",
+                        "present":  true,
+                        "bytes":  65,
+                        "hasUtf8Bom":  false,
+                        "hasUtf16Bom":  false
+                    }
+                ],
+    "secretPairs":  {
+                        "mediaByteEqual":  true,
+                        "mapByteEqual":  true,
+                        "proposalByteEqual":  true
+                    },
+    "opsWhitelist":  {
+                         "ops":  {
+                                     "path":  "ops.json",
+                                     "present":  true,
+                                     "bytes":  797,
+                                     "hasUtf8Bom":  false,
+                                     "hasUtf16Bom":  false
+                                 },
+                         "whitelist":  {
+                                           "path":  "whitelist.json",
+                                           "present":  true,
+                                           "bytes":  497,
+                                           "hasUtf8Bom":  false,
+                                           "hasUtf16Bom":  false
+                                       },
+                         "opsCount":  5,
+                         "whitelistCount":  5
+                     },
+    "auxFiles":  [
+                     {
+                         "path":  "start-gateways.bat",
+                         "present":  true,
+                         "bytes":  1988,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     },
+                     {
+                         "path":  "check-beta-ready.bat",
+                         "present":  true,
+                         "bytes":  5125,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     },
+                     {
+                         "path":  "copy-luckperms-commands.bat",
+                         "present":  true,
+                         "bytes":  1272,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     },
+                     {
+                         "path":  "BETA-SETUP-GUIDE.txt",
+                         "present":  true,
+                         "bytes":  1974,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     },
+                     {
+                         "path":  "map-gateway/map-gateway.properties.example",
+                         "present":  true,
+                         "bytes":  516,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     },
+                     {
+                         "path":  "plugins/FuguVillagerBridge/purchase-orders.init-approval",
+                         "present":  true,
+                         "bytes":  199,
+                         "hasUtf8Bom":  false,
+                         "hasUtf16Bom":  false
+                     }
+                 ],
+    "finalClean":  {
+                       "totalFiles":  591,
+                       "worldDirCount":  0,
+                       "levelDatCount":  0,
+                       "dbFileCount":  0,
+                       "logsDirCount":  0,
+                       "logsFileCount":  0,
+                       "sessionLockCount":  0,
+                       "ledgerDirExists":  false,
+                       "ledgerRestoreExists":  false,
+                       "pinsSha256Final":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                       "pinsUnchanged":  true
+                   },
+    "stage2Cleanup":  [
+                          {
+                              "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b311-stage2-pack",
+                              "existedBefore":  true,
+                              "existedAfter":  false
+                          },
+                          {
+                              "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b311-stage2-client-mods",
+                              "existedBefore":  true,
+                              "existedAfter":  false
+                          }
+                      ],
+    "finishedAt":  "2026-12-20T12:55:42.1896380Z"
+}

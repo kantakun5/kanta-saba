@@ -21,6 +21,21 @@ public final class OnboardingStackLayoutResolver {
      * @param marketBottom bottom edge of the live market-toast stack, or {@code -1} when
      *     no market toast is showing
      */
+    /**
+     * B-297 overload: the mini-HUD is pushed below both the market-toast stack and the
+     * solver's effective right column (perf line / minimap / dummy / market toasts).
+     * The 5-arg form above keeps its exact behaviour for existing callers/tests.
+     */
+    public static Resolved resolve(
+            OnboardingLayoutBridge.Rect miniHud,
+            OnboardingLayoutBridge.Rect toast,
+            int screenW,
+            int screenH,
+            int marketBottom,
+            int rightColumnBottom) {
+        return resolve(miniHud, toast, screenW, screenH, Math.max(marketBottom, rightColumnBottom));
+    }
+
     public static Resolved resolve(
             OnboardingLayoutBridge.Rect miniHud,
             OnboardingLayoutBridge.Rect toast,

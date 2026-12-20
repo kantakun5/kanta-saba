@@ -1,0 +1,18 @@
+[PASS] syntax/ascii: stage-beta-26.2.ps1 -- 
+[PASS] syntax/ascii: apply-luckperms-default-seed.ps1 -- 
+[PASS] syntax/ascii: test-b243d2-beta-stage2.ps1 -- 
+[PASS] stage-beta: stage-2 split functions present -- 
+[PASS] stage-beta: existing switches kept -- 
+[PASS] stage-beta: placement tokens (better-boat-movement, datapacks-seed, Voxy, e4 seeds, props, 100 jars, forbidden only NoLocatorBar/Slumber) -- 
+[PASS] stage-beta: -IncludeB243c4 -SkipB243c4 REFUSAL -- exit=1 targetCreated=False
+[PASS] stage-beta: production path REFUSAL (dummy target under WorkRoot) -- exit=1 targetCreated=False
+[PASS] manifest extra: splits e1 8/e2 7/e3 8/e4 3/d1 4/d2 1 + ExecutableItems, staged=30, verify-only NoLocatorBar/Slumber only -- 
+[PASS] manifest extra: all 31 pins + ExecutableItems runtime support (32) size/sha256/sha512 -- 
+[PASS] seeds: source text files strict UTF-8 no BOM (e1/e2/e3/e4/d1/d2/LP) -- 
+[PASS] seeds: e1 priority datapack source count=308 -- 
+[PASS] seeds: NotEnoughGlints datapack zip present non-empty -- 
+[PASS] seeds: VoxyServerSide source default_chunks 256 / opt_in / max_blocks 2048 -- 
+[PASS] seeds: B-243c-e4 ProtocolLib metrics/notify false, AdvancedReplay record_on_startup/update_notifications false -- 
+[FAIL] LP seed: 71 lines, no duplicates, syntax ok, 2 wildcard lines, all e2 lines contained, LF only -- seed file contains CR (LF only expected)
+[PASS] apply-luckperms-default-seed: -DryRun commandCount=71 -- exit=0 commandCount=71 listed=71
+B-243d-2 stage-2 self-test: 16 passed, 1 failed

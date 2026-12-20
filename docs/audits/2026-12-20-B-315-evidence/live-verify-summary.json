@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "betaConfigure": {
+    "cfgOut": {
+      "ok": true,
+      "status": "READY",
+      "reasonCode": "OK",
+      "target": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b315-live-F5xsM5\\beta-target",
+      "checkOnly": false,
+      "startBatMarker": true,
+      "startPs1Marker": true,
+      "rconEnabled": true
+    },
+    "chkOut": {
+      "ok": true,
+      "status": "READY",
+      "reasonCode": "OK",
+      "target": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b315-live-F5xsM5\\beta-target",
+      "checkOnly": true,
+      "startBatMarker": true,
+      "startPs1Marker": true,
+      "rconReady": true
+    }
+  },
+  "betaAutostart": {
+    "firstOut": "[start-server-console-detached] started target=beta port=18902 pid=16036",
+    "secondDuplicateSkipOut": "[start-server-console-detached] already running target=beta port=18902 pid=16036",
+    "openAttachOut": "[start-server-console] opened running console target=beta port=18902 pid=16036",
+    "port": 18902,
+    "urlRedacted": "http://127.0.0.1:18902/?token=[REDACTED]"
+  },
+  "betaCdp": {
+    "consoleErrors": [],
+    "shots": [
+      {
+        "filename": "b315-beta-overview-wide.png",
+        "width": 1440,
+        "height": 1314,
+        "hrefPath": "/",
+        "locationQuery": "",
+        "hasTokenInHref": false,
+        "metaTarget": "対象: beta",
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "checks": {
+          "hasBetaTargetExempt": true,
+          "hasUnknownCoord": false,
+          "hasRestartUnsupported": false,
+          "hasCpuTemp": false,
+          "hasNetworkTps": true
+        }
+      },
+      {
+        "filename": "b315-beta-overview-narrow.png",
+        "width": 800,
+        "height": 1817,
+        "hrefPath": "/",
+        "locationQuery": "",
+        "hasTokenInHref": false,
+        "metaTarget": "対象: beta",
+        "innerWidth": 800,
+        "scrollWidth": 785,
+        "checks": {
+          "hasBetaTargetExempt": true,
+          "hasUnknownCoord": false,
+          "hasRestartUnsupported": false,
+          "hasCpuTemp": false,
+          "hasNetworkTps": true
+        }
+      },
+      {
+        "filename": "b315-beta-actions-wide.png",
+        "width": 1440,
+        "height": 1661,
+        "hrefPath": "/",
+        "locationQuery": "",
+        "hasTokenInHref": false,
+        "metaTarget": "対象: beta",
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "checks": {
+          "hasBetaTargetExempt": false,
+          "hasUnknownCoord": false,
+          "hasRestartUnsupported": true,
+          "hasCpuTemp": false,
+          "hasNetworkTps": false
+        }
+      }
+    ]
+  },
+  "slot2Live": {
+    "reservationId": "res-24cf88b3a305",
+    "leaseId": "lease-1d23a33759ad",
+    "detachedOut": "[start-server-console-detached] started target=slot-2 port=18899 pid=55268",
+    "openAttachOut": "[start-server-console] opened running console target=slot-2 port=18899 pid=55268",
+    "serverRunning": true,
+    "rconOk": true,
+    "tps": "1m 20.1 / 5m 20.1 / 15m 20.1",
+    "mspt": "5s 0.9/0.3/2.7 / 10s 1.2/0.3/7.4 / 1m 1.5/0.3/24.4",
+    "cpuPackageC": null,
+    "tempErrorCode": "LHM_NOT_RUNNING",
+    "port1124ClosedAfterStop": true
+  },
+  "slot2Cdp": {
+    "consoleErrors": [],
+    "shots": [
+      {
+        "filename": "b315-slot2-overview-wide.png",
+        "width": 1440,
+        "height": 1679,
+        "hrefPath": "/",
+        "locationQuery": "",
+        "hasTokenInHref": false,
+        "metaTarget": "対象: slot-2",
+        "innerWidth": 1440,
+        "scrollWidth": 1425,
+        "checks": {
+          "hasBetaTargetExempt": false,
+          "hasUnknownCoord": false,
+          "hasRestartUnsupported": false,
+          "hasCpuTemp": false,
+          "hasNetworkTps": true
+        }
+      }
+    ]
+  },
+  "slot2PropsShaUnchanged": false
+}

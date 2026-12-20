@@ -127,6 +127,39 @@ public final class NormalTabLayout {
             int jobsWant,
             int coordsWant,
             int reservedRight) {
+        return compute(
+                screenWidth,
+                screenHeight,
+                totalPlayers,
+                bracketWidth,
+                pingWidth,
+                hasJukeboxChip,
+                nameWant,
+                classWant,
+                jobsWant,
+                coordsWant,
+                reservedRight,
+                0);
+    }
+
+    /**
+     * @param reservedTop minimum panel top pushed below active top-center HUDs; {@code <= TOP_MARGIN}
+     *     keeps the legacy 11-arg behaviour exactly, otherwise the panel is pushed down to
+     *     {@code reservedTop} while at least one row plus header/footer fits above the bottom margin
+     */
+    public static Layout compute(
+            int screenWidth,
+            int screenHeight,
+            int totalPlayers,
+            int bracketWidth,
+            int pingWidth,
+            boolean hasJukeboxChip,
+            int nameWant,
+            int classWant,
+            int jobsWant,
+            int coordsWant,
+            int reservedRight,
+            int reservedTop) {
         int safeScreenW = Math.max(200, screenWidth);
         int safeScreenH = Math.max(100, screenHeight);
         int safePlayers = Math.max(0, totalPlayers);
@@ -168,7 +201,8 @@ public final class NormalTabLayout {
         int panelX = Math.max(0, (effectiveScreenW - panelWidth) / 2);
 
         int fixedChromeH = HEADER_HEIGHT + COLUMN_HEADER_HEIGHT + FOOTER_HEIGHT;
-        int maxPanelH = Math.max(fixedChromeH + ROW_HEIGHT, safeScreenH - TOP_MARGIN - BOTTOM_MARGIN);
+        int effectiveTop = reservedTop > TOP_MARGIN ? reservedTop : TOP_MARGIN;
+        int maxPanelH = Math.max(fixedChromeH + ROW_HEIGHT, safeScreenH - effectiveTop - BOTTOM_MARGIN);
         int availRowsH = Math.max(ROW_HEIGHT, maxPanelH - fixedChromeH);
 
         int visibleRows;
@@ -198,10 +232,16 @@ public final class NormalTabLayout {
         int rowsAreaH =
                 visibleRows * ROW_HEIGHT + (hasOverflowRow ? OVERFLOW_ROW_HEIGHT : 0);
         int panelHeight = fixedChromeH + rowsAreaH;
-        int panelY =
-                panelHeight + TOP_MARGIN + BOTTOM_MARGIN <= safeScreenH
-                        ? TOP_MARGIN
-                        : Math.max(2, (safeScreenH - panelHeight) / 2);
+        int panelY;
+        if (reservedTop <= TOP_MARGIN) {
+            panelY =
+                    panelHeight + TOP_MARGIN + BOTTOM_MARGIN <= safeScreenH
+                            ? TOP_MARGIN
+                            : Math.max(2, (safeScreenH - panelHeight) / 2);
+        } else {
+            int maxAllowedY = Math.max(2, safeScreenH - BOTTOM_MARGIN - panelHeight);
+            panelY = Math.min(effectiveTop, maxAllowedY);
+        }
 
         int headerY = panelY;
         int columnHeaderY = headerY + HEADER_HEIGHT;
