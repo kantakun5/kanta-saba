@@ -196,6 +196,17 @@ public final class EarningGuideCatalog {
                                     "各ステップ達成で実績報酬（コイン＋チケット）",
                                     "次の一歩は /guide で確認"),
                             "guide",
+                            "FuguPlayerUx"),
+                    new Card(
+                            39,
+                            "LODESTONE",
+                            "冒険者広場：体験設備と商店街",
+                            "練習・拠点",
+                            List.of(
+                                    "最大9商人［登録状況による］・調理・釣り・かかし・ラウンジ・ペット牧場",
+                                    "ハント/レイド出発案内台も利用できます（一部は別ワールド・費用要）",
+                                    "無料・3秒静止詠唱の /hub で移動し、/hub back で元の場所へ帰還"),
+                            "hub",
                             "FuguPlayerUx"));
 
     private static final List<Card> BEGINNER_CARDS =

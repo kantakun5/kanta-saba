@@ -1,0 +1,4 @@
+# B-304: enable the adventure plaza for this live-test run only.
+# live-test.ps1 backs up plugins/FuguPlayerUx/config.yml before Paper starts and
+# restores it byte-for-byte (SHA-256 verified) on exit.
+plaza.enabled: true

@@ -1,6 +1,7 @@
 package dev.fugu.playerux;
 
 import dev.fugu.api.guide.AdventureGuideSink;
+import dev.fugu.api.plaza.AdventurePlazaConstants;
 import dev.fugu.playerux.guide.GuideAdvancementRegistrar;
 import dev.fugu.playerux.guide.GuideChestGui;
 import dev.fugu.playerux.guide.GuideCommand;
@@ -19,6 +20,20 @@ import dev.fugu.playerux.onboarding.OnboardingStore;
 import dev.fugu.playerux.onboarding.QuickActionBridge;
 import dev.fugu.playerux.onboarding.QuickActionSessions;
 import dev.fugu.playerux.onboarding.ReturnDigestService;
+import dev.fugu.playerux.plaza.PlazaCommand;
+import dev.fugu.playerux.plaza.PlazaConfig;
+import dev.fugu.playerux.plaza.PlazaDummyController;
+import dev.fugu.playerux.plaza.PlazaKioskService;
+import dev.fugu.playerux.plaza.PlazaOwnershipStore;
+import dev.fugu.playerux.plaza.PlazaPetRanchController;
+import dev.fugu.playerux.plaza.PlazaProtectionListener;
+import dev.fugu.playerux.plaza.PlazaRegenResourceController;
+import dev.fugu.playerux.plaza.PlazaSeederCoordinator;
+import dev.fugu.playerux.plaza.PlazaStore;
+import dev.fugu.playerux.plaza.PlazaTeleportService;
+import dev.fugu.playerux.plaza.PlazaTrialKit;
+import dev.fugu.playerux.plaza.PlazaWorldService;
+import dev.fugu.playerux.plaza.TrialKitProtectionListener;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +77,21 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private GuideChestGui guideGui;
     private GuideChestGui.Listener guideGuiListener;
     private GuideHubShownBridge guideHubShownBridge;
+    // B-304 adventure plaza runtime (Lane C2)
+    private PlazaConfig plazaConfig;
+    private PlazaStore plazaStore;
+    private PlazaOwnershipStore plazaOwnershipStore;
+    private PlazaWorldService plazaWorldService;
+    private PlazaTeleportService plazaTeleportService;
+    private PlazaTrialKit plazaTrialKit;
+    private PlazaRegenResourceController plazaRegenController;
+    private PlazaDummyController plazaDummyController;
+    private PlazaPetRanchController plazaPetRanchController;
+    private PlazaKioskService plazaKioskService;
+    private PlazaProtectionListener plazaProtectionListener;
+    private TrialKitProtectionListener trialKitProtectionListener;
+    private PlazaSeederCoordinator plazaSeederCoordinator;
+    private PlazaCommand plazaCommand;
 
     @Override
     public void onEnable() {
@@ -207,6 +237,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         hubPanelCleanup = registerHubPanels(moneyTopCache, moneyTopExcludes.ids());
         startOnboarding();
         startGuide();
+        // B-304: 広場ランタイムは隔離初期化する（失敗しても既存機能を止めない）。
+        // OFF時はワールド作成・所有記録を行わず、/hub は従来の /menu 委譲のまま。
+        startPlaza(petGearKeys.petOwner);
 
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
@@ -218,8 +251,176 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         getLogger().info("FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)");
     }
 
+    private void startPlaza(NamespacedKey petOwnerKey) {
+        try {
+            startPlazaInternal(petOwnerKey);
+        } catch (RuntimeException | LinkageError ex) {
+            // 隔離: 広場初期化失敗で onEnable 全体を止めない（部分登録は quietStop で戻す）。
+            getLogger().log(java.util.logging.Level.WARNING,
+                    "B-304 adventure plaza failed to start; continuing without it", ex);
+            quietStopPlazaPartial();
+        }
+    }
+
+    private void startPlazaInternal(NamespacedKey petOwnerKey) {
+        plazaConfig = PlazaConfig.from(getConfig().getConfigurationSection("plaza"));
+        plazaStore = new PlazaStore(this, plazaConfig.enabled());
+        plazaOwnershipStore = new PlazaOwnershipStore(this,
+                AdventurePlazaConstants.BLUEPRINT_GENERATION,
+                AdventurePlazaConstants.CONFIG_GENERATION);
+        plazaWorldService = new PlazaWorldService(
+                this, plazaConfig, plazaStore, plazaOwnershipStore);
+        // enabled=false / store不健全 / 所有不一致ではワールドに一切触らず available=false。
+        plazaWorldService.start();
+        plazaTeleportService = new PlazaTeleportService(this, plazaWorldService, plazaStore);
+        plazaStore.setOnUnhealthyCallback(() -> PluginTasks.runSync(this, () -> {
+            plazaWorldService.onRuntimeUnavailable("plaza store became unhealthy");
+            plazaTeleportService.evacuateStrandedOnlinePlayers();
+        }));
+        plazaTrialKit = new PlazaTrialKit(
+                this, plazaWorldService, plazaStore, plazaTeleportService, plazaConfig);
+        plazaRegenController = new PlazaRegenResourceController(
+                this, plazaWorldService, plazaStore, plazaConfig);
+        plazaDummyController = new PlazaDummyController(this, plazaWorldService);
+        plazaPetRanchController = new PlazaPetRanchController(
+                this, plazaWorldService, plazaOwnershipStore, petOwnerKey);
+        plazaKioskService = new PlazaKioskService(
+                this, plazaWorldService, plazaTeleportService, plazaTrialKit);
+        plazaProtectionListener = new PlazaProtectionListener(this, plazaWorldService);
+        trialKitProtectionListener = new TrialKitProtectionListener();
+        getServer().getPluginManager().registerEvents(plazaTeleportService, this);
+        getServer().getPluginManager().registerEvents(plazaRegenController, this);
+        getServer().getPluginManager().registerEvents(plazaDummyController, this);
+        getServer().getPluginManager().registerEvents(plazaKioskService, this);
+        getServer().getPluginManager().registerEvents(plazaProtectionListener, this);
+        getServer().getPluginManager().registerEvents(trialKitProtectionListener, this);
+        plazaCommand = new PlazaCommand(this, plazaWorldService, plazaTeleportService,
+                plazaTrialKit,
+                () -> plazaSeederCoordinator == null ? "未初期化"
+                        : plazaSeederCoordinator.statusSummary());
+        getServer().getPluginManager().registerEvents(plazaCommand, this);
+        if (getCommand("hub") != null) {
+            getCommand("hub").setExecutor(plazaCommand);
+            getCommand("hub").setTabCompleter(plazaCommand);
+        }
+        plazaSeederCoordinator = new PlazaSeederCoordinator(this, plazaWorldService);
+        getServer().getPluginManager().registerEvents(plazaSeederCoordinator, this);
+        plazaSeederCoordinator.start();
+        plazaDummyController.start();
+        plazaPetRanchController.start();
+        plazaKioskService.start();
+        // R3: /reload 等で既に広場名ワールドに滞留しているオンライン滞留者を安全退避する。
+        plazaTeleportService.evacuateStrandedOnlinePlayers();
+        getLogger().info("B-304 adventure plaza "
+                + (plazaWorldService.isPlazaAvailable() ? "enabled" : "unavailable (legacy /hub)"));
+    }
+
+    private void quietStopPlazaPartial() {
+        try {
+            if (plazaSeederCoordinator != null) {
+                plazaSeederCoordinator.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaDummyController != null) {
+                plazaDummyController.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaPetRanchController != null) {
+                plazaPetRanchController.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaKioskService != null) {
+                plazaKioskService.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaTeleportService != null) {
+                plazaTeleportService.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        unregisterQuietly(plazaTeleportService);
+        unregisterQuietly(plazaRegenController);
+        unregisterQuietly(plazaDummyController);
+        unregisterQuietly(plazaKioskService);
+        unregisterQuietly(plazaProtectionListener);
+        unregisterQuietly(trialKitProtectionListener);
+        unregisterQuietly(plazaCommand);
+        unregisterQuietly(plazaSeederCoordinator);
+        try {
+            var hubCommand = getCommand("hub");
+            if (hubCommand != null) {
+                hubCommand.setExecutor(null);
+                hubCommand.setTabCompleter(null);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaStore != null) {
+                plazaStore.closeIntakeAndShutdown(5000L);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (plazaWorldService != null) {
+                plazaWorldService.shutdown();
+            }
+        } catch (RuntimeException ignored) {
+        }
+        plazaConfig = null;
+        plazaStore = null;
+        plazaOwnershipStore = null;
+        plazaWorldService = null;
+        plazaTeleportService = null;
+        plazaTrialKit = null;
+        plazaRegenController = null;
+        plazaDummyController = null;
+        plazaPetRanchController = null;
+        plazaKioskService = null;
+        plazaProtectionListener = null;
+        trialKitProtectionListener = null;
+        plazaSeederCoordinator = null;
+        plazaCommand = null;
+    }
+
+    // B-304 停止順序: 新規受付停止→再生プレースホルダ同期復元→ストア閉鎖→SPI解除。
+    private void stopPlazaForDisable() {
+        if (plazaTeleportService != null) {
+            plazaTeleportService.shutdown();
+        }
+        if (plazaRegenController != null) {
+            plazaRegenController.shutdownSyncRestore();
+        }
+        if (plazaSeederCoordinator != null) {
+            plazaSeederCoordinator.shutdown();
+        }
+        if (plazaDummyController != null) {
+            plazaDummyController.shutdown();
+        }
+        if (plazaPetRanchController != null) {
+            plazaPetRanchController.shutdown();
+        }
+        if (plazaKioskService != null) {
+            plazaKioskService.shutdown();
+        }
+        if (plazaStore != null) {
+            plazaStore.closeIntakeAndShutdown(5000L);
+        }
+        if (plazaWorldService != null) {
+            plazaWorldService.shutdown();
+        }
+    }
+
     @Override
     public void onDisable() {
+        stopPlazaForDisable();
         // First stop step (Dot audits 4482520f + 6856449a): close all new charge/refund
         // dispatch before any other teardown, so in-flight completions and compensation
         // callbacks can no longer send charges/refunds or deliver main-thread callbacks after

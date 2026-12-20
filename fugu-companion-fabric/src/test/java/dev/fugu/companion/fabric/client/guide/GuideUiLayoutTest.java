@@ -68,8 +68,77 @@ class GuideUiLayoutTest {
         Layout layout = GuideUiLayout.compute(0, 0);
         assertTrue(layout.panel().isEmpty());
         assertTrue(layout.chapterRows().isEmpty());
+        assertTrue(layout.hubButton().isEmpty());
         Layout tiny = GuideUiLayout.compute(4, 4);
         assertTrue(tiny.panel().width() == 0 || tiny.panel().right() <= 4);
+        assertTrue(GuideUiLayout.compute(0, 0, true).hubButton().isEmpty());
+    }
+
+    @Test
+    void hubUnavailableKeepsLegacyFooterGeometry() {
+        // 既存 compute(w,h) は compute(w,h,false) へ委譲し、hubButton は必ず空になる。
+        assertEquals(GuideUiLayout.compute(480, 286), GuideUiLayout.compute(480, 286, false));
+        Layout layout = GuideUiLayout.compute(480, 286, false);
+        assertTrue(layout.hubButton().isEmpty());
+        assertEquals(new GuideUiLayout.Rect(0, 0, 0, 0), layout.hubButton());
+        assertEquals(64, layout.prevButton().width());
+        assertEquals(64, layout.nextButton().width());
+        assertEquals(72, layout.backButton().width());
+        assertEquals(layout.prevButton().x() + 68, layout.nextButton().x());
+        assertEquals(
+                layout.panel().right() - GuideUiLayout.INNER_PADDING - 72,
+                layout.backButton().x());
+        Layout minimum = GuideUiLayout.compute(360, 226, false);
+        assertTrue(minimum.hubButton().isEmpty());
+        assertEquals(64, minimum.prevButton().width());
+        assertEquals(72, minimum.backButton().width());
+    }
+
+    @Test
+    void hubAvailableAt480x286PlacesAllFourButtonsWithoutOverlap() {
+        Layout layout = GuideUiLayout.compute(480, 286, true);
+        assertEquals(new GuideUiLayout.Rect(19, 15, 442, 256), layout.panel());
+        assertEquals(new GuideUiLayout.Rect(27, 243, 56, 20), layout.prevButton());
+        assertEquals(new GuideUiLayout.Rect(87, 243, 56, 20), layout.nextButton());
+        assertEquals(new GuideUiLayout.Rect(293, 243, 88, 20), layout.hubButton());
+        assertEquals(new GuideUiLayout.Rect(385, 243, 68, 20), layout.backButton());
+        assertFooterButtonsDisjoint(layout);
+        assertRectInsidePanel(layout, layout.hubButton());
+        // フッター中央のヒント領域は 90px 以上あるため表示される。
+        int hintWidth =
+                (layout.hubButton().x() - 8) - (layout.nextButton().right() + 8);
+        assertEquals(134, hintWidth);
+        assertTrue(hintWidth >= 90, "hint must fit at 480x286: " + hintWidth);
+    }
+
+    @Test
+    void hubAvailableAt360x226PlacesAllFourButtonsAndHidesHint() {
+        Layout layout = GuideUiLayout.compute(360, 226, true);
+        assertEquals(new GuideUiLayout.Rect(4, 4, 352, 218), layout.panel());
+        assertEquals(new GuideUiLayout.Rect(12, 194, 56, 20), layout.prevButton());
+        assertEquals(new GuideUiLayout.Rect(72, 194, 56, 20), layout.nextButton());
+        assertEquals(new GuideUiLayout.Rect(188, 194, 88, 20), layout.hubButton());
+        assertEquals(new GuideUiLayout.Rect(280, 194, 68, 20), layout.backButton());
+        assertFooterButtonsDisjoint(layout);
+        assertRectInsidePanel(layout, layout.hubButton());
+        // ヒント領域は 90px 未満のため renderFooterHint が自動で描画しない。
+        int hintWidth =
+                (layout.hubButton().x() - 8) - (layout.nextButton().right() + 8);
+        assertEquals(44, hintWidth);
+        assertTrue(hintWidth < 90, "hint must auto-hide at 360x226: " + hintWidth);
+    }
+
+    @Test
+    void hubAvailableAt280x200RetreatsHubButtonWhenTooNarrow() {
+        Layout layout = GuideUiLayout.compute(280, 200, true);
+        assertTrue(layout.narrow());
+        assertTrue(layout.hubButton().isEmpty(), "innerW < 304 must retreat the hub button");
+        assertEquals(new GuideUiLayout.Rect(0, 0, 0, 0), layout.hubButton());
+        assertEquals(new GuideUiLayout.Rect(12, 168, 64, 20), layout.prevButton());
+        assertEquals(new GuideUiLayout.Rect(80, 168, 64, 20), layout.nextButton());
+        assertEquals(new GuideUiLayout.Rect(196, 168, 72, 20), layout.backButton());
+        // 退避時はレガシー配置と完全一致する。
+        assertEquals(GuideUiLayout.compute(280, 200, false), layout);
     }
 
     @Test
@@ -136,6 +205,30 @@ class GuideUiLayoutTest {
         assertEquals(3, mixedLines.size());
         for (String line : mixedLines) {
             assertTrue(mixed.apply(line) <= 18, "line fits: " + line);
+        }
+    }
+
+    private static void assertFooterButtonsDisjoint(Layout layout) {
+        GuideUiLayout.Rect[] buttons = {
+            layout.prevButton(), layout.nextButton(), layout.hubButton(), layout.backButton()
+        };
+        for (GuideUiLayout.Rect button : buttons) {
+            assertFalse(button.isEmpty(), "footer button must be placed: " + button);
+            assertRectInsidePanel(layout, button);
+        }
+        // 左から prev -> next -> hub -> back の順で重ならないこと。
+        assertTrue(buttons[0].right() <= buttons[1].x(), "prev/next overlap: " + layout);
+        assertTrue(buttons[1].right() <= buttons[2].x(), "next/hub overlap: " + layout);
+        assertTrue(buttons[2].right() <= buttons[3].x(), "hub/back overlap: " + layout);
+        for (int i = 0; i < buttons.length; i++) {
+            for (int j = i + 1; j < buttons.length; j++) {
+                assertTrue(
+                        buttons[i].right() <= buttons[j].x()
+                                || buttons[j].right() <= buttons[i].x()
+                                || buttons[i].bottom() <= buttons[j].y()
+                                || buttons[j].bottom() <= buttons[i].y(),
+                        "footer buttons overlap: " + buttons[i] + " vs " + buttons[j]);
+            }
         }
     }
 

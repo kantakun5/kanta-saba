@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyEightEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyNineEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(88, entries.size());
+        assertEquals(89, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -100,7 +100,7 @@ class HubCatalogTest {
         assertEquals(6, HubCatalog.entriesIn("shop").size());
         assertEquals(11, HubCatalog.entriesIn("economy").size());
         assertEquals(8, HubCatalog.entriesIn("combat").size());
-        assertEquals(8, HubCatalog.entriesIn("adventure").size());
+        assertEquals(9, HubCatalog.entriesIn("adventure").size());
         assertEquals(10, HubCatalog.entriesIn("gear").size());
         assertEquals(4, HubCatalog.entriesIn("casino").size());
         assertEquals(10, HubCatalog.entriesIn("social").size());
@@ -171,6 +171,7 @@ class HubCatalogTest {
                     "progress",
                     "loot",
                     "hunt",
+                    "hub",
                     "fish",
                     "raid ui",
                     "raid status",
@@ -784,7 +785,7 @@ class HubCatalogTest {
 
     @Test
     void b312NavigationWaveAFinishContract() {
-        assertEquals(88, HubCatalog.entries().size());
+        assertEquals(89, HubCatalog.entries().size());
 
         // Deleted entries and their exact command strings must not remain in the catalogue.
         for (String deletedId :
@@ -814,7 +815,9 @@ class HubCatalogTest {
                         "combat_passives", "progress", "elite", "koma_loot"),
                 HubCatalog.entriesIn("combat").stream().map(HubCatalog.Entry::id).toList());
         assertEquals(
-                List.of("hunt", "raid_ui", "raid_status", "rtp", "mirror", "difficulty", "fishing", "fugu_map"),
+                List.of(
+                        "adventure_hub", "hunt", "raid_ui", "raid_status", "rtp", "mirror",
+                        "difficulty", "fishing", "fugu_map"),
                 HubCatalog.entriesIn("adventure").stream().map(HubCatalog.Entry::id).toList());
         assertEquals(
                 List.of(
@@ -972,6 +975,97 @@ class HubCatalogTest {
     }
 
     @Test
+    void adventureHubEntryMatchesB304ContractAndPlazaGate() {
+        HubCatalog.Entry hub = HubCatalog.byId("adventure_hub").orElseThrow();
+        assertEquals("adventure", hub.categoryId());
+        assertEquals("COMPASS", hub.material());
+        assertEquals("ITEM", hub.iconKind());
+        assertEquals("minecraft:compass", hub.icon());
+        assertEquals("冒険者広場（拠点街）", hub.title());
+        assertEquals("体験設備・出発案内・最大9商人", hub.summary());
+        assertEquals(15, hub.summary().length());
+        assertEquals(
+                "調理・釣り・訓練等の体験設備と出発案内（最大9商人・一部は別ワールド/費用要）",
+                hub.detail());
+        assertEquals(39, hub.detail().length());
+        assertEquals(
+                "ひろば きょてん ちゅーとりある しょきすぽーん しょうにん どうじょう hub plaza tutorial",
+                hub.keywords());
+        assertEquals("hub", hub.command());
+        assertEquals("/hub", hub.commandHint());
+        assertEquals("FuguPlayerUx", hub.plugin());
+        assertEquals("fugu.plaza.use", hub.permission());
+        assertFalse(hub.keepOpen());
+        assertFalse(hub.defaultPinned());
+        assertFalse(hub.opOnly());
+        assertEquals("adventure_hub", HubCatalog.entriesIn("adventure").get(0).id());
+
+        java.util.UUID id = java.util.UUID.randomUUID();
+        dev.fugu.api.plaza.PlazaAvailabilitySpi on =
+                new dev.fugu.api.plaza.PlazaAvailabilitySpi() {
+                    @Override
+                    public boolean isPlazaAvailable() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean isPlazaAvailableFor(java.util.UUID playerId) {
+                        return true;
+                    }
+                };
+        assertTrue(HubGui.plazaGateAllows("adventure_hub", on, id));
+        assertFalse(HubGui.plazaGateAllows("adventure_hub", null, id));
+        assertFalse(HubGui.plazaGateAllows("adventure_hub", on, null));
+        assertFalse(
+                HubGui.plazaGateAllows(
+                        "adventure_hub",
+                        new dev.fugu.api.plaza.PlazaAvailabilitySpi() {
+                            @Override
+                            public boolean isPlazaAvailable() {
+                                return false;
+                            }
+
+                            @Override
+                            public boolean isPlazaAvailableFor(java.util.UUID playerId) {
+                                return true;
+                            }
+                        },
+                        id));
+        assertFalse(
+                HubGui.plazaGateAllows(
+                        "adventure_hub",
+                        new dev.fugu.api.plaza.PlazaAvailabilitySpi() {
+                            @Override
+                            public boolean isPlazaAvailable() {
+                                return true;
+                            }
+
+                            @Override
+                            public boolean isPlazaAvailableFor(java.util.UUID playerId) {
+                                return false;
+                            }
+                        },
+                        id));
+        assertFalse(
+                HubGui.plazaGateAllows(
+                        "adventure_hub",
+                        new dev.fugu.api.plaza.PlazaAvailabilitySpi() {
+                            @Override
+                            public boolean isPlazaAvailable() {
+                                throw new IllegalStateException("halted");
+                            }
+
+                            @Override
+                            public boolean isPlazaAvailableFor(java.util.UUID playerId) {
+                                return true;
+                            }
+                        },
+                        id));
+        // 広場エントリ以外はゲートを通す（通常判定に委ねる）。
+        assertTrue(HubGui.plazaGateAllows("hunt", null, null));
+    }
+
+    @Test
     void pluginYmlRegistersBukkaAndEverySoftDepend() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
         assertTrue(yml.contains("bukka:"));
@@ -981,7 +1075,8 @@ class HubCatalogTest {
         assertTrue(!yml.contains("時給"));
         assertTrue(yml.contains("kasegi:"));
         assertTrue(yml.contains("fugu.guide.use"));
-        assertTrue(yml.contains("[hub, fmenu, cmds, commandhub]"));
+        assertTrue(yml.contains("[fmenu, cmds, commandhub]"));
+        assertFalse(yml.contains("[hub, fmenu"), "menu must no longer alias hub (B-304)");
         String softBlock =
                 yml.replace("\r\n", "\n")
                         .substring(yml.replace("\r\n", "\n").indexOf("softdepend:\n"))

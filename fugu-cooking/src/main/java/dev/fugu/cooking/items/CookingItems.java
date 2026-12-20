@@ -2,6 +2,7 @@ package dev.fugu.cooking.items;
 
 import dev.fugu.api.combat.BossPrepService;
 import dev.fugu.api.item.BossResidueCatalog;
+import dev.fugu.api.plaza.AdventurePlazaConstants;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.buff.BossDishPrepApplier;
 import dev.fugu.cooking.ai.AiVesselType;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemFlag;
@@ -77,6 +79,10 @@ public final class CookingItems {
     public static final String BOSS_PREP_ITEM_KEY_NAME = "boss_prep_item";
     public static final NamespacedKey KEY_BOSS_PREP_ITEM =
             NamespacedKey.fromString(BossResidueCatalog.PDC_NAMESPACE + ":" + BOSS_PREP_ITEM_KEY_NAME);
+
+    /** B-304: 練習キット品マーカー（{@code fugu:trial_kit_item}=Byte 1）。正本は {@link AdventurePlazaConstants}。 */
+    public static final NamespacedKey KEY_TRIAL_KIT_ITEM =
+            NamespacedKey.fromString(AdventurePlazaConstants.TRIAL_KIT_NAMESPACED_KEY);
 
     private static final Map<String, String> EFFECT_JP_NAMES = Map.ofEntries(
             Map.entry("STRENGTH", "攻撃力上昇"),
@@ -484,6 +490,134 @@ public final class CookingItems {
     /** 保護マーカーを付けるべき料理か（ボス料理 = bossPrep 非空）。 */
     public static boolean shouldMarkBossPrep(Map<BossPrepService.Kind, Double> bossPrep) {
         return bossPrep != null && !bossPrep.isEmpty();
+    }
+
+    // ---- B-304 練習キット（trial）マーカー伝播 ----
+
+    /** PDC に {@code fugu:trial_kit_item} キーがあるか（値不問・存在のみ）。 */
+    public static boolean hasTrialKitTagOnPdc(PersistentDataContainer pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        try {
+            return pdc.has(KEY_TRIAL_KIT_ITEM);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** アイテムが練習キットマーカーを持つか（投入前の素材検査用）。 */
+    public static boolean hasTrialKitTag(ItemStack item) {
+        if (item == null) {
+            return false;
+        }
+        try {
+            Material type = item.getType();
+            if (type == null || isAirType(type) || !item.hasItemMeta()) {
+                return false;
+            }
+            ItemMeta meta = item.getItemMeta();
+            return meta != null && hasTrialKitTagOnPdc(meta.getPersistentDataContainer());
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** PDC へ練習キットマーカー（Byte 1）を付ける。 */
+    public static boolean applyTrialKitMarker(PersistentDataContainer pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        pdc.set(KEY_TRIAL_KIT_ITEM, PersistentDataType.BYTE, (byte) 1);
+        return true;
+    }
+
+    /** 練習キット警告 Lore 行（非イタリック）。 */
+    public static Component trialKitLoreComponent() {
+        return Component.text(AdventurePlazaConstants.TRIAL_KIT_LORE_LINE, NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false);
+    }
+
+    /** Lore 一覧に練習キット行が既にあるか（§コード除去後に判定し二重付与を防ぐ）。 */
+    public static boolean containsTrialKitLore(List<Component> lore) {
+        if (lore == null || lore.isEmpty()) {
+            return false;
+        }
+        String target = normalizeLoreLine(AdventurePlazaConstants.TRIAL_KIT_LORE_LINE);
+        for (Component line : lore) {
+            if (line == null) {
+                continue;
+            }
+            String plain;
+            try {
+                plain = PlainTextComponentSerializer.plainText().serialize(line);
+            } catch (RuntimeException ex) {
+                continue;
+            }
+            if (normalizeLoreLine(plain).contains(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String normalizeLoreLine(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replaceAll("§[0-9A-Fa-fK-Ok-oRr]", "").strip();
+    }
+
+    /**
+     * 完成品へ練習キットマーカー（PDC Byte 1＋警告 Lore）をスタンプする。
+     * Lore は重複付与しない（既にあれば PDC のみ確実に付ける）。
+     *
+     * @return スタンプできたか
+     */
+    public static boolean applyTrialKitMarker(ItemStack item) {
+        if (item == null) {
+            return false;
+        }
+        try {
+            Material type = item.getType();
+            if (type == null || isAirType(type)) {
+                return false;
+            }
+            ItemMeta meta = item.getItemMeta();
+            if (meta == null) {
+                return false;
+            }
+            applyTrialKitMarker(meta.getPersistentDataContainer());
+            List<Component> lore = meta.lore();
+            List<Component> updated = lore == null ? new ArrayList<>() : new ArrayList<>(lore);
+            if (!containsTrialKitLore(updated)) {
+                updated.add(trialKitLoreComponent());
+            }
+            meta.lore(updated);
+            item.setItemMeta(meta);
+            return true;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** {@code trialIngredientUsed} のときだけ完成品へマーカーを伝播する。 */
+    public static void stampTrialKitIfNeeded(ItemStack item, boolean trialIngredientUsed) {
+        if (trialIngredientUsed) {
+            applyTrialKitMarker(item);
+        }
+    }
+
+    /** headless 安全なエア判定（{@code Material.isAir()} の Registry 初期化を避ける）。 */
+    static boolean isAirType(Material type) {
+        if (type == null || type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
+            return type != null;
+        }
+        try {
+            return type.isAir();
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
     }
 
     /** 料理アイテムがボス料理保護マーカーを持つか。 */

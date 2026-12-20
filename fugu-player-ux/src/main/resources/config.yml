@@ -55,3 +55,13 @@ onboarding:
   return-digest-delay-ticks: 40
 guide:
   enabled: true
+# B-304 冒険者広場（専用チュートリアル・拠点ワールド）。既定 OFF（JAR配備のみでは何も変えない）
+plaza:
+  enabled: false
+  world-name: fugu_hub
+  cast-ticks: 60
+  cooldown-ms: 10000
+  trial-kit:
+    enabled: true
+  regen-practice:
+    enabled: true

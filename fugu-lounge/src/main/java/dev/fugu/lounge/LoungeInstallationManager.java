@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -279,7 +280,11 @@ public final class LoungeInstallationManager {
 
     private void logWarning(String message, Throwable err) {
         if (plugin != null) {
-            plugin.getLogger().log(Level.WARNING, message, err);
+            if (err == null) {
+                plugin.getLogger().warning(message);
+            } else {
+                plugin.getLogger().log(Level.WARNING, message, err);
+            }
         }
     }
 
@@ -610,6 +615,112 @@ public final class LoungeInstallationManager {
             }
         }
         return count;
+    }
+
+    /** B-304公共卓シード用: 種別・ワールド・原点・向きが完全一致する既存設置を返す。 */
+    public Optional<InstallationRecord> findExactInstallation(
+            LoungeType type, String world, BlockPos origin, Facing facing) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        for (InstallationRecord rec : installationsById.values()) {
+            if (rec.type() == type
+                    && rec.world().equals(world)
+                    && rec.origin().equals(origin)
+                    && rec.facing() == facing) {
+                return Optional.of(rec);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * B-304公共卓の冪等ensure（設計 §3.6）: 同一footprintに要求所有者の卓が既存なら
+     * {@code blockIndex} と3Dビジュアルを冪等同期してtrueを返す（重複DB行を作らない）。
+     * 別所有者・部分重複の競合がある場合は上書きせず警告してfalse（Fail-Closed）。
+     * 未設置の場合はDB保存→ランタイム登録→{@code blockIndex}登録→{@code spawnVisuals}までを一貫実行する。
+     * 所有者は広場公共設備では {@code PLAZA_SYSTEM_OWNER} が渡される。これにより一般プレイヤーからの
+     * 回収・フェルト変更・ランプ切替は既存の所有者照合で拒否され、着席・プレイのみ開放される。
+     */
+    public synchronized boolean ensurePublicInstallation(
+            LoungeType type, UUID owner, String world, BlockPos origin, Facing facing) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(origin, "origin");
+        Objects.requireNonNull(facing, "facing");
+        if (shuttingDown) {
+            logWarning("plaza public installation skipped (manager shutting down) type=" + type, null);
+            return false;
+        }
+        Optional<InstallationRecord> exact = findExactInstallation(type, world, origin, facing);
+        if (exact.isPresent()) {
+            InstallationRecord rec = exact.get();
+            if (!owner.equals(rec.owner())) {
+                logWarning("plaza public installation conflict (foreign owner) type=" + type
+                        + " world=" + world + " origin=" + origin + " existingOwner=" + rec.owner(), null);
+                return false;
+            }
+            indexInstallation(rec);
+            try {
+                spawnVisuals(rec);
+            } catch (RuntimeException ex) {
+                logWarning("plaza public installation visuals resync deferred type=" + type
+                        + " id=" + rec.id(), ex);
+            }
+            return true;
+        }
+        // 部分重複（完全一致でない競合設置物）は上書きしない。
+        Set<BlockPos> candidate = new HashSet<>(indexedBlockPositions(type, origin, facing));
+        for (InstallationRecord rec : installationsById.values()) {
+            if (!rec.world().equals(world)) {
+                continue;
+            }
+            for (BlockPos bp : indexedBlockPositions(rec.type(), rec.origin(), rec.facing())) {
+                if (candidate.contains(bp)) {
+                    logWarning("plaza public installation conflict (footprint overlap) type=" + type
+                            + " world=" + world + " origin=" + origin
+                            + " conflictingId=" + rec.id() + " owner=" + rec.owner(), null);
+                    return false;
+                }
+            }
+        }
+        if (hasSpatialOverlap(blockIndex, world, type, origin, facing)) {
+            logWarning("plaza public installation conflict (blockIndex overlap) type=" + type
+                    + " world=" + world + " origin=" + origin, null);
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        InstallationRecord rec = new InstallationRecord(
+                UUID.randomUUID().toString(),
+                type,
+                owner,
+                world,
+                origin.x(),
+                origin.y(),
+                origin.z(),
+                facing,
+                FeltTheme.GREEN,
+                true,
+                now,
+                now);
+        try {
+            db.insertInstallation(rec);
+        } catch (IOException ex) {
+            logWarning("plaza public installation DB insert failed type=" + type
+                    + " world=" + world + " origin=" + origin, ex);
+            return false;
+        }
+        installationsById.put(rec.id(), rec);
+        indexInstallation(rec);
+        try {
+            spawnVisuals(rec);
+        } catch (RuntimeException ex) {
+            // DB＋ランタイム登録は確定済み。ビジュアルはEntitiesLoad/再シードで冪等に再同期される。
+            logWarning("plaza public installation visuals deferred type=" + type + " id=" + rec.id(), ex);
+        }
+        return true;
     }
 
     public Optional<InstallationRecord> findNearest(Location loc, LoungeType typeFilter, double maxDist) {
@@ -1586,8 +1697,16 @@ public final class LoungeInstallationManager {
 
     private void spawnVisuals(InstallationRecord rec) {
         switch (rec.type()) {
-            case BILLIARDS -> billiardManager.spawnVisuals(rec);
-            case DARTS -> dartManager.spawnVisuals(rec);
+            case BILLIARDS -> {
+                if (billiardManager != null) {
+                    billiardManager.spawnVisuals(rec);
+                }
+            }
+            case DARTS -> {
+                if (dartManager != null) {
+                    dartManager.spawnVisuals(rec);
+                }
+            }
             case CARD_TABLE, POKER_TABLE -> {
                 if (cardGameManager != null) {
                     cardGameManager.spawnVisuals(rec);
@@ -1613,8 +1732,16 @@ public final class LoungeInstallationManager {
 
     private void despawnVisuals(InstallationRecord rec) {
         switch (rec.type()) {
-            case BILLIARDS -> billiardManager.despawnVisuals(rec.id());
-            case DARTS -> dartManager.despawnVisuals(rec.id());
+            case BILLIARDS -> {
+                if (billiardManager != null) {
+                    billiardManager.despawnVisuals(rec.id());
+                }
+            }
+            case DARTS -> {
+                if (dartManager != null) {
+                    dartManager.despawnVisuals(rec.id());
+                }
+            }
             case CARD_TABLE, POKER_TABLE -> {
                 if (cardGameManager != null) {
                     cardGameManager.despawnVisuals(rec.id());

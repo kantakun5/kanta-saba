@@ -61,6 +61,14 @@ public final class EarningGuideGuiListener implements Listener {
         if (action.startsWith(EarningGuideGui.ACTION_CMD_PREFIX)) {
             String cmd = action.substring(EarningGuideGui.ACTION_CMD_PREFIX.length()).trim();
             if (!cmd.isBlank()) {
+                if ("hub".equals(cmd) && !EarningGuideGui.isHubCommandAvailable(player)) {
+                    player.sendMessage(
+                            net.kyori.adventure.text.Component.text(
+                                    "現在、冒険者広場は利用できません（停止中）。",
+                                    net.kyori.adventure.text.format.NamedTextColor.GRAY));
+                    gui.switchTab(player, holder, holder.activeTab());
+                    return;
+                }
                 GuiUtil.runCommand(gui.plugin(), player, cmd);
             }
         }

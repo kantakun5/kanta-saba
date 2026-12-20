@@ -86,6 +86,12 @@ if ($Scenario -eq "adventure-guide-ui" -and -not $PSBoundParameters.ContainsKey(
   # so 300s mirrors b238-trader-ui headroom. An explicit -TimeoutSec still wins.
   $TimeoutSec = 300
 }
+if ($Scenario -eq "adventure-hub-plaza" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-304: bot-side HARD_TIMEOUT_MS is 540s (/hub cast + 5 district teleports/shots +
+  # /hub back + guide chest + Companion guide-ui + /menu shots). An explicit
+  # -TimeoutSec still wins.
+  $TimeoutSec = 600
+}
 if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # B-243A showcase: bot-side HARD_TIMEOUT_MS is 540s (Q-17 31s cooldown, Q-18 <=85s
   # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).
@@ -1391,6 +1397,7 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       "maxFps:15"
     )
   } else {
+    $rd = if ($Scenario -eq "adventure-hub-plaza") { 10 } else { 6 }
     $lines = @(
       "lang:ja_jp",
       "fov:0.0",
@@ -1402,12 +1409,13 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       "tutorialStep:none",
       "narrator:0",
       "soundCategory_master:0.0",
-      "renderDistance:6",
-      "simulationDistance:6",
+      "renderDistance:$rd",
+      "simulationDistance:$rd",
       "maxFps:60"
     )
   }
-  if ($Scenario -in @("economy-shop", "shop-ui-v2", "boss-models", "raid-reborn")) {
+  $bmCopied = $false
+  if ($Scenario -in @("economy-shop", "shop-ui-v2", "boss-models", "raid-reborn", "adventure-hub-plaza")) {
     $bmBuildZip = Join-Path $script:TargetFull "plugins\BetterModel\build.zip"
     $latestLog = Join-Path $script:TargetFull "logs\latest.log"
     $bmDeadline = (Get-Date).AddSeconds(20)
@@ -1430,18 +1438,31 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
       $rpDst = Join-Path $rpDir "bettermodel-build.zip"
       Copy-Item -LiteralPath $bmBuildZip -Destination $rpDst -Force
-      $lines += 'resourcePacks:["vanilla","file/bettermodel-build.zip"]'
+      $bmCopied = $true
+      if ($Scenario -ne "adventure-hub-plaza") {
+        $lines += 'resourcePacks:["vanilla","file/bettermodel-build.zip"]'
+      }
       Write-Host "RESOURCEPACK copied $bmBuildZip -> $rpDst"
     }
   }
-  if ($Scenario -eq "b238-trader-ui") {
-    $unifiedZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+  if ($Scenario -eq "b238-trader-ui" -or $Scenario -eq "adventure-hub-plaza") {
+    $unifiedZip = Join-Path $script:TargetFull "resourcepacks\FuguUnifiedPack.zip"
+    if (-not (Test-Path -LiteralPath $unifiedZip)) {
+      $unifiedZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+    }
+    if ($Scenario -eq "adventure-hub-plaza" -and -not (Test-Path -LiteralPath $unifiedZip)) {
+      throw "missing unified resource pack for adventure-hub-plaza: $unifiedZip"
+    }
     if (Test-Path -LiteralPath $unifiedZip) {
       $rpDir = Join-Path $RunDir "resourcepacks"
       New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
       $rpDst = Join-Path $rpDir "fugu-unified.zip"
       Copy-Item -LiteralPath $unifiedZip -Destination $rpDst -Force
-      $lines += 'resourcePacks:["vanilla","file/fugu-unified.zip"]'
+      if ($Scenario -eq "adventure-hub-plaza" -and $bmCopied) {
+        $lines += 'resourcePacks:["vanilla","file/bettermodel-build.zip","file/fugu-unified.zip"]'
+      } else {
+        $lines += 'resourcePacks:["vanilla","file/fugu-unified.zip"]'
+      }
       Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
     }
   }
@@ -2762,6 +2783,26 @@ try {
     $script:ConfigItems += [pscustomobject]@{ Target = $chatAiCfgFile; Backup = $chatAiCfgBackup; Sha = $chatAiCfgSha }
     Write-Host "CHATAI temp FuguChatAi config backup registered (restored byte-for-byte on exit)"
   }
+  if ($Scenario -eq "adventure-hub-plaza") {
+    # B-304: point FuguPlayerUx at plaza.enabled=true for this run only. The byte backup
+    # is registered in ConfigItems BEFORE Write-LiveMarker below (marker-safe hard-kill
+    # restore via configBackups); the actual enabled:true rewrite happens after the
+    # marker is written (same ordering as chat-ai-ui). Restored byte-for-byte on exit.
+    $plazaCfgFile = Join-Path $script:TargetFull "plugins\FuguPlayerUx\config.yml"
+    Assert-NotProduction $plazaCfgFile
+    if (-not (Test-Path -LiteralPath $plazaCfgFile)) {
+      throw "missing FuguPlayerUx config for adventure-hub-plaza: $plazaCfgFile (stage FuguPlayerUx with the B-304 plaza section into the verify slot first)"
+    }
+    $plazaCfgSha = Get-Sha256 $plazaCfgFile
+    $plazaCfgIndex = @($script:ConfigItems).Count
+    $plazaCfgBackup = Join-Path $script:BackupDir ("config-" + $plazaCfgIndex + "-FuguPlayerUx-config.yml")
+    Copy-Item -LiteralPath $plazaCfgFile -Destination $plazaCfgBackup -Force
+    if ((Get-Sha256 $plazaCfgBackup) -ne $plazaCfgSha) {
+      throw "backup hash does not match FuguPlayerUx config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $plazaCfgFile; Backup = $plazaCfgBackup; Sha = $plazaCfgSha }
+    Write-Host "B304 temp FuguPlayerUx config backup registered (plaza.enabled flipped after marker, restored byte-for-byte on exit)"
+  }
   if ($NeedsMapGateway) {
     $mapSlotName = $script:CoordSlot
     if ([string]::IsNullOrWhiteSpace($mapSlotName)) {
@@ -3059,6 +3100,49 @@ try {
     Write-Host "TEMP FuguChatAi config -> loopback mock 127.0.0.1:28999 (restored byte-for-byte on exit)"
     Write-Utf8 $chatAiCfg $chatAiOut
   }
+  if ($Scenario -eq "adventure-hub-plaza") {
+    # B-304: flip only plaza.enabled to true (insert the key/section when an older slot
+    # config lacks it); all other lines, comments and the newline style are preserved.
+    # The byte backup was registered in ConfigItems before Write-LiveMarker above, so
+    # Invoke-Cleanup / Restore-FromMarker restore the original bytes on every exit path.
+    $plazaItem = @($script:ConfigItems) | Where-Object { $_.Target -like "*FuguPlayerUx*config.yml" } | Select-Object -First 1
+    if (-not $plazaItem) { throw "adventure-hub-plaza: FuguPlayerUx config item was not registered" }
+    $plazaCfg = [string]$plazaItem.Target
+    $plazaText = Read-Utf8 $plazaCfg
+    if ($plazaText.Length -gt 0 -and $plazaText[0] -eq [char]0xFEFF) { $plazaText = $plazaText.Substring(1) }
+    $plazaNl = if ($plazaText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $plazaLines = New-Object System.Collections.ArrayList
+    foreach ($plazaLine in ($plazaText -split "`r`n|`n|`r", -1)) { [void]$plazaLines.Add($plazaLine) }
+    $plazaSecAt = -1
+    for ($plazaIdx = 0; $plazaIdx -lt $plazaLines.Count; $plazaIdx++) {
+      if ([string]$plazaLines[$plazaIdx] -match "^plaza:\s*(#.*)?$") { $plazaSecAt = $plazaIdx; break }
+    }
+    if ($plazaSecAt -ge 0) {
+      $plazaSecEnd = $plazaLines.Count
+      for ($plazaIdx = $plazaSecAt + 1; $plazaIdx -lt $plazaLines.Count; $plazaIdx++) {
+        if ([string]$plazaLines[$plazaIdx] -match "^[A-Za-z0-9_-]+:\s") { $plazaSecEnd = $plazaIdx; break }
+      }
+      $plazaDone = $false
+      for ($plazaIdx = $plazaSecAt + 1; $plazaIdx -lt $plazaSecEnd; $plazaIdx++) {
+        $plazaCur = [string]$plazaLines[$plazaIdx]
+        if ($plazaCur -match "^(\s+enabled\s*:\s*)\S+(.*)$") {
+          $plazaLines[$plazaIdx] = $plazaCur -replace "^(\s+enabled\s*:\s*)\S+(.*)$", '${1}true${2}'
+          $plazaDone = $true
+          break
+        }
+      }
+      if (-not $plazaDone) { $plazaLines.Insert($plazaSecAt + 1, "  enabled: true") }
+    } else {
+      $plazaHadTrailingNl = ($plazaLines.Count -gt 0 -and [string]$plazaLines[$plazaLines.Count - 1] -eq "")
+      if ($plazaHadTrailingNl) { $plazaLines.RemoveAt($plazaLines.Count - 1) }
+      [void]$plazaLines.Add("plaza:")
+      [void]$plazaLines.Add("  enabled: true")
+      if ($plazaHadTrailingNl) { [void]$plazaLines.Add("") }
+    }
+    $plazaOut = [string]::Join($plazaNl, @($plazaLines.ToArray()))
+    Write-Host "TEMP FuguPlayerUx plaza.enabled=true (restored byte-for-byte on exit)"
+    Write-Utf8 $plazaCfg $plazaOut
+  }
   if ($NeedsMapGateway) {
     foreach ($mapItem in @($script:ConfigItems)) {
       if ($mapItem -and $mapItem.MapGatewayInternalPort) {
@@ -3233,6 +3317,20 @@ try {
       'summon minecraft:item_display 60010.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
       "time set noon",
       "weather clear"
+    )
+  } elseif ($Scenario -eq "adventure-hub-plaza") {
+    # B-304: standard 10000 arena plus noon/clear inside fugu_hub for the district
+    # shots (the plaza world is created at plugin enable because plaza.enabled=true
+    # was flipped before Paper start; response errors here are logged, not fatal).
+    @(
+      "forceload add 9990 9990 10010 10010",
+      "fill 9990 149 9990 10010 149 10010 minecraft:stone",
+      "fill 9990 150 9990 10010 155 10010 minecraft:air",
+      "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear",
+      "execute in minecraft:fugu_hub run time set day",
+      "execute in minecraft:fugu_hub run weather clear"
     )
   } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
     # B-302 enabled run: standard 10000 arena plus forceload over the commander-placed
@@ -3523,6 +3621,17 @@ try {
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
               "tp $BotUser 60009.0 150 60015.0 180 0"
+            )
+          } elseif ($Scenario -eq "adventure-hub-plaza") {
+            # B-304: empty hand for clean first-person district shots (no held sword).
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              $joinTpCmd,
+              "execute at $BotUser run kill @e[type=!player,distance=..30]"
             )
           } elseif ($Scenario -eq "minion-overhaul-enabled-ui") {
             # B-302 enabled run: all 7 life jobs at level 10 (milestone achievement source).

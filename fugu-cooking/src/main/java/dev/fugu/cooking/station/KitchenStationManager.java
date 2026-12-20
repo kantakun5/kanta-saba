@@ -1,6 +1,7 @@
 package dev.fugu.cooking.station;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.plaza.AdventurePlazaConstants;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
@@ -80,6 +81,58 @@ public final class KitchenStationManager {
     public static final int MAX_MAIN_INGREDIENTS = 4;
     public static final int MAX_SEASONINGS = 1;
     public static final long INSTANT_MODE_MS = 1_500L;
+
+    /**
+     * B-304: 燻製ジョブ永続化用の trial フラグセンチネル。B64 スナップショット自体にも
+     * PDC が残るが、念のため {@code ingredients_json} へ独立マーカーを併記し、再起動後の
+     * 回収でも剥がれないようにする（旧コードは Base64 として読み飛ばすため後方互換）。
+     */
+    public static final String SMOKER_TRIAL_TOKEN = "__fugu_trial_kit_item__";
+
+    /** B-304: リスト中のいずれかのスタックが練習キットタグを持つか。 */
+    public static boolean anyTrialIngredient(List<ItemStack> stacks) {
+        if (stacks == null) {
+            return false;
+        }
+        for (ItemStack stack : stacks) {
+            if (CookingItems.hasTrialKitTag(stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** B-304: trial 使用時にセンチネルを1回だけ末尾へ追加したコピーを返す（純関数）。 */
+    public static List<String> appendSmokerTrialTokenIfNeeded(List<String> b64List, boolean trialIngredientUsed) {
+        List<String> out = b64List == null ? new ArrayList<>() : new ArrayList<>(b64List);
+        if (trialIngredientUsed && !out.contains(SMOKER_TRIAL_TOKEN)) {
+            out.add(SMOKER_TRIAL_TOKEN);
+        }
+        return out;
+    }
+
+    /**
+     * B-304: 永続化済み燻製ジョブが練習キット素材由来か（センチネル＋復元スナップショット走査）。
+     * センチネルは {@link #decodeB64List} ではアイテムとして読み飛ばされるため復元・返却に影響しない。
+     */
+    public static boolean smokerJobTrialUsed(CookingDatabase.SmokerJobRow job) {
+        if (job == null) {
+            return false;
+        }
+        if (decodeStringList(job.ingredientsJson()).contains(SMOKER_TRIAL_TOKEN)
+                || decodeStringList(job.seasoningsJson()).contains(SMOKER_TRIAL_TOKEN)) {
+            return true;
+        }
+        List<ItemStack> restored = new ArrayList<>();
+        restored.addAll(decodeB64List(job.ingredientsJson()));
+        restored.addAll(decodeB64List(job.seasoningsJson()));
+        return anyTrialIngredient(restored);
+    }
+
+    /** B-304: 広場公共設備（システム所有者）の器具か。 */
+    public static boolean isPlazaOwnedStation(PlacedStationRow row) {
+        return row != null && AdventurePlazaConstants.PLAZA_SYSTEM_OWNER.toString().equals(row.ownerUuid());
+    }
 
     /** DB action that may fail with {@link SQLException}; used for delete-first transitions. */
     @FunctionalInterface
@@ -560,6 +613,36 @@ public final class KitchenStationManager {
         return runtime == null ? Optional.empty() : Optional.of(runtime.row);
     }
 
+    /**
+     * B-304: 広場公共設備シード用の冪等登録。既存ランタイムがあればビジュアルのみ同期し、
+     * 無ければ DB 行（呼び出し側で保存確定済み）からランタイム＋3Dビジュアルを生成する。
+     * 同一座標に別 ID のランタイムがある場合は上書きせず {@code false}。
+     */
+    public boolean registerPublicStation(PlacedStationRow row, World world) {
+        if (row == null || world == null) {
+            return false;
+        }
+        BlockPosKey posKey = new BlockPosKey(row.world(), row.x(), row.y(), row.z());
+        String existingId = idByPos.get(posKey);
+        if (existingId != null && !existingId.equals(row.id())) {
+            return false;
+        }
+        StationRuntime runtime = runtimesById.get(row.id());
+        if (runtime == null) {
+            UtensilType utensil = row.station()
+                    .flatMap(UtensilType::byStation)
+                    .orElse(null);
+            if (utensil == null || utensil == UtensilType.IRON_SKILLET) {
+                return false;
+            }
+            runtime = new StationRuntime(row, utensil);
+            runtimesById.put(row.id(), runtime);
+            idByPos.put(posKey, row.id());
+        }
+        ensureVisuals(world, runtime);
+        return true;
+    }
+
     /** B-243a QoL bridge pure reads. */
     public boolean isLoadedSuccessfully() {
         return loadedSuccessfully;
@@ -604,6 +687,10 @@ public final class KitchenStationManager {
                 supportBlock.getWorld(), supportBlock.getX(), supportBlock.getY(), supportBlock.getZ());
         if (rowOpt.isEmpty()) {
             return true;
+        }
+        // B-304: 広場公共設備は一般プレイヤー（OP含む）の破壊・回収対象外。
+        if (isPlazaOwnedStation(rowOpt.get())) {
+            return false;
         }
         if (player.isOp() || player.hasPermission("fugu.cooking.admin")) {
             return true;
@@ -871,6 +958,11 @@ public final class KitchenStationManager {
             ActionBarOutbox.show("FuguCooking", player, Component.text("調理中は器具を回収できません", NamedTextColor.RED));
             return true;
         }
+        // B-304: 広場公共設備は回収できない（内部の支持ブロック破損処理とは別経路）。
+        if (isPlazaOwnedStation(runtime.row)) {
+            ActionBarOutbox.show("FuguCooking", player, Component.text("冒険者広場の公共設備は回収できません", NamedTextColor.RED));
+            return true;
+        }
         boolean isOwner = player.getUniqueId().toString().equals(runtime.row.ownerUuid());
         if (!isOwner && !player.isOp() && !player.hasPermission("fugu.cooking.admin")) {
             ActionBarOutbox.show("FuguCooking", player, Component.text("この器具は設置者本人のみ回収できます", NamedTextColor.RED));
@@ -1037,6 +1129,8 @@ public final class KitchenStationManager {
         for (FishBonusLogic.FishInput fish : runtime.state.fishInputs()) {
             fishIds.add(fish.fishId());
         }
+        // B-304: 練習キット素材由来なら永続化ジョブへセンチネルを併記（再起動後も伝播）。
+        mainB64 = appendSmokerTrialTokenIfNeeded(mainB64, runtime.state.hasTrialIngredient());
         // Chef attribution (P2-4): the job owner is the ingredient owner who started
         // this smoker job (state owner), falling back to the starting player — never
         // silently the station placer when someone else loaded the ingredients.
@@ -1222,10 +1316,12 @@ public final class KitchenStationManager {
         // BEFORE any memory clear/feedback/callback. A crash between commit
         // and handover therefore cannot lose the dish; on failure/0-row the
         // job and memory stay intact for a retry (no duplicate after restart).
+        // B-304: 燻製回収（永続化ジョブ経由含む）でも練習タグを完成品へ伝播する。
+        boolean trialIngredientUsed = runtime.state.hasTrialIngredient() || smokerJobTrialUsed(job);
         StationListener.CookedDish dish = StationListener.buildCookedResult(
                 config, attribution.chefUuid(), attribution.chefName(), DishStation.SMOKER_HEARTH,
                 match, fishEval == null ? FishBonusLogic.FishEvaluation.NONE : fishEval, aiFuture,
-                successes, false, attribution.rankLevel(), forceThree, player);
+                successes, false, attribution.rankLevel(), forceThree, trialIngredientUsed, player);
         Location fxLoc = stationTopLocation(world, runtime.row);
         AtomicReference<List<Long>> committedIds = new AtomicReference<>(List.of());
         boolean delivered = StationListener.deliverCookedResultWithOutbox(
@@ -1289,6 +1385,8 @@ public final class KitchenStationManager {
             ItemTokenResolver.resolve(stack).ifPresent(resolved ->
                     runtime.state.addIngredient(resolved, stack, true, null));
         }
+        // B-304: センチネル／スナップショット PDC のどちら由来でも復元する。
+        runtime.state.restoreTrialIngredientUsed(smokerJobTrialUsed(job));
     }
 
     private void updateSmokerText(StationRuntime runtime, long nowMs) {
@@ -1432,6 +1530,8 @@ public final class KitchenStationManager {
     }
 
     private void completeStationCooking(Player player, World world, StationRuntime runtime) {
+        // B-304: クリア前に練習素材使用を捕捉する（フラグ自体は reset まで保持される）。
+        boolean trialIngredientUsed = runtime.state.hasTrialIngredient();
         removeIngredientDisplays(runtime.state);
         runtime.state.clearIngredients();
         RecipeMatcher.MatchResult match = runtime.state.matchResult();
@@ -1460,7 +1560,7 @@ public final class KitchenStationManager {
         StationListener.deliverCookedResult(
                 plugin,
                 config, callback, player, runtime.station(), fxLoc,
-                match, fishEval, aiFuture, successes, false, rankLevel, false);
+                match, fishEval, aiFuture, successes, false, rankLevel, false, trialIngredientUsed);
     }
 
     // ---- tick ----
@@ -1909,6 +2009,10 @@ public final class KitchenStationManager {
             boolean refundable) {
         if (runtime.state.ownerUuid() == null && ownerUuid != null) {
             runtime.state.setOwnerUuid(ownerUuid);
+        }
+        // B-304: 元スタックの PDC がトークン化で消える前に練習タグを捕捉する。
+        if (CookingItems.hasTrialKitTag(snapshot)) {
+            runtime.state.noteTrialIngredientUsed();
         }
         int idx = runtime.state.totalCount();
         ItemDisplay display = spawnIngredientDisplay(world, runtime, snapshot, idx);

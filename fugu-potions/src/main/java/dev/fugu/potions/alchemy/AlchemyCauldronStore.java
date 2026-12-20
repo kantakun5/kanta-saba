@@ -191,6 +191,17 @@ public final class AlchemyCauldronStore {
         return loadGeneration;
     }
 
+    /**
+     * Pure query (B-304): true only when a load has completed successfully.
+     * Unlike {@link #ensureHealthy()} this never triggers a lazy load, so callers
+     * can fail closed without touching disk state.
+     */
+    public boolean isHealthy() {
+        synchronized (lock) {
+            return loadedSuccessfully && loadGeneration > 0L;
+        }
+    }
+
     /** Pure query: true only after an attempted load left the store degraded. */
     public boolean isDegraded() {
         return loadAttempted && !loadedSuccessfully;

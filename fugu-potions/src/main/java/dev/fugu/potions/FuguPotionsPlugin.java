@@ -8,7 +8,9 @@ import dev.fugu.potions.alchemy.AlchemyCompanionBridge;
 import dev.fugu.potions.alchemy.AlchemyEconomyBridge;
 import dev.fugu.potions.alchemy.AlchemyHost;
 import dev.fugu.api.trader.TraderEquipmentProvider;
+import dev.fugu.api.plaza.PlazaPotionSeeder;
 import dev.fugu.potions.alchemy.AlchemyProgressStore;
+import dev.fugu.potions.alchemy.PlazaPotionSeederImpl;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,6 +37,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     private AlchemyCauldronStore cauldronStore;
     private AlchemyCauldronManager cauldronManager;
     private AlchemyCompanionBridge companionBridge;
+    private PlazaPotionSeeder plazaPotionSeeder;
     private PotionResourcePackService resourcePackService;
     private NamespacedKey cauldronRecipeKey;
     private PotionsQolQueryBridge qolBridge;
@@ -77,6 +80,14 @@ public final class FuguPotionsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (plazaPotionSeeder != null) {
+            try {
+                getServer().getServicesManager().unregister(PlazaPotionSeeder.class, plazaPotionSeeder);
+            } catch (RuntimeException ignored) {
+                // Services may already be gone during shutdown.
+            }
+            plazaPotionSeeder = null;
+        }
         unregisterQolBridges();
         if (cauldronRecipeKey != null) {
             try {
@@ -226,6 +237,11 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         companionBridge = new AlchemyCompanionBridge(host, progressStore, cauldronManager);
         companionBridge.start();
         cauldronManager.setOpenCompanionUiCallback(companionBridge::openFor);
+
+        // B-304: 冒険者広場「禁断の錬金炉（2×2）」公共設備シード SPI（B-308 ゲート内蔵）。
+        plazaPotionSeeder = new PlazaPotionSeederImpl(cauldronStore, cauldronManager);
+        getServer().getServicesManager().register(
+                PlazaPotionSeeder.class, plazaPotionSeeder, this, ServicePriority.Normal);
 
         getServer()
                 .getPluginManager()

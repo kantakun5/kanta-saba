@@ -78,7 +78,18 @@ export function applyOverlay(original, overlayText) {
         }
       }
     }
-    if (sectionAt < 0) throw new Error(`missing yaml section ${set.section}`);
+    if (sectionAt < 0) {
+      // Top-level section absent (e.g. slot config has no plaza: yet): append
+      // it as a new trailing section instead of aborting before Paper starts.
+      // Trim trailing blank lines so the new section lands cleanly at the end;
+      // a second key for the same new section then finds it above and merges
+      // into this same section (no duplicate section header).
+      while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+      lines.push(`${set.section}:`);
+      lines.push(`  ${set.field}: ${set.value}`);
+      lines.push("");
+      continue;
+    }
     let end = lines.length;
     for (let i = sectionAt + 1; i < lines.length; i++) {
       if (/^[A-Za-z0-9_-]+:\s*(#.*)?$/.test(lines[i]) || /^[A-Za-z0-9_-]+:\s+\S/.test(lines[i])) {
@@ -165,6 +176,18 @@ function selftest() {
   if (bom.charCodeAt(0) === 0xfeff) throw new Error("bom kept");
   if (!bom.includes('worker-base-url: "http://127.0.0.1:8791"')) throw new Error("bom url");
   if (!bom.includes("schedule-enabled: false")) throw new Error("bom schedule");
+  // Missing top-level section (slot config without plaza: yet): a new section
+  // must be appended at the end exactly once, merging both overlay keys.
+  const noPlaza = applyOverlay(
+    "hunt:\r\n  kit: chogath\r\n  min-players: 1\r\n",
+    "plaza.enabled: true\nplaza.cast-seconds: 3\n"
+  );
+  if ((noPlaza.match(/^plaza:/gm) || []).length !== 1) throw new Error("missing-section: plaza not appended exactly once");
+  if (!noPlaza.includes("  enabled: true")) throw new Error("missing-section: enabled dropped");
+  if (!noPlaza.includes("  cast-seconds: 3")) throw new Error("missing-section: cast-seconds dropped");
+  if (!noPlaza.includes("hunt:\r\n  kit: chogath")) throw new Error("missing-section: existing config dropped");
+  if (!noPlaza.includes("\r\n")) throw new Error("missing-section: newline changed");
+  if (!(noPlaza.indexOf("plaza:") > noPlaza.indexOf("min-players: 1"))) throw new Error("missing-section: not appended at end");
   process.stdout.write("selftest ok\n");
 }
 

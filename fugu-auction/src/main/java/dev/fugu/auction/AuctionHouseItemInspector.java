@@ -1,7 +1,11 @@
 package dev.fugu.auction;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -13,7 +17,10 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -87,6 +94,8 @@ public final class AuctionHouseItemInspector {
             NamespacedKey.fromString("fugu:gacha_ticket_rarity");
     private static final NamespacedKey TRAINING_DUMMY_KEY =
             NamespacedKey.fromString("fugucombat:training_dummy_item");
+    private static final NamespacedKey TRIAL_KIT_KEY =
+            NamespacedKey.fromString(EquipmentProtectionPolicy.KEY_TRIAL_KIT_ITEM);
 
     private static final NamespacedKey AFFIX_RARITY_KEY =
             NamespacedKey.fromString("fugucrafting:affix_rarity");
@@ -272,6 +281,11 @@ public final class AuctionHouseItemInspector {
         if (stack == null || AuctionTexts.isAir(stack.getType()) || stack.getAmount() <= 0) {
             return "手に出品するアイテムがありません";
         }
+        // B-304: trial-kit items (direct or nested in a container/bundle) fail closed here.
+        // This is the single chokepoint for the new GUI, legacy /auction sell, and Companion.
+        if (hasTrialKitItem(stack)) {
+            return "練習キット品は出品できません";
+        }
         boolean isBag = BagSoftDep.isBag(stack);
         boolean filledBag = isBag && BagSoftDep.isFilledBag(stack);
         boolean containerHasContents = BagSoftDep.containerHasContents(stack);
@@ -345,10 +359,95 @@ public final class AuctionHouseItemInspector {
         if (TRAINING_DUMMY_KEY != null && pdc.has(TRAINING_DUMMY_KEY)) {
             return "トレーニングダミーは出品できません";
         }
+        if (TRIAL_KIT_KEY != null && pdc.has(TRIAL_KIT_KEY)) {
+            return "練習キット品は出品できません";
+        }
         if (hasBossLifePdc(pdc)) {
             return "ボス残滓は出品できません";
         }
         return null;
+    }
+
+    /**
+     * B-304: true when this stack itself, or any recursively nested stack inside a shulker
+     * ({@code BlockStateMeta} -&gt; {@code Container}) / bundle ({@code BundleMeta} / data
+     * components), carries {@code fugu:trial_kit_item}. Judgement is type-independent key
+     * presence ({@code pdc.has}); a depth cap guards against self-referential wrappers.
+     */
+    public static boolean hasTrialKitItem(ItemStack stack) {
+        return hasTrialKitItem(stack, 0);
+    }
+
+    private static boolean hasTrialKitItem(ItemStack stack, int depth) {
+        if (stack == null || depth > 10 || AuctionTexts.isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        PersistentDataContainerView pdc = meta.getPersistentDataContainer();
+        if (pdc != null && TRIAL_KIT_KEY != null && pdc.has(TRIAL_KIT_KEY)) {
+            return true;
+        }
+        if (meta instanceof BundleMeta bundle) {
+            try {
+                if (bundle.getItems() != null) {
+                    for (ItemStack inner : bundle.getItems()) {
+                        if (hasTrialKitItem(inner, depth + 1)) {
+                            return true;
+                        }
+                    }
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // Fall through to the remaining container probes below.
+            }
+        }
+        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+            var state = blockMeta.getBlockState();
+            if (state instanceof org.bukkit.block.Container container) {
+                for (ItemStack inner : container.getInventory().getContents()) {
+                    if (hasTrialKitItem(inner, depth + 1)) {
+                        return true;
+                    }
+                }
+            } else if (state instanceof InventoryHolder holder) {
+                for (ItemStack inner : holder.getInventory().getContents()) {
+                    if (hasTrialKitItem(inner, depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (hasTrialKitItem(inner, depth + 1)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components.
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (hasTrialKitItem(inner, depth + 1)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components.
+        }
+        return false;
     }
 
     // B-251: boss residue is unlistable; protect by namespace so refined/future items are covered.

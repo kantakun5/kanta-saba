@@ -594,6 +594,20 @@ public final class HubCatalog {
                             false),
                     // ---------------------------------------------------------------- adventure
                     new Entry(
+                            "adventure_hub",
+                            "adventure",
+                            "COMPASS",
+                            "ITEM",
+                            "冒険者広場（拠点街）",
+                            "体験設備・出発案内・最大9商人",
+                            "調理・釣り・訓練等の体験設備と出発案内（最大9商人・一部は別ワールド/費用要）",
+                            "ひろば きょてん ちゅーとりある しょきすぽーん しょうにん どうじょう hub plaza tutorial",
+                            "hub",
+                            "FuguPlayerUx",
+                            "fugu.plaza.use",
+                            false,
+                            false),
+                    new Entry(
                             "hunt",
                             "adventure",
                             "WITHER_SKELETON_SKULL",

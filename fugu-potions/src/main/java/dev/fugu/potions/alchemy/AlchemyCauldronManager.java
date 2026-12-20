@@ -1,5 +1,6 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.api.plaza.AdventurePlazaConstants;
 import dev.fugu.api.skill.BossProcessingRewards;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.potions.BossPotionSpecs;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -24,12 +26,15 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -859,6 +864,11 @@ public final class AlchemyCauldronManager {
             return true;
         }
 
+        // B-304: 広場公共設備の錬金炉は撤去できない（素材の出し入れはこれまでどおり可能）。
+        if (AdventurePlazaConstants.PLAZA_SYSTEM_OWNER.equals(rec.ownerUuid())) {
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("冒険者広場の公共設備は撤去できません", NamedTextColor.RED));
+            return true;
+        }
         if (!isFurnaceOwner && !isAdmin && rec.ownerUuid() != null) {
             PotionsActionBarCompat.show("FuguPotions", player, Component.text("この錬金炉は設置者または管理者のみ撤去できます", NamedTextColor.RED));
             return true;
@@ -1471,9 +1481,12 @@ public final class AlchemyCauldronManager {
         }
 
         int outputCount = pot.plannedOutputCount();
+        // B-304: 練習瓶も容器として消費し、1本でも使えば完成品へタグを伝播する。
+        boolean consumedTrialBottle = false;
         if (pot.baseBottleCount() == 0 && player.getGameMode() != GameMode.CREATIVE) {
-            int consumed = consumePlainBottlesUpTo(player, outputCount);
-            outputCount = consumed > 0 ? consumed : 1;
+            BottleConsumption bottleResult = consumeAcceptedBottlesUpTo(player, outputCount);
+            consumedTrialBottle = bottleResult.consumedTrialBottle();
+            outputCount = bottleResult.consumed() > 0 ? bottleResult.consumed() : 1;
         }
 
         removeIngredientDisplays(pot);
@@ -1494,7 +1507,9 @@ public final class AlchemyCauldronManager {
             int chancePct = AlchemyRank.concentrateChancePct(prog.rankLevel(), perfectStir);
             boolean concentrated = ThreadLocalRandom.current().nextInt(100) < chancePct;
             for (int i = 0; i < outputCount; i++) {
-                giveOrDrop(player, host.createFuguPotion(kind, 1, concentrated), fxLoc);
+                ItemStack fuguPotion = host.createFuguPotion(kind, 1, concentrated);
+                stampTrialKitIfNeeded(fuguPotion, consumedTrialBottle);
+                giveOrDrop(player, fuguPotion, fxLoc);
             }
             Color color = Color.fromRGB(PotionTexts.liquidRgb(kind));
             world.spawnParticle(Particle.ENTITY_EFFECT, fxLoc, 18, 0.28, 0.25, 0.28, 0.0, color);
@@ -1511,7 +1526,9 @@ public final class AlchemyCauldronManager {
             }
         } else {
             for (int i = 0; i < outputCount; i++) {
-                giveOrDrop(player, createVanillaPotion(match.vanillaType(), match.vanillaForm()), fxLoc);
+                ItemStack vanillaPotion = createVanillaPotion(match.vanillaType(), match.vanillaForm());
+                stampTrialKitIfNeeded(vanillaPotion, consumedTrialBottle);
+                giveOrDrop(player, vanillaPotion, fxLoc);
             }
             Color color = Color.fromRGB(AlchemyRecipeCatalog.vanillaColorRgb(match.vanillaType()));
             world.spawnParticle(Particle.ENTITY_EFFECT, fxLoc, 14, 0.25, 0.25, 0.25, 0.0, color);
@@ -2263,24 +2280,44 @@ public final class AlchemyCauldronManager {
     }
 
     private static int countPlainBottles(Player player) {
+        return countAcceptedBottles(player);
+    }
+
+    /** B-304: 平文瓶＋正規練習瓶の合計本数。 */
+    static int countAcceptedBottles(Player player) {
         int total = 0;
         for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (isPlainGlassBottle(item)) {
+            if (isAcceptedEmptyGlassBottle(item)) {
                 total += item.getAmount();
             }
         }
         return total;
     }
 
+    /** B-304: 瓶消費結果（消費本数と、練習瓶を1本でも消費したか）。 */
+    record BottleConsumption(int consumed, boolean consumedTrialBottle) {}
+
     private static int consumePlainBottlesUpTo(Player player, int max) {
+        return consumeAcceptedBottlesUpTo(player, max).consumed();
+    }
+
+    /**
+     * B-304: 受付可能な空き瓶（平文＋正規練習瓶）を最大 {@code max} 本まで消費し、
+     * 練習瓶が含まれていたかを捕捉する（完成ポーションへのタグ伝播用）。
+     */
+    static BottleConsumption consumeAcceptedBottlesUpTo(Player player, int max) {
         int remaining = max;
+        boolean consumedTrial = false;
         ItemStack[] contents = player.getInventory().getStorageContents();
         for (int i = 0; i < contents.length && remaining > 0; i++) {
             ItemStack item = contents[i];
-            if (!isPlainGlassBottle(item)) {
+            if (!isAcceptedEmptyGlassBottle(item)) {
                 continue;
             }
             int take = Math.min(remaining, item.getAmount());
+            if (take > 0 && isTrialGlassBottle(item)) {
+                consumedTrial = true;
+            }
             remaining -= take;
             if (item.getAmount() <= take) {
                 contents[i] = null;
@@ -2289,7 +2326,7 @@ public final class AlchemyCauldronManager {
             }
         }
         player.getInventory().setStorageContents(contents);
-        return max - remaining;
+        return new BottleConsumption(max - remaining, consumedTrial);
     }
 
     public static boolean isPlainGlassBottle(ItemStack stack) {
@@ -2311,6 +2348,157 @@ public final class AlchemyCauldronManager {
                         && !meta.hasCustomModelDataComponent()
                         && !meta.hasItemModel()
                         && !meta.hasAttributeModifiers());
+    }
+
+    // ---- B-304 練習用空き瓶（容器としての受付）と完成ポーションへのタグ伝播 ----
+
+    /** 練習キット品マーカー（{@code fugu:trial_kit_item}=Byte 1）。正本は {@link AdventurePlazaConstants}。 */
+    public static final NamespacedKey KEY_TRIAL_KIT_ITEM =
+            NamespacedKey.fromString(AdventurePlazaConstants.TRIAL_KIT_NAMESPACED_KEY);
+
+    /** アイテムが練習キットマーカーを持つか（PDC キー存在のみ・値不問）。 */
+    public static boolean hasTrialKitTag(ItemStack stack) {
+        if (stack == null || isAirMaterial(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        try {
+            ItemMeta meta = stack.getItemMeta();
+            return meta != null && meta.getPersistentDataContainer().has(KEY_TRIAL_KIT_ITEM);
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /**
+     * 正規の練習用空き瓶か。{@code GLASS_BOTTLE} でありエンチャント・カスタム名・
+     * カスタムモデル・他 PDC キーが一切無く、{@code fugu:trial_kit_item} キーのみを持ち、
+     * Lore も無しまたは練習キット行のみである瓶だけを認める。
+     * （錬金素材側の {@link #isPlainAlchemyIngredient} は広げない。）
+     */
+    public static boolean isTrialGlassBottle(ItemStack stack) {
+        if (stack == null || stack.getType() != Material.GLASS_BOTTLE || stack.getAmount() <= 0) {
+            return false;
+        }
+        if (!stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return false;
+        }
+        try {
+            if (meta.hasEnchants()
+                    || meta.hasCustomName()
+                    || meta.hasItemName()
+                    || meta.hasLocalizedName()
+                    || meta.hasCustomModelData()
+                    || meta.hasCustomModelDataComponent()
+                    || meta.hasItemModel()
+                    || meta.hasAttributeModifiers()
+                    || meta.isUnbreakable()
+                    || meta.hasEnchantmentGlintOverride()) {
+                return false;
+            }
+            Set<NamespacedKey> keys = meta.getPersistentDataContainer().getKeys();
+            if (keys == null || keys.size() != 1 || !keys.contains(KEY_TRIAL_KIT_ITEM)) {
+                return false;
+            }
+            List<Component> lore = meta.lore();
+            if (lore != null) {
+                for (Component line : lore) {
+                    if (!isTrialKitLoreLine(line)) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** 平文瓶または正規練習瓶（容器として受付可能か）。 */
+    public static boolean isAcceptedEmptyGlassBottle(ItemStack stack) {
+        return isPlainGlassBottle(stack) || isTrialGlassBottle(stack);
+    }
+
+    private static boolean isTrialKitLoreLine(Component line) {
+        if (line == null) {
+            return false;
+        }
+        String plain;
+        try {
+            plain = PlainTextComponentSerializer.plainText().serialize(line);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        return normalizeTrialLore(plain).equals(normalizeTrialLore(AdventurePlazaConstants.TRIAL_KIT_LORE_LINE));
+    }
+
+    private static String normalizeTrialLore(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replaceAll("§[0-9A-Fa-fK-Ok-oRr]", "").strip();
+    }
+
+    /** 練習キット警告 Lore 行（非イタリック）。 */
+    public static Component trialKitLoreComponent() {
+        return Component.text(AdventurePlazaConstants.TRIAL_KIT_LORE_LINE, NamedTextColor.GRAY)
+                .decoration(TextDecoration.ITALIC, false);
+    }
+
+    /** 完成ポーションへ練習キットマーカー（PDC Byte 1＋警告 Lore・重複防止付き）をスタンプする。 */
+    public static boolean applyTrialKitMarker(ItemStack stack) {
+        if (stack == null || isAirMaterial(stack.getType())) {
+            return false;
+        }
+        try {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta == null) {
+                return false;
+            }
+            meta.getPersistentDataContainer().set(KEY_TRIAL_KIT_ITEM, PersistentDataType.BYTE, (byte) 1);
+            List<Component> lore = meta.lore();
+            List<Component> updated = lore == null ? new ArrayList<>() : new ArrayList<>(lore);
+            boolean present = false;
+            for (Component line : updated) {
+                if (isTrialKitLoreLine(line)) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                updated.add(trialKitLoreComponent());
+            }
+            meta.lore(updated);
+            stack.setItemMeta(meta);
+            return true;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    /** 練習瓶を消費した場合だけ完成ポーションへタグを伝播する。 */
+    static void stampTrialKitIfNeeded(ItemStack stack, boolean consumedTrialBottle) {
+        if (consumedTrialBottle) {
+            applyTrialKitMarker(stack);
+        }
+    }
+
+    /**
+     * B-304: 公共錬金炉（広場シード）用の冪等ビジュアル＋バリア同期。
+     * B-308 ストアゲートを厳守し、不健全時は一切のワールド書込みを行わない。
+     */
+    public boolean ensurePublicFurnaceVisuals(World world, FurnaceRecord rec) {
+        if (world == null || rec == null) {
+            return false;
+        }
+        if (!cauldronStore.ensureHealthy()) {
+            return false;
+        }
+        ensureVisuals(world, rec);
+        return true;
     }
 
     public static void giveOrDrop(Player player, ItemStack stack, Location fallbackDrop) {

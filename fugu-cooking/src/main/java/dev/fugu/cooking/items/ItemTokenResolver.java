@@ -129,8 +129,31 @@ public final class ItemTokenResolver {
         return readBossRefinedId(stack).flatMap(BossResidueTokens::tokenForPdcRefinedId);
     }
 
+    /** headless 安全なエア判定（Registry 初期化を避け、列挙値比較を優先する）。 */
+    private static boolean isAirMaterialSafe(Material type) {
+        if (type == null || type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR) {
+            return type != null;
+        }
+        try {
+            return type.isAir();
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    private static boolean isItemMaterialSafe(Material type) {
+        if (type == null || isAirMaterialSafe(type)) {
+            return false;
+        }
+        try {
+            return type.isItem();
+        } catch (RuntimeException | LinkageError ex) {
+            return true;
+        }
+    }
+
     public static Optional<ResolvedItem> resolve(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.getType().isItem()) {
+        if (stack == null || !isItemMaterialSafe(stack.getType())) {
             return Optional.empty();
         }
         ItemMeta meta = stack.hasItemMeta() ? stack.getItemMeta() : null;
@@ -176,14 +199,24 @@ public final class ItemTokenResolver {
         Material mat = stack.getType();
         IngredientToken matToken = IngredientToken.ofMaterial(mat.name());
         boolean bizarre = AiRecipeRequest.isBizarreToken(matToken);
-        if (bizarre || isEdibleMaterial(mat) || COOKABLE_NON_EDIBLE_MATERIALS.contains(mat)) {
+        // B-304: バニラ魚素材（PUFFERFISH 含む）は食用データの有無にかかわらず
+        // mat:PUFFERFISH 等へ確実に解決する（trial キーのみの練習トラフグも
+        // 同経路で tag:ANY_FISH に適合する。fishInput は空なので希少魚ガードも掛からない）。
+        boolean vanillaFish = mat == Material.COD || mat == Material.COOKED_COD
+                || mat == Material.SALMON || mat == Material.COOKED_SALMON
+                || mat == Material.TROPICAL_FISH || mat == Material.PUFFERFISH;
+        if (bizarre || vanillaFish || isEdibleMaterial(mat) || COOKABLE_NON_EDIBLE_MATERIALS.contains(mat)) {
             return Optional.of(new ResolvedItem(matToken, Optional.empty(), "", bizarre));
         }
         return Optional.empty();
     }
 
     private static boolean isEdibleMaterial(Material mat) {
-        return mat.getDefaultData(DataComponentTypes.FOOD) != null;
+        try {
+            return mat.getDefaultData(DataComponentTypes.FOOD) != null;
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
     }
 
     private static boolean hasKey(PersistentDataContainer pdc, org.bukkit.NamespacedKey key) {

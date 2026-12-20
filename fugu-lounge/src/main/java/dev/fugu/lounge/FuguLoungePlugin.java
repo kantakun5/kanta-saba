@@ -11,6 +11,7 @@ import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.operation.OperationInspectionResult;
 import dev.fugu.api.operation.OperationService;
 import dev.fugu.api.operation.PrincipalHandle;
+import dev.fugu.api.plaza.PlazaLoungeSeeder;
 import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -83,6 +84,7 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private LifeGameCompanionBridge lifeGameCompanionBridge;
     private LoungeCommand loungeCommand;
     private LoungeProtectionListener protectionListener;
+    private PlazaLoungeSeederImpl plazaLoungeSeeder;
     private LoungeQolQueryBridge qolBridge;
     // B-238 wiring: equipment provider, Core principal, and the legacy PURCHASE gate flag.
     // The gate starts closed and opens only when the migration scan proves there is nothing
@@ -331,6 +333,9 @@ public final class FuguLoungePlugin extends JavaPlugin {
             startLegacyGateEvaluation();
 
             installationManager.loadAll();
+            plazaLoungeSeeder = new PlazaLoungeSeederImpl(installationManager, getLogger());
+            Bukkit.getServicesManager().register(
+                    PlazaLoungeSeeder.class, plazaLoungeSeeder, this, ServicePriority.Normal);
             registerQolBridgeListener();
             registerQolBridges();
 
@@ -423,6 +428,10 @@ public final class FuguLoungePlugin extends JavaPlugin {
             startupRecoveryInFlight.set(false);
             getLogger().log(Level.WARNING, "Failed to schedule lounge startup recovery", ex);
         }
+    }
+
+    public PlazaLoungeSeeder plazaLoungeSeeder() {
+        return plazaLoungeSeeder;
     }
 
     /** Whether the legacy PURCHASE migration gate has cleared (sales may open). */
@@ -879,6 +888,14 @@ public final class FuguLoungePlugin extends JavaPlugin {
     }
 
     private void safeShutdown() {
+        if (plazaLoungeSeeder != null) {
+            try {
+                Bukkit.getServicesManager().unregister(PlazaLoungeSeeder.class, plazaLoungeSeeder);
+            } catch (RuntimeException | LinkageError ignored) {
+                // Services may already be gone during shutdown.
+            }
+            plazaLoungeSeeder = null;
+        }
         unregisterQolBridges();
         // Drop the Core principal first (FuguCore also revokes it on PluginDisableEvent) and
         // unregister the equipment provider so no quote can be issued while shutting down.

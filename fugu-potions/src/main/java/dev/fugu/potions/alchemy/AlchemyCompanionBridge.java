@@ -386,7 +386,8 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         if (!hasEmptyStorageSlot(player)) {
             return "インベントリに空き枠がありません";
         }
-        if (!consumeMaterialsAtomically(player, required, refinedToConsume)) {
+        ConsumeOutcome consumeResult = consumeMaterialsAtomicallyWithTrialFlag(player, required, refinedToConsume);
+        if (!consumeResult.success()) {
             return "素材の消費に失敗しました";
         }
 
@@ -394,6 +395,8 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         int chancePct = AlchemyRank.concentrateChancePct(before.rankLevel(), false);
         boolean concentrated = ThreadLocalRandom.current().nextInt(100) < chancePct;
         ItemStack out = host.createFuguPotion(kind, 1, concentrated);
+        // B-304: 練習瓶を消費した場合は FUGU 完成霊薬へタグを伝播する。
+        AlchemyCauldronManager.stampTrialKitIfNeeded(out, consumeResult.consumedTrialBottle());
         AlchemyCauldronManager.giveOrDrop(player, out, player.getLocation());
         player.getWorld().playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 0.9f, concentrated ? 1.35f : 1.05f);
 
@@ -475,7 +478,8 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         if (!hasEmptyStorageSlot(player)) {
             return "インベントリに空き枠がありません";
         }
-        if (!consumeMaterialsAtomically(player, required, List.of())) {
+        ConsumeOutcome consumeResult = consumeMaterialsAtomicallyWithTrialFlag(player, required, List.of());
+        if (!consumeResult.success()) {
             return "素材の消費に失敗しました";
         }
 
@@ -485,6 +489,8 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
             case LINGERING -> Material.LINGERING_POTION;
         };
         ItemStack out = new ItemStack(bottleMat, 1);
+        // B-304: 練習瓶を消費した場合はバニラ完成ポーションへもタグを伝播する。
+        AlchemyCauldronManager.stampTrialKitIfNeeded(out, consumeResult.consumedTrialBottle());
         if (out.getItemMeta() instanceof PotionMeta meta) {
             meta.setBasePotionType(resultType);
             out.setItemMeta(meta);
@@ -696,9 +702,14 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
     }
 
     private static int countPlainGlassBottles(Player player) {
+        return countAcceptedGlassBottles(player);
+    }
+
+    /** B-304: 平文瓶＋正規練習瓶の合計（UI 表示・事前チェック・消費で共通利用）。 */
+    static int countAcceptedGlassBottles(Player player) {
         int count = 0;
         for (ItemStack item : player.getInventory().getStorageContents()) {
-            if (AlchemyCauldronManager.isPlainGlassBottle(item)) {
+            if (AlchemyCauldronManager.isAcceptedEmptyGlassBottle(item)) {
                 count += item.getAmount();
             }
         }
@@ -808,8 +819,21 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         return null;
     }
 
+    /** B-304: 原子消費の結果（成功可否と、練習瓶を1本でも消費したか）。 */
+    record ConsumeOutcome(boolean success, boolean consumedTrialBottle) {}
+
     private static boolean consumeMaterialsAtomically(
             Player player, Map<Material, Integer> required, List<String> refinedToConsume) {
+        return consumeMaterialsAtomicallyWithTrialFlag(player, required, refinedToConsume).success();
+    }
+
+    /**
+     * 素材を原子的消費する。瓶は平文瓶＋正規練習瓶を受け付け、消費した瓶に練習瓶が
+     * 含まれていたかを捕捉する（失敗時はインベントリを一切変更しない＝原子性維持）。
+     */
+    static ConsumeOutcome consumeMaterialsAtomicallyWithTrialFlag(
+            Player player, Map<Material, Integer> required, List<String> refinedToConsume) {
+        boolean consumedTrialBottle = false;
         ItemStack[] contents = player.getInventory().getStorageContents();
         ItemStack[] copy = new ItemStack[contents.length];
         for (int i = 0; i < contents.length; i++) {
@@ -824,12 +848,16 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                     continue;
                 }
                 boolean plain = mat == Material.GLASS_BOTTLE
-                        ? AlchemyCauldronManager.isPlainGlassBottle(item)
+                        ? AlchemyCauldronManager.isAcceptedEmptyGlassBottle(item)
                         : AlchemyCauldronManager.isPlainAlchemyIngredient(item);
                 if (!plain) {
                     continue;
                 }
                 int take = Math.min(rem, item.getAmount());
+                if (take > 0 && mat == Material.GLASS_BOTTLE
+                        && AlchemyCauldronManager.isTrialGlassBottle(item)) {
+                    consumedTrialBottle = true;
+                }
                 rem -= take;
                 if (item.getAmount() <= take) {
                     copy[i] = null;
@@ -838,7 +866,7 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 }
             }
             if (rem > 0) {
-                return false;
+                return new ConsumeOutcome(false, false);
             }
         }
         for (String refinedId : refinedToConsume) {
@@ -855,10 +883,10 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 }
             }
             if (!consumed) {
-                return false;
+                return new ConsumeOutcome(false, false);
             }
         }
         player.getInventory().setStorageContents(copy);
-        return true;
+        return new ConsumeOutcome(true, consumedTrialBottle);
     }
 }
