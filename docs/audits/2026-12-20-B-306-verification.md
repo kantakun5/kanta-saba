@@ -18,8 +18,8 @@
 | 実装 L1 | ember-max | `apply-discordsrv-chat-formats.ps1`（合成/live スイッチ、preflight、7キー候補、manifest v1/v2、復元、PARTIAL/UNKNOWN）、`test-b306-webhook-chat.ps1`、`lib/b306-preflight.ps1`、`docs/ops/DISCORD-BOT-CHANNELS.md` |
 | 実装 L2 | ember-max | `PlayerChatWebhookGate.java`（純判定＋反射アダプタ＋メンション無害化）、`DiscordSrvEmojiBridge` MONITOR ゲート/無害化、`FuguDiscordHubPlugin` 配線、`config.yml` 2キー、単体テスト、`b306-webhook-chat-avatar.mjs`、`verify-b306-webhook-live.mjs` |
 | パトロール指摘修正 | ember-max | 値基準冪等、messages 単一読み、Channels block 抽出、preflight 純関数化と分岐テスト、PARTIAL/messages-only 試験、verify 対象ガード/削除終了コード/Webhook 厳格化、JDA ready 厳格化、シナリオ判定・配送待ち、Webhook 削除エンドポイント修正 |
-| 指揮官検証 | 指揮官 | 合成テスト 63/63 PASS、`fugu-discord-hub` テスト、`test-b221c` 回帰、`slot-2` 実 Discord 合成テスト 2 回連続 PASS、削除・復元確認 |
-| 独立パトロール | ember-patrol×3（＋異種代替） | 初回 A/C CONDITIONAL・B PASS → 指摘修正 → 最終再確認（本節末尾に追記） |
+| 指揮官検証 | 指揮官 | 合成テスト 65/65 PASS、`fugu-discord-hub` テスト、`test-b221c` 回帰、`slot-2` 実 Discord 合成テスト Run1/Run2 2 回連続 PASS＋Run3 cleanup 経路実証、削除・復元確認 |
+| 独立パトロール | ember-patrol×3（＋異種代替） | 初回 A/C CONDITIONAL・B PASS → 指摘修正 → 最終再確認 A/B/C/D 全員 PASS（P0/P1/P2=0） |
 
 ---
 
@@ -97,15 +97,17 @@
 | A（スクリプト検証・復元・秘密） | CONDITIONAL（P0/P1 なし、P2×5）: preflight 分岐テスト不足、PARTIAL/UNKNOWN 未実証、冪等がバイト基準、messages 二重読み、Channels block 抽出 | **PASS（P0/P1/P2 なし、P3×2）** — 全 P2 解消確認 |
 | B（Fugu ゲート） | **PASS**（P0/P1/P2 なし、P3×2） | **PASS（新規指摘なし）** — JDA ready・LinkageError 修正確認 |
 | C（テスト・ライブ検証） | CONDITIONAL（P0/P1 なし、P2×3）: 事前スナップショット手順、削除失敗終了コード、対象ガード・Webhook 厳格特定 | **PASS（P0/P1/P2 なし、P3×3）** — 全 P2 解消＋Run3 実機 cleanup 証跡確認 |
-| D（横断・異種） | Savant タイムアウトのため `general` 代替で実施。初回 CONDITIONAL（P0/P1 なし、P2×2）: verify のモード別 ok/終了コード矛盾、修正後 `/webhooks/{id}` 実機証跡欠落 | P2 修正後: モード別判定＋Run3 実機 `--delete --cleanup-webhooks` ok=true/exit0 証跡を追加。最終再確認を実施 |
+| D（横断・異種） | Savant タイムアウトのため `general` 代替で実施。初回 CONDITIONAL（P0/P1 なし、P2×2）: verify のモード別 ok/終了コード矛盾、修正後 `/webhooks/{id}` 実機証跡欠落 | **PASS（P0/P1/P2 なし、P3×1）** — P2 全解消、Run3 実機 cleanup 証跡・文書整合確認 |
 
 - 初回指摘への対応: preflight を `lib/b306-preflight.ps1` へ純関数化して全分岐テスト追加、値基準冪等、messages 単一読み、Channels 直下抽出、PARTIAL 誘発（messages を親が FileShare.Read で保持）・messages-only・置換前 cleanup 安全化、verify の slot-2/3 ガード・厳格スナップショット・新規 Webhook 1件限定・削除失敗時 ok=false/非0・`DELETE /webhooks/{id}`、JDA ready の DISCONNECTED 拒否、既存 bridge の LinkageError 捕捉、シナリオのログ判定/配送待ち 6 秒。手順書・計画書・設計メモへ事前スナップショット→削除→Webhook 後片付け→一時ファイル削除と完了条件を反映。
+- R2 拡張計画書は Dot 文書監査へ再提出（受付 `0467036a…d25d8e5`）したが、30分待機で結果未返却（タイムアウト）だったため、以降はユーザー承認済み R2 設計と独立パトロールで検証した。本番適用・CLOSED は別承認のまま。
+- 残存 P3（任意・非ブロッキング）: G1/G2 の静的検査対象に preflight lib は追加済みだが B285 パーサと lib パーサは二重実装のまま（同期コメントで運用）、`avatarLooksCrafthead` の無情報性は注記済み、検証記録の最終更新は本コミットで実施。
 
 ---
 
 ## 5. 未実施・未検証（証拠なし）
 
-- **アイコンの目視確認**: メッセージ JSON の `avatarPresent=true` までは確認したが、Discord クライアント上での MC スキン顔画像の見た目確認は未実施（`iconVisuallyVerified=false`）。合成投稿は削除済み。
+- **アイコンの目視確認**: メッセージ JSON の `avatarPresent=true` までは確認したが、Discord クライアント上での MC スキン顔画像の見た目確認は未実施（`iconVisuallyVerified=false`）。合成投稿は削除済み。`avatarLooksCrafthead` は Discord のメッセージ author.avatar が URL ではなくハッシュであるため常に false になる無情報フィールドだが、検証記録・JSON ではそのまま記録し、crafthead 実取得・表示の証明には使っていない。
 - **本番適用**: `26.2 - コピー` への適用・本番実投稿・本番権限/閲覧範囲確認は未実施（後日別承認）。
 - **他チャンネル・他ギルド・オフライン/オンライン UUID 混在環境**: 検証スロットの既存チャンネル・ボットのみ。実ユーザー（オンライン UUID）のアイコン取得は未検証。crafthead.net への実際の image 取得ログ/可用性は独立確認していない（Discord が投稿メッセージを表示した事実と avatarPresent=true を確認）。
 - **Webhook 作成失敗時の挙動**（Bot に Manage Webhooks が無い場合）、Bot 再起動後の Webhook 再利用詳細、複数新規 Webhook が同時作成された場合の cleanup 拒否経路は実機未検証（コード上は fail-closed/1件限定）。
