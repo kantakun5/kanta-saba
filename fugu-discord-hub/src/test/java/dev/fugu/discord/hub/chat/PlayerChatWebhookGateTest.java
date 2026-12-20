@@ -11,6 +11,7 @@ import dev.fugu.discord.hub.chat.PlayerChatWebhookGate.DenyReason;
 import dev.fugu.discord.hub.chat.PlayerChatWebhookGate.Settings;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class PlayerChatWebhookGateTest {
@@ -378,6 +379,7 @@ class PlayerChatWebhookGateTest {
         private final boolean canTalk;
         private boolean failCanTalk;
         private boolean failGetId;
+        private boolean failGetGuild;
 
         public FakeChannel(String id, FakeGuild guild, boolean canTalk) {
             this.id = id;
@@ -395,6 +397,11 @@ class PlayerChatWebhookGateTest {
             return this;
         }
 
+        public FakeChannel failGetGuild() {
+            this.failGetGuild = true;
+            return this;
+        }
+
         public String getId() {
             if (failGetId) {
                 throw new IllegalStateException("fake-channel");
@@ -403,6 +410,9 @@ class PlayerChatWebhookGateTest {
         }
 
         public FakeGuild getGuild() {
+            if (failGetGuild) {
+                throw new IllegalStateException("fake-channel");
+            }
             return guild;
         }
 
@@ -418,11 +428,23 @@ class PlayerChatWebhookGateTest {
         private final Object channel;
         private final Object jda;
         private final boolean failDestination;
+        private boolean failGetJda;
+        public boolean isReady;
 
         public FakePlugin(Object channel, Object jda, boolean failDestination) {
             this.channel = channel;
             this.jda = jda;
             this.failDestination = failDestination;
+        }
+
+        public FakePlugin readyFlag(boolean value) {
+            this.isReady = value;
+            return this;
+        }
+
+        public FakePlugin failGetJda() {
+            this.failGetJda = true;
+            return this;
         }
 
         public Object getDestinationTextChannelForGameChannelName(String name) {
@@ -433,6 +455,9 @@ class PlayerChatWebhookGateTest {
         }
 
         public Object getJda() {
+            if (failGetJda) {
+                throw new IllegalStateException("fake-jda");
+            }
             return jda;
         }
     }
@@ -571,6 +596,82 @@ class PlayerChatWebhookGateTest {
                 new FakePlugin(
                         validChannel(true, true), new FakeJda(FakeStatus.DISCONNECTED), false);
         assertDenied(resolve(validConfig(), notReady), DenyReason.GATE_UNCONFIRMED);
+    }
+
+    @Test
+    void adapterDisconnectedStatusDeniesEvenWhenIsReadyTrue() {
+        // A readable non-CONNECTED status is authoritative over the isReady fallback.
+        FakePlugin plugin =
+                new FakePlugin(
+                                validChannel(true, true),
+                                new FakeJda(FakeStatus.DISCONNECTED),
+                                false)
+                        .readyFlag(true);
+        assertDenied(resolve(validConfig(), plugin), DenyReason.GATE_UNCONFIRMED);
+    }
+
+    @Test
+    void adapterIsReadyFallbackAllowsOnlyWhenStatusUnobtainable() {
+        // No JDA object at all: status cannot be obtained, so isReady decides.
+        FakePlugin plugin =
+                new FakePlugin(validChannel(true, true), null, false).readyFlag(true);
+        Decision decision = resolve(validConfig(), plugin);
+        assertTrue(decision.allow());
+        assertTrue(decision.gateActive());
+        assertNull(decision.reason());
+    }
+
+    @Test
+    void adapterGetJdaFailureWithoutReadyFlagDeniesUnconfirmed() {
+        FakePlugin plugin =
+                new FakePlugin(validChannel(true, true), new FakeJda(FakeStatus.CONNECTED), false)
+                        .failGetJda();
+        assertDenied(resolve(validConfig(), plugin), DenyReason.GATE_UNCONFIRMED);
+    }
+
+    @Test
+    void adapterGuildGetterFailureDeniesGuildMismatch() {
+        assertDenied(
+                resolve(validConfig(), readyPlugin(validChannel(true, true).failGetGuild())),
+                DenyReason.GUILD_MISMATCH);
+    }
+
+    @Test
+    void adapterNullSelfMemberDeniesPermissionUnknown() {
+        FakeChannel channel =
+                new FakeChannel(CHANNEL, new FakeGuild(GUILD, null), true);
+        assertDenied(
+                resolve(validConfig(), readyPlugin(channel)), DenyReason.PERMISSION_UNKNOWN);
+    }
+
+    @Test
+    void neutralizeMentionsPreservesEmojiWhileSplittingMentions() {
+        assertEquals(
+                "hi \uD83D\uDE00 <:blob:123456789012345678> @\u200beveryone",
+                PlayerChatWebhookGate.neutralizeMentions(
+                        "hi \uD83D\uDE00 <:blob:123456789012345678> @everyone"));
+    }
+
+    @Test
+    void liveAdapterSupplierCallCountsWhenDiscordSrvAbsent() {
+        // Standard test classpath has no DiscordSRV jar: the live adapter fails closed
+        // before consulting the approved-id suppliers at all.
+        AtomicInteger guildCalls = new AtomicInteger();
+        AtomicInteger channelCalls = new AtomicInteger();
+        Decision decision =
+                PlayerChatWebhookGate.evaluateLive(
+                        "global",
+                        () -> {
+                            guildCalls.incrementAndGet();
+                            return GUILD;
+                        },
+                        () -> {
+                            channelCalls.incrementAndGet();
+                            return CHANNEL;
+                        });
+        assertDenied(decision, DenyReason.GATE_UNCONFIRMED);
+        assertEquals(0, guildCalls.get());
+        assertEquals(0, channelCalls.get());
     }
 
     @Test

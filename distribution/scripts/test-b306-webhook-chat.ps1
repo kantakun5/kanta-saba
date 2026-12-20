@@ -5,6 +5,7 @@
 # passes; each case line prints name, expectation, result, and exit code.
 $ErrorActionPreference = "Continue"
 Remove-Item Env:FUGU_OP_LOCK_TOKEN -ErrorAction SilentlyContinue
+. (Join-Path $PSScriptRoot "lib\b306-preflight.ps1")
 
 $script:ApplyScript = Join-Path $PSScriptRoot "apply-discordsrv-chat-formats.ps1"
 $script:SelfPath = $PSCommandPath
@@ -264,6 +265,9 @@ try {
   Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'DiscordChatChannelBlockBots: true') "blockbots-true"
   Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'Experiment_WebhookChatMessageDelivery: false') "webhook-delivery-unchanged"
   Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'Experiment_WebhookChatMessageUsernameFormat: "%displayname%"') "username-format-unchanged"
+  Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'Experiment_WebhookChatMessageFormat: "%displayname%: %message%"') "format-unchanged"
+  Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'Experiment_WebhookChatMessageUsernameFromDiscord: true') "username-from-discord-unchanged"
+  Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'Experiment_WebhookChatMessageAvatarFromDiscord: true') "avatar-from-discord-unchanged"
   Check-True (Test-LinePresent -Lines $cfgLinesA1 -ExactLine 'AvatarUrl: ""') "avatar-url-unchanged"
   Check-True ($msgTextA1.Contains('MinecraftChatToDiscordMessageFormat: "%message%"')) "messages-patched"
   $manifestsA1 = @(Get-BackupFilesByFilter -TargetPath $a1Target -Filter "*.manifest.json")
@@ -395,9 +399,26 @@ try {
     Check-True ([string]$mB1.originalStates.Experiment_WebhookChatMessageDelivery -ceq "false") "state-delivery-false"
     Check-True ([string]$mB1.originalStates.AvatarUrl -ceq "empty") "state-avatar-empty"
     Check-True ([string]$mB1.originalStates.Experiment_WebhookChatMessageFormat -ceq "quoted-string") "state-format-quoted"
+    $allowedLabelsB1 = @("absent", "true", "false", "empty", "quoted-string", "approved-crafthead")
+    foreach ($propB1 in @($mB1.originalStates.PSObject.Properties)) {
+      Check-True ($allowedLabelsB1 -ccontains ([string]$propB1.Value)) "state-label-fixed"
+    }
+    $manifestTextB1 = Read-TestText -Path $manifestsB1[0].FullName
+    Check-True (-not ($manifestTextB1.Contains("%displayname%"))) "manifest-no-raw-format"
+    Check-True (-not ($manifestTextB1.Contains("123456789012345678"))) "manifest-no-channel-id"
+    Check-True (-not ($manifestTextB1.Contains("test-token-placeholder"))) "manifest-no-token"
   }
   $preparesB1 = @(Get-BackupFilesByFilter -TargetPath $b1Target -Filter "*.prepare.json")
   Check-True ($preparesB1.Count -eq 1) "one-prepare"
+  if ($preparesB1.Count -eq 1) {
+    $prepareTextB1 = Read-TestText -Path $preparesB1[0].FullName
+    Check-True (-not ($prepareTextB1.Contains("%displayname%"))) "prepare-no-raw-format"
+    Check-True (-not ($prepareTextB1.Contains("123456789012345678"))) "prepare-no-channel-id"
+    $prepareObjB1 = Read-TestJson -Path $preparesB1[0].FullName
+    Check-True ([string]$prepareObjB1.kind -ceq "b306-discordsrv-webhook-chat-prepare") "prepare-kind"
+    Check-True ([string]$prepareObjB1.configOriginalSha256 -ceq $b1OriginalConfigHash) "prepare-config-original-sha"
+    Check-True ([string]$prepareObjB1.messagesOriginalSha256 -ceq $b1OriginalMessagesHash) "prepare-messages-original-sha"
+  }
   $b1CandidateConfigHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $b1Target)
   $b1MessagesAfterHash = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $b1Target)
   Complete-Case -Name "B1-synthetic-enable" -Expected "exit0 seven-approved-values comments-and-nontarget-kept v2-manifest-synthetic backups-original prepare" -ExitCode $resB1.ExitCode
@@ -591,17 +612,21 @@ try {
   $d4Target = New-SyntheticTarget -Name "d4-restore-other-target"
   Write-MessagesFixture -TargetPath $d4Target
   Write-TestFile -Path (Get-ConfigPath -TargetPath $d4Target) -Text (Join-TestLines -Lines $baseLines)
+  $d4BackupRoot = Get-BackupRootPath -TargetPath $d4Target
+  New-Item -ItemType Directory -Force -Path $d4BackupRoot | Out-Null
+  $d4ManifestCopy = Join-Path $d4BackupRoot "other-target.manifest.json"
+  Copy-Item -LiteralPath $b1ManifestPath -Destination $d4ManifestCopy
   $d4CfgHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $d4Target)
   $d4MsgHash = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $d4Target)
   $d4Listing = @(Get-BackupListing -TargetPath $d4Target)
-  $resD4 = Invoke-Apply -TargetPath $d4Target -ExtraArgs @("-Restore", "-RestoreManifest", $b1ManifestPath)
+  $resD4 = Invoke-Apply -TargetPath $d4Target -ExtraArgs @("-Restore", "-RestoreManifest", $d4ManifestCopy)
   Check-True ($resD4.ExitCode -ne 0) "exit-nonzero"
-  Check-True ($resD4.Output.Contains("REFUSAL")) "refusal-output"
+  Check-True ($resD4.Output.Contains("B285_RESTORE_TARGET_MISMATCH")) "target-mismatch-code"
   Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $d4Target)) -ceq $d4CfgHash) "config-unchanged"
   Check-True ((Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $d4Target)) -ceq $d4MsgHash) "messages-unchanged"
   $d4ListingAfter = @(Get-BackupListing -TargetPath $d4Target)
   Check-True ((($d4ListingAfter -join "`n")) -ceq (($d4Listing) -join "`n")) "backup-listing-unchanged"
-  Complete-Case -Name "D4-restore-other-target-refused" -Expected "nonzero refusal files-unchanged" -ExitCode $resD4.ExitCode
+  Complete-Case -Name "D4-restore-other-target-refused" -Expected "nonzero target-mismatch-refused files-unchanged" -ExitCode $resD4.ExitCode
 } catch {
   Record-Case -Name "D4-restore-other-target-refused" -Expected "nonzero refusal files-unchanged" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
@@ -713,6 +738,35 @@ try {
   Complete-Case -Name "D7-restore-original-on-returns-on" -Expected "exit0 original-bytes delivery-true-restored" -ExitCode $resD7.ExitCode
 } catch {
   Record-Case -Name "D7-restore-original-on-returns-on" -Expected "exit0 original-bytes delivery-true-restored" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $d8Target = New-SyntheticTarget -Name "d8-restore-replace-failure"
+  Write-MessagesFixture -TargetPath $d8Target
+  Write-TestFile -Path (Get-ConfigPath -TargetPath $d8Target) -Text (Join-TestLines -Lines $baseLines)
+  $resD8Enable = Invoke-Apply -TargetPath $d8Target -ExtraArgs @("-EnableWebhookChatAvatar")
+  Check-True ($resD8Enable.ExitCode -eq 0) "enable-exit-zero"
+  $d8Manifests = @(Get-BackupFilesByFilter -TargetPath $d8Target -Filter "*.manifest.json")
+  Check-True ($d8Manifests.Count -eq 1) "one-manifest"
+  $d8CandidateHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $d8Target)
+  $d8CfgLock = New-Object System.IO.FileStream((Get-ConfigPath -TargetPath $d8Target), [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+  try {
+    if ($d8Manifests.Count -eq 1) {
+      $resD8 = Invoke-Apply -TargetPath $d8Target -ExtraArgs @("-Restore", "-RestoreManifest", $d8Manifests[0].FullName)
+    } else {
+      $resD8 = [pscustomobject][ordered]@{ ExitCode = 0; Output = "" }
+    }
+  } finally {
+    $d8CfgLock.Dispose()
+  }
+  Check-True ($resD8.ExitCode -ne 0) "exit-nonzero"
+  Check-True ($resD8.Output.Contains("NONSUCCESS")) "nonsuccess-output"
+  Check-True ($resD8.Output.Contains("B285_RESTORE_ATOMIC_REPLACE_FAILED")) "atomic-replace-failed-code"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $d8Target)) -ceq $d8CandidateHash) "config-still-candidate"
+  Complete-Case -Name "D8-restore-replace-failure-nonsuccess" -Expected "nonzero NONSUCCESS-atomic-replace-failed config-kept no-auto-reapply" -ExitCode $resD8.ExitCode
+} catch {
+  Record-Case -Name "D8-restore-replace-failure-nonsuccess" -Expected "nonzero NONSUCCESS-atomic-replace-failed config-kept no-auto-reapply" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
 
 # ---------- E: anomaly refusals (table) ----------
@@ -968,6 +1022,331 @@ try {
   Complete-Case -Name "F2-sentinel-not-in-output-refusal" -Expected "nonzero sentinel-absent-from-output no-manifest" -ExitCode $resF2.ExitCode
 } catch {
   Record-Case -Name "F2-sentinel-not-in-output-refusal" -Expected "nonzero sentinel-absent-from-output no-manifest" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+# ---------- P: live preflight lib (synthetic fixtures only) ----------
+function New-PreflightTarget {
+  param([Parameter(Mandatory = $true)][string]$Name, [Parameter(Mandatory = $true)][string]$JarText, [switch]$WithHubJar)
+  $pfTargetPath = Join-Path $script:TestRoot $Name
+  $pfPluginsDir = Join-Path $pfTargetPath "plugins"
+  New-Item -ItemType Directory -Force -Path $pfPluginsDir | Out-Null
+  Write-TestBytes -Path (Join-Path $pfPluginsDir "DiscordSRV-Build-1.30.5.jar") -Bytes ([System.Text.Encoding]::UTF8.GetBytes($JarText))
+  if ($WithHubJar) {
+    Write-TestBytes -Path (Join-Path $pfPluginsDir "FuguDiscordHub-test.jar") -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fake-hub-jar"))
+  }
+  return $pfTargetPath
+}
+
+$pfRefJar = Join-Path $script:TestRoot "pf-reference-discord-srv.jar"
+Write-TestBytes -Path $pfRefJar -Bytes ([System.Text.Encoding]::UTF8.GetBytes("fake-discord-srv-jar-bytes"))
+$pfGuildId = "111111111111111111"
+$pfChannelId = "222222222222222222"
+$pfHubOkText = Join-TestLines -Lines @(
+  'player-chat-webhook-approved-guild-id: "111111111111111111"',
+  'player-chat-webhook-approved-channel-id: "222222222222222222"',
+  'some-setting: "x"'
+)
+$pfSrvInlineLines = @(
+  'DiscordChatChannelBlockWebhooks: true',
+  'Channels: {"global": "222222222222222222"}',
+  'DiscordChatChannelBlockBots: false'
+)
+$pfSrvInlineText = Join-TestLines -Lines $pfSrvInlineLines
+$pfSrvBlockLines = @(
+  'DiscordChatChannelBlockWebhooks: true',
+  'Channels: # approved destination',
+  '  console: "333333333333333333"',
+  '  global: "222222222222222222"',
+  'DiscordChatChannelBlockBots: false'
+)
+$pfSrvBlockText = Join-TestLines -Lines $pfSrvBlockLines
+
+try {
+  Reset-Checks
+  $p1Target = New-PreflightTarget -Name "p1-preflight-ok-inline" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p1Plugins = Join-Path $p1Target "plugins"
+  $p1TargetJar = Join-Path $p1Plugins "DiscordSRV-Build-1.30.5.jar"
+  Check-True (Test-B306DiscordSrvArtifact -TargetJarPath $p1TargetJar -ReferenceJarPath $pfRefJar) "artifact-fn"
+  $p1Ids = Get-B306GateApprovalIds -Text $pfHubOkText
+  Check-True ($null -ne $p1Ids) "gate-ids-fn-nonnull"
+  if ($null -ne $p1Ids) {
+    Check-True ([string]$p1Ids.GuildId -ceq $pfGuildId) "gate-guild-fn"
+    Check-True ([string]$p1Ids.ChannelId -ceq $pfChannelId) "gate-channel-fn"
+  }
+  Check-True ([string](Get-B306ChannelsGlobalValueFromText -Text $pfSrvInlineText) -ceq $pfChannelId) "channels-fn-inline"
+  Check-True (Test-B306BlockWebhooksTrue -Text $pfSrvInlineText) "blockwebhooks-fn"
+  Check-True (Test-B306HubJarPresent -PluginsDir $p1Plugins) "hubjar-fn"
+  $p1Result = Test-B306LivePreflightData -TargetJarPath $p1TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $pfSrvInlineText -PluginsDir $p1Plugins
+  Check-True ([bool]$p1Result.Ok) "orchestrator-ok"
+  Check-True ([string]$p1Result.Code -ceq "ok") "orchestrator-code-ok"
+  Complete-Case -Name "P1-preflight-all-ok-inline" -Expected "ok all-lib-functions-pass" -ExitCode $null
+} catch {
+  Record-Case -Name "P1-preflight-all-ok-inline" -Expected "ok all-lib-functions-pass" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p2Target = New-PreflightTarget -Name "p2-preflight-ok-block" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p2Plugins = Join-Path $p2Target "plugins"
+  Check-True ([string](Get-B306ChannelsGlobalValueFromText -Text $pfSrvBlockText) -ceq $pfChannelId) "channels-fn-block-direct-child"
+  $p2Result = Test-B306LivePreflightData -TargetJarPath (Join-Path $p2Plugins "DiscordSRV-Build-1.30.5.jar") -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $pfSrvBlockText -PluginsDir $p2Plugins
+  Check-True ([bool]$p2Result.Ok) "orchestrator-ok-block-heading-comment"
+  Check-True ([string]$p2Result.Code -ceq "ok") "orchestrator-code-ok"
+  Complete-Case -Name "P2-preflight-ok-block-comment-heading" -Expected "ok block-direct-child-global comment-heading-recognized" -ExitCode $null
+} catch {
+  Record-Case -Name "P2-preflight-ok-block-comment-heading" -Expected "ok block-direct-child-global comment-heading-recognized" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p3Target = New-PreflightTarget -Name "p3-preflight-jar-mismatch" -JarText "different-jar-bytes" -WithHubJar
+  $p3Plugins = Join-Path $p3Target "plugins"
+  $p3Result = Test-B306LivePreflightData -TargetJarPath (Join-Path $p3Plugins "DiscordSRV-Build-1.30.5.jar") -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $pfSrvInlineText -PluginsDir $p3Plugins
+  Check-True (-not ([bool]$p3Result.Ok)) "orchestrator-refused"
+  Check-True ([string]$p3Result.Code -ceq "discord-srv-artifact") "code-artifact"
+  Complete-Case -Name "P3-preflight-jar-mismatch" -Expected "refused discord-srv-artifact" -ExitCode $null
+} catch {
+  Record-Case -Name "P3-preflight-jar-mismatch" -Expected "refused discord-srv-artifact" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p4Target = New-PreflightTarget -Name "p4-preflight-gate-ok-base" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p4Plugins = Join-Path $p4Target "plugins"
+  $p4TargetJar = Join-Path $p4Plugins "DiscordSRV-Build-1.30.5.jar"
+  $hubMissingChannelText = Join-TestLines -Lines @('player-chat-webhook-approved-guild-id: "111111111111111111"', 'some-setting: "x"')
+  $resultMissing = Test-B306LivePreflightData -TargetJarPath $p4TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $hubMissingChannelText -DiscordSrvText $pfSrvInlineText -PluginsDir $p4Plugins
+  Check-True (-not ([bool]$resultMissing.Ok)) "missing-channel-refused"
+  Check-True ([string]$resultMissing.Code -ceq "gate-config") "missing-channel-code"
+  $hubInvalidText = Join-TestLines -Lines @('player-chat-webhook-approved-guild-id: "111"', 'player-chat-webhook-approved-channel-id: "222222222222222222"')
+  $resultInvalid = Test-B306LivePreflightData -TargetJarPath $p4TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $hubInvalidText -DiscordSrvText $pfSrvInlineText -PluginsDir $p4Plugins
+  Check-True (-not ([bool]$resultInvalid.Ok)) "invalid-guild-refused"
+  Check-True ([string]$resultInvalid.Code -ceq "gate-config") "invalid-guild-code"
+  $hubEqualText = Join-TestLines -Lines @('player-chat-webhook-approved-guild-id: "222222222222222222"', 'player-chat-webhook-approved-channel-id: "222222222222222222"')
+  $resultEqual = Test-B306LivePreflightData -TargetJarPath $p4TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $hubEqualText -DiscordSrvText $pfSrvInlineText -PluginsDir $p4Plugins
+  Check-True (-not ([bool]$resultEqual.Ok)) "equal-ids-refused"
+  Check-True ([string]$resultEqual.Code -ceq "gate-config") "equal-ids-code"
+  $resultNullHub = Test-B306LivePreflightData -TargetJarPath $p4TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $null -DiscordSrvText $pfSrvInlineText -PluginsDir $p4Plugins
+  Check-True (-not ([bool]$resultNullHub.Ok)) "null-hub-text-refused"
+  Check-True ([string]$resultNullHub.Code -ceq "gate-config") "null-hub-code"
+  Complete-Case -Name "P4-preflight-gate-config-refusals" -Expected "refused gate-config for missing invalid equal null-hub" -ExitCode $null
+} catch {
+  Record-Case -Name "P4-preflight-gate-config-refusals" -Expected "refused gate-config for missing invalid equal null-hub" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p5Target = New-PreflightTarget -Name "p5-preflight-channels-mismatch" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p5Plugins = Join-Path $p5Target "plugins"
+  $p5SrvText = Join-TestLines -Lines @(Replace-ConfigLine -Lines $pfSrvInlineLines -KeyPrefix "Channels:" -NewLine 'Channels: {"global": "999999999999999999"}')
+  $p5Result = Test-B306LivePreflightData -TargetJarPath (Join-Path $p5Plugins "DiscordSRV-Build-1.30.5.jar") -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $p5SrvText -PluginsDir $p5Plugins
+  Check-True (-not ([bool]$p5Result.Ok)) "orchestrator-refused"
+  Check-True ([string]$p5Result.Code -ceq "destination-mismatch") "code-destination"
+  Complete-Case -Name "P5-preflight-channels-mismatch" -Expected "refused destination-mismatch" -ExitCode $null
+} catch {
+  Record-Case -Name "P5-preflight-channels-mismatch" -Expected "refused destination-mismatch" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p6Target = New-PreflightTarget -Name "p6-preflight-channels-unextractable" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p6Plugins = Join-Path $p6Target "plugins"
+  $p6TargetJar = Join-Path $p6Plugins "DiscordSRV-Build-1.30.5.jar"
+  $srvNoChannelsText = Join-TestLines -Lines @('DiscordChatChannelBlockWebhooks: true', 'DiscordChatChannelBlockBots: false')
+  $resultAbsent = Test-B306LivePreflightData -TargetJarPath $p6TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $srvNoChannelsText -PluginsDir $p6Plugins
+  Check-True (-not ([bool]$resultAbsent.Ok)) "absent-channels-refused"
+  Check-True ([string]$resultAbsent.Code -ceq "destination-mismatch") "absent-channels-code"
+  $srvDeeperOnlyText = Join-TestLines -Lines @('DiscordChatChannelBlockWebhooks: true', 'Channels:', '  nested:', '    global: "222222222222222222"', 'DiscordChatChannelBlockBots: false')
+  $deeperValue = Get-B306ChannelsGlobalValueFromText -Text $srvDeeperOnlyText
+  Check-True ($null -eq $deeperValue) "deeper-only-global-ignored-null"
+  $resultDeeper = Test-B306LivePreflightData -TargetJarPath $p6TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $srvDeeperOnlyText -PluginsDir $p6Plugins
+  Check-True (-not ([bool]$resultDeeper.Ok)) "deeper-only-refused"
+  Check-True ([string]$resultDeeper.Code -ceq "destination-mismatch") "deeper-only-code"
+  Complete-Case -Name "P6-preflight-channels-unextractable" -Expected "refused destination-mismatch absent and deeper-only" -ExitCode $null
+} catch {
+  Record-Case -Name "P6-preflight-channels-unextractable" -Expected "refused destination-mismatch absent and deeper-only" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p7Target = New-PreflightTarget -Name "p7-preflight-blockwebhooks" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p7Plugins = Join-Path $p7Target "plugins"
+  $p7TargetJar = Join-Path $p7Plugins "DiscordSRV-Build-1.30.5.jar"
+  $bwVariants = @(
+    @{ Label = "false"; Lines = @(Replace-ConfigLine -Lines $pfSrvInlineLines -KeyPrefix "DiscordChatChannelBlockWebhooks:" -NewLine 'DiscordChatChannelBlockWebhooks: false') },
+    @{ Label = "quoted"; Lines = @(Replace-ConfigLine -Lines $pfSrvInlineLines -KeyPrefix "DiscordChatChannelBlockWebhooks:" -NewLine 'DiscordChatChannelBlockWebhooks: "true"') },
+    @{ Label = "capital-true"; Lines = @(Replace-ConfigLine -Lines $pfSrvInlineLines -KeyPrefix "DiscordChatChannelBlockWebhooks:" -NewLine 'DiscordChatChannelBlockWebhooks: True') }
+  )
+  foreach ($bwVariant in $bwVariants) {
+    $bwText = Join-TestLines -Lines ([string[]]$bwVariant.Lines)
+    $bwResult = Test-B306LivePreflightData -TargetJarPath $p7TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $bwText -PluginsDir $p7Plugins
+    Check-True (-not ([bool]$bwResult.Ok)) ("bw-" + $bwVariant.Label + "-refused")
+    Check-True ([string]$bwResult.Code -ceq "block-webhooks") ("bw-" + $bwVariant.Label + "-code")
+    Check-True (-not (Test-B306BlockWebhooksTrue -Text $bwText)) ("bw-" + $bwVariant.Label + "-fn-false")
+  }
+  $bwAbsentLines = @($pfSrvInlineLines | Where-Object { -not $_.StartsWith("DiscordChatChannelBlockWebhooks:") })
+  $bwAbsentText = Join-TestLines -Lines $bwAbsentLines
+  $bwAbsentResult = Test-B306LivePreflightData -TargetJarPath $p7TargetJar -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $bwAbsentText -PluginsDir $p7Plugins
+  Check-True (-not ([bool]$bwAbsentResult.Ok)) "bw-absent-refused"
+  Check-True ([string]$bwAbsentResult.Code -ceq "block-webhooks") "bw-absent-code"
+  Complete-Case -Name "P7-preflight-blockwebhooks-exact-true" -Expected "refused block-webhooks for false absent quoted capital-True exact-true-only" -ExitCode $null
+} catch {
+  Record-Case -Name "P7-preflight-blockwebhooks-exact-true" -Expected "refused block-webhooks for false absent quoted capital-True exact-true-only" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p8Target = New-PreflightTarget -Name "p8-preflight-hub-jar-missing" -JarText "fake-discord-srv-jar-bytes"
+  $p8Plugins = Join-Path $p8Target "plugins"
+  $p8Result = Test-B306LivePreflightData -TargetJarPath (Join-Path $p8Plugins "DiscordSRV-Build-1.30.5.jar") -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $pfSrvInlineText -PluginsDir $p8Plugins
+  Check-True (-not ([bool]$p8Result.Ok)) "orchestrator-refused"
+  Check-True ([string]$p8Result.Code -ceq "fugu-hub-artifact") "code-hub-artifact"
+  Check-True (-not (Test-B306HubJarPresent -PluginsDir $p8Plugins)) "hubjar-fn-false"
+  Complete-Case -Name "P8-preflight-hub-jar-missing" -Expected "refused fugu-hub-artifact" -ExitCode $null
+} catch {
+  Record-Case -Name "P8-preflight-hub-jar-missing" -Expected "refused fugu-hub-artifact" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $p9Target = New-PreflightTarget -Name "p9-preflight-direct-plus-deeper" -JarText "fake-discord-srv-jar-bytes" -WithHubJar
+  $p9Plugins = Join-Path $p9Target "plugins"
+  $srvDirectDeeperText = Join-TestLines -Lines @('DiscordChatChannelBlockWebhooks: true', 'Channels:', '  global: "222222222222222222"', '  nested:', '    global: "222222222222222222"', 'DiscordChatChannelBlockBots: false')
+  $p9Value = Get-B306ChannelsGlobalValueFromText -Text $srvDirectDeeperText
+  Check-True ($null -eq $p9Value) "direct-plus-deeper-ambiguous-null"
+  $p9Result = Test-B306LivePreflightData -TargetJarPath (Join-Path $p9Plugins "DiscordSRV-Build-1.30.5.jar") -ReferenceJarPath $pfRefJar -HubConfigText $pfHubOkText -DiscordSrvText $srvDirectDeeperText -PluginsDir $p9Plugins
+  Check-True (-not ([bool]$p9Result.Ok)) "orchestrator-refused"
+  Check-True ([string]$p9Result.Code -ceq "destination-mismatch") "code-destination"
+  Complete-Case -Name "P9-preflight-direct-plus-deeper-ambiguous" -Expected "refused destination-mismatch deeper-global-ambiguous" -ExitCode $null
+} catch {
+  Record-Case -Name "P9-preflight-direct-plus-deeper-ambiguous" -Expected "refused destination-mismatch deeper-global-ambiguous" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+# ---------- H: value-based idempotence / messages-only ----------
+$h1Target = $null
+$h1ConfigAfterHash = $null
+$h1MessagesAfterHash = $null
+try {
+  Reset-Checks
+  $h1Target = New-SyntheticTarget -Name "h1-messages-only-value-approved"
+  Write-MessagesFixture -TargetPath $h1Target
+  $h1Lines = @(
+    'DiscordChatChannelBlockBots:    true',
+    'Experiment_WebhookChatMessageDelivery: TRUE # already-on',
+    'Experiment_WebhookChatMessageFormat: "%message%"',
+    'Experiment_WebhookChatMessageUsernameFormat:   "%username%"',
+    'Experiment_WebhookChatMessageUsernameFromDiscord: false',
+    'Experiment_WebhookChatMessageAvatarFromDiscord:   false',
+    $avatarDesiredLine,
+    'Channels: {"global": "123456789012345678"}'
+  )
+  Write-TestFile -Path (Get-ConfigPath -TargetPath $h1Target) -Text (Join-TestLines -Lines $h1Lines)
+  $h1CfgHashBefore = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $h1Target)
+  $h1MsgHashBefore = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $h1Target)
+  $resH1 = Invoke-Apply -TargetPath $h1Target -ExtraArgs @("-EnableWebhookChatAvatar")
+  $msgTextH1 = Read-TestText -Path (Get-MessagesPath -TargetPath $h1Target)
+  Check-True ($resH1.ExitCode -eq 0) "exit-zero"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $h1Target)) -ceq $h1CfgHashBefore) "config-bytes-unchanged-value-based"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $h1Target)) -cne $h1MsgHashBefore) "messages-updated"
+  Check-True ($msgTextH1.Contains('MinecraftChatToDiscordMessageFormat: "%message%"')) "messages-patched"
+  $h1CfgBaks = @(Get-BackupFilesByFilter -TargetPath $h1Target -Filter "config.yml.*.bak")
+  Check-True ($h1CfgBaks.Count -eq 0) "no-config-backup"
+  $h1Manifests = @(Get-BackupFilesByFilter -TargetPath $h1Target -Filter "*.manifest.json")
+  Check-True ($h1Manifests.Count -eq 0) "no-config-manifest"
+  $h1MsgBaks = @(Get-BackupFilesByFilter -TargetPath $h1Target -Filter "messages.yml.*.bak")
+  Check-True ($h1MsgBaks.Count -eq 1) "one-messages-backup"
+  if ($h1MsgBaks.Count -eq 1) { Check-True ((Get-TestFileSha256Hex -Path $h1MsgBaks[0].FullName) -ceq $h1MsgHashBefore) "messages-backup-original" }
+  $h1Prepares = @(Get-BackupFilesByFilter -TargetPath $h1Target -Filter "*.prepare.json")
+  Check-True ($h1Prepares.Count -eq 1) "one-prepare"
+  Check-True ($resH1.Output.Contains("already configured")) "already-configured-output"
+  $h1ConfigAfterHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $h1Target)
+  $h1MessagesAfterHash = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $h1Target)
+  Complete-Case -Name "H1-messages-only-value-based-idempotent" -Expected "exit0 config-unchanged-no-backup-no-manifest messages-only-updated" -ExitCode $resH1.ExitCode
+} catch {
+  Record-Case -Name "H1-messages-only-value-based-idempotent" -Expected "exit0 config-unchanged-no-backup-no-manifest messages-only-updated" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $listingBeforeH2 = @(Get-BackupListing -TargetPath $h1Target)
+  $resH2 = Invoke-Apply -TargetPath $h1Target -ExtraArgs @("-EnableWebhookChatAvatar")
+  Check-True ($resH2.ExitCode -eq 0) "exit-zero"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $h1Target)) -ceq $h1ConfigAfterHash) "config-still-unchanged"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $h1Target)) -ceq $h1MessagesAfterHash) "messages-still-unchanged"
+  $listingAfterH2 = @(Get-BackupListing -TargetPath $h1Target)
+  Check-True ((($listingAfterH2 -join "`n")) -ceq (($listingBeforeH2) -join "`n")) "no-extra-backup"
+  Complete-Case -Name "H2-value-based-all-unchanged-rerun" -Expected "exit0 both-files-unchanged no-extra-backup" -ExitCode $resH2.ExitCode
+} catch {
+  Record-Case -Name "H2-value-based-all-unchanged-rerun" -Expected "exit0 both-files-unchanged no-extra-backup" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+# ---------- I: partial / unknown and pre-replace cleanup ----------
+try {
+  Reset-Checks
+  $i1Target = New-SyntheticTarget -Name "i1-partial-after-config-success"
+  Write-MessagesFixture -TargetPath $i1Target
+  Write-TestFile -Path (Get-ConfigPath -TargetPath $i1Target) -Text (Join-TestLines -Lines $baseLines)
+  $i1CfgOrigHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $i1Target)
+  $i1MsgOrigHash = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $i1Target)
+  $i1MsgLock = New-Object System.IO.FileStream((Get-MessagesPath -TargetPath $i1Target), [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+  try {
+    $resI1 = Invoke-Apply -TargetPath $i1Target -ExtraArgs @("-EnableWebhookChatAvatar")
+  } finally {
+    $i1MsgLock.Dispose()
+  }
+  $i1CfgText = Read-TestText -Path (Get-ConfigPath -TargetPath $i1Target)
+  $i1CfgLines = Get-TextLines -Text $i1CfgText
+  Check-True ($resI1.ExitCode -ne 0) "exit-nonzero"
+  Check-True ($resI1.Output.Contains("NONSUCCESS/PARTIAL")) "partial-output"
+  Check-True (-not ($resI1.Output.Contains("Patched DiscordSRV webhook chat")) ) "no-config-success-output"
+  Check-True (-not ($resI1.Output.Contains("Patched DiscordSRV chat formats"))) "no-messages-success-output"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $i1Target)) -cne $i1CfgOrigHash) "config-was-replaced"
+  Check-True (Test-LinePresent -Lines $i1CfgLines -ExactLine 'Experiment_WebhookChatMessageDelivery: true') "config-candidate-kept-no-autorestore"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $i1Target)) -ceq $i1MsgOrigHash) "messages-original-kept"
+  $i1CfgBaks = @(Get-BackupFilesByFilter -TargetPath $i1Target -Filter "config.yml.*.bak")
+  Check-True ($i1CfgBaks.Count -eq 1) "config-backup-preserved"
+  if ($i1CfgBaks.Count -eq 1) { Check-True ((Get-TestFileSha256Hex -Path $i1CfgBaks[0].FullName) -ceq $i1CfgOrigHash) "config-backup-original" }
+  $i1MsgBaks = @(Get-BackupFilesByFilter -TargetPath $i1Target -Filter "messages.yml.*.bak")
+  Check-True ($i1MsgBaks.Count -eq 1) "messages-backup-preserved"
+  if ($i1MsgBaks.Count -eq 1) { Check-True ((Get-TestFileSha256Hex -Path $i1MsgBaks[0].FullName) -ceq $i1MsgOrigHash) "messages-backup-original" }
+  $i1Manifests = @(Get-BackupFilesByFilter -TargetPath $i1Target -Filter "*.manifest.json")
+  Check-True ($i1Manifests.Count -eq 1) "manifest-preserved"
+  $i1Prepares = @(Get-BackupFilesByFilter -TargetPath $i1Target -Filter "*.prepare.json")
+  Check-True ($i1Prepares.Count -eq 1) "prepare-preserved"
+  $i1SrvFiles = @(Get-ChildItem -LiteralPath (Join-Path $i1Target "plugins\DiscordSRV") -File)
+  Check-True ($i1SrvFiles.Count -eq 2) "no-tmp-leftover"
+  Complete-Case -Name "I1-partial-after-config-success" -Expected "nonzero PARTIAL no-success-output both-backups-manifest-prepare-preserved config-kept-no-autorestore" -ExitCode $resI1.ExitCode
+} catch {
+  Record-Case -Name "I1-partial-after-config-success" -Expected "nonzero PARTIAL no-success-output both-backups-manifest-prepare-preserved config-kept-no-autorestore" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  $i2Target = New-SyntheticTarget -Name "i2-pre-replace-failure-cleanup"
+  Write-MessagesFixture -TargetPath $i2Target
+  Write-TestFile -Path (Get-ConfigPath -TargetPath $i2Target) -Text (Join-TestLines -Lines $baseLines)
+  $i2InfraDir = Join-Path $i2Target ".fugu-infra"
+  New-Item -ItemType Directory -Force -Path $i2InfraDir | Out-Null
+  $i2BlockerPath = Join-Path $i2InfraDir "b285-discordsrv"
+  Write-TestFile -Path $i2BlockerPath -Text "blocker-sentinel`n"
+  $i2CfgHash = Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $i2Target)
+  $i2MsgHash = Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $i2Target)
+  $i2BlockerHash = Get-TestFileSha256Hex -Path $i2BlockerPath
+  $resI2 = Invoke-Apply -TargetPath $i2Target -ExtraArgs @("-EnableWebhookChatAvatar")
+  Check-True ($resI2.ExitCode -ne 0) "exit-nonzero"
+  Check-True ($resI2.Output.Contains("REFUSAL")) "refusal-output"
+  Check-True ($resI2.Output.Contains("B306_PREPARE_ANOMALY")) "prepare-code"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-ConfigPath -TargetPath $i2Target)) -ceq $i2CfgHash) "config-unchanged"
+  Check-True ((Get-TestFileSha256Hex -Path (Get-MessagesPath -TargetPath $i2Target)) -ceq $i2MsgHash) "messages-unchanged"
+  Check-True (Test-Path -LiteralPath $i2BlockerPath -PathType Leaf) "preexisting-blocker-preserved"
+  Check-True ((Get-TestFileSha256Hex -Path $i2BlockerPath) -ceq $i2BlockerHash) "preexisting-blocker-bytes-kept"
+  $i2Baks = @(Get-BackupFilesByFilter -TargetPath $i2Target -Filter "*.bak")
+  Check-True ($i2Baks.Count -eq 0) "no-backup-created"
+  $i2Manifests = @(Get-BackupFilesByFilter -TargetPath $i2Target -Filter "*.manifest.json")
+  Check-True ($i2Manifests.Count -eq 0) "no-manifest-created"
+  Complete-Case -Name "I2-pre-replace-failure-cleanup" -Expected "nonzero REFUSAL-prepare targets-unchanged preexisting-file-preserved no-artifacts" -ExitCode $resI2.ExitCode
+} catch {
+  Record-Case -Name "I2-pre-replace-failure-cleanup" -Expected "nonzero REFUSAL-prepare targets-unchanged preexisting-file-preserved no-artifacts" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
 
 # ---------- G: static checks ----------

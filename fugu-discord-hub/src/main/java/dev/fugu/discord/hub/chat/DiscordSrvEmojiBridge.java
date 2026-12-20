@@ -495,7 +495,7 @@ public final class DiscordSrvEmojiBridge {
                             .getMethod("getBoolean", String.class)
                             .invoke(config, "Experiment_WebhookChatMessageDelivery");
             return Boolean.TRUE.equals(result);
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             return false;
         }
     }
@@ -512,7 +512,7 @@ public final class DiscordSrvEmojiBridge {
             Object noGroup =
                     getString.invoke(config, "MinecraftChatToDiscordMessageFormatNoPrimaryGroup");
             return isRawMessageOnly(primary) && (noGroup == null || isRawMessageOnly(noGroup));
-        } catch (ReflectiveOperationException | RuntimeException ex) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
             return false;
         }
     }

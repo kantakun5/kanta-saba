@@ -302,9 +302,10 @@ param(
     - `author.username` が `fugubot1`（D-068 接頭辞なし・MC 名）。
     - `content` に `B306-WEBHOOK-TEST-` とテスト本文が含まれ、`@everyone` が生文字列でなく zero-width space で分断されている、`mentions` 配列が空。
     - メッセージ `author` に avatar/URL 関連フィールドがあれば crafthead.net 由来かを確認。なければ「メッセージ JSON からはアイコン URL を独立確認できない」と明記し、ユーザー目視または DiscordSRV ログ（秘密を出さない範囲）で補完。
-  - テスト投稿削除: `DELETE /channels/{channel_id}/messages/{message_id}` を試行し成功件数を記録。削除できなかった場合は残存を明記（Bot に Manage Messages 権限があるかは実測）。
-  - テスト前後で `GET /channels/{channel_id}/webhooks` を比較し、テストで新規作成された Bot 所有 Webhook（名前/DiscordSRV 由来）を特定できた場合のみ削除。既存 Webhook は触らない。ID は出力しない。
-  - 実行は指揮官がローカルで行い、出力はサニタイズ JSON として `docs/audits/2026-12-20-B-306-evidence/live/` に保存（ID・トークン・生 Webhook URL は保存しない）。
+  - テスト投稿削除: `DELETE /channels/{channel_id}/messages/{message_id}` を試行し成功/失敗件数を記録。`--delete` 実行時に失敗が1件でもあれば `ok=false`・終了コード非0とする。
+  - Webhook後片付け: テスト前に `--save-webhooks <TEMP path>` で既存 Webhook 一覧（厳格スキーマ・ID は一時ファイルのみ）を保存し、テスト後に `--cleanup-webhooks <同ファイル>` でテスト中に新規作成された Bot 所有 incoming Webhook のみ削除する（`owner.id` 等の Bot 所有条件・DiscordSRV 由来条件・想定外複数の場合は削除せず拒否）。失敗件数があれば `ok=false`・終了コード非0。一時ファイルは終了後に削除し、標準出力・証跡には ID を出さない。
+  - 対象ガード: `--target` は `%LOCALAPPDATA%\fugu-verify\slot-2` または `slot-3` と正規化完全一致のみ許可し、それ以外（本番・slot-1・任意パス）は固定エラー `TARGET_REFUSED` で拒否。
+  - 実行は指揮官がローカルで行い、出力はサニタイズ JSON として `docs/audits/2026-12-20-B-306-evidence/live/` に保存（ID・トークン・生 Webhook URL は保存しない）。JSON の `avatarFieldObservable`/`iconVisuallyVerified` を区別し、JSON 単体でアイコン目視合格とはしない。
 - 検証スロット手順:
   1. 予約: `fugu-coord.ps1 reserve` で slot-2（使用中なら slot-3）を確保。
   2. バックアップ: 対象スロットの `plugins\DiscordSRV\config.yml`、`messages.yml`、`plugins\FuguDiscordHub\config.yml`、`plugins\FuguDiscordHub*.jar` を `.fugu-infra` 外の一時バックアップ（または `distribution/artifacts` 配下の検証バックアップ）へ SHA-256 付き保存。

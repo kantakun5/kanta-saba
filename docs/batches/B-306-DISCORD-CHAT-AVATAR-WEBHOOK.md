@@ -228,11 +228,13 @@
   3. 検証スロット FuguDiscordHub config に approved guild/channel ID を設定（既存 `emoji-guild-id` と DiscordSRV `Channels.global` からローカルで取得し、画面・ログ・文書に生 ID を出さない）。値の一致はスクリプト preflight で確認。
   4. 新 FuguDiscordHub.jar を検証スロットへ配置（ステージ手順/バックアップ付き）。
   5. `apply-discordsrv-chat-formats.ps1 -Target <slot-2> -EnableLiveWebhookChatAvatar` を実行し、backup/manifest 生成・readback 一致を確認。
-  6. サーバー起動＋2-Bot ライブシナリオ（新規 `b306-webhook-chat-avatar` または既存 smoke）を **2 回連続**実行。合成チャット（`B306-WEBHOOK-TEST-<stamp>` とメンション無害化確認文字列を含む）を投稿し、サーバーログ/Fugu ログで拒否理由がないこと・DiscordSRV が Webhook 配信したことを確認。
-  7. 独立のローカル検証スクリプト（Discord API を Bot トークンで呼ぶが、トークン・チャンネル ID・Webhook ID を一切出力しない）で、既存チャンネルの直近メッセージに Webhook 投稿があり、`content` に D-068 接頭辞がなく MC 名が投稿者名、生メンションがないこと、可能ならメッセージの Webhook/author 情報を確認。結果は固定フィールドのサニタイズ JSON として証跡保存。
-  8. 後片付け: テストで投稿した合成メッセージを削除（Bot 権限または Webhook 経由、削除できた件数を記録）。テストで新規作成された Webhook がある場合は既存 Webhook と区別して削除（削除不可なら残存を明記）。ローカル config/JAR をバックアップからバイト一致復元し、SHA-256 照合。ローカル復元と外部後片付けを別々に証跡記録。
-- 失敗時（権限不足・Webhook 作成不可・ゲート拒否・表示不一致）: 成功扱いにせず固定理由で報告し、テスト設定を復元・合成投稿を可能な範囲で削除。本番へ進まない。
+  6. 実 Discord テスト前後に Webhook 後片付けを可能にするため、`node distribution/scripts/verify-b306-webhook-live.mjs --target <slot-2> --prefix B306-WEBHOOK-TEST- --save-webhooks <TEMP のローカル一時ファイル>` を実行し、既存 Webhook ID 一覧を一時ファイルへ保存（ID は画面・文書・証跡に出さない。テスト後に一時ファイルを削除）。
+  7. サーバー起動＋2-Bot ライブシナリオ（新規 `b306-webhook-chat-avatar`）を **2 回連続**実行。合成チャット（`B306-WEBHOOK-TEST-<stamp>` とメンション無害化確認文字列を含む）を投稿し、サーバーログ/Fugu ログで拒否理由がないこと・DiscordSRV が Webhook 配信したことを確認。
+  8. 各回の後に独立のローカル検証スクリプト（Discord API を Bot トークンで呼ぶが、トークン・チャンネル ID・Webhook ID を一切出力しない）を実行し、既存チャンネルの直近メッセージに Webhook 投稿があり、`content` に D-068 接頭辞がなく MC 名が投稿者名、生メンションがないことを確認。`--delete` でテスト投稿を削除し、`--cleanup-webhooks <同じ一時ファイル>` でテスト中に新規作成された Bot 所有 Webhook のみ削除し、一時ファイルを削除する。結果は固定フィールドのサニタイズ JSON として証跡保存。完了条件は終了コード 0 に加え、`messagesDeleteFailed=0`・`webhooksDeleteFailed=0`（削除実行時）を確認する。アイコン表示の独立確認はメッセージ JSON のみで合格扱いにせず、目視または payload/host 証拠で補完し、不明は未確認と明記する。
+  9. 後片付け: テストで投稿した合成メッセージ・新規 Webhook が残っていないことを記録。ローカル config/JAR をバックアップからバイト一致復元し、SHA-256 照合。ローカル復元と外部後片付けを別々に証跡記録。
+- 失敗時（権限不足・Webhook 作成不可・ゲート拒否・表示不一致・削除失敗）: 成功扱いにせず固定理由で報告し、テスト設定を復元・合成投稿を可能な範囲で削除。本番へ進まない。
 - 実 Discord のアイコン目視はユーザーまたは画像確認手段で行い、証跡には何を確認できたか・できなかったかを明記。未確認を「検証済み」と書かない。
+- ライブ preflight の各拒否分岐は `distribution/scripts/lib/b306-preflight.ps1` の純関数を合成テストから検証し、成功経路は検証スロット実機で確認する。PARTIAL/UNKNOWN は合成テストで置換失敗を誘発して検証する。
 
 ### 10.5 R2 受入条件（追加）
 - [ ] `-EnableLiveWebhookChatAvatar` が検証スロット（slot-2/3）でのみ動作し、合成以外・本番・slot-1・preflight 不成立は無変更拒否。

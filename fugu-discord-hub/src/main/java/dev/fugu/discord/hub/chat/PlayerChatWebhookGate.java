@@ -364,16 +364,13 @@ public final class PlayerChatWebhookGate {
         if (jda != null) {
             Object status = invokeNoArg(jda, "getStatus");
             if (status != null) {
+                // A readable status is authoritative: anything but CONNECTED denies,
+                // even when DiscordSRV's own ready flag is set.
                 String name = status instanceof Enum<?> e ? e.name() : String.valueOf(status);
-                if ("CONNECTED".equals(name)) {
-                    return true;
-                }
-                if ("SHUTDOWN".equals(name) || "SHUTTING_DOWN".equals(name)) {
-                    return false;
-                }
+                return "CONNECTED".equals(name);
             }
         }
-        // Fallback mirroring DiscordSRV readiness (its own flag may precede the JDA status flip).
+        // Fallback only when no JDA status could be obtained at all (DiscordSRV ready flag).
         try {
             Field field = findField(plugin.getClass(), "isReady");
             if (field != null) {

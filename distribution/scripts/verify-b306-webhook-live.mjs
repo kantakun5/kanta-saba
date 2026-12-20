@@ -15,6 +15,9 @@ import path from "node:path";
 const API_BASE = "https://discord.com/api/v10";
 const DEFAULT_PREFIX = "B306-WEBHOOK-TEST-";
 const ZWSP = "\u200B";
+const SNAPSHOT_SCHEMA = "b306-webhook-snapshot";
+const SNAPSHOT_VERSION = 1;
+const SNAPSHOT_KIND = "b306-webhooks";
 
 class FixedError extends Error {
   constructor(code) {
@@ -60,17 +63,53 @@ function parseArgs(argv) {
 
 function printUsage() {
   const lines = [
-    "usage: node verify-b306-webhook-live.mjs --target <slot path> --prefix B306-WEBHOOK-TEST- [options]",
+    "usage: node verify-b306-webhook-live.mjs --target <verify slot> --prefix B306-WEBHOOK-TEST- [options]",
+    "  --target <path>             only %LOCALAPPDATA%\\fugu-verify\\slot-2 or slot-3 is accepted",
     "  --actor <name>              expected webhook author username (default: fugubot1)",
     "  --delete                    delete prefix-matching test messages (counts only)",
     "  --json-out <path>           write sanitized fixed-field JSON evidence",
     "  --save-webhooks <path>      save current webhook ids to a local temp file (never printed)",
-    "  --cleanup-webhooks <path>   delete bot-owned webhooks created after the saved snapshot",
-    "Flow: run once with --save-webhooks before the live test, run the live scenario,",
-    "then run again (optionally --delete, then --cleanup-webhooks with the same file).",
+    "  --cleanup-webhooks <path>   delete bot-owned incoming webhooks created after the saved snapshot",
+    "Flow:",
+    "  1. Before the live test: run with --save-webhooks <local temp file, e.g. %TEMP%\\b306-webhooks.json>.",
+    "  2. Run the live-test scenario.",
+    "  3. After the test: run again with --delete.",
+    "  4. Then: run again with --cleanup-webhooks <same local temp file>.",
+    "  5. Delete the local snapshot file yourself after cleanup.",
+    "Snapshot paths under the target slot or a Documents folder are refused; use a local temp path.",
     "Token, channel/guild ids and webhook ids/URLs are never printed or saved as evidence.",
   ];
   for (const line of lines) console.log(line);
+}
+
+function normalizePathKey(raw) {
+  return String(raw ?? "")
+    .replace(/\\/g, "/")
+    .replace(/\/+$/g, "")
+    .toLowerCase();
+}
+
+// Only the AI verify slots are accepted. Reads LOCALAPPDATA at call time so
+// tests can point it at a fixture root without importing this script.
+function isAllowedVerifyTarget(raw) {
+  const localAppData = process.env.LOCALAPPDATA;
+  if (!localAppData) return false;
+  const resolved = normalizePathKey(path.resolve(String(raw ?? "")));
+  const base = normalizePathKey(path.resolve(localAppData, "fugu-verify"));
+  return resolved === `${base}/slot-2` || resolved === `${base}/slot-3`;
+}
+
+function snapshotPathRefused(filePath, targetRaw) {
+  const snapshot = normalizePathKey(path.resolve(String(filePath ?? "")));
+  const target = normalizePathKey(path.resolve(String(targetRaw ?? "")));
+  if (!snapshot || snapshot === target || snapshot.startsWith(`${target}/`)) return true;
+  return snapshot.split("/").includes("documents");
+}
+
+function assertSnapshotPathAllowed(filePath, targetRaw) {
+  if (!filePath || snapshotPathRefused(filePath, targetRaw)) {
+    throw new FixedError("SNAPSHOT_PATH_REFUSED");
+  }
 }
 
 function cleanScalar(raw) {
@@ -112,6 +151,7 @@ function extractGlobalChannelId(text) {
 }
 
 function readLocalConfig(target) {
+  if (!isAllowedVerifyTarget(target)) throw new FixedError("TARGET_REFUSED");
   const file = path.join(target, "plugins", "DiscordSRV", "config.yml");
   let text;
   try {
@@ -172,15 +212,28 @@ function saveWebhookSnapshot(token, channelId, filePath) {
   const listPromise = discordJson(token, "GET", `/channels/${encodeURIComponent(channelId)}/webhooks`);
   return listPromise.then((list) => {
     if (!Array.isArray(list)) throw new FixedError("DISCORD_API_FAILED");
-    const ids = list
-      .map((webhook) => (webhook && typeof webhook.id === "string" ? webhook.id : ""))
-      .filter((id) => /^\d{17,20}$/.test(id));
+    const ids = [];
+    const seen = new Set();
+    for (const webhook of list) {
+      const id = webhook && typeof webhook.id === "string" ? webhook.id : "";
+      if (!/^\d{17,20}$/.test(id) || seen.has(id)) {
+        throw new FixedError("DISCORD_API_FAILED");
+      }
+      seen.add(id);
+      ids.push(id);
+    }
     try {
       ensureParentDir(filePath);
-      fs.writeFileSync(filePath, `${JSON.stringify({ version: 1, webhookIds: ids })}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-      });
+      fs.writeFileSync(
+        filePath,
+        `${JSON.stringify({
+          schema: SNAPSHOT_SCHEMA,
+          version: SNAPSHOT_VERSION,
+          kind: SNAPSHOT_KIND,
+          webhookIds: ids,
+        })}\n`,
+        { encoding: "utf8", mode: 0o600 }
+      );
     } catch {
       throw new FixedError("WEBHOOK_SAVE_FAILED");
     }
@@ -195,32 +248,66 @@ function readWebhookSnapshot(filePath) {
   } catch {
     throw new FixedError("WEBHOOK_STATE_INVALID");
   }
-  if (!parsed || !Array.isArray(parsed.webhookIds)) {
+  // Strict fixed format: anything unexpected refuses instead of being filtered silently.
+  const expectedKeys = ["kind", "schema", "version", "webhookIds"];
+  const actualKeys =
+    parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? Object.keys(parsed).sort()
+      : [];
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    actualKeys.join(",") !== expectedKeys.join(",") ||
+    parsed.schema !== SNAPSHOT_SCHEMA ||
+    parsed.version !== SNAPSHOT_VERSION ||
+    parsed.kind !== SNAPSHOT_KIND ||
+    !Array.isArray(parsed.webhookIds)
+  ) {
     throw new FixedError("WEBHOOK_STATE_INVALID");
   }
   const ids = new Set();
   for (const id of parsed.webhookIds) {
-    if (typeof id === "string" && /^\d{17,20}$/.test(id)) ids.add(id);
+    if (typeof id !== "string" || !/^\d{17,20}$/.test(id) || ids.has(id)) {
+      throw new FixedError("WEBHOOK_STATE_INVALID");
+    }
+    ids.add(id);
   }
   return ids;
 }
 
-async function cleanupNewWebhooks(token, channelId, snapshotPath, counts) {
+async function cleanupNewWebhooks(token, channelId, snapshotPath, result) {
+  const counts = result.counts;
   const known = readWebhookSnapshot(snapshotPath);
+  const me = await discordJson(token, "GET", "/users/@me");
+  const botUserId = me && typeof me.id === "string" ? me.id : "";
+  if (!/^\d{17,20}$/.test(botUserId)) throw new FixedError("DISCORD_API_FAILED");
   const list = await discordJson(
     token,
     "GET",
     `/channels/${encodeURIComponent(channelId)}/webhooks`
   );
   if (!Array.isArray(list)) throw new FixedError("DISCORD_API_FAILED");
+  // Only incoming webhooks owned by this bot application/user, created after
+  // the snapshot, in this channel. Webhook name is not used as a condition
+  // (DiscordSRV-created names are not a verified fixed value).
   const fresh = list.filter(
     (webhook) =>
       webhook &&
       typeof webhook.id === "string" &&
+      /^\d{17,20}$/.test(webhook.id) &&
+      webhook.type === 1 &&
+      webhook.channel_id === channelId &&
       webhook.user &&
       webhook.user.bot === true &&
+      webhook.user.id === botUserId &&
       !known.has(webhook.id)
   );
+  if (fresh.length > 1) {
+    // Unexpected volume: delete nothing rather than risk removing foreign webhooks.
+    result.webhookCleanup = "refused-ambiguous";
+    throw new FixedError("WEBHOOK_CLEANUP_AMBIGUOUS");
+  }
   for (const webhook of fresh) {
     let deleted = false;
     try {
@@ -320,6 +407,7 @@ function printResult(result) {
       `webhooksDeleteFailed=${n.webhooksDeleteFailed}`
   );
   console.log(`webhookCleanup=${result.webhookCleanup}`);
+  console.log(`iconVisuallyVerified=${result.iconVisuallyVerified}`);
   if (result.webhookCleanup === "not-run") {
     console.log(
       "webhook cleanup not run (use --save-webhooks before the live test and --cleanup-webhooks afterwards)"
@@ -348,10 +436,14 @@ async function main() {
       webhooksDeleteFailed: 0,
     },
     webhookCleanup: "not-run",
+    iconVisuallyVerified: false,
   };
 
   try {
     const { token, channelId } = readLocalConfig(opts.target);
+
+    if (opts.saveWebhooks) assertSnapshotPathAllowed(opts.saveWebhooks, opts.target);
+    if (opts.cleanupWebhooks) assertSnapshotPathAllowed(opts.cleanupWebhooks, opts.target);
 
     if (opts.saveWebhooks) {
       result.counts.webhooksSaved = await saveWebhookSnapshot(
@@ -402,8 +494,17 @@ async function main() {
     }
 
     if (opts.cleanupWebhooks) {
-      await cleanupNewWebhooks(token, channelId, opts.cleanupWebhooks, result.counts);
+      await cleanupNewWebhooks(token, channelId, opts.cleanupWebhooks, result);
       result.webhookCleanup = "performed";
+    }
+
+    if (result.counts.messagesDeleteFailed > 0) {
+      result.ok = false;
+      result.error = "MESSAGE_DELETE_FAILED";
+    }
+    if (result.counts.webhooksDeleteFailed > 0) {
+      result.ok = false;
+      if (!result.error) result.error = "WEBHOOK_DELETE_FAILED";
     }
   } catch (err) {
     result.ok = false;

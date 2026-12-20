@@ -29,8 +29,8 @@ export async function run(ctx) {
       async () => {
         const logWait = ctx.log.waitFor(joinPattern(BOT1), 90_000);
         bot1 = await ctx.bots.join(BOT1, 90_000);
-        const line = await logWait;
-        return line;
+        await logWait;
+        return `${BOT1} joined`;
       },
       120_000
     );
@@ -40,9 +40,9 @@ export async function run(ctx) {
       async () => {
         const logWait = ctx.log.waitFor(joinPattern(BOT2), 90_000);
         bot2 = await ctx.bots.join(BOT2, 90_000);
-        const line = await logWait;
+        await logWait;
         await ctx.sleep(1_000);
-        return line;
+        return `${BOT2} joined`;
       },
       120_000
     );
@@ -56,14 +56,14 @@ export async function run(ctx) {
         const logged = ctx.log.waitFor(new RegExp(prefix), 20_000);
         bot1.chat(text);
         const message = await heard;
-        const line = await logged;
+        await logged;
         if (!message.includes(BOT1)) {
-          throw new Error(`expected rendered sender prefix ${BOT1} in: ${message}`);
+          throw new Error("rendered sender prefix missing");
         }
         if (!message.includes(prefix)) {
-          throw new Error(`expected synthetic prefix in rendered chat: ${message}`);
+          throw new Error("synthetic prefix missing in rendered chat");
         }
-        return `bot2=${message} log=${line}`;
+        return "prefixMatch=true logMatch=true";
       },
       30_000
     );
@@ -73,12 +73,7 @@ export async function run(ctx) {
       async () => {
         const scan = ctx.log.scanErrors();
         if (scan.fuguOrViaCount > 0) {
-          const sample = scan.lines
-            .filter((line) => line.fuguOrVia)
-            .slice(0, 3)
-            .map((line) => line.text)
-            .join(" || ");
-          throw new Error(sample || `fugu/via errors=${scan.fuguOrViaCount}`);
+          throw new Error(`fugu/via errors=${scan.fuguOrViaCount}`);
         }
         return `newErrorCount=${scan.total} fuguVia=0`;
       },

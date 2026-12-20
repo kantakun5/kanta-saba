@@ -22,7 +22,11 @@
 # or unknown outcome (no auto-restore, no re-apply). The v1/v2 -Restore is
 # config.yml only and is not a whole-transaction rollback: it never restores
 # messages.yml. This script performs no network or Discord operations and
-# launches no external commands.
+# launches no external commands. Enabling runs are value-based idempotent:
+# when every target value already equals the approved value, formatting-only
+# differences (spacing, comments, bool casing) cause no config write, backup,
+# or manifest. Live preflight computation lives in lib/b306-preflight.ps1
+# (pure functions); DiscordChatChannelBlockWebhooks must be exact true.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads a BOM-less .ps1 as ANSI.
 # B-221c: -Target is mandatory (slot-1 default abolished). The target is
 # classified with Resolve-FuguTargetIdentity; slot-1 and unknown targets are
@@ -45,6 +49,9 @@ $ErrorActionPreference = "Stop"
 $InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
 if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
 . $InfraCommon
+$B306PreflightLib = Join-Path $PSScriptRoot "lib\b306-preflight.ps1"
+if (-not (Test-Path -LiteralPath $B306PreflightLib)) { throw "REFUSAL: B306_PREFLIGHT_LIB_MISSING lib/b306-preflight.ps1" }
+. $B306PreflightLib
 
 # B-285 helpers (config.yml only). All refusals use fixed codes only: values
 # from config.yml are never included in messages or output.
@@ -361,162 +368,45 @@ function Test-B306NonTargetEntriesEqual {
   return $true
 }
 
-function Get-B306GateIdValue {
-  param($Entries, [Parameter(Mandatory = $true)][string]$Key)
-  $exact = @()
-  $variant = @()
-  $lower = $Key.ToLowerInvariant()
-  foreach ($entry in @($Entries)) {
-    $k = [string]$entry.Key
-    if ($k -ceq $Key) { $exact += $entry }
-    elseif ($k.ToLowerInvariant() -eq $lower) { $variant += $entry }
-  }
-  if ($variant.Count -gt 0 -or $exact.Count -ne 1) { return $null }
-  $rawTrim = ([string]$exact[0].RawValue).Trim()
-  if ($rawTrim.Length -eq 0) { return $null }
-  if ($rawTrim.StartsWith('"')) {
-    try {
-      $parsedGate = Split-B306QuotedStringValue -RawValue $rawTrim -Key $Key
-      return [string]$parsedGate.Inner
-    } catch { return $null }
-  }
-  if ($rawTrim.StartsWith("'")) {
-    $closeIdx = $rawTrim.IndexOf("'", 1)
-    if ($closeIdx -lt 0) { return $null }
-    $rest = $rawTrim.Substring($closeIdx + 1)
-    if ($rest.Trim().Length -gt 0 -and $rest -notmatch '^[ \t]+#.*$') { return $null }
-    return $rawTrim.Substring(1, $closeIdx - 1)
-  }
-  $tok = [regex]::Match($rawTrim, '^([^\s#]+)(?:[ \t]+#.*)?$')
-  if (-not $tok.Success) { return $null }
-  return $tok.Groups[1].Value
-}
-
-function Get-B306ChannelsGlobalValue {
-  param($Entries, [Parameter(Mandatory = $true)][string]$Text)
-  $exact = @()
-  foreach ($entry in @($Entries)) {
-    if (([string]$entry.Key) -ceq "Channels") { $exact += $entry }
-  }
-  if ($exact.Count -ne 1) { return $null }
-  $chan = $exact[0]
-  $rawTrim = ([string]$chan.RawValue).Trim()
-  if ($rawTrim.Length -gt 0) {
-    if (-not $rawTrim.StartsWith('{')) { return $null }
-    $keyMatches = [regex]::Matches($rawTrim, '"global"\s*:')
-    if ($keyMatches.Count -ne 1) { return $null }
-    $vm = [regex]::Match($rawTrim, '"global"\s*:\s*"([^"]*)"')
-    if (-not $vm.Success) { return $null }
-    return $vm.Groups[1].Value
-  }
-  $lines = @(Get-B285LineList -Text $Text)
-  $values = New-Object System.Collections.Generic.List[string]
-  for ($i = [int]$chan.LineIndex + 1; $i -lt $lines.Count; $i++) {
-    $line = [string]$lines[$i]
-    $trimmed = $line.Trim()
-    if ($trimmed.Length -eq 0) { continue }
-    if ($trimmed.StartsWith('#')) { continue }
-    if (-not $line.StartsWith(' ')) { break }
-    $gm = [regex]::Match($trimmed, '^(?:"global"|global)[ \t]*:(?:[ \t]+(.*))?[ \t]*$')
-    if (-not $gm.Success) { continue }
-    $vRaw = ""
-    if ($gm.Groups[1].Success) { $vRaw = ([string]$gm.Groups[1].Value).Trim() }
-    if ($vRaw.Length -eq 0) { return $null }
-    $val = $null
-    if ($vRaw.StartsWith('"')) {
-      try { $val = [string](Split-B306QuotedStringValue -RawValue $vRaw -Key "Channels.global").Inner }
-      catch { return $null }
-    } elseif ($vRaw.StartsWith("'")) {
-      $closeIdx = $vRaw.IndexOf("'", 1)
-      if ($closeIdx -lt 0) { return $null }
-      $rest = $vRaw.Substring($closeIdx + 1)
-      if ($rest.Trim().Length -gt 0 -and $rest -notmatch '^[ \t]+#.*$') { return $null }
-      $val = $vRaw.Substring(1, $closeIdx - 1)
-    } else {
-      $tm = [regex]::Match($vRaw, '^([^\s#]+)(?:[ \t]+#.*)?$')
-      if (-not $tm.Success) { return $null }
-      $val = $tm.Groups[1].Value
-    }
-    $values.Add([string]$val)
-  }
-  if ($values.Count -ne 1) { return $null }
-  return [string]$values[0]
-}
-
 function Invoke-B306LivePreflight {
-  param([Parameter(Mandatory = $true)][string]$Target, $Entries, [Parameter(Mandatory = $true)][string]$Text)
+  param([Parameter(Mandatory = $true)][string]$Target, [Parameter(Mandatory = $true)][string]$Text)
+  # Thin wrapper: reparse assertions and gate-config reading stay here; all
+  # preflight computation lives in lib/b306-preflight.ps1 pure functions.
+  # DiscordChatChannelBlockWebhooks must be exact true (lib enforces -ceq).
   $targetJar = Join-Path $Target "plugins\DiscordSRV-Build-1.30.5.jar"
   $repoJar = Join-Path $PSScriptRoot "..\artifacts\DiscordSRV-Build-1.30.5.jar"
-  try {
-    if (-not (Test-Path -LiteralPath $targetJar -PathType Leaf)) { throw "REFUSAL: B306_LIVE_PREFLIGHT discord-srv-artifact" }
-    if (-not (Test-Path -LiteralPath $repoJar -PathType Leaf)) { throw "REFUSAL: B306_LIVE_PREFLIGHT discord-srv-artifact" }
-    Assert-FuguNoReparsePoint -Path $targetJar -StopPath $Target
-    $targetJarSha = Get-FuguSha256HexOfFile -Path $targetJar
-    $repoJarSha = Get-FuguSha256HexOfFile -Path $repoJar
-    if ($targetJarSha -ne $repoJarSha) { throw "REFUSAL: B306_LIVE_PREFLIGHT discord-srv-artifact" }
-  } catch {
-    $preflightMsg = $_.Exception.Message
-    if ($preflightMsg.StartsWith("REFUSAL: B306_LIVE_PREFLIGHT") -or $preflightMsg.StartsWith("REPARSE_POINT_REFUSED")) { throw $preflightMsg }
-    throw "REFUSAL: B306_LIVE_PREFLIGHT discord-srv-artifact"
-  }
-  $hubConfig = Join-Path $Target "plugins\FuguDiscordHub\config.yml"
-  $guildId = $null
-  $channelId = $null
-  try {
-    if (-not (Test-Path -LiteralPath $hubConfig -PathType Leaf)) { throw "REFUSAL: B306_LIVE_PREFLIGHT gate-config" }
-    Assert-FuguNoReparsePoint -Path $hubConfig -StopPath $Target
-    $hubBytes = [System.IO.File]::ReadAllBytes($hubConfig)
-    $hubText = Read-B285StrictUtf8Text -Bytes $hubBytes
-    $hubEntries = @(Get-B285TopLevelEntries -Text $hubText)
-    $guildId = Get-B306GateIdValue -Entries $hubEntries -Key "player-chat-webhook-approved-guild-id"
-    $channelId = Get-B306GateIdValue -Entries $hubEntries -Key "player-chat-webhook-approved-channel-id"
-  } catch {
-    $preflightMsg = $_.Exception.Message
-    if ($preflightMsg.StartsWith("REFUSAL: B306_LIVE_PREFLIGHT") -or $preflightMsg.StartsWith("REPARSE_POINT_REFUSED")) { throw $preflightMsg }
-    throw "REFUSAL: B306_LIVE_PREFLIGHT gate-config"
-  }
-  if ([string]$guildId -notmatch '^[0-9]{17,20}$' -or [string]$channelId -notmatch '^[0-9]{17,20}$' -or ([string]$guildId -ceq [string]$channelId)) {
-    throw "REFUSAL: B306_LIVE_PREFLIGHT gate-config"
-  }
-  $globalValue = Get-B306ChannelsGlobalValue -Entries $Entries -Text $Text
-  if ($null -eq $globalValue -or ([string]$globalValue -cne [string]$channelId)) {
-    throw "REFUSAL: B306_LIVE_PREFLIGHT destination-mismatch"
-  }
-  $bwExact = @()
-  $bwVariant = @()
-  foreach ($entry in @($Entries)) {
-    $k = [string]$entry.Key
-    if ($k -ceq "DiscordChatChannelBlockWebhooks") { $bwExact += $entry }
-    elseif ($k.ToLowerInvariant() -eq "discordchatchannelblockwebhooks") { $bwVariant += $entry }
-  }
-  if ($bwVariant.Count -gt 0 -or $bwExact.Count -ne 1) {
-    throw "REFUSAL: B306_LIVE_PREFLIGHT block-webhooks"
-  }
-  $bwRaw = ([string]$bwExact[0].RawValue).Trim()
-  $bwTok = [regex]::Match($bwRaw, '^([^\s#]+)(?:[ \t]+#.*)?$')
-  if (-not $bwTok.Success -or ($bwTok.Groups[1].Value -cne "true")) {
-    throw "REFUSAL: B306_LIVE_PREFLIGHT block-webhooks"
-  }
   $pluginsDir = Join-Path $Target "plugins"
-  $hubJarCount = 0
-  try {
-    if (Test-Path -LiteralPath $pluginsDir -PathType Container) {
-      $candidates = @(Get-ChildItem -LiteralPath $pluginsDir -Filter "FuguDiscordHub*.jar" -ErrorAction Stop)
-      foreach ($cand in $candidates) {
+  if (Test-Path -LiteralPath $targetJar -PathType Leaf) {
+    Assert-FuguNoReparsePoint -Path $targetJar -StopPath $Target
+  }
+  if (Test-Path -LiteralPath $pluginsDir -PathType Container) {
+    try {
+      $hubJarCandidates = @(Get-ChildItem -LiteralPath $pluginsDir -Filter "FuguDiscordHub*.jar" -ErrorAction Stop)
+      foreach ($cand in $hubJarCandidates) {
         if ($cand.PSIsContainer) { continue }
-        if (Test-Path -LiteralPath $cand.FullName -PathType Leaf) {
+        if (Test-Path -LiteralPath ([string]$cand.FullName) -PathType Leaf) {
           Assert-FuguNoReparsePoint -Path ([string]$cand.FullName) -StopPath $Target
-          $hubJarCount++
         }
       }
+    } catch {
+      $preflightMsg = $_.Exception.Message
+      if ($preflightMsg.StartsWith("REPARSE_POINT_REFUSED")) { throw $preflightMsg }
     }
-  } catch {
-    $preflightMsg = $_.Exception.Message
-    if ($preflightMsg.StartsWith("REPARSE_POINT_REFUSED")) { throw $preflightMsg }
-    throw "REFUSAL: B306_LIVE_PREFLIGHT fugu-hub-artifact"
   }
-  if ($hubJarCount -lt 1) {
-    throw "REFUSAL: B306_LIVE_PREFLIGHT fugu-hub-artifact"
+  $hubConfig = Join-Path $Target "plugins\FuguDiscordHub\config.yml"
+  $hubConfigText = $null
+  if (Test-Path -LiteralPath $hubConfig -PathType Leaf) {
+    Assert-FuguNoReparsePoint -Path $hubConfig -StopPath $Target
+    try {
+      $hubBytes = [System.IO.File]::ReadAllBytes($hubConfig)
+      $hubConfigText = Read-B285StrictUtf8Text -Bytes $hubBytes
+    } catch {
+      $hubConfigText = $null
+    }
+  }
+  $preflightResult = Test-B306LivePreflightData -TargetJarPath $targetJar -ReferenceJarPath $repoJar -HubConfigText $hubConfigText -DiscordSrvText $Text -PluginsDir $pluginsDir
+  if (-not ([bool]$preflightResult.Ok)) {
+    throw "REFUSAL: B306_LIVE_PREFLIGHT $([string]$preflightResult.Code)"
   }
 }
 
@@ -703,7 +593,11 @@ try {
       if ($recheckSha -ne $candSha) {
         throw "REFUSAL: B285_RESTORE_REFUSED generation-changed"
       }
-      Write-FuguBytesAtomicReplace -Path $config -Bytes $backupBytes
+      try {
+        Write-FuguBytesAtomicReplace -Path $config -Bytes $backupBytes
+      } catch {
+        throw "NONSUCCESS: B285_RESTORE_ATOMIC_REPLACE_FAILED result-unknown; left as placed, no auto re-apply (manifest: $manifestFull)"
+      }
       $restoreReadBytes = [System.IO.File]::ReadAllBytes($config)
       $readSha = Get-FuguSha256HexOfBytes -Bytes $restoreReadBytes
       if ($readSha -ne $origSha) {
@@ -724,7 +618,22 @@ try {
       throw "Missing $messages (start DiscordSRV once first)"
     }
 
-    $text = [System.IO.File]::ReadAllText($messages, [System.Text.Encoding]::UTF8)
+    $messagesOriginalBytes = $null
+    $text = $null
+    if ($enableMode) {
+      # B-306 enabling runs read messages.yml exactly once in Phase 1; the
+      # candidate text, original SHA, and backup bytes all derive from this
+      # single read. Later generation rechecks reject any intervening change.
+      if (-not (Test-Path -LiteralPath $messages -PathType Leaf)) {
+        throw "REFUSAL: B306_MESSAGES_SYNTAX_ANOMALY not-a-leaf-file"
+      }
+      Assert-FuguNoReparsePoint -Path $messages -StopPath $Target
+      $messagesOriginalBytes = [System.IO.File]::ReadAllBytes($messages)
+      $text = [System.Text.Encoding]::UTF8.GetString($messagesOriginalBytes)
+      if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    } else {
+      $text = [System.IO.File]::ReadAllText($messages, [System.Text.Encoding]::UTF8)
+    }
     $before = $text
     $gt = [char]0x00BB
     $reply = ([char]0x3078).ToString() + [char]0x306E + [char]0x8FD4 + [char]0x4FE1
@@ -750,15 +659,6 @@ try {
       '(?m)^DiscordToMinecraftMessageReplyFormat\s*:.*$',
       "DiscordToMinecraftMessageReplyFormat: `" (%username% $reply)`"")
 
-    $messagesOriginalBytes = $null
-    if ($enableMode) {
-      if (-not (Test-Path -LiteralPath $messages -PathType Leaf)) {
-        throw "REFUSAL: B306_MESSAGES_SYNTAX_ANOMALY not-a-leaf-file"
-      }
-      Assert-FuguNoReparsePoint -Path $messages -StopPath $Target
-      $messagesOriginalBytes = [System.IO.File]::ReadAllBytes($messages)
-    }
-
     if ($enableMode) {
       # B-306 enabling transaction. Phase 1 validates both candidates with no
       # writes. Only then are originals preserved (create-new backups for each
@@ -776,11 +676,13 @@ try {
         throw "REFUSAL: B285_CONFIG_SYNTAX_ANOMALY not-a-leaf-file"
       }
       Assert-FuguNoReparsePoint -Path $config -StopPath $Target
+      # Single read: entries, candidate, SHA, and backup bytes all derive
+      # from $configOriginalBytes below.
       $configOriginalBytes = [System.IO.File]::ReadAllBytes($config)
       $configOriginalText = Read-B285StrictUtf8Text -Bytes $configOriginalBytes
       $configOriginalEntries = @(Get-B285TopLevelEntries -Text $configOriginalText)
       if ($EnableLiveWebhookChatAvatar) {
-        Invoke-B306LivePreflight -Target $Target -Entries $configOriginalEntries -Text $configOriginalText
+        Invoke-B306LivePreflight -Target $Target -Text $configOriginalText
       }
       $definitions = @(Get-B306Definitions)
       $targetInfos = @(Get-B306TargetInfos -Entries $configOriginalEntries -Definitions $definitions)
@@ -816,7 +718,18 @@ try {
       $configCandidateBytes = $utf8.GetBytes($configCandidateText)
       $configOriginalSha = Get-FuguSha256HexOfBytes -Bytes $configOriginalBytes
       $configCandidateSha = Get-FuguSha256HexOfBytes -Bytes $configCandidateBytes
-      $configChanged = ($configCandidateSha -ne $configOriginalSha)
+      # Value-based idempotence (type validation already passed via
+      # Get-B306TargetInfos): when every target value already equals the
+      # approved value, formatting-only differences (spacing, trailing
+      # comments, bool casing) must not rewrite config.yml or create any
+      # backup or manifest. The no-switch B-285 path below is unchanged.
+      if (Test-B306CandidateInfosMatch -Infos $targetInfos -Definitions $definitions) {
+        $configChanged = $false
+        $configCandidateBytes = $configOriginalBytes
+        $configCandidateSha = $configOriginalSha
+      } else {
+        $configChanged = ($configCandidateSha -ne $configOriginalSha)
+      }
       $messagesOriginalSha = Get-FuguSha256HexOfBytes -Bytes $messagesOriginalBytes
       $messagesChanged = ($text -ne $before)
       $messagesCandidateBytes = $messagesOriginalBytes
@@ -943,8 +856,9 @@ try {
           if ($replaceAttempted) {
             throw "NONSUCCESS/PARTIAL: B306_TRANSACTION_UNKNOWN replace-or-readback outcome unknown; preserved backups not auto-restored (prepare: $preparePath)"
           }
-          $cleanupPaths = @(@($createdPaths) + $configBackupPath + $configManifestPath + $messagesBackupPath + $preparePath)
-          foreach ($createdPath in $cleanupPaths) {
+          # Pre-replace cleanup deletes only paths this run actually created
+          # successfully (tracked in $createdPaths), never pre-existing files.
+          foreach ($createdPath in @($createdPaths)) {
             try { if (Test-Path -LiteralPath $createdPath -PathType Leaf) { [System.IO.File]::Delete($createdPath) } } catch {}
           }
           if ($failureMessage.StartsWith("REFUSAL:") -or $failureMessage.StartsWith("REPARSE_POINT_REFUSED")) { throw $failureMessage }
