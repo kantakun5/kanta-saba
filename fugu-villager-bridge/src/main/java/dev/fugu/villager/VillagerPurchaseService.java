@@ -16,18 +16,22 @@ import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.contracts.state.OperationStatus;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
@@ -52,6 +56,84 @@ public final class VillagerPurchaseService {
     private final VillagerPurchaseJournal journal;
     private final boolean journalUnavailable;
     private final Map<UUID, Boolean> inFlight = new ConcurrentHashMap<>();
+    // B-309 (refcounted): players with charge/refund wire calls awaiting their main-thread
+    // callbacks. A charge callback that starts a refund RPC chains begin->end, so the count
+    // keeps the player "wire active" across the chain instead of flickering off between the
+    // charge callback end and the refund completion. Kept separate from the journal pending
+    // block: only these players are "waiting on the wire" for /shop claim/reconciliation.
+    private final ConcurrentHashMap<UUID, AtomicInteger> activeWireCallCounts =
+            new ConcurrentHashMap<>();
+    // B-309: CAS guard so at most one /shop claim runs per player at a time.
+    private final Set<UUID> claimingPlayers = ConcurrentHashMap.newKeySet();
+    // B-309: orders whose goods were already granted into the in-memory inventory (addItem
+    // done) but whose COMPLETED record is not durable yet. Reconciliation must converge the
+    // records for these, never refund them on top of the in-memory grant.
+    private final Set<String> inMemoryDeliveredUnrecordedOrders = ConcurrentHashMap.newKeySet();
+    // B-309: /shop claim orders already granted+saved in this JVM whose journal
+    // confirmation is still
+    // outstanding. A retry must re-attempt only the journal record, never re-grant.
+    private final Set<String> inMemoryClaimedUnrecordedOrders = ConcurrentHashMap.newKeySet();
+    // B-309: single-flight guard for reconcilePendingOrdersAsync.
+    private final AtomicBoolean reconcileInFlight = new AtomicBoolean(false);
+    // Test seam: main-thread scheduler override (null = production Bukkit scheduler).
+    private volatile MainThreadScheduler mainThreadSchedulerOverride;
+
+    /** Begins one wire call for {@code playerUuid} (refcount +1; null ignored). */
+    void beginWireCall(UUID playerUuid) {
+        if (playerUuid == null) {
+            return;
+        }
+        activeWireCallCounts.compute(
+                playerUuid,
+                (key, count) -> {
+                    if (count == null) {
+                        return new AtomicInteger(1);
+                    }
+                    count.incrementAndGet();
+                    return count;
+                });
+    }
+
+    /** Ends one wire call for {@code playerUuid} (refcount -1; entry removed at/below zero). */
+    void endWireCall(UUID playerUuid) {
+        if (playerUuid == null) {
+            return;
+        }
+        activeWireCallCounts.compute(
+                playerUuid,
+                (key, count) ->
+                        count == null || count.decrementAndGet() <= 0 ? null : count);
+    }
+
+    /** True while at least one wire call for {@code playerUuid} is awaiting its callback. */
+    boolean isWireCallActive(UUID playerUuid) {
+        if (playerUuid == null) {
+            return false;
+        }
+        AtomicInteger count = activeWireCallCounts.get(playerUuid);
+        return count != null && count.get() > 0;
+    }
+
+    /** Test-only injection of the main-thread scheduler (production: the Bukkit scheduler). */
+    void setMainThreadSchedulerForTest(MainThreadScheduler scheduler) {
+        this.mainThreadSchedulerOverride = scheduler;
+    }
+    // B-309 purchase-acceptance gate (config purchases-enabled); evaluation fails closed.
+    private final java.util.function.BooleanSupplier acceptanceStoppedSupplier;
+    // B-309 durable-receipt hook: production is Player::saveData; tests inject a recorder.
+    private volatile Consumer<Player> playerDataSaver = Player::saveData;
+    // B-309 snapshot codec seam: production is the ItemStack.serializeAsBytes Base64/JSON codec;
+    // harnessless tests inject a registry-free codec instead.
+    private volatile Function<List<ItemStack>, String> snapshotEncoder =
+            VillagerPurchaseService::encodeConsumedMaterials;
+    private volatile Function<String, List<ItemStack>> snapshotDecoder =
+            VillagerPurchaseService::decodeConsumedMaterials;
+    // B-309 reconciliation seams (null = production Core lookup / refund posting paths).
+    private volatile Function<
+                    CurrencyService.ChargeLookupRequest,
+                    CompletableFuture<CurrencyService.ChargeLookupResult>>
+            chargeLookupFunction;
+    private volatile RefundPostingFunction refundPostingFunction;
     // Non-terminal journal orders known to this service (in-flight + restored at startup),
     // keyed by order id. A player with any entry here stays blocked for re-acceptance.
     private final Object pendingLock = new Object();
@@ -72,6 +154,8 @@ public final class VillagerPurchaseService {
      * order — materials are never auto-returned or re-granted by guess on restart.
      */
     public VillagerPurchaseService(FuguVillagerBridgePlugin plugin, VillagerPurchaseJournal journal) {
+        this.acceptanceStoppedSupplier =
+                () -> plugin == null || !plugin.getConfig().getBoolean("purchases-enabled", true);
         this.plugin = plugin;
         this.pricing = new VillagerPricing(plugin);
         this.barter = new VillagerBarter(pricing);
@@ -104,7 +188,8 @@ public final class VillagerPurchaseService {
      * refresh is skipped without a plugin). Pending orders restore exactly as in production
      * (registration only, no automatic processing).
      */
-    VillagerPurchaseService(VillagerPurchaseJournal journal, boolean gateTestOnly) {
+    VillagerPurchaseService(VillagerPurchaseJournal journal, boolean gateStoppedTestOnly) {
+        this.acceptanceStoppedSupplier = () -> gateStoppedTestOnly;
         this.plugin = null;
         this.pricing = null;
         this.barter = null;
@@ -235,14 +320,87 @@ public final class VillagerPurchaseService {
             "現在、購入受付を停止しています。取引の照合待ちです。コイン返金: 確定";
 
     /**
-     * The purchase-acceptance gate is permanently closed: no configuration can reopen it while
-     * durable owner receipt of delivered goods / returned materials cannot be authoritatively
-     * confirmed. {@code tryBuy} and {@code tryCompanionBuy} consult this before any in-flight
-     * marker, stock reservation, material removal, journal {@code PREPARED} record, charge
-     * dispatch, delivery, or terminal transition.
+     * B-309: this service's purchase-acceptance gate. Production constructors bind it to {@code
+     * purchases-enabled} in {@code FuguVillagerBridge/config.yml} (default {@code true} =
+     * reopened); the test-only constructor binds the explicit stopped flag instead. A null
+     * supplier or a throwing evaluation fails closed ({@code true}). {@code tryBuy} and {@code
+     * tryCompanionBuy} consult this before any in-flight marker, stock reservation, material
+     * removal, journal {@code PREPARED} record, charge dispatch, delivery, or terminal
+     * transition, and the fixed B-271 stopped notices below remain byte-identical while stopped.
+     */
+    public boolean isAcceptanceStopped() {
+        java.util.function.BooleanSupplier supplier = acceptanceStoppedSupplier;
+        if (supplier == null) {
+            return true;
+        }
+        try {
+            return supplier.getAsBoolean();
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+
+    /**
+     * B-309: the static default gate is reopened ({@code false}). The B-271 permanent-close
+     * hardcode is lifted; individual services still stop acceptance through {@link
+     * #isAcceptanceStopped()} when their config/journal gate says so. Kept for callers that only
+     * need the default verdict.
      */
     static boolean isPurchaseAcceptanceStopped() {
-        return true;
+        return false;
+    }
+
+    /** Test-only injection of the durable-receipt hook (production default {@code Player::saveData}). */
+    void setPlayerDataSaverForTest(Consumer<Player> saver) {
+        this.playerDataSaver = saver == null ? Player::saveData : saver;
+    }
+
+    /** Test-only injection of the snapshot codec seam (production default is the serialize codec). */
+    void setSnapshotCodecForTest(
+            Function<List<ItemStack>, String> encoder, Function<String, List<ItemStack>> decoder) {
+        if (encoder != null) {
+            this.snapshotEncoder = encoder;
+        }
+        if (decoder != null) {
+            this.snapshotDecoder = decoder;
+        }
+    }
+
+    /** Test-only injection of the Core charge-lookup function used by reconciliation. */
+    void setChargeLookupFunctionForTest(
+            Function<
+                            CurrencyService.ChargeLookupRequest,
+                            CompletableFuture<CurrencyService.ChargeLookupResult>>
+                    lookupFunction) {
+        this.chargeLookupFunction = lookupFunction;
+    }
+
+    /** Test-only injection of the refund posting used by journaled refunds/reconciliation. */
+    void setRefundPostingFunctionForTest(RefundPostingFunction postingFunction) {
+        this.refundPostingFunction = postingFunction;
+    }
+
+    /** Snapshot encode through the codec seam (production: {@link #encodeConsumedMaterials}). */
+    private String encodeMaterialsSnapshot(List<ItemStack> stacks) {
+        Function<List<ItemStack>, String> encoder = snapshotEncoder;
+        return encoder == null ? encodeConsumedMaterials(stacks) : encoder.apply(stacks);
+    }
+
+    /** Snapshot decode through the codec seam (production: {@link #decodeConsumedMaterials}). */
+    private List<ItemStack> decodeMaterialsSnapshot(String encoded) {
+        Function<String, List<ItemStack>> decoder = snapshotDecoder;
+        return decoder == null ? decodeConsumedMaterials(encoded) : decoder.apply(encoded);
+    }
+
+    /**
+     * B-309 refund-posting seam: posts one journaled refund under its fixed key and returns the
+     * posting future. Production ({@code null}) posts through Core {@code postSourceRewardAsync}
+     * exactly as before; harnessless tests inject a recording fake instead.
+     */
+    @FunctionalInterface
+    interface RefundPostingFunction {
+        CompletableFuture<CurrencyService.PostingResult> postRefund(
+                UUID playerId, long amountMinor, String refundKey, String postingReason);
     }
 
     /**
@@ -446,7 +604,7 @@ public final class VillagerPurchaseService {
             return;
         }
         try {
-            decodeConsumedMaterials(record.consumedMaterialsSnapshot());
+            decodeMaterialsSnapshot(record.consumedMaterialsSnapshot());
         } catch (RuntimeException ex) {
             try {
                 plugin.getLogger()
@@ -493,6 +651,1206 @@ public final class VillagerPurchaseService {
         inFlight.remove(playerUuid);
     }
 
+    /** B-309: held-goods notice when a charged delivery could not be stored in the inventory. */
+    static final String DELIVERY_HELD_FOR_CLAIM_MESSAGE =
+            "インベントリに空きがないため商品を保管しました。空き枠を作って /shop claim で受け取れます";
+
+    /** B-309: new-purchase guidance while the player still has a claimable held order. */
+    static final String CLAIMABLE_PENDING_MESSAGE =
+            "保留中の受取品・返却材料があります。空き枠を作って /shop claim を実行してください";
+
+    /** B-309: new-purchase guidance while the player's held order is still reconciling. */
+    static final String RECONCILING_PENDING_MESSAGE =
+            "前回の取引を照合中です。しばらく待つかスタッフへお知らせください";
+
+    /** B-309 {@code /shop claim} outcome: claimed counts plus what still remains held. */
+    public record ClaimSummary(
+            int claimedOrders,
+            int claimedStacks,
+            int remainingClaimable,
+            int remainingReconciling,
+            String message) {}
+
+    /** B-309 reconciliation outcome counts plus per-order detail lines for the OP command. */
+    public record ReconcileSummary(
+            int inspected,
+            int resolved,
+            int awaitingClaim,
+            int manualReview,
+            int errors,
+            List<String> details) {
+        public ReconcileSummary {
+            details = details == null ? List.of() : List.copyOf(details);
+        }
+    }
+
+    /** True for a held order the owner may receive right now through {@code /shop claim}. */
+    static boolean isClaimable(VillagerPurchaseJournal.OrderRecord record) {
+        return record != null
+                && (record.hasDeliveryClaimPending() || isMaterialClaimable(record));
+    }
+
+    /**
+     * True for acquired barter materials the owner may claim: a {@code REFUND_PENDING} order
+     * (coin refund separated on its own record), or a {@code PREPARED} order whose fixed
+     * unconfirmed-hold reason proves the charge side already settled. A still-unreconciled
+     * {@code PREPARED} order (acquired reason) is deliberately not claimable here.
+     */
+    static boolean isMaterialClaimable(VillagerPurchaseJournal.OrderRecord record) {
+        return record != null
+                && record.hasMaterialReturnObligation()
+                && (record.state() == VillagerPurchaseJournal.State.REFUND_PENDING
+                        || (record.state() == VillagerPurchaseJournal.State.PREPARED
+                                && MATERIAL_RETURN_UNCONFIRMED_REASON.equals(record.reason())));
+    }
+
+    /** Fixed guidance for the next purchase attempt while any order for the player is pending. */
+    String pendingPurchaseGuidanceForPlayer(UUID playerUuid) {
+        String playerId = playerUuid == null ? null : playerUuid.toString();
+        synchronized (pendingLock) {
+            for (VillagerPurchaseJournal.OrderRecord record : pendingOrders.values()) {
+                if (record != null
+                        && playerId != null
+                        && playerId.equals(record.playerUuid())
+                        && isClaimable(record)) {
+                    return CLAIMABLE_PENDING_MESSAGE;
+                }
+            }
+        }
+        return RECONCILING_PENDING_MESSAGE;
+    }
+
+    /** Rebuilds the in-memory pending set from the durable journal (claim/reconcile entry). */
+    private boolean refreshPendingOrdersFromJournal() {
+        if (!isChargeSendAllowed(journal, journalUnavailable)) {
+            return false;
+        }
+        try {
+            List<VillagerPurchaseJournal.OrderRecord> fresh = journal.listPending();
+            synchronized (pendingLock) {
+                pendingOrders.clear();
+            }
+            for (VillagerPurchaseJournal.OrderRecord record : fresh) {
+                validateRestoredMaterialSnapshot(record);
+                registerPendingOrder(record);
+            }
+            return true;
+        } catch (RuntimeException ex) {
+            try {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "purchase journal pending refresh failed; claim held",
+                                ex);
+            } catch (RuntimeException ignored) {
+                // The refusal/hold below stands regardless of logging.
+            }
+            return false;
+        }
+    }
+
+    private VillagerPurchaseJournal.OrderRecord freshJournalRecord(String orderId) {
+        if (!isChargeSendAllowed(journal, journalUnavailable) || orderId == null) {
+            return null;
+        }
+        try {
+            return journal.findById(orderId).orElse(null);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /** Outcome of adding every stack to a live inventory (full-fit check + save hook). */
+    enum InventoryAddOutcome {
+        ADDED_SAVED,
+        NOT_FIT,
+        SAVER_FAILED
+    }
+
+    /** Backs up storage contents (per-slot clones; null slots stay null). */
+    private static ItemStack[] cloneStorageContents(ItemStack[] storage) {
+        if (storage == null) {
+            return new ItemStack[0];
+        }
+        ItemStack[] copy = new ItemStack[storage.length];
+        for (int i = 0; i < storage.length; i++) {
+            copy[i] = storage[i] == null ? null : storage[i].clone();
+        }
+        return copy;
+    }
+
+    private void rollbackStorageContents(Player player, ItemStack[] backup) {
+        try {
+            player.getInventory().setStorageContents(cloneStorageContents(backup));
+        } catch (RuntimeException ignored) {
+            // Best-effort memory rollback; the journal order stays held either way.
+        }
+    }
+
+    /**
+     * B-309 immediate-delivery core shared by the non-barter paths and {@code /shop claim}:
+     * only a complete fit is attempted — storage is backed up first, every stack is added
+     * (any leftover or exception rolls the backup back), then {@code playerDataSaver} runs.
+     * A saver failure keeps the in-memory grant untouched unless {@code
+     * rollbackOnSaverFailure} asks for the backup restore (claim path, where the durable
+     * snapshot already exists and a retry must grant exactly once).
+     */
+    private InventoryAddOutcome tryAddAllSaved(
+            Player player, List<ItemStack> stacks, boolean rollbackOnSaverFailure) {
+        if (player == null || stacks == null || stacks.isEmpty()) {
+            return InventoryAddOutcome.NOT_FIT;
+        }
+        boolean online;
+        try {
+            online = player.isOnline();
+        } catch (RuntimeException ignored) {
+            online = false;
+        }
+        if (!online) {
+            return InventoryAddOutcome.NOT_FIT;
+        }
+        ItemStack[] storage;
+        try {
+            storage = player.getInventory().getStorageContents();
+        } catch (RuntimeException ignored) {
+            return InventoryAddOutcome.NOT_FIT;
+        }
+        List<ItemStack> storageList = storage == null ? List.of() : Arrays.asList(storage);
+        if (!canFitAllMaterials(storageList, stacks)) {
+            return InventoryAddOutcome.NOT_FIT;
+        }
+        ItemStack[] backup = cloneStorageContents(storage);
+        try {
+            for (ItemStack stack : stacks) {
+                Map<Integer, ItemStack> leftover = player.getInventory().addItem(stack.clone());
+                if (leftover != null && !leftover.isEmpty()) {
+                    rollbackStorageContents(player, backup);
+                    return InventoryAddOutcome.NOT_FIT;
+                }
+            }
+        } catch (RuntimeException ex) {
+            rollbackStorageContents(player, backup);
+            return InventoryAddOutcome.NOT_FIT;
+        }
+        try {
+            Consumer<Player> saver = playerDataSaver;
+            if (saver != null) {
+                saver.accept(player);
+            }
+        } catch (RuntimeException ex) {
+            if (rollbackOnSaverFailure) {
+                rollbackStorageContents(player, backup);
+            }
+            return InventoryAddOutcome.SAVER_FAILED;
+        }
+        return InventoryAddOutcome.ADDED_SAVED;
+    }
+
+    /** Outcome of {@link #attemptImmediateDeliveryOrHold} for the non-barter charge paths. */
+    enum ImmediateDeliveryOutcome {
+        DELIVERED_SAVED,
+        DELIVERED_PENDING,
+        HELD_FOR_CLAIM,
+        HOLD_FAILED
+    }
+
+    /**
+     * B-309 non-barter delivery: an online full fit is granted and saved ({@code
+     * DELIVERED_SAVED}; the caller then runs the delivered-completion sequence). A saver
+     * failure after the in-memory grant keeps the items where they are and only records
+     * delivered-pending ({@code DELIVERED_PENDING}, no re-grant/refund). Offline or no-fit
+     * orders are never dropped on the ground: the goods snapshot is journaled for {@code
+     * /shop claim} ({@code HELD_FOR_CLAIM}) instead.
+     */
+    ImmediateDeliveryOutcome attemptImmediateDeliveryOrHold(
+            Player player, String orderId, List<ItemStack> stacks) {
+        if (orderId == null || stacks == null || stacks.isEmpty()) {
+            return ImmediateDeliveryOutcome.HOLD_FAILED;
+        }
+        InventoryAddOutcome added = tryAddAllSaved(player, stacks, false);
+        if (added == InventoryAddOutcome.ADDED_SAVED
+                || added == InventoryAddOutcome.SAVER_FAILED) {
+            // Goods are in the in-memory inventory now: keep the order marked until the
+            // COMPLETED record is durable, so reconciliation converges records instead of
+            // refunding on top of the grant.
+            inMemoryDeliveredUnrecordedOrders.add(orderId);
+        }
+        if (added == InventoryAddOutcome.ADDED_SAVED) {
+            return ImmediateDeliveryOutcome.DELIVERED_SAVED;
+        }
+        if (added == InventoryAddOutcome.SAVER_FAILED) {
+            try {
+                markPurchaseDeliveredPending(orderId);
+            } catch (RuntimeException ignored) {
+                // Delivered-pending recording is best-effort here; the order stays held.
+            }
+            return ImmediateDeliveryOutcome.DELIVERED_PENDING;
+        }
+        String snapshot;
+        try {
+            snapshot = encodeMaterialsSnapshot(stacks);
+        } catch (RuntimeException ex) {
+            return ImmediateDeliveryOutcome.HOLD_FAILED;
+        }
+        if (snapshot == null || snapshot.isBlank()) {
+            return ImmediateDeliveryOutcome.HOLD_FAILED;
+        }
+        return holdPurchaseDeliveryForClaim(orderId, snapshot)
+                ? ImmediateDeliveryOutcome.HELD_FOR_CLAIM
+                : ImmediateDeliveryOutcome.HOLD_FAILED;
+    }
+
+    /** Durably holds a charged delivery for {@code /shop claim} and refreshes the pending set. */
+    private boolean holdPurchaseDeliveryForClaim(String orderId, String snapshot) {
+        if (!isChargeSendAllowed(journal, journalUnavailable)
+                || orderId == null
+                || snapshot == null
+                || snapshot.isBlank()) {
+            return false;
+        }
+        try {
+            boolean recorded =
+                    journal.holdDeliveryForClaim(
+                            orderId,
+                            snapshot,
+                            VillagerPurchaseJournal.DELIVERY_HELD_FOR_CLAIM_REASON,
+                            System.currentTimeMillis());
+            if (!recorded) {
+                return false;
+            }
+            journal.findById(orderId).ifPresent(this::registerPendingOrder);
+            return true;
+        } catch (RuntimeException ex) {
+            try {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "purchase journal delivery hold failed order="
+                                        + orderId
+                                        + "; order stays pending",
+                                ex);
+            } catch (RuntimeException ignored) {
+                // The hold (false) stands regardless of logging.
+            }
+            return false;
+        }
+    }
+
+    /** Durably clears a claimed material obligation after a saved grant; snapshot is retained. */
+    private boolean markPurchaseMaterialReturnClaimedSaved(String orderId, UUID playerUuid) {
+        if (!isChargeSendAllowed(journal, journalUnavailable)
+                || orderId == null
+                || playerUuid == null) {
+            return false;
+        }
+        try {
+            boolean recorded =
+                    journal.markMaterialReturnClaimedSaved(
+                            orderId,
+                            playerUuid.toString(),
+                            VillagerPurchaseJournal.MATERIAL_RETURN_CLAIMED_SAVED_REASON,
+                            System.currentTimeMillis());
+            if (!recorded) {
+                return false;
+            }
+            journal.findById(orderId).ifPresent(this::registerPendingOrder);
+            return true;
+        } catch (RuntimeException ex) {
+            try {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "purchase journal material claimed-saved record failed order="
+                                        + orderId
+                                        + "; order stays pending",
+                                ex);
+            } catch (RuntimeException ignored) {
+                // The hold (false) stands regardless of logging.
+            }
+            return false;
+        }
+    }
+
+    /**
+     * B-309 owner claim behind {@code /shop claim} (main thread only): grants every claimable
+     * held order of this player — held goods and settled barter materials — after a complete
+     * fit check, full inventory add, and {@code playerDataSaver}, then durably confirms each
+     * order (delivered-pending + COMPLETED for goods; claimed-saved + the terminal record for
+     * materials) so re-acceptance unblocks. Wire-waiting players and concurrent claims are
+     * refused without side effects; a no-fit order stays claimable for a later retry.
+     */
+    public ClaimSummary claimPendingForPlayer(Player player) {
+        UUID playerUuid = null;
+        boolean online = false;
+        if (player != null) {
+            try {
+                playerUuid = player.getUniqueId();
+                online = player.isOnline();
+            } catch (RuntimeException ignored) {
+                playerUuid = null;
+                online = false;
+            }
+        }
+        if (player == null || !online || playerUuid == null) {
+            return new ClaimSummary(0, 0, 0, 0, "オンラインのプレイヤーのみ実行できます");
+        }
+        if (!isChargeSendAllowed(journal, journalUnavailable)) {
+            return new ClaimSummary(
+                    0, 0, 0, 0, "現在購入台帳が利用できないため受け取れません");
+        }
+        if (!refreshPendingOrdersFromJournal()) {
+            // DB read failed: never continue on the stale in-memory cache (it could grant
+            // against orders already settled elsewhere in this JVM's view).
+            return new ClaimSummary(
+                    0, 0, 0, 0, "現在購入台帳を読み取れないため受け取れません");
+        }
+        if (isWireCallActive(playerUuid) || !claimingPlayers.add(playerUuid)) {
+            int[] remaining = remainingClaimCounts(playerUuid);
+            return new ClaimSummary(
+                    0,
+                    0,
+                    remaining[0],
+                    remaining[1],
+                    "決済処理の応答待ちです。数秒後にもう一度 /shop claim をお試しください");
+        }
+        try {
+            int claimedOrders = 0;
+            int claimedStacks = 0;
+            String playerId = playerUuid.toString();
+            for (VillagerPurchaseJournal.OrderRecord record : pendingPurchaseOrders()) {
+                if (record == null || !playerId.equals(record.playerUuid())) {
+                    continue;
+                }
+                boolean claimedRetry =
+                        inMemoryClaimedUnrecordedOrders.contains(record.orderId());
+                boolean delivery =
+                        record.hasDeliveryClaimPending()
+                                || (claimedRetry
+                                        && record.state()
+                                                == VillagerPurchaseJournal.State.CHARGE_CONFIRMED
+                                        && record.deliveredAtMsOrNull() != null
+                                        && !"barter".equals(record.kind())
+                                        && record.materialReturnState()
+                                                == VillagerPurchaseJournal.MaterialReturnState.NONE);
+                boolean material = !delivery && isMaterialClaimable(record);
+                if (!delivery && !material) {
+                    continue;
+                }
+                List<ItemStack> stacks;
+                try {
+                    stacks = decodeMaterialsSnapshot(record.consumedMaterialsSnapshot());
+                } catch (RuntimeException ex) {
+                    continue;
+                }
+                if (stacks == null || stacks.isEmpty()) {
+                    continue;
+                }
+                if (!claimedRetry) {
+                    if (tryAddAllSaved(player, stacks, true) != InventoryAddOutcome.ADDED_SAVED) {
+                        continue;
+                    }
+                    // Granted+saved in memory: from here a journal-record failure must only
+                    // retry the record on the next claim, never grant a second copy.
+                    inMemoryClaimedUnrecordedOrders.add(record.orderId());
+                }
+                if (delivery) {
+                    if (!markPurchaseDeliveredPending(record.orderId())) {
+                        continue;
+                    }
+                    if (!markPurchaseCompleted(record.orderId())) {
+                        continue;
+                    }
+                    inMemoryClaimedUnrecordedOrders.remove(record.orderId());
+                    claimedOrders++;
+                    claimedStacks += stacks.size();
+                } else {
+                    if (!markPurchaseMaterialReturnClaimedSaved(record.orderId(), playerUuid)) {
+                        continue;
+                    }
+                    inMemoryClaimedUnrecordedOrders.remove(record.orderId());
+                    claimedOrders++;
+                    claimedStacks += stacks.size();
+                    if (record.state() == VillagerPurchaseJournal.State.PREPARED) {
+                        transitionPurchaseOrder(
+                                record.orderId(),
+                                VillagerPurchaseJournal.State.REJECTED,
+                                null,
+                                null,
+                                "rejected_uncharged_materials_claimed_saved");
+                    } else if (record.state() == VillagerPurchaseJournal.State.REFUND_PENDING
+                            && (record.isCoinRefundConfirmed()
+                                    || Long.valueOf(0L).equals(
+                                            record.refundPriceMinorOrNull()))) {
+                        transitionPurchaseOrder(
+                                record.orderId(),
+                                VillagerPurchaseJournal.State.REFUNDED,
+                                null,
+                                null,
+                                "refund_and_materials_claimed_saved");
+                    }
+                    // Coin-unconfirmed REFUND_PENDING orders keep reconciling the coin side
+                    // only; refresh their pending snapshot. Terminal records stay removed
+                    // from the pending set (transitionPurchaseOrder already unregistered).
+                    VillagerPurchaseJournal.OrderRecord refreshed =
+                            freshJournalRecord(record.orderId());
+                    if (refreshed != null && !refreshed.isTerminal()) {
+                        registerPendingOrder(refreshed);
+                    } else if (refreshed != null) {
+                        synchronized (pendingLock) {
+                            pendingOrders.remove(record.orderId());
+                        }
+                    }
+                }
+            }
+            releaseInFlight(playerUuid);
+            int[] remaining = remainingClaimCounts(playerUuid);
+            String message;
+            if (claimedOrders > 0) {
+                message =
+                        "受け取りが完了しました（"
+                                + claimedOrders
+                                + "件・"
+                                + claimedStacks
+                                + "スタック）";
+                if (remaining[0] > 0) {
+                    message +=
+                            "。まだ受け取れない保留品があります。空き枠を作って /shop claim を"
+                                    + "実行してください";
+                } else if (remaining[1] > 0) {
+                    message += "。照合中の取引が残っています";
+                }
+            } else if (remaining[0] > 0) {
+                message =
+                        "インベントリに空きがないため受け取れません。空き枠を作って /shop claim"
+                                + " を実行してください";
+            } else if (remaining[1] > 0) {
+                message = "照合中のため受け取れません。しばらく待つかスタッフへお知らせください";
+            } else {
+                message = "受け取る保留品はありません";
+            }
+            return new ClaimSummary(
+                    claimedOrders, claimedStacks, remaining[0], remaining[1], message);
+        } finally {
+            claimingPlayers.remove(playerUuid);
+        }
+    }
+
+    /** [claimable, reconciling] pending counts for one player from the in-memory pending set. */
+    private int[] remainingClaimCounts(UUID playerUuid) {
+        int claimable = 0;
+        int reconciling = 0;
+        if (playerUuid == null) {
+            return new int[] {0, 0};
+        }
+        String playerId = playerUuid.toString();
+        synchronized (pendingLock) {
+            for (VillagerPurchaseJournal.OrderRecord record : pendingOrders.values()) {
+                if (record == null || !playerId.equals(record.playerUuid())) {
+                    continue;
+                }
+                if (isClaimable(record)) {
+                    claimable++;
+                } else {
+                    reconciling++;
+                }
+            }
+        }
+        return new int[] {claimable, reconciling};
+    }
+
+    /** Fixed Core charge reason per journal kind (reconciliation lookup payload). */
+    static String chargeReasonForKind(String kind) {
+        if ("vanilla".equals(kind)) {
+            return "villager_oracle_buy";
+        }
+        if ("barter".equals(kind)) {
+            return "villager_barter";
+        }
+        return "trader_buy";
+    }
+
+    /** Fixed Core refund reason per journal kind (reconciliation/idempotent resend payload). */
+    static String refundReasonForKind(String kind) {
+        if ("vanilla".equals(kind)) {
+            return "villager_oracle_buy_refund";
+        }
+        if ("barter".equals(kind)) {
+            return "villager_barter_refund";
+        }
+        return "trader_buy_refund";
+    }
+
+    /** True when the record matches the reconcile filter exactly (order id or player UUID). */
+    static boolean matchesReconcileFilter(
+            VillagerPurchaseJournal.OrderRecord record, String filterOrderIdOrPlayerUuidOrNull) {
+        if (record == null
+                || filterOrderIdOrPlayerUuidOrNull == null
+                || filterOrderIdOrPlayerUuidOrNull.isBlank()) {
+            return true;
+        }
+        String filter = filterOrderIdOrPlayerUuidOrNull.trim();
+        if (filter.equalsIgnoreCase(record.orderId())
+                || filter.equalsIgnoreCase(record.playerUuid())) {
+            return true;
+        }
+        try {
+            return UUID.fromString(filter).equals(UUID.fromString(record.playerUuid()));
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Per-order reconciliation tally. */
+    enum ReconcileOutcome {
+        RESOLVED,
+        AWAITING_CLAIM,
+        MANUAL_REVIEW,
+        ERROR,
+        SKIPPED
+    }
+
+    /**
+     * B-309 Core reconciliation shared by startup and the OP command: every pending order (or
+     * only the exact order/player filter) is settled against the durable journal and, for
+     * {@code PREPARED} rows, the Core sink-charge ledger read ({@code lookupSinkChargeAsync}).
+     * Uncharged rows terminate or become owner-claimable, charged-but-undelivered rows refund
+     * under their fixed derived key, delivered-pending rows complete, and unconfirmed refunds
+     * resend idempotently. Ambiguous evidence (payload mismatch, unresolved acquisition,
+     * legacy material rows) is never guessed: it is counted for manual review and held.
+     */
+    public CompletableFuture<ReconcileSummary> reconcilePendingOrdersAsync(
+            String filterOrderIdOrPlayerUuidOrNull) {
+        if (!isChargeSendAllowed(journal, journalUnavailable)) {
+            return CompletableFuture.completedFuture(
+                    new ReconcileSummary(0, 0, 0, 0, 1, List.of("purchase journal unavailable")));
+        }
+        if (!reconcileInFlight.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(
+                    new ReconcileSummary(
+                            0, 0, 0, 0, 1, List.of("reconciliation already in progress")));
+        }
+        List<VillagerPurchaseJournal.OrderRecord> candidates;
+        try {
+            candidates = new ArrayList<>();
+            for (VillagerPurchaseJournal.OrderRecord record : journal.listPending()) {
+                if (matchesReconcileFilter(record, filterOrderIdOrPlayerUuidOrNull)) {
+                    candidates.add(record);
+                }
+            }
+        } catch (RuntimeException ex) {
+            reconcileInFlight.set(false);
+            return CompletableFuture.completedFuture(
+                    new ReconcileSummary(0, 0, 0, 0, 1, List.of("pending list failed")));
+        }
+        java.util.concurrent.atomic.AtomicInteger resolved =
+                new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger awaitingClaim =
+                new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger manualReview =
+                new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger errors =
+                new java.util.concurrent.atomic.AtomicInteger();
+        List<String> details = java.util.Collections.synchronizedList(new ArrayList<>());
+        CompletableFuture<Void> chain = CompletableFuture.completedFuture(null);
+        for (VillagerPurchaseJournal.OrderRecord candidate : candidates) {
+            String orderId = candidate.orderId();
+            chain =
+                    chain.thenCompose(
+                            ignored ->
+                                    reconcileOneOrder(orderId)
+                                            .handle(
+                                                    (outcome, error) -> {
+                                                        ReconcileOutcome result =
+                                                                error != null || outcome == null
+                                                                        ? ReconcileOutcome.ERROR
+                                                                        : outcome;
+                                                        switch (result) {
+                                                            case RESOLVED -> resolved.incrementAndGet();
+                                                            case AWAITING_CLAIM ->
+                                                                    awaitingClaim.incrementAndGet();
+                                                            case MANUAL_REVIEW ->
+                                                                    manualReview.incrementAndGet();
+                                                            case ERROR -> errors.incrementAndGet();
+                                                            case SKIPPED -> {}
+                                                        }
+                                                        details.add(
+                                                                orderId
+                                                                        + " "
+                                                                        + result.name());
+                                                        return null;
+                                                    }));
+        }
+        int inspected = candidates.size();
+        return chain
+                .thenApply(
+                        ignored ->
+                                new ReconcileSummary(
+                                        inspected,
+                                        resolved.get(),
+                                        awaitingClaim.get(),
+                                        manualReview.get(),
+                                        errors.get(),
+                                        details))
+                .whenComplete(
+                        (summary, error) -> {
+                            // Always release the single-flight guard, success or failure.
+                            reconcileInFlight.set(false);
+                        });
+    }
+
+    /** Reconciles one order from its freshest journal row; never guesses ambiguous evidence. */
+    private CompletableFuture<ReconcileOutcome> reconcileOneOrder(String orderId) {
+        VillagerPurchaseJournal.OrderRecord record = freshJournalRecord(orderId);
+        if (record == null || record.isTerminal()) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.SKIPPED);
+        }
+        UUID playerUuid;
+        try {
+            playerUuid = UUID.fromString(record.playerUuid());
+        } catch (RuntimeException ignored) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+        }
+        if (isWireCallActive(playerUuid)) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.SKIPPED);
+        }
+        if (inMemoryDeliveredUnrecordedOrders.contains(orderId)) {
+            // Goods are already in the owner's in-memory inventory: never refund/return on
+            // top of that grant. Converge only the durable records, else hold for review.
+            if (record.isTerminal()) {
+                inMemoryDeliveredUnrecordedOrders.remove(orderId);
+                return CompletableFuture.completedFuture(ReconcileOutcome.SKIPPED);
+            }
+            if (record.state() != VillagerPurchaseJournal.State.CHARGE_CONFIRMED) {
+                return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+            }
+            if ("barter".equals(record.kind()) && record.hasMaterialReturnObligation()) {
+                if (!markPurchaseMaterialsDelivered(orderId)) {
+                    return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+                }
+            }
+            if (!markPurchaseDeliveredPending(orderId)) {
+                return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+            }
+            boolean completed = markPurchaseCompleted(orderId);
+            return CompletableFuture.completedFuture(
+                    completed ? ReconcileOutcome.RESOLVED : ReconcileOutcome.MANUAL_REVIEW);
+        }
+        try {
+            return switch (record.state()) {
+                case PREPARED -> reconcilePrepared(record);
+                case CHARGE_CONFIRMED -> reconcileChargeConfirmed(record);
+                case REFUND_PENDING -> reconcileRefundPending(record);
+                case COMPLETED, REFUNDED, REJECTED ->
+                        CompletableFuture.completedFuture(ReconcileOutcome.SKIPPED);
+            };
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.ERROR);
+        }
+    }
+
+    private CompletableFuture<ReconcileOutcome> reconcilePrepared(
+            VillagerPurchaseJournal.OrderRecord record) {
+        if (record.isMaterialNotAcquired()) {
+            boolean recorded =
+                    transitionPurchaseOrder(
+                            record.orderId(),
+                            VillagerPurchaseJournal.State.REJECTED,
+                            null,
+                            null,
+                            "reconciled_not_acquired");
+            return CompletableFuture.completedFuture(
+                    recorded ? ReconcileOutcome.RESOLVED : ReconcileOutcome.ERROR);
+        }
+        if (record.hasUnresolvedMaterialAcquisition()) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+        }
+        if (record.hasMaterialReturnObligation()
+                && MATERIAL_RETURN_UNCONFIRMED_REASON.equals(record.reason())) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.AWAITING_CLAIM);
+        }
+        if (record.priceMinor() <= 0L) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+        }
+        return reconcilePreparedLookup(record);
+    }
+
+    private CompletableFuture<ReconcileOutcome> reconcilePreparedLookup(
+            VillagerPurchaseJournal.OrderRecord record) {
+        CurrencyService.ChargeLookupRequest request;
+        try {
+            request =
+                    new CurrencyService.ChargeLookupRequest(
+                            new IdempotencyKey(record.chargeKey()),
+                            new PlayerId(record.playerUuid()),
+                            currencyId.value(),
+                            UNUSED_SINK.value(),
+                            record.priceMinor(),
+                            chargeReasonForKind(record.kind()));
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.ERROR);
+        }
+        CompletableFuture<CurrencyService.ChargeLookupResult> lookup;
+        try {
+            lookup = lookupSinkChargeForReconcile(request);
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.ERROR);
+        }
+        if (lookup == null) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.ERROR);
+        }
+        CompletableFuture<ReconcileOutcome> done = new CompletableFuture<>();
+        try {
+            lookup.whenComplete(
+                    (result, error) -> {
+                        try {
+                            if (error != null || result == null || result.status() == null) {
+                                done.complete(ReconcileOutcome.ERROR);
+                                return;
+                            }
+                            // Re-read before any transition: the row may have moved while the
+                            // lookup was in flight (claim/operator/another reconcile step).
+                            VillagerPurchaseJournal.OrderRecord fresh =
+                                    freshJournalRecord(record.orderId());
+                            if (fresh == null
+                                    || fresh.state() != VillagerPurchaseJournal.State.PREPARED) {
+                                done.complete(ReconcileOutcome.MANUAL_REVIEW);
+                                return;
+                            }
+                            switch (result.status()) {
+                                case NOT_FOUND -> {
+                                    if (fresh.hasMaterialReturnObligation()) {
+                                        boolean held =
+                                                beginPurchaseMaterialReturn(fresh.orderId());
+                                        done.complete(
+                                                held
+                                                        ? ReconcileOutcome.AWAITING_CLAIM
+                                                        : ReconcileOutcome.ERROR);
+                                    } else {
+                                        boolean recorded =
+                                                transitionPurchaseOrder(
+                                                        fresh.orderId(),
+                                                        VillagerPurchaseJournal.State.REJECTED,
+                                                        null,
+                                                        null,
+                                                        "reconciled_uncharged_not_found");
+                                        done.complete(
+                                                recorded
+                                                        ? ReconcileOutcome.RESOLVED
+                                                        : ReconcileOutcome.ERROR);
+                                    }
+                                }
+                                case FOUND -> {
+                                    boolean committed =
+                                            result.operationStatus().isPresent()
+                                                    && result.operationStatus().get()
+                                                            == OperationStatus.COMMITTED;
+                                    if (!committed) {
+                                        done.complete(ReconcileOutcome.MANUAL_REVIEW);
+                                        return;
+                                    }
+                                    if (!markPurchaseChargeConfirmed(fresh.orderId())) {
+                                        done.complete(ReconcileOutcome.ERROR);
+                                        return;
+                                    }
+                                    reconcileRefundFlow(
+                                                    fresh,
+                                                    fresh.priceMinor(),
+                                                    refundReasonForKind(fresh.kind()),
+                                                    fresh.hasMaterialReturnObligation())
+                                            .whenComplete(
+                                                    (outcome, flowError) ->
+                                                            done.complete(
+                                                                    flowError != null
+                                                                            || outcome == null
+                                                                            ? ReconcileOutcome.ERROR
+                                                                            : outcome));
+                                }
+                                case PAYLOAD_MISMATCH -> done.complete(
+                                        ReconcileOutcome.MANUAL_REVIEW);
+                                case UNSUPPORTED, ERROR -> done.complete(ReconcileOutcome.ERROR);
+                            }
+                        } catch (RuntimeException ex) {
+                            done.complete(ReconcileOutcome.ERROR);
+                        }
+                    });
+        } catch (RuntimeException ex) {
+            done.complete(ReconcileOutcome.ERROR);
+        }
+        return done;
+    }
+
+    /** Core lookup used by reconciliation: injected function first, production Core otherwise. */
+    private CompletableFuture<CurrencyService.ChargeLookupResult> lookupSinkChargeForReconcile(
+            CurrencyService.ChargeLookupRequest request) {
+        Function<
+                        CurrencyService.ChargeLookupRequest,
+                        CompletableFuture<CurrencyService.ChargeLookupResult>>
+                lookupFunction = chargeLookupFunction;
+        if (lookupFunction != null) {
+            return lookupFunction.apply(request);
+        }
+        try {
+            Optional<ActiveEco> eco = economy();
+            if (eco.isEmpty()) {
+                return CompletableFuture.completedFuture(
+                        CurrencyService.ChargeLookupResult.unsupported());
+            }
+            CompletableFuture<CurrencyService.ChargeLookupResult> future =
+                    eco.get().currency().lookupSinkChargeAsync(request);
+            return future == null
+                    ? CompletableFuture.completedFuture(CurrencyService.ChargeLookupResult.error())
+                    : future;
+        } catch (RuntimeException ex) {
+            return CompletableFuture.completedFuture(CurrencyService.ChargeLookupResult.error());
+        }
+    }
+
+    private CompletableFuture<ReconcileOutcome> reconcileChargeConfirmed(
+            VillagerPurchaseJournal.OrderRecord record) {
+        if (record.isDeliveredPending() && !record.blocksTerminalTransition()) {
+            boolean recorded =
+                    transitionPurchaseOrder(
+                            record.orderId(),
+                            VillagerPurchaseJournal.State.COMPLETED,
+                            null,
+                            null,
+                            "reconciled_delivered_pending");
+            return CompletableFuture.completedFuture(
+                    recorded ? ReconcileOutcome.RESOLVED : ReconcileOutcome.ERROR);
+        }
+        if (record.hasDeliveryClaimPending()) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.AWAITING_CLAIM);
+        }
+        if (record.deliveredAtMsOrNull() != null) {
+            // Delivered but terminal-blocked (e.g. legacy material row): never guess.
+            return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+        }
+        return reconcileRefundFlow(
+                record,
+                record.priceMinor(),
+                refundReasonForKind(record.kind()),
+                record.hasMaterialReturnObligation());
+    }
+
+    private CompletableFuture<ReconcileOutcome> reconcileRefundPending(
+            VillagerPurchaseJournal.OrderRecord record) {
+        if (record.isCoinRefundConfirmed()) {
+            if (!record.blocksTerminalTransition()) {
+                boolean recorded =
+                        transitionPurchaseOrder(
+                                record.orderId(),
+                                VillagerPurchaseJournal.State.REFUNDED,
+                                null,
+                                null,
+                                "reconciled_refund_confirmed");
+                return CompletableFuture.completedFuture(
+                        recorded ? ReconcileOutcome.RESOLVED : ReconcileOutcome.ERROR);
+            }
+            if (record.hasMaterialReturnObligation()) {
+                return CompletableFuture.completedFuture(ReconcileOutcome.AWAITING_CLAIM);
+            }
+            return CompletableFuture.completedFuture(ReconcileOutcome.MANUAL_REVIEW);
+        }
+        long refundMinor =
+                record.refundPriceMinorOrNull() != null
+                        ? record.refundPriceMinorOrNull()
+                        : record.priceMinor();
+        return reconcileRefundFlow(
+                record,
+                refundMinor,
+                refundReasonForKind(record.kind()),
+                record.hasMaterialReturnObligation());
+    }
+
+    /**
+     * Idempotent fixed-key refund resend shared by the charged/undelivered reconciliation
+     * branches: the journaled sequence re-binds the same derived refund key/amount, posts
+     * once, records the coin confirmation, and only then tallies resolved vs awaiting-claim
+     * from the freshest row (material obligations stay owner-claimable, never auto-granted).
+     */
+    private CompletableFuture<ReconcileOutcome> reconcileRefundFlow(
+            VillagerPurchaseJournal.OrderRecord record,
+            long refundMinor,
+            String refundReason,
+            boolean holdMaterial) {
+        UUID playerUuid;
+        try {
+            playerUuid = UUID.fromString(record.playerUuid());
+        } catch (RuntimeException ignored) {
+            return CompletableFuture.completedFuture(ReconcileOutcome.ERROR);
+        }
+        CompletableFuture<ReconcileOutcome> done = new CompletableFuture<>();
+        try {
+            refundWithConfirmationJournaled(
+                    playerUuid,
+                    record.orderId(),
+                    refundMinor,
+                    refundReason,
+                    record.refundKey(),
+                    holdMaterial
+                            ? () -> holdMaterialReturnUnconfirmedOrThrow(record.orderId())
+                            : null,
+                    outcome -> {
+                        try {
+                            if (outcome != RefundOutcome.CONFIRMED) {
+                                done.complete(ReconcileOutcome.ERROR);
+                                return;
+                            }
+                            VillagerPurchaseJournal.OrderRecord fresh =
+                                    freshJournalRecord(record.orderId());
+                            if (fresh == null || fresh.isTerminal()) {
+                                done.complete(ReconcileOutcome.RESOLVED);
+                                return;
+                            }
+                            if (fresh.hasMaterialReturnObligation()
+                                    || fresh.hasDeliveryClaimPending()) {
+                                done.complete(ReconcileOutcome.AWAITING_CLAIM);
+                                return;
+                            }
+                            if (fresh.state() == VillagerPurchaseJournal.State.REFUND_PENDING
+                                    && !fresh.blocksTerminalTransition()) {
+                                boolean recorded =
+                                        transitionPurchaseOrder(
+                                                record.orderId(),
+                                                VillagerPurchaseJournal.State.REFUNDED,
+                                                null,
+                                                null,
+                                                "reconciled_refund_confirmed");
+                                done.complete(
+                                        recorded
+                                                ? ReconcileOutcome.RESOLVED
+                                                : ReconcileOutcome.ERROR);
+                                return;
+                            }
+                            done.complete(ReconcileOutcome.MANUAL_REVIEW);
+                        } catch (RuntimeException ex) {
+                            done.complete(ReconcileOutcome.ERROR);
+                        }
+                    },
+                    // Completion-only callback: safe to complete the reconcile future with
+                    // UNKNOWN even when the main-thread hop cannot be scheduled.
+                    true);
+        } catch (RuntimeException ex) {
+            done.complete(ReconcileOutcome.ERROR);
+        }
+        return done;
+    }
+
+    /** B-309 operator actions for ambiguous held orders (strict OP command only). */
+    public enum OperatorResolveAction {
+        COMPLETE_DELIVERED,
+        REJECT_NO_LOSS,
+        ENABLE_MATERIAL_CLAIM,
+        MARK_MATERIAL_RETURNED
+    }
+
+    /** B-309 operator resolution verdict shown back to the operating moderator. */
+    public record OperatorResolveResult(boolean ok, String message) {}
+
+    private static String operatorReasonOrDefault(String reason, String fallback) {
+        return reason == null || reason.isBlank() ? fallback : reason.trim();
+    }
+
+    /**
+     * B-309 operator-only manual resolution on one held order. Each action is guard-checked
+     * against the freshest journal row and only then journaled on that same order: completing
+     * a delivered-pending record, loss-free rejection after a not-acquired proof, enabling
+     * the owner material claim, or clearing a material obligation by explicit operator
+     * confirmation. Nothing here guesses charge/refund state beyond the operator's action.
+     */
+    public OperatorResolveResult resolveOrderByOperator(
+            String orderId,
+            OperatorResolveAction action,
+            String operatorName,
+            String reason) {
+        if (orderId == null || orderId.isBlank() || action == null) {
+            return new OperatorResolveResult(false, "注文IDと操作を指定してください");
+        }
+        if (reconcileInFlight.get()) {
+            return new OperatorResolveResult(false, "照合処理中のため解決できません");
+        }
+        if (!isChargeSendAllowed(journal, journalUnavailable)) {
+            return new OperatorResolveResult(
+                    false, "現在購入台帳が利用できないため解決できません");
+        }
+        VillagerPurchaseJournal.OrderRecord record = freshJournalRecord(orderId.trim());
+        if (record == null) {
+            return new OperatorResolveResult(false, "対象の注文が見つかりません");
+        }
+        UUID ownerUuid = null;
+        try {
+            ownerUuid = UUID.fromString(record.playerUuid());
+        } catch (RuntimeException ignored) {
+            ownerUuid = null;
+        }
+        if (ownerUuid != null
+                && (isWireCallActive(ownerUuid) || claimingPlayers.contains(ownerUuid))) {
+            return new OperatorResolveResult(false, "通信中/受取中のため解決できません");
+        }
+        String targetOrderId = record.orderId();
+        long now = System.currentTimeMillis();
+        try {
+            switch (action) {
+                case COMPLETE_DELIVERED -> {
+                    if (record.state() != VillagerPurchaseJournal.State.CHARGE_CONFIRMED
+                            || record.deliveredAtMsOrNull() == null
+                            || record.blocksTerminalTransition()) {
+                        return new OperatorResolveResult(
+                                false, "配送済み記録のない注文は完了できません");
+                    }
+                    boolean recorded =
+                            transitionPurchaseOrder(
+                                    targetOrderId,
+                                    VillagerPurchaseJournal.State.COMPLETED,
+                                    null,
+                                    null,
+                                    operatorReasonOrDefault(
+                                            reason, "operator_complete_delivered"));
+                    if (!recorded) {
+                        return new OperatorResolveResult(
+                                false, "完了記録に失敗しました。注文は保留中のままです");
+                    }
+                    releaseInFlightQuietly(record);
+                    return new OperatorResolveResult(true, "配送済みとして完了しました");
+                }
+                case REJECT_NO_LOSS -> {
+                    if (record.state() != VillagerPurchaseJournal.State.PREPARED) {
+                        return new OperatorResolveResult(
+                                false, "PREPARED の注文のみ無損失終了できます");
+                    }
+                    // Unreconciled-charge protection: a priced PREPARED row whose material
+                    // state is NONE/ACQUIRED may already have sent its charge, so only
+                    // reconcile (Core lookup) may settle it first.
+                    boolean chargeNotSentProven =
+                            record.hasUnresolvedMaterialAcquisition()
+                                    || record.isMaterialNotAcquired()
+                                    || record.priceMinor() <= 0L;
+                    if (!chargeNotSentProven) {
+                        return new OperatorResolveResult(
+                                false,
+                                "課金送出済みの可能性があるため先に /fuguvillager orders reconcile "
+                                        + targetOrderId
+                                        + " を実行してください");
+                    }
+                    if (record.hasMaterialReturnObligation()
+                            || record.hasDeliveryClaimPending()) {
+                        return new OperatorResolveResult(
+                                false, "受取待ちのある注文は無損失終了できません");
+                    }
+                    if (record.hasUnresolvedMaterialAcquisition()) {
+                        boolean recorded;
+                        try {
+                            recorded =
+                                    journal.resolveOperatorNotAcquired(
+                                            targetOrderId,
+                                            operatorReasonOrDefault(
+                                                    reason, "operator_not_acquired"),
+                                            now);
+                        } catch (RuntimeException ex) {
+                            recorded = false;
+                        }
+                        if (!recorded) {
+                            refreshPendingQuietly(targetOrderId);
+                            return new OperatorResolveResult(
+                                    false, "材料取得状態を確定できません");
+                        }
+                        refreshPendingQuietly(targetOrderId);
+                    }
+                    boolean recorded =
+                            transitionPurchaseOrder(
+                                    targetOrderId,
+                                    VillagerPurchaseJournal.State.REJECTED,
+                                    null,
+                                    null,
+                                    operatorReasonOrDefault(
+                                            reason, "operator_rejected_no_loss"));
+                    if (!recorded) {
+                        return new OperatorResolveResult(
+                                false, "終了記録に失敗しました。注文は保留中のままです");
+                    }
+                    releaseInFlightQuietly(record);
+                    return new OperatorResolveResult(
+                            true, "材料なし（未取得）として終了しました");
+                }
+                case ENABLE_MATERIAL_CLAIM -> {
+                    boolean recorded;
+                    try {
+                        recorded =
+                                journal.resolveOperatorEnableMaterialClaim(
+                                        targetOrderId,
+                                        MATERIAL_RETURN_UNCONFIRMED_REASON,
+                                        now);
+                    } catch (RuntimeException ex) {
+                        recorded = false;
+                    }
+                    if (!recorded) {
+                        return new OperatorResolveResult(
+                                false, "材料受取を有効化できません（注文状態を確認してください）");
+                    }
+                    refreshPendingQuietly(targetOrderId);
+                    return new OperatorResolveResult(
+                            true, "材料の受取を有効化しました（/shop claim で受け取れます）");
+                }
+                case MARK_MATERIAL_RETURNED -> {
+                    boolean recorded;
+                    try {
+                        recorded =
+                                journal.resolveOperatorMaterialReturned(
+                                        targetOrderId,
+                                        operatorReasonOrDefault(
+                                                reason, "operator_material_returned"),
+                                        now);
+                    } catch (RuntimeException ex) {
+                        recorded = false;
+                    }
+                    if (!recorded) {
+                        refreshPendingQuietly(targetOrderId);
+                        return new OperatorResolveResult(
+                                false, "材料返却済みとして記録できません（注文状態を確認してください）");
+                    }
+                    refreshPendingQuietly(targetOrderId);
+                    VillagerPurchaseJournal.OrderRecord fresh = freshJournalRecord(targetOrderId);
+                    if (fresh != null
+                            && fresh.state() == VillagerPurchaseJournal.State.REFUND_PENDING
+                            && fresh.isCoinRefundConfirmed()
+                            && !fresh.blocksTerminalTransition()) {
+                        transitionPurchaseOrder(
+                                targetOrderId,
+                                VillagerPurchaseJournal.State.REFUNDED,
+                                null,
+                                null,
+                                "operator_material_returned_refunded");
+                    }
+                    releaseInFlightQuietly(record);
+                    return new OperatorResolveResult(true, "材料返却済みとして記録しました");
+                }
+            }
+        } catch (RuntimeException ex) {
+            refreshPendingQuietly(targetOrderId);
+            return new OperatorResolveResult(
+                    false, "台帳エラーで解決できません。注文は保留中のままです");
+        }
+        return new OperatorResolveResult(false, "注文IDと操作を指定してください");
+    }
+
+    private void refreshPendingQuietly(String orderId) {
+        VillagerPurchaseJournal.OrderRecord fresh = freshJournalRecord(orderId);
+        if (fresh != null && !fresh.isTerminal()) {
+            registerPendingOrder(fresh);
+        }
+    }
+
+    private void releaseInFlightQuietly(VillagerPurchaseJournal.OrderRecord record) {
+        if (record == null) {
+            return;
+        }
+        try {
+            releaseInFlight(UUID.fromString(record.playerUuid()));
+        } catch (RuntimeException ignored) {
+            // Terminal recording above is the guarantee; the in-flight slot is cosmetic here.
+        }
+    }
+
     public VillagerPricing pricing() {
         return pricing;
     }
@@ -509,7 +1867,7 @@ public final class VillagerPurchaseService {
         // cooking, equipment, barter, vanilla) is refused with the fixed gate notice before
         // in-flight marking, reservation, material removal, PREPARED recording, charge
         // dispatch, delivery, or any terminal transition. Existing pending orders stay held.
-        if (isPurchaseAcceptanceStopped()) {
+        if (isAcceptanceStopped()) {
             String gateMessage;
             try {
                 gateMessage = purchaseAcceptanceStoppedMessageForPlayer(player.getUniqueId());
@@ -529,6 +1887,35 @@ public final class VillagerPurchaseService {
                 }
             }
             return;
+        }
+        // B-309: while acceptance is open, a held order keeps blocking new purchases, but the
+        // notice separates a claimable hold (/shop claim) from an order still awaiting wire/Core
+        // reconciliation. A player with a wire call in flight falls through to the in-flight
+        // guard of the concrete offer paths instead.
+        {
+            UUID pendingPlayerUuid = null;
+            try {
+                pendingPlayerUuid = player.getUniqueId();
+            } catch (RuntimeException ignored) {
+                pendingPlayerUuid = null;
+            }
+            if (pendingPlayerUuid != null
+                    && !isWireCallActive(pendingPlayerUuid)
+                    && hasPendingPurchase(pendingPlayerUuid)) {
+                try {
+                    player.sendMessage(pendingPurchaseGuidanceForPlayer(pendingPlayerUuid));
+                } catch (RuntimeException ignored) {
+                    // The refusal stands regardless of whether the notice could be delivered.
+                }
+                if (holder != null && plugin != null) {
+                    try {
+                        plugin.tradeGui().refresh(player, holder);
+                    } catch (RuntimeException ignored) {
+                        // GUI refresh is cosmetic only; no purchase state changed.
+                    }
+                }
+                return;
+            }
         }
         if (VillagerTradeGui.KIND_FIXED.equals(offer.kind())) {
             tryFixedOffer(player, holder, offer);
@@ -687,7 +2074,8 @@ public final class VillagerPurchaseService {
             // Shared dispatch skeleton: a sync throw / null future / unschedulable or
             // unregistrable callback is UNKNOWN-held (afterFixedBuy never runs, nothing
             // is released); see dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (result, error) ->
@@ -788,26 +2176,8 @@ public final class VillagerPurchaseService {
                 }
                 return;
             }
-            if (!player.isOnline()) {
-                // B-271 §8.2: compensation is confirmed asynchronously under a refund key
-                // derived from the charge key; REFUND_PENDING is durable before the posting and
-                // the guard releases only on CONFIRMED plus the REFUNDED terminal record.
-                // Reservations release only inside the journaled sequence, after that record
-                // commits and before the posting; a failed record holds them unreleased.
-                refundPending = true;
-                refundWithConfirmationJournaled(
-                        player.getUniqueId(),
-                        journalOrderId,
-                        priceMinor,
-                        "trader_buy_refund",
-                        refundIdempotencyKey(chargeIdempotencyKey, 0),
-                        () -> {
-                            plugin.traders().releasePurchase(player, def.id(), item.key(), period);
-                            plugin.traders().releaseGlobalStock(def.id(), item.key(), period);
-                        },
-                        outcome -> releaseInFlight(player.getUniqueId()));
-                return;
-            }
+            // B-309: an offline player is no longer refunded here; the generated goods are
+            // journaled by attemptImmediateDeliveryOrHold for /shop claim instead.
             ItemStack give =
                     item.isBag()
                             ? BagSoftDep.createEmptyBag(item.normalizedBagRarity())
@@ -842,7 +2212,25 @@ public final class VillagerPurchaseService {
             if (!item.isBag() && item.enchantment() != null) {
                 give = TraderEnchantments.stampTraderBought(give);
             }
-            deliverItem(player, give);
+            ImmediateDeliveryOutcome deliveryOutcome =
+                    attemptImmediateDeliveryOrHold(player, journalOrderId, List.of(give));
+            if (deliveryOutcome == ImmediateDeliveryOutcome.HELD_FOR_CLAIM) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(DELIVERY_HELD_FOR_CLAIM_MESSAGE);
+                }
+                return;
+            }
+            if (deliveryOutcome != ImmediateDeliveryOutcome.DELIVERED_SAVED) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(
+                            deliveryOutcome == ImmediateDeliveryOutcome.DELIVERED_PENDING
+                                    ? DELIVERED_PENDING_MESSAGE
+                                    : CHARGE_UNKNOWN_MESSAGE);
+                }
+                return;
+            }
             final ItemStack fixedGive = give;
             // Delivered-pending commits first, then COMPLETED; only on both durable records do
             // the trade log / reputation / daily progress / success notice run (see
@@ -1038,7 +2426,8 @@ public final class VillagerPurchaseService {
             async = true;
             // Shared dispatch skeleton: any post-send failure is UNKNOWN-held; see
             // dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (result, error) ->
@@ -1131,23 +2520,7 @@ public final class VillagerPurchaseService {
                 }
                 return;
             }
-            if (!player.isOnline()) {
-                // Reservations release only after REFUND_PENDING commits, before the posting;
-                // a failed record holds them unreleased and posts nothing.
-                refundPending = true;
-                refundWithConfirmationJournaled(
-                        player.getUniqueId(),
-                        journalOrderId,
-                        priceMinor,
-                        "trader_buy_refund",
-                        refundIdempotencyKey(chargeIdempotencyKey, 0),
-                        () -> {
-                            plugin.traders().releasePurchase(player, def.id(), itemKey, period);
-                            plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
-                        },
-                        outcome -> releaseInFlight(player.getUniqueId()));
-                return;
-            }
+            // B-309: offline goods are held for /shop claim by the delivery helper below.
             ItemStack give = PotionSoftDep.create(kindId, 1);
             if (give == null) {
                 refundPending = true;
@@ -1173,7 +2546,25 @@ public final class VillagerPurchaseService {
                         });
                 return;
             }
-            deliverItem(player, give);
+            ImmediateDeliveryOutcome deliveryOutcome =
+                    attemptImmediateDeliveryOrHold(player, journalOrderId, List.of(give));
+            if (deliveryOutcome == ImmediateDeliveryOutcome.HELD_FOR_CLAIM) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(DELIVERY_HELD_FOR_CLAIM_MESSAGE);
+                }
+                return;
+            }
+            if (deliveryOutcome != ImmediateDeliveryOutcome.DELIVERED_SAVED) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(
+                            deliveryOutcome == ImmediateDeliveryOutcome.DELIVERED_PENDING
+                                    ? DELIVERED_PENDING_MESSAGE
+                                    : CHARGE_UNKNOWN_MESSAGE);
+                }
+                return;
+            }
             // Delivered-pending -> COMPLETED -> success side effects only (see
             // runDeliveredCompletionSequence); any failed record holds only the pending notice.
             boolean completedRecorded =
@@ -1343,7 +2734,8 @@ public final class VillagerPurchaseService {
             async = true;
             // Shared dispatch skeleton: any post-send failure is UNKNOWN-held; see
             // dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (result, error) ->
@@ -1439,23 +2831,7 @@ public final class VillagerPurchaseService {
                 }
                 return;
             }
-            if (!player.isOnline()) {
-                // Reservations release only after REFUND_PENDING commits, before the posting;
-                // a failed record holds them unreleased and posts nothing.
-                refundPending = true;
-                refundWithConfirmationJournaled(
-                        player.getUniqueId(),
-                        journalOrderId,
-                        priceMinor,
-                        "trader_buy_refund",
-                        refundIdempotencyKey(chargeIdempotencyKey, 0),
-                        () -> {
-                            plugin.traders().releasePurchase(player, def.id(), itemKey, period);
-                            plugin.traders().releaseGlobalStock(def.id(), itemKey, period);
-                        },
-                        outcome -> releaseInFlight(player.getUniqueId()));
-                return;
-            }
+            // B-309: offline goods are held for /shop claim by the delivery helper below.
             ItemStack give = CookingSoftDep.createUtensil(utensilId);
             if (give == null) {
                 refundPending = true;
@@ -1482,7 +2858,25 @@ public final class VillagerPurchaseService {
                 return;
             }
             // No Oracle trade log for fixed-price SINK utensils (mirrors extreme potions).
-            deliverItem(player, give);
+            ImmediateDeliveryOutcome deliveryOutcome =
+                    attemptImmediateDeliveryOrHold(player, journalOrderId, List.of(give));
+            if (deliveryOutcome == ImmediateDeliveryOutcome.HELD_FOR_CLAIM) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(DELIVERY_HELD_FOR_CLAIM_MESSAGE);
+                }
+                return;
+            }
+            if (deliveryOutcome != ImmediateDeliveryOutcome.DELIVERED_SAVED) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(
+                            deliveryOutcome == ImmediateDeliveryOutcome.DELIVERED_PENDING
+                                    ? DELIVERED_PENDING_MESSAGE
+                                    : CHARGE_UNKNOWN_MESSAGE);
+                }
+                return;
+            }
             // Delivered-pending -> COMPLETED -> success side effects only (see
             // runDeliveredCompletionSequence); any failed record holds only the pending notice.
             boolean completedRecorded =
@@ -1636,7 +3030,8 @@ public final class VillagerPurchaseService {
             async = true;
             // Shared dispatch skeleton: any post-send failure is UNKNOWN-held; see
             // dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (posting, error) ->
@@ -1717,17 +3112,8 @@ public final class VillagerPurchaseService {
                 }
                 return;
             }
-            if (!player.isOnline()) {
-                refundPending = true;
-                refundWithConfirmationJournaled(
-                        player.getUniqueId(),
-                        journalOrderId,
-                        offer.priceMinor(),
-                        "villager_oracle_buy_refund",
-                        refundIdempotencyKey(chargeIdempotencyKey, 0),
-                        outcome -> releaseInFlight(player.getUniqueId()));
-                return;
-            }
+            // B-309: offline goods are held for /shop claim by the delivery helper below;
+            // a gone/changed villager still refunds exactly as before.
             Entity entity =
                     offer.villagerId() == null ? null : Bukkit.getEntity(offer.villagerId());
             if (!(entity instanceof AbstractVillager villager) || !villager.isValid()) {
@@ -1769,7 +3155,25 @@ public final class VillagerPurchaseService {
                 return;
             }
             ItemStack delivered = TraderEnchantments.stampTraderBought(result);
-            deliverItem(player, delivered);
+            ImmediateDeliveryOutcome deliveryOutcome =
+                    attemptImmediateDeliveryOrHold(player, journalOrderId, List.of(delivered));
+            if (deliveryOutcome == ImmediateDeliveryOutcome.HELD_FOR_CLAIM) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(DELIVERY_HELD_FOR_CLAIM_MESSAGE);
+                }
+                return;
+            }
+            if (deliveryOutcome != ImmediateDeliveryOutcome.DELIVERED_SAVED) {
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(
+                            deliveryOutcome == ImmediateDeliveryOutcome.DELIVERED_PENDING
+                                    ? DELIVERED_PENDING_MESSAGE
+                                    : CHARGE_UNKNOWN_MESSAGE);
+                }
+                return;
+            }
             // Delivered-pending -> COMPLETED -> trade log / uses adjustment / success notice
             // only (see runDeliveredCompletionSequence). The trade log moved here from before
             // delivery so a failed COMPLETED record records nothing; any failed record holds
@@ -1888,7 +3292,7 @@ public final class VillagerPurchaseService {
             // a removal exception, or a COMMIT-unknown outcome holds this same order: nothing
             // is sent, nothing is auto-returned by guess, and no re-charge happens. A plain
             // PREPARED failure (null below, provably nothing recorded) aborts before removal.
-            String plannedSnapshot = encodeConsumedMaterials(give);
+            String plannedSnapshot = encodeMaterialsSnapshot(give);
             String idem =
                     "villager-barter-"
                             + offer.villagerId()
@@ -1952,7 +3356,7 @@ public final class VillagerPurchaseService {
             boolean acquiredRecorded = false;
             RuntimeException acquiredFailure = null;
             try {
-                String actualSnapshot = encodeConsumedMaterials(consumed);
+                String actualSnapshot = encodeMaterialsSnapshot(consumed);
                 acquiredRecorded =
                         markPurchaseAcquiredPendingReturn(journalOrderId, actualSnapshot);
             } catch (RuntimeException encodeEx) {
@@ -1979,7 +3383,8 @@ public final class VillagerPurchaseService {
             async = true;
             // Shared dispatch skeleton: any post-send failure is UNKNOWN-held (consumed
             // materials NOT returned); see dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (posting, error) ->
@@ -2053,7 +3458,7 @@ public final class VillagerPurchaseService {
             ItemStack result) {
         String plannedSnapshot;
         try {
-            plannedSnapshot = encodeConsumedMaterials(give);
+            plannedSnapshot = encodeMaterialsSnapshot(give);
         } catch (RuntimeException encodeEx) {
             // Nothing recorded and nothing removed: safe pre-removal abort.
             try {
@@ -2142,7 +3547,7 @@ public final class VillagerPurchaseService {
         boolean acquiredRecorded = false;
         RuntimeException acquiredFailure = null;
         try {
-            String actualSnapshot = encodeConsumedMaterials(removed);
+            String actualSnapshot = encodeMaterialsSnapshot(removed);
             acquiredRecorded = markPurchaseAcquiredPendingReturn(orderId, actualSnapshot);
         } catch (RuntimeException encodeEx) {
             acquiredFailure = encodeEx;
@@ -2178,9 +3583,11 @@ public final class VillagerPurchaseService {
             }
             return;
         }
+        ItemStack delivered;
+        InventoryAddOutcome addOutcome;
         try {
-            ItemStack delivered = TraderEnchantments.stampTraderBought(result);
-            deliverItem(player, delivered);
+            delivered = TraderEnchantments.stampTraderBought(result);
+            addOutcome = tryAddAllSaved(player, List.of(delivered), false);
         } catch (RuntimeException deliverEx) {
             // Delivery outcome unproven (may have partially landed): the material obligation
             // stays ACQUIRED_PENDING_RETURN on the non-terminal order. No return, refund, or
@@ -2201,6 +3608,47 @@ public final class VillagerPurchaseService {
             }
             return;
         }
+        if (addOutcome == InventoryAddOutcome.SAVER_FAILED) {
+            // Items are in memory but the durable save failed: converge the records now
+            // (materials delivered + delivered-pending) instead of leaving an apparently
+            // undelivered order that reconciliation could refund/return on top of the grant.
+            recordBarterDeliveredPendingAfterSaverFailure(orderId);
+            if (player.isOnline()) {
+                player.sendMessage(DELIVERED_PENDING_MESSAGE);
+            }
+            return;
+        }
+        if (addOutcome == InventoryAddOutcome.NOT_FIT) {
+            // B-309: never drop on the ground. Coin-0 has nothing to post back, so the order
+            // moves to REFUND_PENDING at the fixed zero amount, the zero coin refund is
+            // confirmed, and the consumed materials become owner-claimable via /shop claim.
+            VillagerPurchaseJournal.OrderRecord fresh = freshJournalRecord(orderId);
+            String refundKey = fresh == null ? null : fresh.refundKey();
+            if (refundKey == null
+                    || !transitionPurchaseOrder(
+                            orderId,
+                            VillagerPurchaseJournal.State.REFUND_PENDING,
+                            refundKey,
+                            0L,
+                            "item_only_barter_inventory_full")) {
+                if (player.isOnline()) {
+                    player.sendMessage(CHARGE_UNKNOWN_MESSAGE);
+                }
+                return;
+            }
+            markPurchaseCoinRefundConfirmed(player.getUniqueId(), orderId, refundKey, 0L);
+            boolean claimable = beginPurchaseMaterialReturn(orderId);
+            if (player.isOnline()) {
+                player.sendMessage(
+                        claimable
+                                ? "インベントリに空きがないため材料を保管しました。空き枠を作って"
+                                        + " /shop claim で受け取れます"
+                                : CHARGE_UNKNOWN_MESSAGE);
+            }
+            return;
+        }
+        // Granted+saved in memory: hold the in-memory marker until COMPLETED is durable.
+        inMemoryDeliveredUnrecordedOrders.add(orderId);
         // Delivered as payment: durably extinguish the return obligation before the completion
         // sequence, otherwise the guarded COMPLETED terminal record is refused.
         if (!markPurchaseMaterialsDelivered(orderId)) {
@@ -2406,7 +3854,51 @@ public final class VillagerPurchaseService {
                 return;
             }
             ItemStack delivered = TraderEnchantments.stampTraderBought(result);
-            deliverItem(player, delivered);
+            InventoryAddOutcome addOutcome = tryAddAllSaved(player, List.of(delivered), false);
+            if (addOutcome == InventoryAddOutcome.SAVER_FAILED) {
+                // Saved-grant failed after the in-memory add: converge the records now
+                // (materials delivered + delivered-pending) so reconciliation can never
+                // refund/return on top of the in-memory grant.
+                recordBarterDeliveredPendingAfterSaverFailure(journalOrderId);
+                chargeUnknownHeld = true;
+                if (player.isOnline()) {
+                    player.sendMessage(DELIVERED_PENDING_MESSAGE);
+                }
+                return;
+            }
+            if (addOutcome == InventoryAddOutcome.NOT_FIT) {
+                // B-309: never drop on the ground. Same safe branch as a gone villager: the
+                // fixed-key coin refund posts after REFUND_PENDING commits, and the consumed
+                // materials stay held claimable through /shop claim.
+                refundPending = true;
+                refundWithConfirmationJournaled(
+                        player.getUniqueId(),
+                        journalOrderId,
+                        coinMinor,
+                        "villager_barter_refund",
+                        refundIdempotencyKey(chargeIdempotencyKey, 0),
+                        () -> holdMaterialReturnUnconfirmedOrThrow(journalOrderId),
+                        outcome -> {
+                            try {
+                                if (player.isOnline()) {
+                                    player.sendMessage(
+                                            confirmedOrPendingRefundMessage(
+                                                    outcome,
+                                                    "失敗: インベントリに空きがないためコインは返金"
+                                                            + "しました。材料は /shop claim で"
+                                                            + "受け取れます",
+                                                    "失敗: インベントリに空きがないためコイン返金"
+                                                            + "は保留中です。材料は /shop claim で"
+                                                            + "受け取れます"));
+                                }
+                            } finally {
+                                releaseInFlight(player.getUniqueId());
+                            }
+                        });
+                return;
+            }
+            // Granted+saved in memory: hold the in-memory marker until COMPLETED is durable.
+            inMemoryDeliveredUnrecordedOrders.add(journalOrderId);
             // The consumed materials are now delivered as payment: durably extinguish the return
             // obligation (ACQUIRED_PENDING_RETURN -> CONSUMED_DELIVERED) before the completion sequence,
             // otherwise the guarded COMPLETED terminal record is refused. A failed record holds
@@ -2470,17 +3962,8 @@ public final class VillagerPurchaseService {
         }
     }
 
-    private void deliverItem(Player player, ItemStack item) {
-        Map<Integer, ItemStack> leftover = player.getInventory().addItem(item.clone());
-        if (!leftover.isEmpty()) {
-            leftover.values()
-                    .forEach(
-                            stack ->
-                                    player.getWorld()
-                                            .dropItemNaturally(player.getLocation(), stack));
-            player.sendMessage("インベントリがいっぱいのため、はみ出した分を足元に落としました");
-        }
-    }
+    // B-309: there is deliberately no ground-drop delivery helper any more. Every delivery
+    // either fits + saves, holds for /shop claim, or (barter) refunds with materials held.
 
     /**
      * Pure complete-fit simulation (retained only as a simulation helper): sequentially place
@@ -2707,6 +4190,10 @@ public final class VillagerPurchaseService {
     }
 
     private MainThreadScheduler mainThreadScheduler() {
+        MainThreadScheduler override = mainThreadSchedulerOverride;
+        if (override != null) {
+            return override;
+        }
         return task -> Bukkit.getScheduler().runTask(plugin, task);
     }
 
@@ -2793,6 +4280,46 @@ public final class VillagerPurchaseService {
      * here, and {@code scheduler} must queue like {@code Bukkit.getScheduler().runTask} (never
      * run the task inline), so a handler failure cannot be mistaken for a scheduling failure.
      */
+    /**
+     * B-309 tracked charge dispatch: refcount-registers the player from just
+     * before the send until the main-thread completion callback (or the synchronous held
+     * outcome) finishes, so {@code /shop claim} and reconciliation never race an in-flight
+     * charge for the same player. The dispatch skeleton itself is unchanged.
+     */
+    <R> boolean dispatchChargeTracked(
+            UUID playerUuid,
+            Supplier<CompletableFuture<R>> send,
+            MainThreadScheduler scheduler,
+            BiConsumer<? super R, ? super Throwable> onCompleteOnMain,
+            Consumer<? super Throwable> onHeldUnknown) {
+        if (playerUuid == null) {
+            return dispatchChargeAsync(send, scheduler, onCompleteOnMain, onHeldUnknown);
+        }
+        beginWireCall(playerUuid);
+        try {
+            return dispatchChargeAsync(
+                    send,
+                    scheduler,
+                    (result, error) -> {
+                        try {
+                            onCompleteOnMain.accept(result, error);
+                        } finally {
+                            endWireCall(playerUuid);
+                        }
+                    },
+                    dispatchEx -> {
+                        try {
+                            onHeldUnknown.accept(dispatchEx);
+                        } finally {
+                            endWireCall(playerUuid);
+                        }
+                    });
+        } catch (RuntimeException ex) {
+            endWireCall(playerUuid);
+            throw ex;
+        }
+    }
+
     static <R> boolean dispatchChargeAsync(
             Supplier<CompletableFuture<R>> send,
             MainThreadScheduler scheduler,
@@ -3055,6 +4582,11 @@ public final class VillagerPurchaseService {
             if (target.isTerminal()) {
                 synchronized (pendingLock) {
                     pendingOrders.remove(orderId);
+                }
+                if (target == VillagerPurchaseJournal.State.COMPLETED) {
+                    // The durable COMPLETED record now stands: the in-memory-delivered
+                    // marker can finally retire.
+                    inMemoryDeliveredUnrecordedOrders.remove(orderId);
                 }
             } else {
                 journal.findById(orderId).ifPresent(this::registerPendingOrder);
@@ -3355,6 +4887,24 @@ public final class VillagerPurchaseService {
             logMaterialReturnRecordFailure(orderId, "delivered", ex);
             return false;
         }
+    }
+
+    /**
+     * Barter saver-failure convergence (Patrol A P1-1): the goods were addItem-ed into the
+     * in-memory inventory but {@code saveData} failed. Mark the order in-memory-delivered,
+     * extinguish the material-return obligation as delivered-as-payment, and stamp
+     * delivered-pending immediately — otherwise reconciliation would see an undelivered
+     * charged order and refund/return on top of the in-memory grant. The COMPLETED record
+     * (and removal from the in-memory set) still belongs to the completion sequence.
+     */
+    boolean recordBarterDeliveredPendingAfterSaverFailure(String orderId) {
+        if (orderId == null) {
+            return false;
+        }
+        inMemoryDeliveredUnrecordedOrders.add(orderId);
+        boolean materialsRecorded = markPurchaseMaterialsDelivered(orderId);
+        boolean pendingRecorded = markPurchaseDeliveredPending(orderId);
+        return materialsRecorded && pendingRecorded;
     }
 
     private void logMaterialReturnRecordFailure(String orderId, String step, RuntimeException ex) {
@@ -3764,7 +5314,14 @@ public final class VillagerPurchaseService {
             String refundKey,
             Consumer<RefundOutcome> onDone) {
         refundWithConfirmationJournaled(
-                playerId, journalOrderId, refundMinor, postingReason, refundKey, null, onDone);
+                playerId,
+                journalOrderId,
+                refundMinor,
+                postingReason,
+                refundKey,
+                null,
+                onDone,
+                false);
     }
 
     private void refundWithConfirmationJournaled(
@@ -3775,6 +5332,33 @@ public final class VillagerPurchaseService {
             String refundKey,
             Runnable afterRefundPendingRecorded,
             Consumer<RefundOutcome> onDone) {
+        refundWithConfirmationJournaled(
+                playerId,
+                journalOrderId,
+                refundMinor,
+                postingReason,
+                refundKey,
+                afterRefundPendingRecorded,
+                onDone,
+                false);
+    }
+
+    /**
+     * Journaled refund with completion-safety separation (Patrol B P1-1): when {@code
+     * offMainCompletionSafe} is false (every player-facing path), a main-thread scheduling
+     * failure still never runs the Bukkit-touching callback off-main. Reconciliation passes
+     * true because its callback only completes a future / reads the journal, so a scheduling
+     * failure delivers {@code UNKNOWN} off-main and the reconcile future always completes.
+     */
+    private void refundWithConfirmationJournaled(
+            UUID playerId,
+            String journalOrderId,
+            long refundMinor,
+            String postingReason,
+            String refundKey,
+            Runnable afterRefundPendingRecorded,
+            Consumer<RefundOutcome> onDone,
+            boolean offMainCompletionSafe) {
         Consumer<RefundOutcome> callback = onDone == null ? outcome -> {} : onDone;
         if (journalOrderId == null || refundKey == null || refundKey.isBlank()) {
             deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
@@ -3793,7 +5377,7 @@ public final class VillagerPurchaseService {
                                             postingReason),
                             afterRefundPendingRecorded,
                             () ->
-                                    refundWithConfirmation(
+                                    refundWithConfirmationInternal(
                                             playerId,
                                             refundMinor,
                                             postingReason,
@@ -3876,7 +5460,8 @@ public final class VillagerPurchaseService {
                                                     }
                                                 }
                                                 deliverRefundOutcome(callback, effective);
-                                            }));
+                                            },
+                                            offMainCompletionSafe));
         } catch (RuntimeException ex) {
             // The release/hold step (or the posting dispatch) failed after REFUND_PENDING
             // committed: post nothing further and keep the durable pending order held.
@@ -3921,15 +5506,115 @@ public final class VillagerPurchaseService {
             String reason,
             String idempotencyKey,
             Consumer<RefundOutcome> onDone) {
+        refundWithConfirmationInternal(
+                playerId, totalMinor, reason, idempotencyKey, onDone, false);
+    }
+
+    private void refundWithConfirmationInternal(
+            UUID playerId,
+            long totalMinor,
+            String reason,
+            String idempotencyKey,
+            Consumer<RefundOutcome> onDone,
+            boolean offMainCompletionSafe) {
         Consumer<RefundOutcome> callback = onDone == null ? outcome -> {} : onDone;
         if (totalMinor <= 0L) {
             deliverRefundOutcome(callback, RefundOutcome.CONFIRMED);
             return;
         }
+        // B-309 test seam: an injected refund posting replaces the Core post entirely
+        // (production leaves this null). Wire tracking still spans send-to-callback.
+        RefundPostingFunction injectedPoster = refundPostingFunction;
+        if (injectedPoster != null) {
+            if (playerId != null) {
+                beginWireCall(playerId);
+            }
+            CompletableFuture<CurrencyService.PostingResult> injectedFuture;
+            try {
+                injectedFuture =
+                        injectedPoster.postRefund(playerId, totalMinor, idempotencyKey, reason);
+            } catch (RuntimeException ex) {
+                if (playerId != null) {
+                    endWireCall(playerId);
+                }
+                deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
+                return;
+            }
+            if (injectedFuture == null) {
+                if (playerId != null) {
+                    endWireCall(playerId);
+                }
+                deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
+                return;
+            }
+            try {
+                injectedFuture.whenComplete(
+                        (res, err) -> {
+                            RefundOutcome outcome = refundOutcome(res, err);
+                            AtomicBoolean wireEnded = new AtomicBoolean(false);
+                            Runnable endWireOnce =
+                                    () -> {
+                                        if (playerId != null
+                                                && wireEnded.compareAndSet(false, true)) {
+                                            endWireCall(playerId);
+                                        }
+                                    };
+                            Runnable deliver =
+                                    () -> {
+                                        try {
+                                            deliverRefundOutcome(callback, outcome);
+                                        } finally {
+                                            endWireOnce.run();
+                                        }
+                                    };
+                            boolean scheduled =
+                                    deliverOnMainOrPending(
+                                            mainThreadScheduler(),
+                                            deliver,
+                                            scheduleEx -> {
+                                                endWireOnce.run();
+                                                try {
+                                                    plugin.getLogger()
+                                                            .log(
+                                                                    Level.WARNING,
+                                                                    "refund callback delivery"
+                                                                            + " pending reason="
+                                                                            + reason
+                                                                            + " outcome="
+                                                                            + outcome.name()
+                                                                            + " cause="
+                                                                            + scheduleEx
+                                                                                    .getClass()
+                                                                                    .getSimpleName());
+                                                } catch (RuntimeException ignored) {
+                                                    // Logging is best-effort only.
+                                                }
+                                            });
+                            if (!scheduled && offMainCompletionSafe) {
+                                // Completion-only callers (reconciliation) must never hang:
+                                // complete with UNKNOWN off-main. Player-facing callbacks are
+                                // not invoked on this thread (flag separation above).
+                                deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
+                            }
+                        });
+            } catch (RuntimeException registrationEx) {
+                if (playerId != null) {
+                    endWireCall(playerId);
+                }
+                deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
+            }
+            return;
+        }
+        if (playerId != null) {
+            beginWireCall(playerId);
+        }
         Optional<ActiveEco> eco = economy();
         if (eco.isEmpty()) {
             plugin.getLogger()
                     .warning("refund not confirmed reason=" + reason + " outcome=UNKNOWN");
+            if (playerId != null) {
+                endWireCall(playerId);
+            }
             deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
             return;
         }
@@ -3954,12 +5639,18 @@ public final class VillagerPurchaseService {
                                     + reason
                                     + " outcome=UNKNOWN cause="
                                     + ex.getClass().getSimpleName());
+            if (playerId != null) {
+                endWireCall(playerId);
+            }
             deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
             return;
         }
         if (future == null) {
             plugin.getLogger()
                     .warning("refund not confirmed reason=" + reason + " outcome=UNKNOWN");
+            if (playerId != null) {
+                endWireCall(playerId);
+            }
             deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
             return;
         }
@@ -3971,41 +5662,61 @@ public final class VillagerPurchaseService {
                                 res == null || res.errorCode() == null
                                         ? "null"
                                         : res.errorCode().name();
+                        AtomicBoolean wireEnded = new AtomicBoolean(false);
+                        Runnable endWireOnce =
+                                () -> {
+                                    if (playerId != null
+                                            && wireEnded.compareAndSet(false, true)) {
+                                        endWireCall(playerId);
+                                    }
+                                };
                         Runnable deliver =
                                 () -> {
-                                    if (outcome != RefundOutcome.CONFIRMED) {
-                                        plugin.getLogger()
-                                                .warning(
-                                                        "refund not confirmed reason="
-                                                                + reason
-                                                                + " outcome="
-                                                                + outcome.name()
-                                                                + " code="
-                                                                + outcomeCode);
+                                    try {
+                                        if (outcome != RefundOutcome.CONFIRMED) {
+                                            plugin.getLogger()
+                                                    .warning(
+                                                            "refund not confirmed reason="
+                                                                    + reason
+                                                                    + " outcome="
+                                                                    + outcome.name()
+                                                                    + " code="
+                                                                    + outcomeCode);
+                                        }
+                                        deliverRefundOutcome(callback, outcome);
+                                    } finally {
+                                        endWireOnce.run();
                                     }
-                                    deliverRefundOutcome(callback, outcome);
                                 };
-                        // B-271 P2: never run deliver (and with it the caller callback, which
-                        // touches Bukkit/player state) on this completion thread. If the
-                        // main-thread hop cannot be scheduled, fall back to a pending log
-                        // notice only (see deliverOnMainOrPending); the refund outcome and
-                        // the single derived-key posting are unchanged, and nothing retries.
-                        deliverOnMainOrPending(
-                                mainThreadScheduler(),
-                                deliver,
-                                scheduleEx ->
-                                        plugin.getLogger()
-                                                .log(
-                                                        Level.WARNING,
-                                                        "refund callback delivery pending reason="
-                                                                + reason
-                                                                + " outcome="
-                                                                + outcome.name()
-                                                                + " code="
-                                                                + outcomeCode
-                                                                + " cause="
-                                                                + scheduleEx.getClass()
-                                                                        .getSimpleName()));
+                        // B-271 P2 + Patrol B P1-1: never run deliver (and with it the
+                        // caller callback, which touches Bukkit/player state) on this
+                        // completion thread. If the main-thread hop cannot be scheduled,
+                        // the fallback ends the wire count and logs; completion-only
+                        // callers (reconciliation, offMainCompletionSafe) then receive an
+                        // off-main-safe UNKNOWN so their future always completes, while
+                        // player-facing callbacks still run only via the scheduled deliver.
+                        boolean scheduled =
+                                deliverOnMainOrPending(
+                                        mainThreadScheduler(),
+                                        deliver,
+                                        scheduleEx -> {
+                                            endWireOnce.run();
+                                            plugin.getLogger()
+                                                    .log(
+                                                            Level.WARNING,
+                                                            "refund callback delivery pending reason="
+                                                                    + reason
+                                                                    + " outcome="
+                                                                    + outcome.name()
+                                                                    + " code="
+                                                            + outcomeCode
+                                                            + " cause="
+                                                            + scheduleEx.getClass()
+                                                                    .getSimpleName());
+                                        });
+                        if (!scheduled && offMainCompletionSafe) {
+                            deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
+                        }
                     });
         } catch (RuntimeException registrationEx) {
             plugin.getLogger()
@@ -4014,6 +5725,9 @@ public final class VillagerPurchaseService {
                                     + reason
                                     + " outcome=UNKNOWN cause="
                                     + registrationEx.getClass().getSimpleName());
+            if (playerId != null) {
+                endWireCall(playerId);
+            }
             deliverRefundOutcome(callback, RefundOutcome.UNKNOWN);
         }
     }
@@ -4082,7 +5796,7 @@ public final class VillagerPurchaseService {
         // Purchase acceptance is stopped before in-flight marking, product resolution, or any
         // reservation/charge/delivery: the fixed gate notice goes out through the exactly-once
         // notifier (no exception ever leaks), even for a null/invalid trader definition.
-        if (isPurchaseAcceptanceStopped()) {
+        if (isAcceptanceStopped()) {
             String gateMessage = PURCHASE_ACCEPTANCE_STOPPED_MESSAGE;
             if (player != null) {
                 try {
@@ -4093,6 +5807,27 @@ public final class VillagerPurchaseService {
             }
             buyNotifier.deliver(new CompanionBuyResult(false, gateMessage, "", 0L));
             return;
+        }
+        // B-309: while acceptance is open, a held order blocks new purchases with the
+        // claim/reconcile guidance (no in-flight slot, no resolution, no reservation).
+        if (player != null) {
+            UUID pendingPlayerUuid = null;
+            try {
+                pendingPlayerUuid = player.getUniqueId();
+            } catch (RuntimeException ignored) {
+                pendingPlayerUuid = null;
+            }
+            if (pendingPlayerUuid != null
+                    && !isWireCallActive(pendingPlayerUuid)
+                    && hasPendingPurchase(pendingPlayerUuid)) {
+                buyNotifier.deliver(
+                        new CompanionBuyResult(
+                                false,
+                                pendingPurchaseGuidanceForPlayer(pendingPlayerUuid),
+                                "",
+                                0L));
+                return;
+            }
         }
         if (player == null || def == null) {
             buyNotifier.deliver(new CompanionBuyResult(false, "トレーダーが無効です", "", 0L));
@@ -4322,7 +6057,8 @@ public final class VillagerPurchaseService {
             // Shared dispatch skeleton: any failure once postSinkChargeAsync is reached is
             // UNKNOWN-held via buyNotifier (exactly once, never throws, price kept);
             // see dispatchChargeAsync.
-            dispatchChargeAsync(
+            dispatchChargeTracked(
+                    player.getUniqueId(),
                     () -> eco.get().currency().postSinkChargeAsync(chargeRequest),
                     mainThreadScheduler(),
                     (result, error) -> {
@@ -4384,30 +6120,13 @@ public final class VillagerPurchaseService {
                                         totalPrice);
                                 return;
                             }
-                            if (!player.isOnline()) {
-                                // Reservations roll back only after REFUND_PENDING commits,
-                                // before the posting; a failed record holds them and posts nothing.
-                                refundPendingHolder[0] = true;
-                                refundWithConfirmationJournaled(
-                                        player.getUniqueId(),
-                                        companionOrderId,
-                                        totalPrice,
-                                        "trader_buy_refund",
-                                        refundIdempotencyKey(idem, 0),
-                                        () ->
-                                                rollbackReservations(
-                                                        player,
-                                                        def.id(),
-                                                        itemKey,
-                                                        period,
-                                                        finalReservedGlobal,
-                                                        finalReservedPlayer),
-                                        outcome -> releaseInFlight(player.getUniqueId()));
-                                return;
-                            }
-                            // Trade-log rows are collected during delivery but only recorded
-                            // after the COMPLETED record commits (see below).
-                            java.util.List<ItemStack> deliveredForTradeLog = new ArrayList<>();
+                            // B-309: offline goods are held for /shop claim by
+                            // attemptImmediateDeliveryOrHold below (never a ground drop).
+                            // B-309: generate every stack before touching the inventory, so a
+                            // mid-loop generation failure refunds in full with nothing granted
+                            // (no partial delivery). Trade-log rows are only recorded after the
+                            // COMPLETED record commits (see below).
+                            java.util.List<ItemStack> generated = new ArrayList<>();
                             for (int i = 0; i < qty; i++) {
                                 ItemStack give =
                                         isPotion
@@ -4419,21 +6138,15 @@ public final class VillagerPurchaseService {
                                                                 fixedItem.normalizedBagRarity())
                                                         : fixedItem.createStack());
                                 if (give == null) {
-                                    final int remainingGlobal = finalReservedGlobal - i;
-                                    final int remainingPlayer = finalReservedPlayer - i;
-                                    long refundAmt =
-                                            companionRemainingRefundMinor(unitPrice, qty, i);
-                                    // Partial refund = undelivered remainder only (i units
-                                    // delivered above), under the PREPARED fixed derived key
-                                    // (index 0): the journal row, this posting, and any later
-                                    // reconciliation share that one key/amount pair. Never
-                                    // rebind to a per-index key. Reservations for the remainder
-                                    // roll back only after REFUND_PENDING commits.
+                                    // Nothing has been granted yet (every stack is generated
+                                    // before any delivery), so the full total refunds under
+                                    // the PREPARED fixed derived key (index 0) and every
+                                    // reservation rolls back. Never rebind to a per-index key.
                                     refundPendingHolder[0] = true;
                                     refundWithConfirmationJournaled(
                                             player.getUniqueId(),
                                             companionOrderId,
-                                            refundAmt,
+                                            totalPrice,
                                             "trader_buy_refund",
                                             refundIdempotencyKey(idem, 0),
                                             () ->
@@ -4442,8 +6155,8 @@ public final class VillagerPurchaseService {
                                                             def.id(),
                                                             itemKey,
                                                             period,
-                                                            remainingGlobal,
-                                                            remainingPlayer),
+                                                            finalReservedGlobal,
+                                                            finalReservedPlayer),
                                             outcome -> {
                                                 try {
                                                     finishBuy(
@@ -4464,10 +6177,38 @@ public final class VillagerPurchaseService {
                                         && fixedItem.enchantment() != null) {
                                     give = TraderEnchantments.stampTraderBought(give);
                                 }
-                                deliverItem(player, give);
-                                if (!isPotion && !isCooking && shouldRecordBuyTradeLog(fixedItem)) {
-                                    deliveredForTradeLog.add(give);
-                                }
+                                generated.add(give);
+                            }
+                            java.util.List<ItemStack> deliveredForTradeLog = new ArrayList<>();
+                            if (!isPotion && !isCooking && shouldRecordBuyTradeLog(fixedItem)) {
+                                deliveredForTradeLog.addAll(generated);
+                            }
+                            ImmediateDeliveryOutcome deliveryOutcome =
+                                    attemptImmediateDeliveryOrHold(
+                                            player, companionOrderId, generated);
+                            if (deliveryOutcome == ImmediateDeliveryOutcome.HELD_FOR_CLAIM) {
+                                chargeUnknownHolder[0] = true;
+                                finishBuy(
+                                        notifyOnDone,
+                                        false,
+                                        DELIVERY_HELD_FOR_CLAIM_MESSAGE,
+                                        itemName,
+                                        totalPrice);
+                                return;
+                            }
+                            if (deliveryOutcome != ImmediateDeliveryOutcome.DELIVERED_SAVED) {
+                                chargeUnknownHolder[0] = true;
+                                finishBuy(
+                                        notifyOnDone,
+                                        false,
+                                        deliveryOutcome
+                                                        == ImmediateDeliveryOutcome
+                                                                .DELIVERED_PENDING
+                                                ? DELIVERED_PENDING_MESSAGE
+                                                : CHARGE_UNKNOWN_MESSAGE,
+                                        itemName,
+                                        totalPrice);
+                                return;
                             }
                             // Delivered-pending -> COMPLETED -> success side effects only (see
                             // runDeliveredCompletionSequence): on any failed record no trade
@@ -4681,7 +6422,7 @@ public final class VillagerPurchaseService {
         // Defense in depth: this private coordinator route is only reached behind the
         // tryBuy gate, but it re-checks the stopped gate before any quote/commit. Returning
         // false lets the caller's finally release the in-flight slot.
-        if (isPurchaseAcceptanceStopped()) {
+        if (isAcceptanceStopped()) {
             String gateMessage = PURCHASE_ACCEPTANCE_STOPPED_MESSAGE;
             if (player != null) {
                 try {
@@ -4816,7 +6557,7 @@ public final class VillagerPurchaseService {
         // Defense in depth: this private coordinator route is only reached behind the
         // tryCompanionBuy gate, but it re-checks the stopped gate before any quote/commit.
         // Returning false lets the caller's finally release the in-flight slot.
-        if (isPurchaseAcceptanceStopped()) {
+        if (isAcceptanceStopped()) {
             String gateMessage = PURCHASE_ACCEPTANCE_STOPPED_MESSAGE;
             if (player != null) {
                 try {

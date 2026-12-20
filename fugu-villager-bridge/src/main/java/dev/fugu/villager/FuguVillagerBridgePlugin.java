@@ -191,7 +191,8 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
                         inventorySpaceChecker(),
                         () -> activeControlContext().orElse(null),
                         allowAbsentTraderServiceCompat(),
-                        getLogger());
+                        getLogger(),
+                        () -> !getConfig().getBoolean("purchases-enabled", true));
         getServer()
                 .getServicesManager()
                 .register(
@@ -269,39 +270,74 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     }
 
     private void scheduleEquipmentRecovery() {
+        // Capture the collaborators before the async lambda so onDisable nulling the fields
+        // cannot race the recovery stages; each stage also re-checks isEnabled() first.
+        TraderAuthorityStore authorityStore = traderAuthorityStore;
+        TraderUnlockVerifier unlockVerifier = traderUnlockVerifier;
+        EquipmentOrderCoordinator coordinator = equipmentCoordinator;
+        TraderSellService sellService = traderSell;
+        VillagerPurchaseService purchases = purchaseService;
         getServer()
                 .getScheduler()
                 .runTaskAsynchronously(
                         this,
                         () -> {
+                            if (!isEnabled()) {
+                                return;
+                            }
                             try {
-                                if (traderAuthorityStore != null) {
-                                    traderAuthorityStore.syncAllToCore();
+                                if (authorityStore != null) {
+                                    authorityStore.syncAllToCore();
                                 }
                             } catch (RuntimeException ex) {
                                 getLogger().warning("NPC authority startup sync failed: " + ex.getMessage());
                             }
+                            if (!isEnabled()) {
+                                return;
+                            }
                             try {
-                                if (traderUnlockVerifier != null) {
-                                    traderUnlockVerifier.recoverPendingAsync().join();
+                                if (unlockVerifier != null) {
+                                    unlockVerifier.recoverPendingAsync().join();
                                 }
                             } catch (RuntimeException ex) {
                                 getLogger().warning("NPC encounter recovery failed: " + ex.getMessage());
                             }
+                            if (!isEnabled()) {
+                                return;
+                            }
                             try {
-                                if (equipmentCoordinator != null) {
-                                    equipmentCoordinator.recoverPendingOnStartupAsync().join();
+                                if (coordinator != null) {
+                                    coordinator.recoverPendingOnStartupAsync().join();
                                 }
                             } catch (RuntimeException ex) {
                                 getLogger()
                                         .warning("equipment order recovery failed: " + ex.getMessage());
                             }
+                            if (!isEnabled()) {
+                                return;
+                            }
                             try {
-                                if (traderSell != null) {
-                                    traderSell.recoverPendingOnStartupAsync().join();
+                                if (sellService != null) {
+                                    sellService.recoverPendingOnStartupAsync().join();
                                 }
                             } catch (RuntimeException ex) {
                                 getLogger().warning("trader sell recovery failed: " + ex.getMessage());
+                            }
+                            if (!isEnabled()) {
+                                return;
+                            }
+                            try {
+                                if (purchases != null) {
+                                    purchases.reconcilePendingOrdersAsync(null).get(30, TimeUnit.SECONDS);
+                                }
+                            } catch (Exception ex) {
+                                if (ex instanceof InterruptedException) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                getLogger()
+                                        .warning(
+                                                "purchase order reconciliation failed: "
+                                                        + ex.getMessage());
                             }
                         });
     }

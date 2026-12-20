@@ -17,10 +17,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Level;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -299,6 +301,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderHaggleService haggleService;
+    private final BooleanSupplier purchaseBlockedSupplier;
     private final Set<UUID> classicOptOut = ConcurrentHashMap.newKeySet();
     private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
     /**
@@ -409,10 +412,53 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         return st.lastBuyItems.get(index);
     }
 
+    /**
+     * Production constructor (B-309): equipment quote issuance and equipment purchase commits
+     * are blocked while {@code plugin == null}, the purchase service is absent, or the live
+     * service reports acceptance stopped (the {@code purchases-enabled} emergency stop). Any
+     * evaluation failure fails closed.
+     */
     public ShopCompanionBridge(
             FuguVillagerBridgePlugin plugin, TraderHaggleService haggleService) {
+        this(
+                plugin,
+                haggleService,
+                () -> {
+                    try {
+                        return plugin == null
+                                || plugin.purchaseService() == null
+                                || plugin.purchaseService().isAcceptanceStopped();
+                    } catch (RuntimeException ex) {
+                        return true;
+                    }
+                });
+    }
+
+    /** Test seam: explicit purchase-blocked supplier ({@code null} fails closed). */
+    ShopCompanionBridge(
+            FuguVillagerBridgePlugin plugin,
+            TraderHaggleService haggleService,
+            BooleanSupplier purchaseBlockedSupplier) {
         this.plugin = plugin;
         this.haggleService = haggleService;
+        this.purchaseBlockedSupplier = purchaseBlockedSupplier;
+    }
+
+    /**
+     * Instance equipment purchase gate (B-309): delegates to the injected supplier; a {@code
+     * null} supplier or a throwing supplier fails closed so an unwired bridge never issues a
+     * quote or commits a purchase.
+     */
+    boolean isEquipmentPurchaseBlocked() {
+        BooleanSupplier supplier = purchaseBlockedSupplier;
+        if (supplier == null) {
+            return true;
+        }
+        try {
+            return supplier.getAsBoolean();
+        } catch (RuntimeException ex) {
+            return true;
+        }
     }
 
     public void start() {
@@ -685,16 +731,12 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     }
 
     /**
-     * B-271 purchase-acceptance gate seam shared by every Companion BUY path in this bridge
+     * B-309 purchase-acceptance gate seam shared by every Companion BUY path in this bridge
      * ({@code handleBuy}, {@code handleEquipmentBuy}, and {@code ensureEquipmentState} quote
-     * issuance). While {@link VillagerPurchaseService#isPurchaseAcceptanceStopped()} holds, no
-     * equipment quote is issued and no equipment purchase is committed from this bridge: the
-     * only remaining direct coordinator calls are the coordinator internals and the gated
-     * private routes inside {@link VillagerPurchaseService}.
+     * issuance): see {@link #isEquipmentPurchaseBlocked()}. While it holds, no equipment quote
+     * is issued and no equipment purchase is committed from this bridge; ordinary buys are
+     * refused by {@code handleBuy} with the same fixed notice before any plugin access.
      */
-    static boolean equipmentPurchaseBlocked() {
-        return VillagerPurchaseService.isPurchaseAcceptanceStopped();
-    }
 
     /**
      * Fixed generic gate notice for the seam above. The player UUID is deliberately never
@@ -723,11 +765,11 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     }
 
     void handleBuy(Player player, SessionState st, ShopAction action) {
-        // B-271 acceptance gate first: every BUY kind (including strict v2 equipment) is
+        // B-309 acceptance gate first: every BUY kind (including strict v2 equipment) is
         // refused here with the fixed gate notice before permission/trader/plugin access,
         // so this bridge can never reach a quote issuance or an equipment commit while
         // purchase acceptance is stopped.
-        if (equipmentPurchaseBlocked()) {
+        if (isEquipmentPurchaseBlocked()) {
             if (player != null && st != null) {
                 st.notice = purchaseAcceptanceGateNoticeFor(player.getUniqueId());
                 pushSnapshot(player, st);
@@ -863,24 +905,94 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     }
 
     /**
-     * V2 equipment BUY defense. B-271: this bridge no longer commits equipment purchases
-     * directly; while purchase acceptance is stopped the gate refuses before any coordinator
-     * access (and {@link #handleBuy} has already refused the same way). The gated private
-     * equipment routes in {@link VillagerPurchaseService} are the only remaining purchase
-     * path, and they re-check the same gate.
+     * V2 equipment BUY defense (B-238 restored, B-309 gate): while purchase acceptance is
+     * stopped the instance gate refuses before any coordinator access (and {@link #handleBuy}
+     * has already refused the same way). Otherwise the purchase commits through the common
+     * {@link TraderEquipmentService} facade; the coordinator re-checks its own stop supplier.
      */
     void handleEquipmentBuy(Player player, SessionState st, ShopAction action) {
-        if (equipmentPurchaseBlocked()) {
+        if (isEquipmentPurchaseBlocked()) {
             if (player != null && st != null) {
                 st.notice = purchaseAcceptanceGateNoticeFor(player.getUniqueId());
                 pushSnapshot(player, st);
             }
             return;
         }
-        if (player != null && st != null) {
+        if (player == null || st == null) {
+            return;
+        }
+        EquipmentOrderCoordinator coordinator = null;
+        Optional<dev.fugu.contracts.control.ControlContext> ctxOpt = Optional.empty();
+        OptionalLong connectionEpoch = OptionalLong.empty();
+        if (plugin != null) {
+            coordinator = plugin.equipmentCoordinator();
+            ctxOpt = plugin.activeControlContext();
+            connectionEpoch = plugin.currentConnectionEpoch(player.getUniqueId());
+        }
+        if (coordinator == null || ctxOpt.isEmpty() || connectionEpoch.isEmpty()) {
             st.notice = "購入できません (PURCHASES_DISABLED)";
             pushSnapshot(player, st);
+            return;
         }
+        if (Math.max(1, action.quantity()) != 1) {
+            st.notice = "設備は1個ずつ購入してください";
+            pushSnapshot(player, st);
+            return;
+        }
+        TraderEquipmentService.EquipmentPurchaseRequest request =
+                new TraderEquipmentService.EquipmentPurchaseRequest(
+                        player.getUniqueId(),
+                        action.quoteId(),
+                        action.orderOpId(),
+                        action.optionArg(),
+                        "shop",
+                        action.expectedPriceMinor(),
+                        action.catalogGeneration(),
+                        action.viewEpoch(),
+                        connectionEpoch.getAsLong(),
+                        ctxOpt.get());
+        coordinator
+                .commitEquipmentPurchaseAsync(request)
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()) {
+                                                        return;
+                                                    }
+                                                    SessionState cur =
+                                                            sessions.get(player.getUniqueId());
+                                                    if (cur == null || !cur.open) {
+                                                        return;
+                                                    }
+                                                    if (error != null || result == null) {
+                                                        cur.notice = "購入できません (RECONCILING)";
+                                                    } else if (result.ok()) {
+                                                        cur.notice =
+                                                                "購入完了 "
+                                                                        + action.itemKey()
+                                                                        + " は郵便で届きます（/fugu claim）";
+                                                    } else {
+                                                        cur.notice =
+                                                                "購入できません ("
+                                                                        + result.rejectReasonOrNull()
+                                                                        + " / "
+                                                                        + result.outcomeCode()
+                                                                        + ")";
+                                                    }
+                                                    // The quote is consumed/fenced either way:
+                                                    // evict it so the next push re-issues a fresh one.
+                                                    cur.equipmentQuotes
+                                                            .keySet()
+                                                            .removeIf(
+                                                                    key ->
+                                                                            key.startsWith(
+                                                                                    action.itemKey()
+                                                                                            + "|"));
+                                                    pushSnapshot(player, cur);
+                                                }));
     }
 
     private void handleSell(Player player, ShopAction action) {
@@ -1115,13 +1227,20 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     }
 
     /**
-     * Resolves the unlocked-trader cache (async, epoch-bound) before each snapshot build. B-271:
-     * while purchase acceptance is stopped this returns immediately and issues no new durable
-     * equipment quotes from this bridge (any already-cached quote is unusable because the BUY
-     * and equipment-commit gates above refuse before it can be spent).
+     * Resolves the unlocked-trader cache (async, epoch-bound) and issues durable equipment
+     * quotes for the current view (Fishing/Cooking bridge pattern). Runs before each snapshot
+     * build on the main thread; quote issuance itself is fully asynchronous (the coordinator
+     * worker owns all SQLite), and completions schedule a fresh push so the client converges on
+     * entries carrying non-blank {@code quoteId}s. Duplicate issuance for the same
+     * (player, itemKey, optionArg, viewEpoch) is suppressed via the pending set. B-309: while
+     * purchase acceptance is stopped this returns immediately and issues no new durable
+     * equipment quotes from this bridge.
      */
     void ensureEquipmentState(Player player, SessionState st) {
-        if (equipmentPurchaseBlocked()) {
+        if (isEquipmentPurchaseBlocked()) {
+            return;
+        }
+        if (plugin == null) {
             return;
         }
         if (player == null || st == null || !st.open) {
@@ -1174,10 +1293,114 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             st.pendingEquipmentQuotes.clear();
             st.equipmentEpoch = st.viewEpoch;
         }
-        // B-271: no durable quote issuance from this bridge. The acceptance gate above
-        // returns while stopped; reaching here would mean the gate reopened, and this
-        // bridge still must not call the coordinator directly (the gated private routes
-        // in VillagerPurchaseService own quote/commit), so no quote is issued here.
+        EquipmentOrderCoordinator coordinator = plugin.equipmentCoordinator();
+        if (coordinator == null) {
+            return;
+        }
+        var ctxOpt = plugin.activeControlContext();
+        if (ctxOpt.isEmpty()) {
+            return;
+        }
+        OptionalLong connectionEpoch = plugin.currentConnectionEpoch(playerId);
+        if (connectionEpoch.isEmpty()) {
+            return;
+        }
+        for (EquipmentQuoteTarget target : equipmentTargetsForView(st)) {
+            boolean unlocked = st.unlockedCache.contains(target.traderId());
+            String key =
+                    equipmentQuoteKey(target.stableKey(), target.optionArg(), st.viewEpoch);
+            if (!shouldIssueEquipmentQuote(
+                    unlocked,
+                    st.equipmentQuotes.containsKey(key),
+                    st.pendingEquipmentQuotes.contains(key))) {
+                continue;
+            }
+            if (!st.pendingEquipmentQuotes.add(key)) {
+                continue;
+            }
+            long viewEpoch = st.viewEpoch;
+            TraderEquipmentService.EquipmentQuoteRequest request =
+                    new TraderEquipmentService.EquipmentQuoteRequest(
+                            playerId,
+                            target.providerId(),
+                            target.stableKey(),
+                            target.optionArg(),
+                            "shop",
+                            connectionEpoch.getAsLong(),
+                            viewEpoch,
+                            ctxOpt.get());
+            coordinator
+                    .createEquipmentQuoteAsync(request)
+                    .whenComplete(
+                            (result, error) -> {
+                                if (!plugin.isEnabled()) {
+                                    st.pendingEquipmentQuotes.remove(key);
+                                    return;
+                                }
+                                try {
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        st.pendingEquipmentQuotes.remove(key);
+                                                        if (result != null
+                                                                && st.viewEpoch == viewEpoch) {
+                                                            st.equipmentQuotes.put(key, result);
+                                                        }
+                                                        if (st.open
+                                                                && sessions.get(playerId) == st
+                                                                && player.isOnline()) {
+                                                            pushSnapshot(player, st);
+                                                        }
+                                                    });
+                                } catch (RuntimeException ex) {
+                                    st.pendingEquipmentQuotes.remove(key);
+                                }
+                            });
+        }
+    }
+
+    private List<EquipmentQuoteTarget> equipmentTargetsForView(SessionState st) {
+        boolean cookingAvailable = CookingSoftDep.available();
+        List<EquipmentQuoteTarget> out = new ArrayList<>();
+        Set<String> seen = new java.util.LinkedHashSet<>();
+        if ("SEARCH".equals(st.view)) {
+            for (TraderDefinition def : plugin.traders().all()) {
+                addEquipmentTargetsForTrader(out, seen, def, cookingAvailable);
+            }
+            return out;
+        }
+        if (st.traderId == null || st.traderId.isBlank()) {
+            return List.of();
+        }
+        plugin.traders()
+                .get(st.traderId)
+                .ifPresent(def -> addEquipmentTargetsForTrader(out, seen, def, cookingAvailable));
+        return out;
+    }
+
+    /**
+     * All quote targets for one trader: every registry equipment offer (all 21 SKUs across the
+     * four equipment traders) plus legacy cooking-shelf targets, deduplicated by quote key.
+     */
+    private void addEquipmentTargetsForTrader(
+            List<EquipmentQuoteTarget> out,
+            Set<String> seen,
+            TraderDefinition def,
+            boolean cookingAvailable) {
+        for (dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer :
+                registryOffersForTrader(def.id())) {
+            EquipmentQuoteTarget target =
+                    new EquipmentQuoteTarget(offer.providerId(), offer.stableKey(), "", def.id());
+            if (seen.add(target.stableKey() + "|" + target.optionArg())) {
+                out.add(target);
+            }
+        }
+        for (EquipmentQuoteTarget target : equipmentQuoteTargetsFor(def, cookingAvailable)) {
+            if (seen.add(target.stableKey() + "|" + target.optionArg())) {
+                out.add(target);
+            }
+        }
     }
 
     private void pushSnapshot(Player player, SessionState st) {

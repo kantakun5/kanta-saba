@@ -1,0 +1,92 @@
+{
+  "scenario": "b309-villager-purchase-reopen",
+  "startedAt": "2026-12-20T10:10:51.022Z",
+  "finishedAt": "2026-12-20T10:11:39.270Z",
+  "durationMs": 48248,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join and fund",
+      "pass": true,
+      "durationMs": 1392,
+      "detail": "職業収入 3000 コインを fugubot1 に通します\n balance=81540804"
+    },
+    {
+      "name": "verify purchase gate open via rcon",
+      "pass": true,
+      "durationMs": 550,
+      "detail": "gate OPEN; reconcile output="
+    },
+    {
+      "name": "build trader platform",
+      "pass": true,
+      "durationMs": 2261,
+      "detail": "Successfully filled 40 block(s) spot=32000 160 32000"
+    },
+    {
+      "name": "spawn food trader and buy bread",
+      "pass": true,
+      "durationMs": 30186,
+      "detail": "購入完了 BREAD ×8  -26.40 ふぐコイン price=2640 bread=0->8 balance=81540804->81538164"
+    },
+    {
+      "name": "shop claim with nothing pending",
+      "pass": true,
+      "durationMs": 11518,
+      "detail": "受け取る保留品はありません"
+    },
+    {
+      "name": "verify completed order is journaled via rcon",
+      "pass": true,
+      "durationMs": 914,
+      "detail": "da769e1f-200b-4e89-b847-b025154bf34d player=cb6b4337-d129-3943-88eb-75710f561fa2 kind=fixed state=COMPLETED reason=delivered priceMinor=2640"
+    },
+    {
+      "name": "cleanup",
+      "pass": true,
+      "durationMs": 552,
+      "detail": "trader, items, effects, platform removed"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "status: FuguVillagerBridge enabled=true fallbackMinor=100 traders=9 purchases=OPEN pendingOrders=0 (右クリック / /shop でふぐコイン取引)\n",
+    "orders list: 保留注文 0件\n",
+    "orders reconcile: ",
+    "status after reconcile: FuguVillagerBridge enabled=true fallbackMinor=100 traders=9 purchases=OPEN pendingOrders=0 (右クリック / /shop でふぐコイン取引)\n",
+    "orders --all before purchase: 全注文（末尾30件） 0件\n",
+    "food trader uuid=acd4cf2c-030b-4301-893d-38e005108a4a id=808 spawn=acd4cf2c-030b-4301-893d-38e005108a4a",
+    "claim attempt 1: 受け取る保留品はありません",
+    "completed order evidence: da769e1f-200b-4e89-b847-b025154bf34d player=cb6b4337-d129-3943-88eb-75710f561fa2 kind=fixed state=COMPLETED reason=delivered priceMinor=2640"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:10:48] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b309-villager-purchase-reopen",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}
