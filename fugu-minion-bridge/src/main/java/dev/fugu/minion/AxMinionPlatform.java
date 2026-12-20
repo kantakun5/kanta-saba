@@ -178,7 +178,12 @@ final class AxMinionPlatform {
                 }
             }
             String resourceSha;
-            try (InputStream in = loader.getResourceAsStream(PLUGIN_CLASS_RESOURCE)) {
+            // Use the AxMinions plugin class's own defining loader, not FuguMinionBridge's:
+            // Paper plugin class loaders delegate classes across plugin dependencies but not
+            // arbitrary resource streams, so the bridge loader returns null even when the
+            // dependency jar is intact (found in B-302 isolation verification). The class
+            // resource is still compared independently against the CodeSource jar entry.
+            try (InputStream in = pluginClass.getResourceAsStream("/" + PLUGIN_CLASS_RESOURCE)) {
                 if (in == null) {
                     return false;
                 }
