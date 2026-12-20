@@ -15,7 +15,7 @@
 # If you find missing translations or want to contribute, see https://crowdin.com/project/maintenance
 # Currently available are: en (English), de (German), fr (French), pt (Portuguese), es (Spanish), ru (Russian), zh (Chinese), it (Italian),
 #  pl (Polish), tr (Turkish), sv (Swedish), uk (Ukrainian), ja (Japanese), da (Danish), ko (Korean), hu (Hungarian), vi (Vietnamese)
-language: en
+language: ja
 
 # Enables maintenance mode.
 maintenance-enabled: false
@@ -26,7 +26,7 @@ active-mode: default
 
 # Value for the %REASON% placeholder in maintenance messages.
 # This can be changed via /maintenance setreason <text>.
-active-reason: ""
+active-reason: "定期点検・アップデート作業中"
 
 # Enables maintenance on certain servers managed by your proxy instance(s).
 # The value is the mode key used for ping/player count messages for that server.
@@ -59,14 +59,14 @@ ping-message:
   #    - "<gold>We're currently preparing the release, come back soon!"
   messages:
     default:
-      - "<red>Currently under maintenance<br><gradient:#fbffc2:#0fffff>We will be back soon!"
+      - "<color:#E0A838>◆ ふぐサーバー</color> <color:#707070>|</color> <color:#FF6B6B>現在メンテナンス中です</color><br><color:#B8B4AA>点検・更新作業を行っています。再開までお待ちください</color>"
   # If set to true and an endtimer is currently running, a message from this pool will be chosen
   # instead of the ones above, so you can have different messages for when an endtimer is running/not running.
   enable-timer-specific-messages: true
   # If running an endtimer, the time left can be displayed by including '%TIMER%' in a ping message.
   timer-messages:
     default:
-      - "<red>Currently under maintenance<br><gradient:#fbffc2:#fffff>Come back in:</gradient> <color:#aa55ee>%TIMER%"
+      - "<color:#E0A838>◆ ふぐサーバー</color> <color:#707070>|</color> <color:#FF6B6B>メンテナンス中</color><br><color:#B8B4AA>再開予定まであと</color> <color:#FFAA00>%TIMER%</color> <color:#707070>（Discordで案内中）</color>"
 
 # If enabled, the message below will be shown in the top right corner of the server in the server list, where the player count would normally be displayed.
 # Same as the ping-message, you can define messages for different modes.
@@ -75,11 +75,11 @@ ping-message:
 player-count-message:
   enabled: true
   messages:
-    default: "<dark_red>Maintenance"
+    default: "<red>メンテ中"
   # If set to true and an endtimer is currently running, the timer message will be used instead of the normal one.
-  enable-timer-specific-message: false
+  enable-timer-specific-message: true
   timer-messages:
-    default: "<dark_red>Come back in: <yellow>%TIMER%"
+    default: "<red>残り <yellow>%TIMER%"
 
 # Is shown when you move your mouse above the text in the top right corner of the server in the server list, where the player count would normally be displayed.
 # Same as the ping-message, you can define messages for different modes.
@@ -87,11 +87,11 @@ player-count-message:
 player-list-hover-message:
   enabled: true
   messages:
-    default: "<red>Currently under<br><red>maintenance"
+    default: "<gold>ふぐサーバー<br><red>ただいまメンテナンス作業中です<br><gray>再開案内は Discord をご確認ください"
   # If set to true and an endtimer is currently running, the timer message will be used instead of the normal one.
-  enable-timer-specific-message: false
+  enable-timer-specific-message: true
   timer-messages:
-    default: "<red>Come back in:<br><red><yellow>%TIMER%"
+    default: "<gold>ふぐサーバー<br><red>メンテナンス終了まであと <yellow>%TIMER%<br><gray>再開案内は Discord をご確認ください"
 
 # Any extra commands inside the arrays will be executed when maintenance is enabled/disabled.
 # Example: commands-on-maintenance-enable: ["say hello!", "stop"]
@@ -112,7 +112,7 @@ custom-maintenance-icon: false
 
 # If set to true, players with the 'maintenance.joinnotification' permission will receive a message,
 # that a player tried to join the server while maintenance is enabled.
-send-join-notification: false
+send-join-notification: true
 
 # Set this to false if you do not want players to be kicked when you enable maintenance (new connections will still be blocked).
 kick-online-players: true
@@ -129,7 +129,7 @@ continue-endtimer-after-restart:
   end: 0
 
 # If using the timer command: In what intervalls before enabling/disabling maintenance there will be a broadcast.
-timer-broadcast-for-seconds: [1200, 900, 600, 300, 120, 60, 30, 20, 10, 5, 4, 3, 2, 1]
+timer-broadcast-for-seconds: [600, 300, 180, 60, 30, 10, 5, 4, 3, 2, 1]
 
 # Allows sending a Discord webhook on certain events.
 webhook:
@@ -156,7 +156,7 @@ redis:
 # If disabled, you will no longer receive any messages if there is an update.
 # Not recommended to disable, as new versions generally tend to run better and with fewer bugs.
 # However, you can always check for updates manually using the '/maintenance update' command.
-update-checks: true
+update-checks: false
 
 # Used for autoupdating the config, do not change this value.
 config-version: 12

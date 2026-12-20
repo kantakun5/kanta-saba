@@ -200,6 +200,95 @@ foreach ($artifact in $targetArtifacts) {
   }
 }
 
+# --- Runtime support bridge (InteractiveChat-PacketEvents; lives in a subdir, so flat *.jar extra check below is unaffected) ---
+$hasInteractiveChat = @($targetArtifacts | Where-Object { [string]$_.pluginName -eq 'InteractiveChat' }).Count -gt 0
+if ($hasInteractiveChat) {
+  $runtimeSupportArtifacts = @()
+  if ($manifestObj.PSObject.Properties.Name -contains 'runtimeSupportArtifacts') {
+    $runtimeSupportArtifacts = @($manifestObj.runtimeSupportArtifacts | Where-Object {
+      ([string]$_.split -eq 'B-243c-4') -or ([string]$_.requiredForPlugin -eq 'InteractiveChat')
+    })
+  }
+  foreach ($runtimeArtifact in $runtimeSupportArtifacts) {
+    $runtimeLocalPath = ([string]$runtimeArtifact.localPath -replace '/', '\')
+    if ([System.IO.Path]::IsPathRooted($runtimeLocalPath)) {
+      $runtimeDest = $runtimeLocalPath
+    } elseif ($repoRoot) {
+      $runtimeDest = Join-Path $repoRoot $runtimeLocalPath
+    } else {
+      $runtimeDest = $runtimeLocalPath
+    }
+    if (-not (Test-Path -LiteralPath $runtimeDest)) {
+      if ($VerifyOnly) {
+        $failures.Add(("[MISSING] {0} ({1}) - runtime support not found in {2}" -f $runtimeArtifact.id, $runtimeArtifact.filename, $runtimeDest))
+        continue
+      }
+      $runtimeParent = Split-Path -Parent $runtimeDest
+      if ($runtimeParent -and -not (Test-Path -LiteralPath $runtimeParent)) {
+        New-Item -ItemType Directory -Force -Path $runtimeParent | Out-Null
+      }
+      $runtimeTempPath = $runtimeDest + '.download'
+      if (Test-Path -LiteralPath $runtimeTempPath) { Remove-Item -LiteralPath $runtimeTempPath -Force }
+      Write-Output ("DOWNLOAD {0} <- {1}" -f $runtimeArtifact.id, $runtimeArtifact.url)
+      & curl.exe -L -f --retry 2 -A 'FuguPlatform-B243c/1.0 (pin-b243c-external-plugins.ps1)' -o $runtimeTempPath ([string]$runtimeArtifact.url)
+      if ($LASTEXITCODE -ne 0) {
+        if (Test-Path -LiteralPath $runtimeTempPath) { Remove-Item -LiteralPath $runtimeTempPath -Force -ErrorAction SilentlyContinue }
+        throw "curl failed for runtime support artifact $($runtimeArtifact.id) (exit=$LASTEXITCODE): $($runtimeArtifact.url)"
+      }
+      $runtimeTempError = Assert-ArtifactFile -Artifact $runtimeArtifact -Path $runtimeTempPath
+      if ($null -ne $runtimeTempError) {
+        Remove-Item -LiteralPath $runtimeTempPath -Force -ErrorAction SilentlyContinue
+        throw "Downloaded file failed verification for runtime support artifact $($runtimeArtifact.id): $runtimeTempError"
+      }
+      Move-Item -LiteralPath $runtimeTempPath -Destination $runtimeDest -Force
+    }
+    $runtimeVerifyError = Assert-ArtifactFile -Artifact $runtimeArtifact -Path $runtimeDest
+    if ($null -ne $runtimeVerifyError) {
+      $failures.Add(("[MISMATCH] {0} ({1}): {2}" -f $runtimeArtifact.id, $runtimeArtifact.filename, $runtimeVerifyError))
+    } else {
+      Write-Output ("OK runtime-support {0} {1} size={2}" -f $runtimeArtifact.id, $runtimeArtifact.filename, $runtimeArtifact.size)
+    }
+  }
+  # Extra check for Split B-243c-4: packetevents lives in B-243c-5, so verify its pinned JAR in OutDir as well.
+  if ($Split -eq 'B-243c-4') {
+    $packeteventsInTarget = @($targetArtifacts | Where-Object { [string]$_.id -eq 'packetevents' }).Count -gt 0
+    if (-not $packeteventsInTarget) {
+      $packeteventsArtifact = @($artifacts | Where-Object { [string]$_.id -eq 'packetevents' }) | Select-Object -First 1
+      if ($null -ne $packeteventsArtifact) {
+        $peDest = Join-Path $OutDir ([string]$packeteventsArtifact.filename)
+        if (-not (Test-Path -LiteralPath $peDest)) {
+          if ($VerifyOnly) {
+            $failures.Add(("[MISSING] {0} ({1}) - not found in {2}" -f $packeteventsArtifact.id, $packeteventsArtifact.filename, $OutDir))
+          } else {
+            $peTempPath = $peDest + '.download'
+            if (Test-Path -LiteralPath $peTempPath) { Remove-Item -LiteralPath $peTempPath -Force }
+            Write-Output ("DOWNLOAD {0} <- {1}" -f $packeteventsArtifact.id, $packeteventsArtifact.url)
+            & curl.exe -L -f --retry 2 -A 'FuguPlatform-B243c/1.0 (pin-b243c-external-plugins.ps1)' -o $peTempPath ([string]$packeteventsArtifact.url)
+            if ($LASTEXITCODE -ne 0) {
+              if (Test-Path -LiteralPath $peTempPath) { Remove-Item -LiteralPath $peTempPath -Force -ErrorAction SilentlyContinue }
+              throw "curl failed for artifact $($packeteventsArtifact.id) (exit=$LASTEXITCODE): $($packeteventsArtifact.url)"
+            }
+            $peTempError = Assert-ArtifactFile -Artifact $packeteventsArtifact -Path $peTempPath
+            if ($null -ne $peTempError) {
+              Remove-Item -LiteralPath $peTempPath -Force -ErrorAction SilentlyContinue
+              throw "Downloaded file failed verification for artifact $($packeteventsArtifact.id): $peTempError"
+            }
+            Move-Item -LiteralPath $peTempPath -Destination $peDest -Force
+          }
+        }
+        if (Test-Path -LiteralPath $peDest) {
+          $peVerifyError = Assert-ArtifactFile -Artifact $packeteventsArtifact -Path $peDest
+          if ($null -ne $peVerifyError) {
+            $failures.Add(("[MISMATCH] {0} ({1}): {2}" -f $packeteventsArtifact.id, $packeteventsArtifact.filename, $peVerifyError))
+          } else {
+            Write-Output ("OK {0} {1} size={2}" -f $packeteventsArtifact.id, $packeteventsArtifact.filename, $packeteventsArtifact.size)
+          }
+        }
+      }
+    }
+  }
+}
+
 # --- 余分なJARチェック（OutDir直下の *.jar のうちマニフェスト全体に無いもの。他splitのJARは余分ではない） ---..
 Get-ChildItem -LiteralPath $OutDir -Filter '*.jar' -File | ForEach-Object {
   if (-not $seenFilenames.ContainsKey($_.Name.ToLowerInvariant())) {

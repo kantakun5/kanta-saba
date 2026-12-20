@@ -1,0 +1,490 @@
+#Do not change this value
+ConfigVersion: "2026.1.3.0"
+
+Options:
+  Updater: false
+  ShowCancelledNotice: true
+  ExtraProxiedPacketProcessingDelay: 0
+  PluginMessagePacketVerbose: false
+  #Changing this option requires a restart, must be larger than 4 (Default is 8)
+  AsyncChatThreadPoolExecutorCoreSize: 8
+  #Changing this option requires a restart, must be larger than AsyncChatThreadPoolExecutorCoreSize (Default is 16)
+  AsyncChatThreadPoolExecutorMaxSize: 16
+
+Messages:
+  NoPermission: "&cそのコマンドを実行する権限がありません。"
+
+  #After 5 minutes the shared item/inventory generated inventory view will expire
+  InvExpired: "&cこの共有表示の有効期限（5分）が切れました。"
+  ReloadPlugin: "&aInteractiveChat の設定を再読み込みしました。"
+
+  #The message to send when a message is cancelled due to the placeholder limit
+  LimitReached: "&c1回の発言で使用できる共有キーワードは3個までです。"
+
+  #Sent if a keyword placeholder is on cooldown
+  PlaceholderCooldown: "&c{Keyword} はあと &e{Time} &c待ってから使用できます。"
+  #Sent if the player is on universal cooldown
+  UniversalCooldown: "&cキーワードの連続使用はあと &e{Time} &c待ってください。"
+
+  #The messages sent when a client has colors disabled in their own settings
+  ColorsDisabled: "&lクライアント設定でカラーが無効になっています。すべてのメッセージは白で表示され、設定が尊重されます。"
+  ColorsReEnabled: "&aクライアント設定でカラーが再有効化されました。以降のメッセージはカラー表示になります。"
+
+  #The message sent when a player toggle mentions
+  EnableMentions: "&aプレイヤーメンション通知を有効にしました。"
+  DisableMentions: "&eプレイヤーメンション通知を無効にしました。"
+
+  #The messages sent when listing placeholders
+  ListPlaceholdersHeader: "&e利用可能なチャット共有キーワード一覧:"
+  ListPlaceholdersBody: "&b{Order}. \"&f{Keyword}&b\" &6- &e{Description}"
+
+  #The messages sent when a player set their inventory display layout
+  SetInventoryDisplayLayout: "&aインベントリ表示レイアウトを Layout &e{Layout} に設定しました"
+
+  PlayerOnlyCommand: "&cこのコマンドはコンソールからは使用できません。"
+  InvalidPlayer: "&cそのプレイヤーは存在しません。"
+  NoEnoughArgs: "&c引数が不足しています。"
+  InvalidArgs: "&c引数が不正です。"
+
+  #The prompts sent when a Floodgate (Geyser/Bedrock) player uses the /ic events menu
+  BedrockEventsMenu:
+    Title: "最近のチャットメッセージ"
+    Content: "メッセージを選択"
+    RunSuggested: "おすすめコマンドを実行"
+
+Settings:
+  #Bungeecord Mode
+  Bungeecord: false
+  UseAccurateSenderParser: true
+  TagEveryIdentifiableMessage: false
+  #These option is only effective on Minecraft 1.19.1+
+  ForceUnsignedChatPackets: true
+  ForceUnsignedChatCommandPackets: true
+  #This option is only effective on Minecraft 1.19.1+
+  #If this is true then ForceUnsignedChatPackets & ForceUnsignedChatCommandPackets should also be true
+  HideServerUnsignedStatus: true
+  #Enable this if your players are getting kicked for spamming when they are not spamming
+  SkipDetectSpamRateWhenDispatchingUnsignedPackets: false
+  #In which packets should InteractiveChat listen to and modify
+  PacketsToListen:
+    Chat: true
+    Title: false
+  #Should click and hover events be removed in chat previews on 1.19-1.19.2
+  ChatPreviewRemoveClickAndHover: false
+  #Whether to parse PlaceholderAPI placeholders on the main thread
+  ParsePAPIOnMainThread: false
+  ItemTagMaxLength: 30767
+  PacketStringPreMaxLength: 32767
+  PacketStringMaxLength: 32767
+  SendOriginalMessageIfExceedLengthLimit: true
+  #You might want to adjust this option if you have other plugins listening to the chat
+  #And it is interfering with InteractiveChat's placeholders
+  #Valid options are
+  #LOWEST, LOW, NORMAL, HIGH, HIGHEST, MONITOR
+  EventPriorities:
+    #Defaults to HIGH
+    Commands: HIGH
+    #Defaults to HIGH
+    Chat: HIGH
+    #Defaults to HIGH
+    Preview: HIGH
+  #Do NOT set this to true unless you know what you are doing
+  #Does not do anything on or below 1.16.5
+  #Using PaperMC does NOT mean you need to set this to true
+  UsePaperModernChatEvent: false
+  #Only used if UsePaperModernChatEvent is true
+  PaperChatEventEditOriginalMessageField: true
+  FormattingTags:
+    #Allow the use of "[color=#123456]" RGB tags (1.16+)
+    AllowRGBTags: false
+    #Allow the use of "[font=uniform]" Font tags (1.16+)
+    AllowFontTags: false
+    #Define custom RGB formats using regex
+    #Matching group 1-6 should be EACH of the characters in the RGB hex code
+    #For example, the regex for "#123456" should be
+    #"#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])"
+    AdditionalRGBFormats: []
+  BungeecordUnknownItem:
+    ReplaceItem: BARRIER
+    DisplayName: "&c不明なアイテム {Type}"
+    Lore:
+      - "&7このアイテムを解析できませんでした。"
+      - "&7これはこのバージョンの Minecraft には"
+      - "&7存在しないアイテムである可能性があります。"
+  #Visit this page for all the languages that Minecraft offers
+  #https://loohpjames.com/minecraft/languages/
+  Language: ja_jp
+  #Use individual permissions for custom placeholders
+  #For example the first custom placeholder will have the permission
+  #interactivechat.module.custom.1
+  UseCustomPlaceholderPermissions: false
+  #The title of viewing a container inside an inventory view
+  ContainerViewTitle: "コンテナの中身"
+  #A list of private message commands on your server
+  #The plugin will attempt to parse placeholder inside these commands.
+  #This list is in REGEX, so you can do some more advanced matches.
+  CommandsToParse:
+    - "(?i)/emsg .*"
+    - "(?i)/msg .*"
+    - "(?i)/pm .*"
+    - "(?i)/tell .*"
+    - "(?i)/r .*"
+  #A list of chat messages to ignore
+  #This list is in REGEX, so you can do some more advanced matches.
+  MessagesToIgnore:
+    - ".*\\[.*IGNORE.*\\].*"
+  #Set the cooldown that is shared between all placeholders in the plugin (in seconds)
+  #Placeholders will not be parsed when a player is in cooldown
+  UniversalCooldown: 3
+  #Maximum Placeholders that can be used in one message will be cancelled if the limit is reached
+  #Put in -1 to disable the limit
+  MaxPlaceholders: 3
+  #Settings for situations where the plugin is unable to parse a placeholder
+  PlayerNotFound:
+    #Hover message settings
+    Hover:
+      #Add a hover message
+      Enable: true
+      #Text for the hover message
+      #Supports multiple lines
+      Text:
+        - "&cプレースホルダを展開できませんでした。"
+    #Click action settings
+    Click:
+      #Add a click action
+      Enable: false
+      #The action to do when clicked
+      #List of actions:
+      #OPEN_URL
+      #OPEN_FILE
+      #RUN_COMMAND
+      #SUGGEST_COMMAND
+      #CHANGE_PAGE
+      #COPY_TO_CLIPBOARD
+      Action: SUGGEST_COMMAND
+      #The value for the action above
+      #for example '/say yellow is her fav color' for the action RUN_COMMAND
+      Value: ""
+    #Replace keyword settings
+    Replace:
+      #Whether the keyword should be replaced with another text
+      Enable: true
+      #The text to replace the keyword
+      #Use {Placeholder} for the name of the placeholder that was unable to be parsed
+      ReplaceText: '&c{Placeholder}&r'
+  Hooks:
+    EcoSetLoreOnMainThread: false
+    ExcellentEnchantsStripEnchantments: false
+
+    CraftEngineFontCompatibility:
+      # Restores missing Adventure font keys on raw CraftEngine bitmap glyphs.
+      # This is useful when another chat plugin has already converted an emoji/image
+      # into its glyph character, but the visible chat component lost its custom font.
+      Enabled: false
+      # Only glyphs from these CraftEngine bitmap fonts will be repaired.
+      # Example:
+      #   - minecraft:emojis
+      Fonts: []
+
+Commands:
+  #Whether to make commands displayed in chat clickable
+  Enabled: true
+  #The formatting to trigger the command display function
+  Format: "[{Command}]"
+  #The text to replace the matched section of the message
+  #Use "{Command}" for the command
+  Text: "&b[&e{Command}&b]"
+  #What happens when the player clicks the command
+  #List of actions:
+  #RUN_COMMAND
+  #SUGGEST_COMMAND
+  Action: SUGGEST_COMMAND
+  HoverMessage:
+    - "&eクリックでコマンドを入力欄に補完"
+
+Chat:
+  #Convert alternate color code character
+  #Only one character is allowed, leave blank to disable this feature
+  TranslateAltColorCode: ""
+
+  #Enable the mention title and sound
+  AllowMention: true
+
+  #Time until a player can be mentioned by the same player again
+  #In seconds
+  MentionCooldown: 10
+
+  DisableHere: true
+  DisableEveryone: true
+
+  #The prefix to trigger a mention
+  MentionPrefix: "@"
+
+  #The sound to play when a player is mentioned
+  #List of all sounds
+  #https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Sound.html
+  #.
+  #Alternatively you can use full resourceLocations on 1.13+
+  #Example: "minecraft:entity.player.levelup"
+  MentionedSound: BLOCK_NOTE_BLOCK_BELL
+
+  #The title to show when mentioned
+  #Blank to disable
+  MentionedTitle: ""
+
+  #How long should the title be shown when mentioned
+  #Duration in seconds
+  MentionedTitleDuration: 0
+
+  #These are currently unused
+  UnknownPlayerMentionSubtitle: ""
+  UnknownPlayerMentionActionbar: ""
+
+  #The subtitle and actionbar  to show when mentioned
+  #Note that actionbar might not work if your version of Minecraft does not support it
+  #Blank to disable
+  KnownPlayerMentionSubtitle: ""
+  KnownPlayerMentionActionbar: ""
+
+  #Use Advancement Grant Toast to show a message
+  #Only works on versions 1.12 or above
+  #Blank to disable
+  MentionToast: ""
+
+  #Use the bossbar to show a message (1.9+)
+  MentionBossBar:
+    #Blank to disable
+    Text: ""
+    #Color of the bossbar if supported
+    #Accepted values:
+    #PURPLE
+    #PINK
+    #BLUE
+    #RED
+    #GREEN
+    #YELLOW
+    #WHITE
+    Color: "YELLOW"
+    #The style of the bossbar if supported
+    #PROGRESS
+    #NOTCHED_6
+    #NOTCHED_10
+    #NOTCHED_12
+    #NOTCHED_20
+    Overlay: "PROGRESS"
+    #How long should the bossbar be shown when mentioned
+    #Duration in seconds
+    Duration: 6.0
+    #The delay after the duration above before the bossbar is removed
+    #Delay in seconds
+    RemoveDelay: 0.5
+
+  #Highlight the mentioned playername for the player mentioned
+  #Use {MentionedPlayer} for the highlighted player name
+  MentionHighlight: "&e{MentionedPlayer}"
+  #Highlight the mentioned playername for other players
+  #Use {MentionedPlayer} for the highlighted player name
+  MentionHighlightOthers: "&e{MentionedPlayer}"
+
+  #The text to show when the player mentioned hover over the highlighted text
+  #Use {Sender} and {Receiver}
+  MentionHoverText:
+    - "&7{Sender} さんからのメンション"
+
+  UseBukkitDisplayName: true
+  UseEssentialsNicknames: true
+
+ItemDisplay:
+  Settings:
+    #How long should an item display be stored in memory after its creation
+    #This is in minutes
+    Timeout: 5
+    #Hide lodestone compass position when sharing them
+    HideLodestoneCompassPos: false
+
+  Item:
+    #Enable players to show their items in main hand
+    Enabled: true
+    #The keyword to trigger the item display function (in regex)
+    Keyword: "(?i)\\[item\\]|\\[i\\]"
+    #The text to replace the keyword
+    #Special Placeholders:
+    #Use {Item} for item display name
+    #Use {Amount} for the item amount
+    Text: "&f[&e{Item} &bx{Amount}&f]"
+    #The text to replace the keyword when the player is only holding one item
+    SingularText: "&f[&e{Item}&f]"
+    #The title of the inventory view
+    InventoryTitle: "%fugutab_name% の所持アイテム"
+    #Cooldown of this placeholder in seconds
+    Cooldown: 5
+    #Enable the click GUI
+    GUIEnabled: true
+    #Enable the chat hover tooltip
+    HoverEnabled: true
+    #Alternative hover message to show if HoverEnabled is false
+    #Leave blank to disable
+    AlternativeHoverMessage:
+      - ""
+    #The item used for the frame of the Item GUI
+    Frame:
+      Primary: BLACK_STAINED_GLASS_PANE
+      Secondary: WHITE_STAINED_GLASS_PANE
+    #Preview shared maps instead of showing the item itself
+    PreviewMaps: true
+    EmptyItemSettings:
+      #Whether players are allowed to show an empty hand
+      AllowAir: false
+      #Message to send when AllowAir is false and a player tried to show nothing
+      DisallowMessage: "&c手に何かアイテムを持ってから使用してください。"
+    #This name is used to identify your placeholder
+    #It must be a non-regex form of your keyword and should satisfy the regex of your keyword
+    Name: "[item]"
+    #This description is used when listing placeholders
+    Description: "&a手に持っているアイテムをチャットに共有します"
+
+    HoverableItemsTranslation:
+      #Whether to make all chat message item tooltips clickable (e.g. death messages, give command results)
+      #Only have an effect if GUIEnabled is enabled above
+      Enabled: true
+      #The title of the inventory view
+      InventoryTitle: "アイテム詳細"
+
+  Inventory:
+    #Enable players to show their inventory
+    Enabled: true
+    #The keyword to trigger the inventory display function (in regex)
+    Keyword: "(?i)\\[inv\\]|\\[inventory\\]"
+    #The text to replace the keyword
+    Text: "&f[&b%fugutab_name% のインベントリ&f]"
+    #The title of the inventory view
+    InventoryTitle: "%fugutab_name% のインベントリ"
+    #Cooldown of this placeholder in seconds
+    Cooldown: 30
+    #Which inventory sharing layout do you want as default
+    #Currently there is layout 0 and layout 1
+    Layout: 0
+    #The item display text of the skull
+    SkullDisplayName: "&e%fugutab_name%"
+    #The item used for the frame of the Inventory GUI
+    Frame:
+      Primary: BLACK_STAINED_GLASS_PANE
+      Secondary: WHITE_STAINED_GLASS_PANE
+    #Hover Message
+    HoverMessage:
+      - "&7クリックで中身を表示"
+    #This name is used to identify your placeholder
+    #It must be a non-regex form of your keyword and should satisfy the regex of your keyword
+    Name: "[inv]"
+    #This description is used when listing placeholders
+    Description: "&b自分のインベントリをチャットに共有します"
+
+  EnderChest:
+    #Enable players to show their ender chest
+    Enabled: true
+    #The keyword to trigger the ender chest display function (in regex)
+    Keyword: "(?i)\\[ender\\]|\\[e\\]"
+    #The text to replace the keyword
+    Text: "&f[&d%fugutab_name% のエンダーチェスト&f]"
+    #The title of the ender chest inventory view
+    InventoryTitle: "%fugutab_name% のエンダーチェスト"
+    #Cooldown of this placeholder in seconds
+    Cooldown: 30
+    #Hover Message
+    HoverMessage:
+      - "&7クリックで中身を表示"
+    #This name is used to identify your placeholder
+    #It must be a non-regex form of your keyword and should satisfy the regex of your keyword
+    Name: "[ender]"
+    #This description is used when listing placeholders
+    Description: "&d自分のエンダーチェストをチャットに共有します"
+
+Player:
+  #Let InteractiveChat handle all player names that appears in chat (literally ALL)
+  UsePlayerNameInteraction: false
+  #Let InteractiveChat override original hover/click events with its own hover/click events
+  #If it is set to false, the original hover/click event will take priority
+  #Meaning InteractiveChat player name interaction won't be applied
+  OverrideOriginal:
+    HoverEvent: false
+    ClickEvent: false
+  #Whether names have to be capitalized correctly to be replaced
+  CaseSensitive: true
+  Hover:
+    #Add a hover message to all player names in chat
+    Enable: false
+    #The text to show in the hover message
+    #Supports multiple lines
+    Text: []
+  Click:
+    #Add a click action to all player names in chat
+    Enable: false
+    #The action to do when a player name is clicked
+    #List of actions:
+    #OPEN_URL
+    #OPEN_FILE
+    #RUN_COMMAND
+    #SUGGEST_COMMAND
+    #CHANGE_PAGE
+    #COPY_TO_CLIPBOARD
+    Action: SUGGEST_COMMAND
+    #The value for the action above
+    #for example '/say yellow is her fav color' for the action RUN_COMMAND
+    Value: "/msg %fugutab_name% "
+
+TabCompletion:
+  #This option is only used on 1.19.1+
+  ChatTabCompletions:
+    Enabled: true
+  #This only works on command tab completions
+  #Doesn't work on chat tab completions or on versions on or below 1.12.2
+  PlayerNameToolTip:
+    Enabled: false
+    ToolTip: "%fugutab_name%"
+
+#Note that all settings have to be present even if they are set to false
+CustomPlaceholders:
+  '1':
+    #Should the placeholders be parsed as the message sender or the message receiver
+    #Either 'sender' or 'viewer'
+    ParsePlayer: sender
+    #The keyword to look for in the chat (in regex)
+    Keyword: "(?i)\\[pos\\]"
+    #Whether to parse placeholders in the keyword text
+    ParseKeyword: false
+    #Cooldown of this placeholder in seconds
+    Cooldown: 10
+    #Hover message settings
+    Hover:
+      #Add a hover message
+      Enable: false
+      #Text for the hover message
+      #Supports multiple lines
+      Text: []
+    #Click action settings
+    Click:
+      #Add a click action
+      Enable: false
+      #The action to do when clicked
+      #List of actions:
+      #OPEN_URL
+      #OPEN_FILE
+      #RUN_COMMAND
+      #SUGGEST_COMMAND
+      #CHANGE_PAGE
+      #COPY_TO_CLIPBOARD
+      Action: ""
+      #The value for the action above
+      #for example '/say yellow is her fav color' for the action RUN_COMMAND
+      Value: ""
+    #Replace keyword settings
+    Replace:
+      #Whether the keyword should be replaced with another text
+      Enable: true
+      #The text to replace the keyword
+      ReplaceText: "&e[座標: &f%fugucoords_world% &b%fugucoords_line%&e]"
+    #This name is used to identify your placeholder
+    #It must be a non-regex form of your keyword and should satisfy the regex of your keyword
+    Name: "[pos]"
+    #This description is used when listing placeholders
+    Description: "&e現在地の座標をチャットに共有します"
