@@ -1,13 +1,13 @@
 # B-306: Discordプレイヤーチャット Webhook＋MCスキン顔アイコン
 
-- **状態**: `計画（R2拡張・着工準備）`。R1監査修正版を維持しつつ、2026-12-20 ユーザー承認の実稼働検証（検証スロット＋Fugu送出ゲート＋実Discord合成テスト）を追加した版。実Discord送信・テストスロット変更・本番は別承認（テストスロットは本会話で承認済み）。
+- **状態**: `実装・検証完了（独立パトロール最終確認・統合承認待ち）`。R1監査修正版を維持しつつ、2026-12-20 ユーザー承認の実稼働検証（検証スロット＋Fugu送出ゲート＋実Discord合成テスト）をR2として追加・実施した版。実Discord合成テストは slot-2 で2回連続PASS・後片付け・ローカル復元済み。本番は未変更・後日別承認。
 - **作成日**: 2026-12-20
 - **ユーザー要望（2026-12-19）**: 「プレイヤーチャットのやつをボットが言うけど、プレイヤーごとにアイコンを反映するようにしてほしいな」
 - **着工状況**: 2026-12-20 ユーザーが質問ツールで「実稼働有効化まで含めたい」「検証スロット→後で本番」「Fugu側ゲートも実装」「既存チャンネルで合成テスト」を選択。本R2版の範囲（検証スロット live enablement・Fugu送出ゲート・既存チャンネル合成テスト）で着工する。本番 `26.2 - コピー` は後日別承認。実 Discord の既存チャンネルへの合成テスト投稿と後片付けは本会話で承認済み。
 - **関連**: [設計メモ](../audits/2026-12-20-B-306-discord-chat-avatar-webhook-design.md) / [B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY](./B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY.md) / [DISCORD-BOT-CHANNELS](../ops/DISCORD-BOT-CHANNELS.md) / [B-194-DISCORD-EVENT-LOG-CHANNEL](./B-194-DISCORD-EVENT-LOG-CHANNEL.md)
 - **作業ブランチ / worktree**: `feat/b306-discord-chat-avatar-webhook` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b306-discord-chat-avatar-webhook`（起点 `main` `e5716648`）
-- **担当モジュール**: `distribution`, `docs`
-- **保護境界**: 本番 `26.2 - コピー`・`pins.json`・本番 DB/playerdata・`secrets/`・人 OP 名は未接触／非出力。実 Discord サーバー操作（Webhook 作成・投稿・削除、チャンネル送信）、`crafthead.net` への実問い合わせ、実クライアント・ライブテスト、本番配備は本バッチの対象外（別承認）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集しない。
+- **担当モジュール**: `distribution`, `fugu-discord-hub`, `docs`（R1ヘッダは `distribution`, `docs` 想定だったが、R2拡張 §10 で `fugu-discord-hub` の送出ゲートを追加。R1本文の「Fugu Java変更なし」はR2で置換済み）
+- **保護境界**: 本番 `26.2 - コピー`・`pins.json`・本番 DB/playerdata・`secrets/`・人 OP 名は未接触／非出力。本番配備は別承認。検証スロット slot-2 の既存チャンネルへの合成テスト（本会話で承認済み）はR2 §10.4のとおり実施し、投稿・新規Webhook削除・ローカル復元を完了した。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集しない。
 - **並列注意**: `distribution` / `docs` は他レーンと共有のため、変更ファイルは `distribution/scripts/apply-discordsrv-chat-formats.ps1`・新規テストスクリプト・`docs/ops/DISCORD-BOT-CHANNELS.md`・本バッチ計画書・設計メモ・検証記録・証跡のみに限定する。着工前と統合前に最新 main・共有差分を再照合する。
 
 ---

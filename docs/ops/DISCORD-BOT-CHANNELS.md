@@ -94,7 +94,7 @@ Minecraft 側チャット表示（D-068 形式 `[Discord | ロール] 名前 » 
 
 ゲートのルール（fail-closed、常に必須。無効化キーはない）:
 
-- Webhook 配信が OFF のときはゲートは介入せず通常の Bot 投稿のまま。ON のときは送信直前に毎回、DiscordSRV 実効設定（本文形式・投稿者名形式・Discord 名/アバター不使用・`AvatarUrl` 明示テンプレートの完全一致）、承認ギルド/チャンネル ID の形式と相違なし、解決先チャンネルの ID・ギルド ID の承認値との完全一致、チャンネルで話せること（canTalk）と Bot の `MANAGE_WEBHOOKS` 権限（チャンネル/ギルド実効）を確認し、DiscordSRV 側でも Webhook 作成に必要な `MANAGE_WEBHOOKS` 前提（`DiscordChatChannelBlockWebhooks: true` を含む §4 の preflight）を確認する。1 つでも不成立・例外・不明なら無投稿とし、Bot モードや別宛先へフォールバックしない。ログは固定理由コードのみで、ID・本文・例外詳細は出さない。
+- Webhook 配信が OFF のときはゲートは介入せず通常の Bot 投稿のまま。ON のときは送信直前に毎回、次のみを確認する: DiscordSRV 実効設定（本文形式・投稿者名形式・Discord 名/アバター不使用・`AvatarUrl` 明示テンプレートの完全一致）、承認ギルド/チャンネル ID の形式と相違なし、解決先チャンネルの ID・ギルド ID の承認値との完全一致、チャンネルで話せること（canTalk）、Bot の `MANAGE_WEBHOOKS`（チャンネル/ギルド実効）、JDA ready。1 つでも不成立・例外・不明なら無投稿とし、Bot モードや別宛先へフォールバックしない。ログは固定理由コードのみで、ID・本文・例外詳細は出さない。`DiscordChatChannelBlockWebhooks: true` はメッセージのエコー抑止設定であり権限とは別物で、適用時 preflight（§4、JAR ハッシュ・承認 ID と宛先一致・エコー抑止設定・Fugu JAR 存在）でのみ確認する。送信時ゲートは preflight を毎回再実行しない（設定・宛先・権限・JDA を毎回確認する）。
 - 承認 ID が空・不正・欠落のときは全プレイヤーチャット Webhook 投稿を拒否する（フォールバックなし）。
 - メンション無害化: Webhook モード時は送信直前の本文に生の `@everyone` / `@here` / ユーザー・ロールメンションが残らないよう無害化してから送る（通常文・カスタム絵文字は維持）。Webhook モード時は D-068 の `MC名:Discord名:` 接頭辞は付かず本文のみが投稿され、絵文字変換は従来どおり維持される。
 
@@ -153,9 +153,9 @@ distribution\scripts\apply-discordsrv-chat-formats.ps1 -Target <検証スロッ�
 1. 対象スロットの DiscordSRV `config.yml`/`messages.yml`、FuguDiscordHub `config.yml` と JAR をハッシュ付きでバックアップする。
 2. FuguDiscordHub `config.yml` の承認ギルド/チャンネル ID を、既存の承認済み設定（`emoji-guild-id` 等と DiscordSRV `Channels.global`）からローカルで取得して設定する（値は出力しない）。一致は上記 preflight で確認する。
 3. ゲート入り FuguDiscordHub JAR を対象スロットへ配置し、ライブスイッチを実行してバックアップ・manifest・読戻し一致を確認する。
-4. サーバー起動前に `node distribution\scripts\verify-b306-webhook-live.mjs --target <対象スロット> --prefix B306-WEBHOOK-TEST- --save-webhooks <TEMP 配下のローカル一時ファイル>` を実行し、テスト前の Webhook 一覧を一時ファイルへ保存する（Webhook ID は画面・ログ・文書・証跡に出さない。一時ファイルはテスト完了後に削除する）。
-5. サーバーを起動し、合成チャット（`B306-WEBHOOK-TEST-<stamp>` とメンション無害化確認文字列を含む）を投稿するシナリオ `b306-webhook-chat-avatar` を 2 回連続で実行する。各回、独立のローカル検証（トークン・ID を出さない固定項目の確認）を `--delete` 付きで実行し、Webhook 投稿であること、投稿者名が MC 名のみで D-068 接頭辞がないこと、本文に生メンションが残らないことを確認する。続けて `--cleanup-webhooks <同じ一時ファイル>` でテスト中に新規作成された Bot 所有 Webhook のみ削除する。終了コード 0 かつ `messagesDeleteFailed=0`・`webhooksDeleteFailed=0` を確認する。アイコン表示の最終目視はユーザー確認とし、メッセージ JSON 単体でアイコン目視合格とはせず、確認できなかった項目は「未検証」と明記する。
-6. 後片付け: 一時ファイルを削除し、テストで投稿した合成メッセージ・新規作成 Webhook が残っていないことを記録する（既存 Webhook は触らない。削除できなかった分は残存として記録する）。ローカル設定・JAR はバックアップからバイト一致で復元し SHA-256 を照合する。外部後片付けとローカル復元は別々に記録する。
+4. サーバー起動前に `node distribution\scripts\verify-b306-webhook-live.mjs --target <対象スロット> --prefix B306-WEBHOOK-TEST- --save-webhooks <TEMP 配下のローカル一時ファイル>` を実行し、テスト前の Webhook 一覧を一時ファイルへ保存する（Webhook ID は画面・ログ・文書・証跡に出さない）。同一スナップショットは 2 回分のテストで保持し、最終後片付け完了後に削除する（削除失敗など再試行が必要な場合は、後片付け用に一時ファイルを保持してよい）。
+5. サーバーを起動し、合成チャット（`B306-WEBHOOK-TEST-<stamp>` とメンション無害化確認文字列を含む）を投稿するシナリオ `b306-webhook-chat-avatar` を 2 回連続で実行する。各回、独立のローカル検証（トークン・ID を出さない固定項目の確認）を `--delete` 付きで実行し、Webhook 投稿であること、投稿者名が MC 名のみで D-068 接頭辞がないこと、本文に生メンションが残らないことを確認する。各回または最終回に `--cleanup-webhooks <同じ一時ファイル>` でテスト中に新規作成された Bot 所有 Webhook のみ削除する。終了コード 0 かつ `messagesDeleteFailed=0`・`webhooksDeleteFailed=0`（削除実行時）を確認する。アイコン表示の最終目視はユーザー確認とし、メッセージ JSON 単体でアイコン目視合格とはせず、確認できなかった項目は「未検証」と明記する。
+6. 後片付け: 同一スナップショットを 2 回分保持したうえで、最終確認後に一時ファイルを削除し、テストで投稿した合成メッセージ・新規作成 Webhook が残っていないことを記録する（既存 Webhook は触らない。削除できなかった分は残存として記録する）。ローカル設定・JAR はバックアップからバイト一致で復元し SHA-256 を照合する。外部後片付けとローカル復元は別々に記録する。
 7. 失敗時（権限不足・ゲート拒否・表示不一致・削除失敗など）は成功扱いにせず、固定理由で報告し、テスト設定を復元・合成投稿を可能な範囲で削除して本番へ進まない。
 
 ## 5. 本番適用手順（別承認・本番は触らない）

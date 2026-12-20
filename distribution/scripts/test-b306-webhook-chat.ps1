@@ -8,6 +8,7 @@ Remove-Item Env:FUGU_OP_LOCK_TOKEN -ErrorAction SilentlyContinue
 . (Join-Path $PSScriptRoot "lib\b306-preflight.ps1")
 
 $script:ApplyScript = Join-Path $PSScriptRoot "apply-discordsrv-chat-formats.ps1"
+$script:PreflightLib = Join-Path $PSScriptRoot "lib\b306-preflight.ps1"
 $script:SelfPath = $PSCommandPath
 $script:TestRoot = Join-Path $env:TEMP ("fugu-b306-test-" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $script:TestRoot | Out-Null
@@ -1349,27 +1350,88 @@ try {
   Record-Case -Name "I2-pre-replace-failure-cleanup" -Expected "nonzero REFUSAL-prepare targets-unchanged preexisting-file-preserved no-artifacts" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
 
-# ---------- G: static checks ----------
+# ---------- J: live switch target refusal (nonexistent synthetic paths) ----------
+# Both cases invoke the apply script with -EnableLiveWebhookChatAvatar against
+# paths that do not exist and are never created: refusal happens during
+# classification, before any lock, read, or write. Real production and real
+# slot-1 paths are never passed to the script. J2 temporarily points
+# USERPROFILE at a nonexistent synthetic profile under $env:TEMP (restored in
+# finally); the resulting refusal code is not asserted (the child shell may
+# classify or initialise the profile differently), only nonzero exit, a
+# REFUSAL in the output, and that the target path was never created. Slot-1
+# exclusion is complemented by a static check of the VERIFY_SLOT_2/3-only
+# gate strings in the apply script.
 try {
   Reset-Checks
-  $applyText = Read-TestText -Path $script:ApplyScript
-  $applyLines = Get-TextLines -Text $applyText
-  $keptLines = @($applyLines | Where-Object { -not $_.Contains("https://crafthead.net/helm/") })
-  $filteredText = ($keptLines -join "`n")
-  $forbidden = @("Invoke-WebRequest", "Invoke-RestMethod", "Start-Process", "powershell.exe", "HttpClient", "WebClient", "discord.com/api", "curl.exe", "wget", "System.Net.WebRequest", "System.Net.Http")
-  foreach ($token in $forbidden) {
-    Check-True (-not ($filteredText.Contains($token))) ("no-token-" + $token)
-  }
-  Check-True ($applyText.Contains("-EnableLiveWebhookChatAvatar")) "live-switch-present"
-  Check-True ($applyText.Contains("-EnableWebhookChatAvatar")) "synthetic-switch-present"
-  Complete-Case -Name "G1-apply-script-no-external-calls" -Expected "no-network-or-child-process-tokens-in-apply-script" -ExitCode $null
+  $j1Target = Join-Path $script:TestRoot "26.2 - synth-prod-live"
+  Check-True (-not (Test-Path -LiteralPath $j1Target)) "fixture-path-absent-before"
+  $resJ1 = Invoke-Apply -TargetPath $j1Target -ExtraArgs @("-EnableLiveWebhookChatAvatar")
+  Check-True ($resJ1.ExitCode -ne 0) "exit-nonzero"
+  Check-True ($resJ1.Output.Contains("REFUSAL")) "refusal-output"
+  Check-True ($resJ1.Output.Contains("B306_LIVE_TARGET_REFUSED")) "live-target-code"
+  Check-True (-not (Test-Path -LiteralPath $j1Target)) "fixture-path-still-absent-no-files-created"
+  Complete-Case -Name "J1-live-on-production-classified-nonexistent" -Expected "nonzero REFUSAL B306_LIVE_TARGET_REFUSED no-files-created" -ExitCode $resJ1.ExitCode
 } catch {
-  Record-Case -Name "G1-apply-script-no-external-calls" -Expected "no-network-or-child-process-tokens-in-apply-script" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+  Record-Case -Name "J1-live-on-production-classified-nonexistent" -Expected "nonzero REFUSAL B306_LIVE_TARGET_REFUSED no-files-created" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
 
 try {
   Reset-Checks
-  foreach ($asciiPath in @($script:ApplyScript, $script:SelfPath)) {
+  $j2ProfileRoot = Join-Path $script:TestRoot "fake-profile-j2"
+  $j2Target = Join-Path $j2ProfileRoot "Desktop\26.2"
+  Check-True (-not (Test-Path -LiteralPath $j2Target)) "fixture-path-absent-before"
+  $savedUserProfile = $env:USERPROFILE
+  $env:USERPROFILE = $j2ProfileRoot
+  try {
+    $resJ2 = Invoke-Apply -TargetPath $j2Target -ExtraArgs @("-EnableLiveWebhookChatAvatar")
+  } finally {
+    if ($null -eq $savedUserProfile) {
+      Remove-Item Env:USERPROFILE -ErrorAction SilentlyContinue
+    } else {
+      $env:USERPROFILE = $savedUserProfile
+    }
+  }
+  Check-True ($resJ2.ExitCode -ne 0) "exit-nonzero"
+  Check-True ($resJ2.Output.Contains("REFUSAL")) "refusal-output"
+  # The child shell may create the fake profile root directory itself; the
+  # tested guarantee is that the target path was never created.
+  Check-True (-not (Test-Path -LiteralPath $j2Target)) "fixture-path-still-absent-no-files-created"
+  # Static complement: the live gate allows only VERIFY_SLOT_2/3 classes, so
+  # slot-1 (and every other class) is refused by construction.
+  $applyTextJ2 = Read-TestText -Path $script:ApplyScript
+  Check-True ($applyTextJ2.Contains('"VERIFY_SLOT_2"')) "static-slot2-only-gate"
+  Check-True ($applyTextJ2.Contains('"VERIFY_SLOT_3"')) "static-slot3-only-gate"
+  Check-True ($applyTextJ2.Contains("B306_LIVE_TARGET_REFUSED")) "static-live-refusal-code"
+  Complete-Case -Name "J2-live-on-slot1-classified-nonexistent" -Expected "nonzero REFUSAL target-path-not-created static-slot23-only-gate" -ExitCode $resJ2.ExitCode
+} catch {
+  Record-Case -Name "J2-live-on-slot1-classified-nonexistent" -Expected "nonzero REFUSAL target-path-not-created static-slot23-only-gate" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+# ---------- G: static checks ----------
+try {
+  Reset-Checks
+  $applyText = Read-TestText -Path $script:ApplyScript
+  $libText = Read-TestText -Path $script:PreflightLib
+  $forbidden = @("Invoke-WebRequest", "Invoke-RestMethod", "Start-Process", "powershell.exe", "HttpClient", "WebClient", "discord.com/api", "curl.exe", "wget", "System.Net.WebRequest", "System.Net.Http")
+  foreach ($staticText in @($applyText, $libText)) {
+    $staticLines = Get-TextLines -Text $staticText
+    $keptLines = @($staticLines | Where-Object { -not $_.Contains("https://crafthead.net/helm/") })
+    $filteredText = ($keptLines -join "`n")
+    foreach ($token in $forbidden) {
+      Check-True (-not ($filteredText.Contains($token))) ("no-token-" + $token)
+    }
+  }
+  Check-True ($applyText.Contains("-EnableLiveWebhookChatAvatar")) "live-switch-present"
+  Check-True ($applyText.Contains("-EnableWebhookChatAvatar")) "synthetic-switch-present"
+  Check-True ($libText.Contains("Test-B306LivePreflightData")) "preflight-lib-present"
+  Complete-Case -Name "G1-apply-script-no-external-calls" -Expected "no-network-or-child-process-tokens-in-apply-and-preflight-lib" -ExitCode $null
+} catch {
+  Record-Case -Name "G1-apply-script-no-external-calls" -Expected "no-network-or-child-process-tokens-in-apply-and-preflight-lib" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+}
+
+try {
+  Reset-Checks
+  foreach ($asciiPath in @($script:ApplyScript, $script:SelfPath, $script:PreflightLib)) {
     $bytes = [System.IO.File]::ReadAllBytes($asciiPath)
     $nonAscii = 0
     foreach ($b in $bytes) {
@@ -1377,9 +1439,9 @@ try {
     }
     Check-True ($nonAscii -eq 0) "ascii-only"
   }
-  Complete-Case -Name "G2-ascii-only" -Expected "apply-and-test-scripts-ascii-only" -ExitCode $null
+  Complete-Case -Name "G2-ascii-only" -Expected "apply-test-and-preflight-lib-scripts-ascii-only" -ExitCode $null
 } catch {
-  Record-Case -Name "G2-ascii-only" -Expected "apply-and-test-scripts-ascii-only" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
+  Record-Case -Name "G2-ascii-only" -Expected "apply-test-and-preflight-lib-scripts-ascii-only" -Passed $false -ExitCode $null -Detail ("exception:" + $_.Exception.GetType().Name)
 }
 
 Write-Host ("SUMMARY: passed=[{0}] failed=[{1}] total=[{2}] root=[{3}]" -f $script:PassCount, $script:FailCount, $script:CaseIndex, $script:TestRoot)

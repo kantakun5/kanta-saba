@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "error": null,
+  "checks": {
+    "messageFound": false,
+    "hasWebhookId": false,
+    "authorIsActor": false,
+    "contentHasPrefix": false,
+    "noD068Prefix": false,
+    "mentionsSafeContent": false,
+    "mentionsEmpty": false,
+    "avatarFieldObservable": false,
+    "avatarPresent": false,
+    "avatarLooksCrafthead": false
+  },
+  "counts": {
+    "messagesScanned": 0,
+    "prefixMatches": 0,
+    "messagesDeleted": 0,
+    "messagesDeleteFailed": 0,
+    "webhooksSaved": 2,
+    "webhooksDeleted": 0,
+    "webhooksDeleteFailed": 0
+  },
+  "webhookCleanup": "not-run",
+  "snapshotWebhookCount": 2,
+  "newWebhooksFound": 0,
+  "iconVisuallyVerified": false
+}

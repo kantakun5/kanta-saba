@@ -10,6 +10,7 @@
 // local --save-webhooks file (local temp use; never printed).
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const API_BASE = "https://discord.com/api/v10";
@@ -73,10 +74,15 @@ function printUsage() {
     "Flow:",
     "  1. Before the live test: run with --save-webhooks <local temp file, e.g. %TEMP%\\b306-webhooks.json>.",
     "  2. Run the live-test scenario.",
-    "  3. After the test: run again with --delete.",
-    "  4. Then: run again with --cleanup-webhooks <same local temp file>.",
+    "  3. After the test: run with --delete (optionally combined with --cleanup-webhooks <same file>).",
+    "  4. Or run cleanup alone with --cleanup-webhooks <same local temp file>.",
     "  5. Delete the local snapshot file yourself after cleanup.",
-    "Snapshot paths under the target slot or a Documents folder are refused; use a local temp path.",
+    "Snapshot paths must be under the OS temp dir (os.tmpdir(), e.g. %TEMP%); anything else is refused.",
+    "Exit codes by mode:",
+    "  --save-webhooks only: ok=true/exit 0 when the snapshot saves (no message check).",
+    "  --cleanup-webhooks only: ok=true/exit 0 when cleanup succeeds with no delete failures.",
+    "  --delete only / normal verify: message checks must pass; any delete failure is non-zero.",
+    "  --delete --cleanup-webhooks: message checks, message deletes and webhook cleanup must all succeed.",
     "Token, channel/guild ids and webhook ids/URLs are never printed or saved as evidence.",
   ];
   for (const line of lines) console.log(line);
@@ -99,15 +105,15 @@ function isAllowedVerifyTarget(raw) {
   return resolved === `${base}/slot-2` || resolved === `${base}/slot-3`;
 }
 
-function snapshotPathRefused(filePath, targetRaw) {
-  const snapshot = normalizePathKey(path.resolve(String(filePath ?? "")));
-  const target = normalizePathKey(path.resolve(String(targetRaw ?? "")));
-  if (!snapshot || snapshot === target || snapshot.startsWith(`${target}/`)) return true;
-  return snapshot.split("/").includes("documents");
+function snapshotPathRefused(filePath) {
+  if (!filePath) return true;
+  const snapshot = normalizePathKey(path.resolve(String(filePath)));
+  const tmpDir = normalizePathKey(path.resolve(os.tmpdir()));
+  return !snapshot.startsWith(`${tmpDir}/`);
 }
 
-function assertSnapshotPathAllowed(filePath, targetRaw) {
-  if (!filePath || snapshotPathRefused(filePath, targetRaw)) {
+function assertSnapshotPathAllowed(filePath) {
+  if (snapshotPathRefused(filePath)) {
     throw new FixedError("SNAPSHOT_PATH_REFUSED");
   }
 }
@@ -279,6 +285,7 @@ function readWebhookSnapshot(filePath) {
 async function cleanupNewWebhooks(token, channelId, snapshotPath, result) {
   const counts = result.counts;
   const known = readWebhookSnapshot(snapshotPath);
+  result.snapshotWebhookCount = known.size;
   const me = await discordJson(token, "GET", "/users/@me");
   const botUserId = me && typeof me.id === "string" ? me.id : "";
   if (!/^\d{17,20}$/.test(botUserId)) throw new FixedError("DISCORD_API_FAILED");
@@ -303,6 +310,7 @@ async function cleanupNewWebhooks(token, channelId, snapshotPath, result) {
       webhook.user.id === botUserId &&
       !known.has(webhook.id)
   );
+  result.newWebhooksFound = fresh.length;
   if (fresh.length > 1) {
     // Unexpected volume: delete nothing rather than risk removing foreign webhooks.
     result.webhookCleanup = "refused-ambiguous";
@@ -409,6 +417,9 @@ function printResult(result) {
       `webhooksDeleteFailed=${n.webhooksDeleteFailed}`
   );
   console.log(`webhookCleanup=${result.webhookCleanup}`);
+  console.log(
+    `snapshotWebhookCount=${result.snapshotWebhookCount} newWebhooksFound=${result.newWebhooksFound}`
+  );
   console.log(`iconVisuallyVerified=${result.iconVisuallyVerified}`);
   if (result.webhookCleanup === "not-run") {
     console.log(
@@ -438,14 +449,16 @@ async function main() {
       webhooksDeleteFailed: 0,
     },
     webhookCleanup: "not-run",
+    snapshotWebhookCount: 0,
+    newWebhooksFound: 0,
     iconVisuallyVerified: false,
   };
 
   try {
     const { token, channelId } = readLocalConfig(opts.target);
 
-    if (opts.saveWebhooks) assertSnapshotPathAllowed(opts.saveWebhooks, opts.target);
-    if (opts.cleanupWebhooks) assertSnapshotPathAllowed(opts.cleanupWebhooks, opts.target);
+    if (opts.saveWebhooks) assertSnapshotPathAllowed(opts.saveWebhooks);
+    if (opts.cleanupWebhooks) assertSnapshotPathAllowed(opts.cleanupWebhooks);
 
     if (opts.saveWebhooks) {
       result.counts.webhooksSaved = await saveWebhookSnapshot(
@@ -453,25 +466,35 @@ async function main() {
         channelId,
         opts.saveWebhooks
       );
+      result.snapshotWebhookCount = result.counts.webhooksSaved;
     }
 
+    // Save-only and cleanup-only runs skip the message check entirely; their
+    // success is decided by the snapshot/cleanup outcome below. Every other
+    // mode (normal verify, --delete alone, --delete --cleanup-webhooks)
+    // requires the message checks.
+    const messageMode =
+        opts.deleteMessages || (!opts.saveWebhooks && !opts.cleanupWebhooks);
     const encodedChannel = encodeURIComponent(channelId);
-    const messages = await discordJson(
-      token,
-      "GET",
-      `/channels/${encodedChannel}/messages?limit=20`
-    );
-    if (!Array.isArray(messages)) throw new FixedError("DISCORD_API_FAILED");
-    result.counts.messagesScanned = messages.length;
-    const matches = messages.filter(
-      (message) =>
-        message &&
-        typeof message.content === "string" &&
-        message.content.startsWith(opts.prefix)
-    );
-    result.counts.prefixMatches = matches.length;
-    result.checks = evaluateMessage(matches[0] ?? null, opts);
-    result.ok = isOk(result.checks);
+    let matches = [];
+    if (messageMode) {
+      const messages = await discordJson(
+        token,
+        "GET",
+        `/channels/${encodedChannel}/messages?limit=20`
+      );
+      if (!Array.isArray(messages)) throw new FixedError("DISCORD_API_FAILED");
+      result.counts.messagesScanned = messages.length;
+      matches = messages.filter(
+        (message) =>
+          message &&
+          typeof message.content === "string" &&
+          message.content.startsWith(opts.prefix)
+      );
+      result.counts.prefixMatches = matches.length;
+      result.checks = evaluateMessage(matches[0] ?? null, opts);
+      result.ok = isOk(result.checks);
+    }
 
     if (opts.deleteMessages) {
       for (const message of matches) {
@@ -500,6 +523,12 @@ async function main() {
       result.webhookCleanup = "performed";
     }
 
+    if (!messageMode) {
+      result.ok = opts.saveWebhooks
+        ? true
+        : result.counts.webhooksDeleteFailed === 0 &&
+          result.webhookCleanup === "performed";
+    }
     if (result.counts.messagesDeleteFailed > 0) {
       result.ok = false;
       result.error = "MESSAGE_DELETE_FAILED";
