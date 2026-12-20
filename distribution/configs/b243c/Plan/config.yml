@@ -4,23 +4,23 @@
 # https://github.com/plan-player-analytics/Plan/wiki/Bukkit-Configuration
 # -----------------------------------------------------
 Server:
-  ServerName: Plan
+  ServerName: "Fugu 26.2"
 # -----------------------------------------------------
 Plugin:
   Logging:
     # More information about Locale
     # https://github.com/plan-player-analytics/Plan/wiki/Localization
-    Locale: default
+    Locale: JA
     Create_new_locale_file_on_next_enable: false
     Log_untranslated_locale_keys: false
     Dev: false
     Delete_logs_after_days: 7
   Update_notifications:
     # Display update notification on the website
-    Check_for_updates: true
+    Check_for_updates: false
     Notify_about_DEV_releases: false
   Configuration:
-    Allow_proxy_to_manage_settings: true
+    Allow_proxy_to_manage_settings: false
 # -----------------------------------------------------
 # Supported databases: SQLite, MySQL
 # -----------------------------------------------------
@@ -50,7 +50,7 @@ Webserver:
     Address: your.domain.here:%port%
   # Internal IP usually does not need to be changed, only change it if you know what you're doing!
   # 0.0.0.0 allocates Internal (local) IP automatically for the WebServer.
-  Internal_IP: 0.0.0.0
+  Internal_IP: 127.0.0.1
   # Use absolute path ("C:\Example\Path", "/var/example/path") or relative ("public_html" -> {server}/plugins/Plan/public_html)
   # NOTE: All files in this directory can be read by anyone who can access the webserver.
   # This can be used to host certbot http challenge file, or for customizing Plan React-bundle
@@ -68,29 +68,29 @@ Webserver:
     # Cross-Origin Resource Sharing (Requests from non-Plan web pages)
     # https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
     CORS:
-      Allow_origin: "*"
+      Allow_origin: "http://127.0.0.1:8804"
     # Allows using the whitelist with a reverse-proxy.
     # ! Make sure non-proxy access is not possible, it would allow IP spoofing !
     Use_X-Forwarded-For_Header: false
     Access_log:
       Print_to_console: false
-      Remove_logs_after_days: 30
+      Remove_logs_after_days: 14
     IP_whitelist:
-      Enabled: false
+      Enabled: true
       # Supported valueFormats:
       # IPv4 exact: "192.168.0.1", wildcard: "192.168.*.*", cidr: "192.168.0.0/16"
       # IPv6 exact: "0:0:0:0:0:0:0:1", compressed: "1::1", cidr: "1234:db8:1234:1a:20::/64"
       # More: https://seancfoley.github.io/IPAddress/ipaddress.html#supported-ip-address-parsing-formats
       # Dynamic DNS hostname: "dns:intranet.example.com", updated once per minute
       Whitelist:
-        - "192.168.0.0"
+        - "127.0.0.1"
         - "0:0:0:0:0:0:0:1"
     # Does not affect existing cookies
     Cookies_expire_after:
       Time: 2
       Unit: HOURS
   Disable_Webserver: true
-  External_Webserver_address: https://www.example.address
+  External_Webserver_address: "http://127.0.0.1:8804"
   Cache:
     Reduced_refresh_barrier:
       Time: 15
@@ -106,7 +106,7 @@ Webserver:
       Unit: MINUTES
 # -----------------------------------------------------
 Data_gathering:
-  Geolocations: true
+  Geolocations: false
   # Please accept the EULA to download GeoLite2 IP-Country Database
   # https://www.maxmind.com/en/geolite2/eula
   Accept_GeoLite2_EULA: false
@@ -119,13 +119,12 @@ Data_gathering:
     Log_unknown: false
     Log_aliases_as_main_command: true
   Join_addresses:
-    Enabled: true
+    Enabled: false
     # Does not affect already gathered data
     Preserve_case: false
     Preserve_invalid: false
     # Replaces these join addresses with unknown, supports regex
-    Filter_out_from_data:
-      - "play.example.com"
+    Filter_out_from_data: []
 # -----------------------------------------------------
 # Supported time units: MILLISECONDS, SECONDS, MINUTES, HOURS, DAYS
 # -----------------------------------------------------
@@ -153,11 +152,11 @@ Time:
         Time: 30
         Unit: MINUTES
     Remove_inactive_player_data_after:
-      Time: 3650
+      Time: 365
       Unit: DAYS
     # Includes players online, tps and performance time series
     Remove_time_series_data_after:
-      Time: 3650
+      Time: 90
       Unit: DAYS
     Remove_ping_data_after:
       Time: 14

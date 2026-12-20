@@ -757,6 +757,89 @@ if ($Mode -eq "stage") {
   foreach ($jar in @($validated)) {
     $selectedPluginNameSet[$jar.PluginName.ToLowerInvariant()] = $true
   }
+  # Runtime support bridge (InteractiveChat-PacketEvents + fallback packetevents) for InteractiveChat staging.
+  $runtimeSupportValidated = New-Object System.Collections.ArrayList
+  if ($selectedPluginNameSet.ContainsKey('interactivechat')) {
+    $runtimeArtifactsRaw = Get-JsonProp $manifestObj "runtimeSupportArtifacts"
+    $bridgeArtifact = $null
+    if ($null -ne $runtimeArtifactsRaw) {
+      $bridgeArtifact = @($runtimeArtifactsRaw | Where-Object { [string](Get-JsonProp $_ "id") -eq 'interactivechat-packetevents' }) | Select-Object -First 1
+    }
+    if ($null -eq $bridgeArtifact) {
+      throw "REFUSAL: runtime support artifact interactivechat-packetevents not found in manifest runtimeSupportArtifacts: $manifestPath"
+    }
+    $bridgeId = [string](Get-JsonProp $bridgeArtifact "id")
+    $bridgeFilename = [string](Get-JsonProp $bridgeArtifact "filename")
+    if ([string]::IsNullOrWhiteSpace($bridgeFilename) -or $bridgeFilename.Contains('/') -or $bridgeFilename.Contains('\') -or $bridgeFilename -eq "." -or $bridgeFilename -eq "..") {
+      throw "REFUSAL: runtime support artifact $bridgeId has an unsafe or empty filename: '$bridgeFilename'"
+    }
+    $bridgePluginName = [string](Get-JsonProp $bridgeArtifact "pluginName")
+    if ([string]::IsNullOrWhiteSpace($bridgePluginName)) {
+      throw "REFUSAL: runtime support artifact $bridgeId has an empty pluginName"
+    }
+    $bridgeLocalPath = [string](Get-JsonProp $bridgeArtifact "localPath")
+    $bridgeSource = ""
+    if (-not [string]::IsNullOrWhiteSpace($bridgeLocalPath) -and [System.IO.Path]::IsPathRooted($bridgeLocalPath)) {
+      $bridgeSource = [System.IO.Path]::GetFullPath($bridgeLocalPath)
+    } elseif (-not [string]::IsNullOrWhiteSpace($bridgeLocalPath)) {
+      $bridgeSource = [System.IO.Path]::GetFullPath((Join-Path $script:RepoRoot $bridgeLocalPath))
+    } else {
+      $bridgeSource = Join-Path $artifactsDirResolved $bridgeFilename
+    }
+    if (-not (Test-Path -LiteralPath $bridgeSource)) {
+      throw "runtime support JAR missing for $bridgeId ($bridgeFilename): $bridgeSource -- run distribution/scripts/pin-b243c-external-plugins.ps1 first (this script never downloads)"
+    }
+    $bridgeActualSize = [long](Get-Item -LiteralPath $bridgeSource).Length
+    $bridgeExpectedSize = Get-JsonProp $bridgeArtifact "size"
+    if ($null -ne $bridgeExpectedSize -and ([long]$bridgeExpectedSize -ne $bridgeActualSize)) {
+      throw "size mismatch for runtime support $bridgeId ($bridgeFilename): manifest=$bridgeExpectedSize actual=$bridgeActualSize path=$bridgeSource"
+    }
+    $bridgeActualSha256 = Get-Sha256Lower $bridgeSource
+    $bridgeActualSha512 = Get-Sha512Lower $bridgeSource
+    $bridgeExpectedSha256 = [string](Get-JsonProp $bridgeArtifact "sha256")
+    $bridgeExpectedSha512 = [string](Get-JsonProp $bridgeArtifact "sha512")
+    if ([string]::IsNullOrWhiteSpace($bridgeExpectedSha256) -and [string]::IsNullOrWhiteSpace($bridgeExpectedSha512)) {
+      throw "REFUSAL: runtime support artifact $bridgeId has neither sha256 nor sha512; refusing unverified JAR"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($bridgeExpectedSha256) -and $bridgeExpectedSha256.ToLowerInvariant() -ne $bridgeActualSha256) {
+      throw "SHA-256 mismatch for runtime support $bridgeId ($bridgeFilename): manifest=$($bridgeExpectedSha256.ToLowerInvariant()) actual=$bridgeActualSha256 path=$bridgeSource"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($bridgeExpectedSha512) -and $bridgeExpectedSha512.ToLowerInvariant() -ne $bridgeActualSha512) {
+      throw "SHA-512 mismatch for runtime support $bridgeId ($bridgeFilename): manifest=$($bridgeExpectedSha512.ToLowerInvariant()) actual=$bridgeActualSha512 path=$bridgeSource"
+    }
+    [void]$runtimeSupportValidated.Add([pscustomobject]@{
+      Id        = $bridgeId
+      PluginName = $bridgePluginName
+      Filename  = $bridgeFilename
+      Source    = $bridgeSource
+      Size      = $bridgeActualSize
+      Sha256    = $bridgeActualSha256
+      Sha512    = $bridgeActualSha512
+      Artifact  = $bridgeArtifact
+    })
+    if (-not $selectedPluginNameSet.ContainsKey('packetevents')) {
+      $existingPacketevents = @()
+      if (Test-Path -LiteralPath $pluginsDir) {
+        $existingPacketevents = @(Get-ChildItem -LiteralPath $pluginsDir -Filter 'packetevents*.jar' -File -ErrorAction SilentlyContinue)
+      }
+      if ($existingPacketevents.Count -eq 0) {
+        $packeteventsArtifact = @($artifacts | Where-Object { [string](Get-JsonProp $_ "id") -eq 'packetevents' }) | Select-Object -First 1
+        if ($null -eq $packeteventsArtifact) {
+          throw "REFUSAL: runtime support fallback artifact packetevents not found in manifest artifacts: $manifestPath"
+        }
+        [void]$runtimeSupportValidated.Add((Validate-PinnedJar $packeteventsArtifact $artifactsDirResolved $explicitArtifactsDir))
+      }
+    }
+    foreach ($runtimeJar in @($runtimeSupportValidated)) {
+      $runtimeDest = Join-Path $pluginsDir $runtimeJar.Filename
+      if (Test-Path -LiteralPath $runtimeDest) {
+        $runtimeExistingHash = Get-Sha256Lower $runtimeDest
+        if ($runtimeExistingHash -eq $runtimeJar.Sha256) {
+          throw "REFUSAL: runtime support JAR already present in plugins ($($runtimeJar.Filename) sha256 match); slot may already be staged -- restore first"
+        }
+      }
+    }
+  }
   if (Test-Path -LiteralPath $configRootResolved) {
     foreach ($pluginDir in @(Get-ChildItem -LiteralPath $configRootResolved -Directory -Force | Sort-Object Name)) {
       if ($splitNorm -ne "" -and -not $selectedPluginNameSet.ContainsKey($pluginDir.Name.ToLowerInvariant())) {
@@ -904,6 +987,14 @@ if ($Mode -eq "stage") {
         throw "post-copy SHA-256 mismatch for $($jar.Filename): expected=$($jar.Sha256) actual=$postHash"
       }
     }
+    foreach ($runtimeJar in @($runtimeSupportValidated)) {
+      $runtimeCopyDest = Join-Path $pluginsDir $runtimeJar.Filename
+      Copy-Item -LiteralPath $runtimeJar.Source -Destination $runtimeCopyDest -Force
+      $runtimePostHash = Get-Sha256Lower $runtimeCopyDest
+      if ($runtimePostHash -ne $runtimeJar.Sha256) {
+        throw "post-copy SHA-256 mismatch for runtime support $($runtimeJar.Filename): expected=$($runtimeJar.Sha256) actual=$runtimePostHash"
+      }
+    }
     foreach ($placement in @($configPlacements)) {
       $parent = Split-Path -Parent $placement.DestAbs
       if ($parent -and -not (Test-Path -LiteralPath $parent)) {
@@ -933,6 +1024,18 @@ if ($Mode -eq "stage") {
       destination = ("plugins/" + $jar.Filename)
     })
   }
+  $runtimeSupportJars = New-Object System.Collections.ArrayList
+  foreach ($runtimeJar in @($runtimeSupportValidated)) {
+    [void]$runtimeSupportJars.Add([pscustomobject]@{
+      id         = $runtimeJar.Id
+      pluginName = $runtimeJar.PluginName
+      filename   = $runtimeJar.Filename
+      sha256     = $runtimeJar.Sha256
+      sha512     = $runtimeJar.Sha512
+      size       = $runtimeJar.Size
+      destination = ("plugins/" + $runtimeJar.Filename)
+    })
+  }
   $stageConfigs = New-Object System.Collections.ArrayList
   foreach ($placement in @($configPlacements)) {
     [void]$stageConfigs.Add([pscustomobject]@{
@@ -957,6 +1060,7 @@ if ($Mode -eq "stage") {
     externalLedger  = $externalLedgerRecord
     replacedDeleted = @($deletedReplaces.ToArray())
     jars            = @($stageJars.ToArray())
+    runtimeSupportJars = @($runtimeSupportJars.ToArray())
     configs         = @($stageConfigs.ToArray())
   }
   $stageLedgerPath = Join-Path $backupDirFull "stage-ledger.json"
@@ -982,6 +1086,8 @@ if ($Mode -eq "stage") {
     artifactsDir    = $artifactsDirResolved
     jarCount        = @($validated).Count
     jars            = @($summaryJars.ToArray())
+    runtimeSupportJarCount = @($runtimeSupportValidated).Count
+    runtimeSupportJars = @($runtimeSupportJars.ToArray())
     replacedDeleted = @($deletedReplaces.ToArray())
     configs         = @($summaryConfigs.ToArray())
     backupFileCount = @($inventoryBefore.Files).Count
@@ -1260,6 +1366,19 @@ if ($Mode -eq "verify") {
           [void]$stagedFailures.Add("missing staged jar: $fname")
         } elseif (-not [string]::IsNullOrWhiteSpace($expectedSha) -and ([string]$currentMap[$key].sha256).ToLowerInvariant() -ne $expectedSha.ToLowerInvariant()) {
           [void]$stagedFailures.Add("staged jar sha256 mismatch: $fname")
+        }
+      }
+    }
+    $runtimeSupportRaw = Get-JsonProp $stageLedger "runtimeSupportJars"
+    if ($null -ne $runtimeSupportRaw) {
+      foreach ($runtimeJarEntry in @($runtimeSupportRaw)) {
+        $runtimeJarFname = [string](Get-JsonProp $runtimeJarEntry "filename")
+        $runtimeJarExpectedSha = [string](Get-JsonProp $runtimeJarEntry "sha256")
+        $runtimeJarKey = $runtimeJarFname.ToLowerInvariant()
+        if (-not $currentMap.ContainsKey($runtimeJarKey)) {
+          [void]$stagedFailures.Add("missing staged runtime support jar: $runtimeJarFname")
+        } elseif (-not [string]::IsNullOrWhiteSpace($runtimeJarExpectedSha) -and ([string]$currentMap[$runtimeJarKey].sha256).ToLowerInvariant() -ne $runtimeJarExpectedSha.ToLowerInvariant()) {
+          [void]$stagedFailures.Add("staged runtime support jar sha256 mismatch: $runtimeJarFname")
         }
       }
     }

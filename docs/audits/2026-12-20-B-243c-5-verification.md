@@ -1,8 +1,8 @@
 # B-243c-5（外部 Paper 26.2 プラグイン：既存更新6本）検証記録（2026-12-20）
 
-- **状態**: `CLOSED PASS`（2026-12-20 設定・権限シード確定、自己テスト27/27、`slot-2` ライブ2連続PASS＆516件SHA-256完全復元、実 `Desktop\26.2 beta` 51 JAR再配備＆2連続ヘッドレス起動スモークPASS、独立パトロール P0=0/P1=0 完了）
+- **状態**: `CLOSED PASS`（2026-12-20 設定・権限シード確定、自己テスト27/27、`slot-2` ライブ2連続PASS＆516件SHA-256完全復元、実 `Desktop\26.2 beta` 最終58 JAR / 146件再配備＆2連続ヘッドレス起動スモークPASS、独立パトロール P0=0/P1=0 完了）
 - **計画書**: [B-243C-5-EXTERNAL-UPGRADE-PLUGINS](../batches/B-243C-5-EXTERNAL-UPGRADE-PLUGINS.md)（親計画: [B-243C-EXTERNAL-PAPER-PLUGINS](../batches/B-243C-EXTERNAL-PAPER-PLUGINS.md)、スコープ正本: [2026-12-13-B-243-selected-scope-and-links](./2026-12-13-B-243-selected-scope-and-links.md)）
-- **作業ブランチ / worktree**: `feat/b243c-5-upgrades` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades`（起点 `main` `08ee7d90`、先行統合された `B-243c-1` `d81ebb14` をマージ統合済み）
+- **作業ブランチ / worktree**: `feat/b243c-5-upgrades` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-5-upgrades`（起点 `main` `08ee7d90`、先行統合された `B-243c-1` `d81ebb14`・`B-243c-4` `ed79447d`・`B-243c-3` `dca6e1c8` をすべてマージ統合済み）
 - **対象 split ID**: `B-243c-5`（更新 6 JAR: `GSit 3.9.0`, `LuckPerms v5.5.95-bukkit`, `TAB 6.2.1`, `Vault [VaultUnlocked] 2.21.0`, `AxMinions 1.0.21`, `packetevents 2.15.1+spigot`）
 
 ---
@@ -27,7 +27,7 @@
 |---:|---|---|
 | 1 | `distribution/scripts/apply-luckperms-default-seed.ps1` | `-Target` および `-OutJson` 双方に対する本番/リポジトリ/`secrets/`/`client-installer/` 実パス拒否（`REFUSAL:`）、`^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-]+)\s+(true\|false)$` 大文字小文字区別ホワイトリスト検証、`127.0.0.1` 限定 Source RCON（`reqId == -1` 認証失敗即停止）、1文字以上の RCON パスワード完全マスク・非出力、`-DryRun` 対応 |
 | 2 | `distribution/scripts/upgrade-b243c5-external-plugins.ps1` | `-Mode plan\|upgrade\|rollback`。本番/`slot-1`/リポジトリ/`secrets/`/`client-installer/` 拒否、コールド停止検査（`server-port`/`rcon.port` 非 LISTENING・`.fugu-live-test-active` 不在・`session.lock` 非ロック・H2 `data.lock.db` / `luckperms-h2-v2.lock.db` 不在）、AxMinions & LP の H2 DB・旧 JAR・`seller.yml` 事前外部退避＋SHA-256 照合、新6 JAR ピン検証配置、`seller.yml` 除去、欠落シードのみ補完（既存設定非上書き）、`rollback` 時の全相対パス厳格包含検証（`..`・ルート付き・UNC 逸脱を `REFUSAL:` で事前拒否）＋全ハッシュ復元 |
-| 3 | `distribution/scripts/stage-beta-26.2.ps1` | 先行統合された `B-243c-1`（`Get-BetaB243cSplit1Artifacts`: 8 JAR＋10設定シード）と `B-243c-5`（`Assert-BetaB243c5Pins`: 旧4本置換＋`GSit-3.9.0.jar`・`packetevents-spigot-2.15.1.jar` 追加＝6 JAR、`Assert-BetaStagedTree` 旧6 JAR混入拒否、GSit/TAB `config.yml`/Vault/LuckPerms シード追加）を厳格 UTF-8 読込で統合し、計 **51 プラグイン JAR / 132 ファイル**（マニフェスト記録 131 件＋`fugu-beta-stage.json`）を配備 |
+| 3 | `distribution/scripts/stage-beta-26.2.ps1` | 先行統合された `B-243c-1`（8 JAR＋10設定シード）・`B-243c-3`（6 JAR＋6設定シード＋`FuguQoL.jar`）・`B-243c-4`（`-IncludeB243c4` オプション5＋補助2 JAR、`packetevents` 重複自動スキップ）と `B-243c-5`（`Assert-BetaB243c5Pins`: 旧4本置換＋`GSit-3.9.0.jar`・`packetevents-spigot-2.15.1.jar` 追加＝6 JAR、`Assert-BetaStagedTree` 旧6 JAR混入拒否、GSit/TAB `config.yml`/Vault/LuckPerms シード追加）を厳格 UTF-8 読込で統合し、既定で計 **58 プラグイン JAR / 146 ファイル**（`-IncludeB243c4` 指定時は **64 プラグイン JAR / 160 ファイル**、`packetevents` 単一維持）を配備 |
 | 4 | `distribution/scripts/test-b243c5-configs-and-scripts.ps1` | 4スクリプトの構文/ASCII/厳格UTF-8検査、シード5点の厳格UTF-8/BOMなし/タブなし/合意値検査、`-OutJson` 含む本番拒否、不正行拒否、モック RCON 22コマンド適用＆パスワード非漏洩、ダミースロットでのコールド `plan→upgrade→rollback` 全ハッシュ復元、`rollback` パストラバーサル拒否の全 **27項目自己テスト** |
 
 ---
@@ -63,9 +63,9 @@
 
 1. **事前退避＆保護ガード確認**:
    - 既存 `C:\Users\12100f\Desktop\26.2 beta`（108 ファイル）を `%LOCALAPPDATA%\Temp\opencode\` 配下へ SHA-256 台帳付きで退避（`pre-restage-backup-info.json`）。非空ターゲットおよびリポジトリ内ターゲット拒否（`exit=1`）も `beta-guard-check.json` で確認済み。
-2. **実 `C:\Users\12100f\Desktop\26.2 beta` 最終ステージング（`B-243c-1`＋`B-243c-5` 統合版）**:
-   - `stage-beta-run.log`: `LOCK verified 14 pinned artifacts` → `B-243c-5 pins verified 6 artifacts` → `B-243c-1 verified 8 pinned artifacts` → `Staged tree verified` → **`Beta stage complete: target=C:\Users\12100f\Desktop\26.2 beta files=132`**。
-   - 実フォルダ検証: `plugins/*.jar` **51 本**（Fugu 31＋既存外部 5＋`B-243c-5` 更新 6＋BetterModel 1＋`B-243c-1` 8、旧置換 6 JAR 混入 0・`FuguBlocks` 混入 0）、`fugu-beta-stage.json` 全 **131 エントリ**のサイズ・SHA-256 完全一致、実秘密/`*.db`/`bags.yml`/`pins.json`/`world*`/`logs`/`playerdata` 混入 0 件。
+2. **実 `C:\Users\12100f\Desktop\26.2 beta` 最終ステージング（`B-243c-1`＋`B-243c-3`＋`B-243c-5` 統合版、および `-IncludeB243c4` 両立検証）**:
+   - `stage-beta-run.log`（`B-243c-1`＋`5`: 51 JAR / 132 ファイル）検証後、さらに先行 `main` 統合された `B-243c-3`・`B-243c-4`（`dca6e1c8`）を取り込み、実 `Desktop\26.2 beta` を再ステージ（`stage-beta-58jars-run.log`: `LOCK verified 14` → `B-243c-5 pins verified 6` → `B-243c-1 verified 8` → `LOCK verified 6 B-243c-3` → `Staged tree verified` → **`Beta stage complete: target=C:\Users\12100f\Desktop\26.2 beta files=146`**）。
+   - 実フォルダ検証: `plugins/*.jar` **58 本**（Fugu 32〔`FuguQoL` 含む〕＋既存外部 5＋`B-243c-5` 更新 6＋BetterModel 1＋`B-243c-1` 8＋`B-243c-3` 6、旧置換 6 JAR 混入 0・`FuguBlocks` 混入 0）、`fugu-beta-stage.json` 全 **145 エントリ**のサイズ・SHA-256 完全一致、実秘密/`*.db`/`bags.yml`/`pins.json`/`world*`/`logs`/`playerdata` 混入 0 件。加えて一時ターゲットでの `-IncludeB243c4` 検証でも `packetevents-spigot-2.15.1.jar` の重複スキップが正常動作し **64 JAR / 160 ファイル（`packeteventsJars=1`）** で `Staged tree verified` ＆ `test-b243c4-admin-chat-configs.ps1` **186/186 PASS** を確認。
 3. **一時コピー先での2回連続ヘッドレス起動スモーク＆LP 22権限シード適用・H2永続確認**:
    - 初回 `B-243c-5` 単体構成（43 JAR / 114 ファイル）での2連続起動＆LP H2 DB 直接照会（`beta-smoke-result.json`, `beta-lp-h2-verify.txt`: 22 権限完全一致）に加え、最終統合版 **51 JAR / 132 ファイル**でも一時コピー先で2連続起動＋RCON シード適用を実施（`beta-51jars-smoke-result.json`, `beta-51jars-lp-seed-apply.json`, `beta-51jars-boot{1,2}-latest.log`）。
    - 結果: **`overallOk=true`** — Boot 1（`92.897s`）/ Boot 2（`17.531s`）とも `initializedPlugins=51`, `enableErrorCount=0`, `fuguSevereCount=0`, `fuguCoreActive=true`, `ledgerFailClosed=false`, `ledgerBytes: 1306 -> 2042`（`ledgerGrew=true`）、`B-243c-5` 6 本＋`B-243c-1` 8 本すべて有効、Boot 1 中の `apply-luckperms-default-seed.ps1` RCON 22 コマンド適用 `exit=0`（パスワード露出 0）、`vaultUpdaterRan=false`, `gsitUpdaterRan=false`。実 `Desktop\26.2 beta` は未起動クリーン状態（132 ファイル）を維持。

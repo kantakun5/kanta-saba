@@ -7,7 +7,8 @@
 
 param(
   [string]$Target = "",
-  [switch]$SkipBuild
+  [switch]$SkipBuild,
+  [switch]$IncludeB243c4
 )
 
 $ErrorActionPreference = "Stop"
@@ -280,6 +281,201 @@ function Assert-BetaB243c5Pins {
   Write-Host "B-243c-5 pins verified 6 artifacts"
 }
 
+function Get-BetaB243cSplit4Artifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+  $selected = @($manifest.artifacts | Where-Object { [string]$_.split -eq 'B-243c-4' })
+  if ($selected.Count -ne 5) { throw "B-243c-4 artifact count expected 5, got $($selected.Count)" }
+  $result = New-Object System.Collections.Generic.List[object]
+  foreach ($art in $selected) {
+    $id = [string]$art.id
+    $pluginName = [string]$art.pluginName
+    $filename = [string]$art.filename
+    $localPath = [string]$art.localPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) { throw "B-243c-4 artifact $id has empty localPath" }
+    $pinPath = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pinPath -PathType Leaf)) { throw "B-243c-4 artifact missing $id : $pinPath" }
+    $expectedSize = [long]$art.size
+    $actualSize = [long](Get-Item -LiteralPath $pinPath).Length
+    if ($actualSize -ne $expectedSize) { throw "B-243c-4 size mismatch $id got=$actualSize expected=$expectedSize" }
+    $expectedSha256 = ([string]$art.sha256).ToLowerInvariant()
+    $actualSha256 = (Get-FileHash -LiteralPath $pinPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) { throw "B-243c-4 sha256 mismatch $id got=$actualSha256 expected=$expectedSha256" }
+    $expectedSha512 = ([string]$art.sha512).ToLowerInvariant()
+    $sha512 = [System.Security.Cryptography.SHA512]::Create()
+    $stream = $null
+    $hashBytes = $null
+    try {
+      $stream = [System.IO.File]::OpenRead($pinPath)
+      $hashBytes = $sha512.ComputeHash($stream)
+    } finally {
+      if ($null -ne $stream) { $stream.Dispose() }
+      $sha512.Dispose()
+    }
+    $actualSha512 = (-join @($hashBytes | ForEach-Object { $_.ToString('x2') }))
+    if ($actualSha512 -ne $expectedSha512) { throw "B-243c-4 sha512 mismatch $id got=$actualSha512 expected=$expectedSha512" }
+    $result.Add([pscustomobject][ordered]@{
+      Id = $id
+      PluginName = $pluginName
+      Filename = $filename
+      PinPath = $pinPath
+      LocalPath = $localPath
+      Size = $expectedSize
+      Sha256 = $expectedSha256
+      Sha512 = $expectedSha512
+    })
+  }
+  Write-Host "B-243c-4 verified 5 pinned artifacts"
+  return @($result.ToArray())
+}
+
+function Get-BetaB243cSplit4SupportArtifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+
+  $fixedBridgeLocalPath = 'distribution/artifacts/b243c/b243c-4-bridge/InteractiveChat-PacketEvents-1.3.2.jar'
+  $fixedBridgeFilename = 'InteractiveChat-PacketEvents-1.3.2.jar'
+  $fixedBridgeSize = [long]76271
+  $fixedBridgeSha256 = 'ae320b1acca23888fdf40025e9312121facc5372ef95ae02ae182dcc9dfc0713'
+  $fixedBridgeSha512 = '04869ab7b95f911c37cc22ff1939fef8545fcc16d3ffa0d3dab8c6cd499e245fcdc7d08d0d907fe92fb0bf602aedb0cac0b63288f610db25d3d8980eba5b9875'
+  $bridgeLocalPath = $fixedBridgeLocalPath
+  $bridgeFilename = $fixedBridgeFilename
+  $bridgePluginName = 'InteractiveChat-PacketEvents'
+  $bridgeSize = $fixedBridgeSize
+  $bridgeSha256 = $fixedBridgeSha256
+  $bridgeSha512 = $fixedBridgeSha512
+
+  $bridgeCandidates = @()
+  if ($null -ne $manifest.runtimeSupportArtifacts) {
+    $bridgeCandidates = @($manifest.runtimeSupportArtifacts | Where-Object { [string]$_.id -eq 'interactivechat-packetevents' })
+  }
+  if ($bridgeCandidates.Count -gt 1) {
+    throw "B-243c-4 support artifact interactivechat-packetevents count expected 1, got $($bridgeCandidates.Count)"
+  }
+  if ($bridgeCandidates.Count -eq 1) {
+    $bridgeDef = $bridgeCandidates[0]
+    $defLocalPath = ([string]$bridgeDef.localPath).Replace('\', '/')
+    if (-not [string]::IsNullOrWhiteSpace($defLocalPath)) {
+      if ($defLocalPath -ne $fixedBridgeLocalPath) {
+        throw "B-243c-4 support artifact interactivechat-packetevents localPath mismatch got=$defLocalPath expected=$fixedBridgeLocalPath"
+      }
+      $bridgeLocalPath = $defLocalPath
+    }
+    $defFilename = [string]$bridgeDef.filename
+    if (-not [string]::IsNullOrWhiteSpace($defFilename)) {
+      if ($defFilename -ne $fixedBridgeFilename) {
+        throw "B-243c-4 support artifact interactivechat-packetevents filename mismatch got=$defFilename expected=$fixedBridgeFilename"
+      }
+      $bridgeFilename = $defFilename
+    }
+    $defPluginName = [string]$bridgeDef.pluginName
+    if (-not [string]::IsNullOrWhiteSpace($defPluginName)) { $bridgePluginName = $defPluginName }
+    if ($null -ne $bridgeDef.size) {
+      if ([long]$bridgeDef.size -ne $fixedBridgeSize) {
+        throw "B-243c-4 support artifact interactivechat-packetevents manifest size mismatch got=$([long]$bridgeDef.size) expected=$fixedBridgeSize"
+      }
+      $bridgeSize = [long]$bridgeDef.size
+    }
+    $defSha256 = ([string]$bridgeDef.sha256).ToLowerInvariant()
+    if (-not [string]::IsNullOrWhiteSpace($defSha256)) {
+      if ($defSha256 -ne $fixedBridgeSha256) {
+        throw "B-243c-4 support artifact interactivechat-packetevents manifest sha256 mismatch got=$defSha256 expected=$fixedBridgeSha256"
+      }
+      $bridgeSha256 = $defSha256
+    }
+    $defSha512 = ([string]$bridgeDef.sha512).ToLowerInvariant()
+    if (-not [string]::IsNullOrWhiteSpace($defSha512)) {
+      if ($defSha512 -ne $fixedBridgeSha512) {
+        throw "B-243c-4 support artifact interactivechat-packetevents manifest sha512 mismatch got=$defSha512 expected=$fixedBridgeSha512"
+      }
+      $bridgeSha512 = $defSha512
+    }
+  }
+
+  $packeteventsCandidates = @($manifest.artifacts | Where-Object { [string]$_.id -eq 'packetevents' })
+  if ($packeteventsCandidates.Count -ne 1) {
+    throw "B-243c-4 support artifact packetevents count expected 1, got $($packeteventsCandidates.Count)"
+  }
+  $peDef = $packeteventsCandidates[0]
+  $pePluginName = [string]$peDef.pluginName
+  if ([string]::IsNullOrWhiteSpace($pePluginName)) { $pePluginName = 'packetevents' }
+  $peFilename = [string]$peDef.filename
+  if ([string]::IsNullOrWhiteSpace($peFilename)) { throw "B-243c-4 support artifact packetevents has empty filename" }
+  $peLocalPath = [string]$peDef.localPath
+  if ([string]::IsNullOrWhiteSpace($peLocalPath)) { throw "B-243c-4 support artifact packetevents has empty localPath" }
+  $peSha256 = ([string]$peDef.sha256).ToLowerInvariant()
+  $peSha512 = ([string]$peDef.sha512).ToLowerInvariant()
+  if ([string]::IsNullOrWhiteSpace($peSha256) -or [string]::IsNullOrWhiteSpace($peSha512)) {
+    throw "B-243c-4 support artifact packetevents has empty sha256 or sha512"
+  }
+
+  $definitions = New-Object System.Collections.Generic.List[object]
+  $definitions.Add([pscustomobject][ordered]@{
+    Id = 'interactivechat-packetevents'
+    PluginName = $bridgePluginName
+    Filename = $bridgeFilename
+    LocalPath = $bridgeLocalPath
+    Size = [long]$bridgeSize
+    Sha256 = $bridgeSha256
+    Sha512 = $bridgeSha512
+  })
+  $definitions.Add([pscustomobject][ordered]@{
+    Id = 'packetevents'
+    PluginName = $pePluginName
+    Filename = $peFilename
+    LocalPath = $peLocalPath
+    Size = [long]$peDef.size
+    Sha256 = $peSha256
+    Sha512 = $peSha512
+  })
+
+  $result = New-Object System.Collections.Generic.List[object]
+  foreach ($def in $definitions) {
+    $id = [string]$def.Id
+    $pluginName = [string]$def.PluginName
+    $filename = [string]$def.Filename
+    $localPath = [string]$def.LocalPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) { throw "B-243c-4 support artifact $id has empty localPath" }
+    $pinPath = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pinPath -PathType Leaf)) { throw "B-243c-4 support artifact missing $id : $pinPath" }
+    $expectedSize = [long]$def.Size
+    $actualSize = [long](Get-Item -LiteralPath $pinPath).Length
+    if ($actualSize -ne $expectedSize) { throw "B-243c-4 support artifact size mismatch $id got=$actualSize expected=$expectedSize" }
+    $expectedSha256 = ([string]$def.Sha256).ToLowerInvariant()
+    $actualSha256 = (Get-FileHash -LiteralPath $pinPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256) { throw "B-243c-4 support artifact sha256 mismatch $id got=$actualSha256 expected=$expectedSha256" }
+    $expectedSha512 = ([string]$def.Sha512).ToLowerInvariant()
+    $sha512 = [System.Security.Cryptography.SHA512]::Create()
+    $stream = $null
+    $hashBytes = $null
+    try {
+      $stream = [System.IO.File]::OpenRead($pinPath)
+      $hashBytes = $sha512.ComputeHash($stream)
+    } finally {
+      if ($null -ne $stream) { $stream.Dispose() }
+      $sha512.Dispose()
+    }
+    $actualSha512 = (-join @($hashBytes | ForEach-Object { $_.ToString('x2') }))
+    if ($actualSha512 -ne $expectedSha512) { throw "B-243c-4 support artifact sha512 mismatch $id got=$actualSha512 expected=$expectedSha512" }
+    $result.Add([pscustomobject][ordered]@{
+      Id = $id
+      PluginName = $pluginName
+      Filename = $filename
+      PinPath = $pinPath
+      LocalPath = $localPath
+      Size = $expectedSize
+      Sha256 = $expectedSha256
+      Sha512 = $expectedSha512
+    })
+  }
+  Write-Host "B-243c-4 support verified 2 pinned artifacts"
+  return @($result.ToArray())
+}
+
 function Get-BetaB243cSplit1Artifacts {
   $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
   if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
@@ -324,6 +520,52 @@ function Get-BetaB243cSplit1Artifacts {
   }
   Write-Host "B-243c-1 verified $($result.Count) pinned artifacts"
   return $result.ToArray()
+}
+
+function Get-BetaB243cSplit3Artifacts {
+  $manifestPath = Join-Path $Root 'distribution\manifests\b243c-external-plugins.json'
+  if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing $manifestPath" }
+  $manifestText = [System.IO.File]::ReadAllText($manifestPath, (New-Object System.Text.UTF8Encoding($false, $true)))
+  $manifest = $manifestText | ConvertFrom-Json
+  $selected = @($manifest.artifacts | Where-Object { ([string]$_.split) -eq 'B-243c-3' })
+  if ($selected.Count -ne 6) {
+    throw "B-243c-3 manifest entry count expected 6 got $($selected.Count): $manifestPath"
+  }
+  $verified = New-Object System.Collections.Generic.List[object]
+  foreach ($art in $selected) {
+    $artId = [string]$art.id
+    $localPath = [string]$art.localPath
+    if ([string]::IsNullOrWhiteSpace($localPath)) {
+      throw "B-243c-3 artifact missing localPath: $artId"
+    }
+    $pin = Join-Path $Root $localPath
+    if (-not (Test-Path -LiteralPath $pin -PathType Leaf)) {
+      throw "B-243c-3 artifact missing ${artId}: $pin"
+    }
+    $item = Get-Item -LiteralPath $pin
+    if ([long]$art.size -ne [long]$item.Length) {
+      throw "B-243c-3 size mismatch ${artId}: got=$($item.Length) expected=$([long]$art.size)"
+    }
+    $expectedSha256 = [string]$art.sha256
+    if ($expectedSha256 -notmatch '^[0-9a-fA-F]{64}$') {
+      throw "B-243c-3 sha256 is not canonical hex for $artId"
+    }
+    $actualSha256 = (Get-FileHash -LiteralPath $pin -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha256 -ne $expectedSha256.ToLowerInvariant()) {
+      throw "B-243c-3 sha256 mismatch ${artId}: got=$actualSha256 expected=$($expectedSha256.ToLowerInvariant())"
+    }
+    $expectedSha512 = [string]$art.sha512
+    if ($expectedSha512 -notmatch '^[0-9a-fA-F]{128}$') {
+      throw "B-243c-3 sha512 is not canonical hex for $artId"
+    }
+    $actualSha512 = (Get-FileHash -LiteralPath $pin -Algorithm SHA512).Hash.ToLowerInvariant()
+    if ($actualSha512 -ne $expectedSha512.ToLowerInvariant()) {
+      throw "B-243c-3 sha512 mismatch ${artId}: got=$actualSha512 expected=$($expectedSha512.ToLowerInvariant())"
+    }
+    $verified.Add($art)
+  }
+  Write-Host "LOCK verified $($verified.Count) B-243c-3 pinned artifacts"
+  return @($verified.ToArray())
 }
 
 function Get-BetaSha256Hex {
@@ -646,6 +888,7 @@ $PluginModules = @(
   @{ Module = 'fugu-player-ux'; Jar = 'FuguPlayerUx.jar' },
   @{ Module = 'fugu-potions'; Jar = 'FuguPotions.jar' },
   @{ Module = 'fugu-proposal-bridge'; Jar = 'FuguProposalBridge.jar' },
+  @{ Module = 'fugu-qol'; Jar = 'FuguQoL.jar' },
   @{ Module = 'fugu-raid'; Jar = 'FuguRaid.jar' },
   @{ Module = 'fugu-rpg'; Jar = 'FuguRpg.jar' },
   @{ Module = 'fugu-sign-shop'; Jar = 'FuguSignShop.jar' },
@@ -686,7 +929,15 @@ try {
   Assert-BetaTargetEmpty -TargetFull $TargetFull
   Assert-BetaArtifactsLock
   Assert-BetaB243c5Pins
-  $b243c1Artifacts = Get-BetaB243cSplit1Artifacts
+  $b243c1Artifacts = @(Get-BetaB243cSplit1Artifacts)
+  $b243c3Artifacts = @(Get-BetaB243cSplit3Artifacts)
+  $b243c4Artifacts = @()
+  $b243c4SupportArtifacts = @()
+  $b243c4StagedExtraJars = New-Object System.Collections.Generic.List[string]
+  if ($IncludeB243c4) {
+    $b243c4Artifacts = @(Get-BetaB243cSplit4Artifacts)
+    $b243c4SupportArtifacts = @(Get-BetaB243cSplit4SupportArtifacts)
+  }
 
   $JavaHome = Get-FuguJavaHome $Root
   $env:JAVA_HOME = $JavaHome
@@ -757,6 +1008,36 @@ try {
   }
   foreach ($art in @($b243c1Artifacts)) {
     $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename)
+  }
+  # B-243c-3 external jars (size/SHA-256/SHA-512 verified above).
+  foreach ($art in @($b243c3Artifacts)) {
+    $null = Copy-BetaFile -Src (Join-Path $Root ([string]$art.localPath)) -DestRel ('plugins/' + [string]$art.filename)
+  }
+  foreach ($art in $b243c4Artifacts) { $null = Copy-BetaFile -Src $art.PinPath -DestRel ('plugins/' + [string]$art.Filename) }
+  if ($IncludeB243c4) {
+    foreach ($supportArt in $b243c4SupportArtifacts) {
+      $supportId = [string]$supportArt.Id
+      if ($supportId -eq 'interactivechat-packetevents') {
+        $null = Copy-BetaFile -Src $supportArt.PinPath -DestRel 'plugins/InteractiveChat-PacketEvents-1.3.2.jar'
+        if (-not $b243c4StagedExtraJars.Contains('InteractiveChat-PacketEvents-1.3.2.jar')) {
+          $b243c4StagedExtraJars.Add('InteractiveChat-PacketEvents-1.3.2.jar')
+        }
+      } elseif ($supportId -eq 'packetevents') {
+        $stagePluginsDir = Join-Path $script:StageDir 'plugins'
+        $existingPacketeventsJars = @()
+        if (Test-Path -LiteralPath $stagePluginsDir -PathType Container) {
+          $existingPacketeventsJars = @(Get-ChildItem -LiteralPath $stagePluginsDir -Filter 'packetevents*.jar' -File)
+        }
+        if ($existingPacketeventsJars.Count -eq 0) {
+          $null = Copy-BetaFile -Src $supportArt.PinPath -DestRel 'plugins/packetevents-spigot-2.15.1.jar'
+          if (-not $b243c4StagedExtraJars.Contains('packetevents-spigot-2.15.1.jar')) {
+            $b243c4StagedExtraJars.Add('packetevents-spigot-2.15.1.jar')
+          }
+        } else {
+          Write-Host "B-243c-4 packetevents already staged; skipping duplicate packetevents-spigot-2.15.1.jar"
+        }
+      }
+    }
   }
   $betterModelArtifacts = Join-Path $Root 'distribution\artifacts\bettermodel-3.4.1-paper.jar'
   $betterModelThirdParty = Join-Path $Root 'distribution\third-party\bettermodel-3.4.1-paper.jar'
@@ -834,6 +1115,23 @@ try {
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\levelledmobs\rules-fugu-day.yml') -DestRel 'plugins/LevelledMobs/rules-fugu-day.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'distribution\configs\axminions\config.yml') -DestRel 'plugins/AxMinions/config.yml'
   Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-life\src\main\resources\config.yml') -DestRel 'plugins/FuguLife/config.yml'
+  Copy-BetaConfigSeed -Src (Join-Path $Root 'fugu-qol\src\main\resources\config.yml') -DestRel 'plugins/FuguQoL/config.yml'
+
+  # B-243c-3 config seeds. PuddingAPI has no config file, so it is excluded.
+  foreach ($pluginName in @('VillagerInABukkit', 'SilkSpawners_v2', 'Hopplet', 'Bookshelf', 'MinecartTrains')) {
+    $seedDir = Join-Path $Root ('distribution\configs\b243c\' + $pluginName)
+    if (-not (Test-Path -LiteralPath $seedDir -PathType Container)) {
+      throw "Missing B-243c-3 seed dir: $seedDir"
+    }
+    $seedFiles = @(Get-ChildItem -LiteralPath $seedDir -Recurse -File -Force)
+    if ($seedFiles.Count -lt 1) {
+      throw "Missing B-243c-3 seed files: $seedDir"
+    }
+    foreach ($seedFile in $seedFiles) {
+      $seedRel = Get-BetaRelativePath -BaseDir $seedDir -FullPath $seedFile.FullName
+      Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $pluginName + '/' + $seedRel)
+    }
+  }
 
   $axMinionsSeedDir = Join-Path $Root 'distribution\configs\axminions\minions'
   if (-not (Test-Path -LiteralPath $axMinionsSeedDir -PathType Container)) {
@@ -878,6 +1176,40 @@ try {
       $seedRel = Get-BetaRelativePath -BaseDir $seedDir -FullPath $seedFile.FullName
       Copy-BetaConfigSeed -Src $seedFile.FullName -DestRel ('plugins/' + $art.PluginName + '/' + $seedRel)
     }
+  }
+  if ($IncludeB243c4) {
+    foreach ($art in $b243c4Artifacts) {
+      $b243c4PluginName = [string]$art.PluginName
+      if ($b243c4PluginName -eq 'Plan') {
+        $planSeedSrc = Join-Path $Root 'distribution\configs\admin-chat-seeds\Plan\config.yml'
+        Copy-BetaConfigSeed -Src $planSeedSrc -DestRel 'plugins/Plan/config.yml'
+        $planStaged = Join-Path $script:StageDir 'plugins\Plan\config.yml'
+        $planText = [System.IO.File]::ReadAllText($planStaged, [System.Text.Encoding]::UTF8)
+        if ($planText -notmatch '(?m)^\s*Internal_IP:\s*127\.0\.0\.1\s*$') { throw "B-243c-4 Plan staged config missing Internal_IP loopback line" }
+        if ($planText -notmatch '(?m)^\s*Disable_Webserver:\s*false\s*$') { throw "B-243c-4 Plan staged config missing Disable_Webserver false line" }
+      } else {
+        $b243c4SeedDir = Join-Path $Root ('distribution\configs\b243c\' + $b243c4PluginName)
+        if (-not (Test-Path -LiteralPath $b243c4SeedDir -PathType Container)) { throw "B-243c-4 seed dir missing: $b243c4SeedDir" }
+        $b243c4SeedFiles = @(Get-ChildItem -LiteralPath $b243c4SeedDir -Recurse -File -Force)
+        if ($b243c4SeedFiles.Count -eq 0) { throw "B-243c-4 seed dir empty: $b243c4SeedDir" }
+        foreach ($b243c4SeedFile in $b243c4SeedFiles) {
+          $b243c4SeedRel = Get-BetaRelativePath -BaseDir $b243c4SeedDir -FullPath $b243c4SeedFile.FullName
+          Copy-BetaConfigSeed -Src $b243c4SeedFile.FullName -DestRel ('plugins/' + $b243c4PluginName + '/' + $b243c4SeedRel)
+        }
+        if ($b243c4PluginName -eq 'Maintenance') {
+          $maintStaged = Join-Path $script:StageDir 'plugins\Maintenance\config.yml'
+          if (-not (Test-Path -LiteralPath $maintStaged -PathType Leaf)) { throw "B-243c-4 Maintenance staged config missing: $maintStaged" }
+          $maintText = [System.IO.File]::ReadAllText($maintStaged, [System.Text.Encoding]::UTF8)
+          if ($maintText -notmatch '(?m)^\s*maintenance-enabled:\s*false\s*$') { throw "B-243c-4 Maintenance staged config must have maintenance-enabled false" }
+        }
+      }
+    }
+    $packetEventsSeedSrc = Join-Path $Root 'distribution\configs\admin-chat-seeds\InteractiveChat-PacketEvents\config.yml'
+    Copy-BetaConfigSeed -Src $packetEventsSeedSrc -DestRel 'plugins/InteractiveChat-PacketEvents/config.yml'
+    $packetEventsStaged = Join-Path $script:StageDir 'plugins\InteractiveChat-PacketEvents\config.yml'
+    if (-not (Test-Path -LiteralPath $packetEventsStaged -PathType Leaf)) { throw "B-243c-4 InteractiveChat-PacketEvents staged config missing: $packetEventsStaged" }
+    $packetEventsText = [System.IO.File]::ReadAllText($packetEventsStaged, [System.Text.Encoding]::UTF8)
+    if ($packetEventsText -notmatch '(?m)^\s*Debug:\s*false\s*$') { throw "B-243c-4 InteractiveChat-PacketEvents staged config must have Debug false" }
   }
   Write-Host "Seeded config files"
 
@@ -985,6 +1317,17 @@ simulation-distance=8
     '',
     'To restage, empty this folder first; staging refuses non-empty targets.'
   )
+  if ($IncludeB243c4) {
+    $readmeLines = @($readmeLines | Select-Object -First ($readmeLines.Count - 1))
+    $readmeLines += @(
+      '',
+      'B-243c-4 admin/chat 5 plugins staged;',
+      'Maintenance starts disabled;',
+      'Plan local web dashboard binds only to 127.0.0.1:8804 with loopback IP whitelist.',
+      '',
+      'To restage, empty this folder first; staging refuses non-empty targets.'
+    )
+  }
   $null = Write-BetaAsciiFile -DestRel 'README.txt' -Text (($readmeLines -join "`n") + "`n")
   Write-Host "Wrote launchers, server.properties, eula.txt, README.txt"
 
@@ -1090,11 +1433,14 @@ exit /b %ERRORLEVEL%
   foreach ($entry in $PluginModules) { $required.Add('plugins/' + [string]$entry.Jar) }
   foreach ($externalJar in $LegacyExternalJars) { $required.Add('plugins/' + $externalJar) }
   foreach ($b243c5Jar in $B243c5ExternalJars) { $required.Add('plugins/' + $b243c5Jar) }
+  foreach ($art in @($b243c3Artifacts)) { $required.Add('plugins/' + [string]$art.filename) }
   $required.Add('plugins/bettermodel-3.4.1-paper.jar')
   foreach ($art in @($b243c1Artifacts)) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($art in $b243c4Artifacts) { $required.Add('plugins/' + [string]$art.Filename) }
+  foreach ($extraJar in $b243c4StagedExtraJars) { $required.Add('plugins/' + [string]$extraJar) }
   foreach ($seedRel in @($script:ConfigSeeds.ToArray())) { $required.Add([string]$seedRel) }
 
-  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count
+  $expectedPluginJarCount = $PluginModules.Count + $LegacyExternalJars.Count + $B243c5ExternalJars.Count + 1 + $b243c1Artifacts.Count + $b243c3Artifacts.Count + $b243c4Artifacts.Count + $b243c4StagedExtraJars.Count
   Assert-BetaStagedTree -RequiredRelPaths @($required.ToArray()) -ExpectedPluginJarCount $expectedPluginJarCount
   Write-Host "Staged tree verified"
 
