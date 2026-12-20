@@ -66,6 +66,45 @@ public final class RpgTreeBridge {
         return plugin != null && plugin.isEnabled();
     }
 
+    /**
+     * Whether live lifetime XP from FuguRpg may be trusted. Test bridges with an XP lookup are
+     * always ready; plugin bridges require the RPG lifetime-XP store to have loaded successfully.
+     */
+    public boolean isLifetimeXpReady() {
+        if (xpLookup != null) {
+            return true;
+        }
+        Plugin plugin = connectedPlugin;
+        if (plugin == null || !plugin.isEnabled()) {
+            return false;
+        }
+        try {
+            return RpgAccess.isLifetimeXpReady(plugin);
+        } catch (LinkageError | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether legacy attack unlocks from FuguRpg may be trusted. Test bridges with an unlock
+     * lookup are always ready; plugin bridges require the RPG attack tree to have loaded
+     * successfully, so a degraded {@code attack-tree.yml} can never be read as "no unlocks".
+     */
+    public boolean isAttackTreeReady() {
+        if (unlockLookup != null) {
+            return true;
+        }
+        Plugin plugin = connectedPlugin;
+        if (plugin == null || !plugin.isEnabled()) {
+            return false;
+        }
+        try {
+            return RpgAccess.isAttackTreeReady(plugin);
+        } catch (LinkageError | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     public long liveLifetimeXp(UUID playerId) {
         if (playerId == null) {
             return 0L;
@@ -75,7 +114,7 @@ public final class RpgTreeBridge {
             return val == null ? 0L : Math.max(0L, val);
         }
         Plugin plugin = connectedPlugin;
-        if (plugin == null || !plugin.isEnabled()) {
+        if (plugin == null || !plugin.isEnabled() || !isLifetimeXpReady()) {
             return 0L;
         }
         try {
@@ -94,7 +133,7 @@ public final class RpgTreeBridge {
             return set == null ? Set.of() : set;
         }
         Plugin plugin = connectedPlugin;
-        if (plugin == null || !plugin.isEnabled()) {
+        if (plugin == null || !plugin.isEnabled() || !isAttackTreeReady()) {
             return Set.of();
         }
         try {
@@ -120,6 +159,18 @@ public final class RpgTreeBridge {
                 rpg.setAttackDelegatedToCombat(false);
                 rpg.setCombatModeChecker(p -> false);
             }
+        }
+
+        private static boolean isLifetimeXpReady(Plugin plugin) {
+            return plugin instanceof FuguRpgPlugin rpg
+                    && rpg.lifetimeXpStore() != null
+                    && rpg.lifetimeXpStore().isLoadedSuccessfully();
+        }
+
+        private static boolean isAttackTreeReady(Plugin plugin) {
+            return plugin instanceof FuguRpgPlugin rpg
+                    && rpg.attackTree() != null
+                    && rpg.attackTree().isLoadedSuccessfully();
         }
 
         private static long liveLifetimeXp(Plugin plugin, UUID playerId) {

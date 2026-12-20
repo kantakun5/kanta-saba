@@ -268,8 +268,11 @@ public final class ProgressCommand implements CommandExecutor {
             sender.sendMessage("amount は正の整数");
             return true;
         }
-        long total = xpStore.add(subject.player.getUniqueId(), subject.amount);
-        xpStore.save();
+        if (!xpStore.tryAddAndSave(subject.player.getUniqueId(), subject.amount)) {
+            sender.sendMessage("生涯XPデータの読み込み・保存異常により保護中のため付与できません");
+            return true;
+        }
+        long total = xpStore.get(subject.player.getUniqueId());
         int earned = skillPoints.totalSpEarned(subject.player.getUniqueId());
         sender.sendMessage("生涯XP付与 +" + subject.amount + " → 合計=" + total + " SP=" + earned);
         return true;
@@ -288,7 +291,10 @@ public final class ProgressCommand implements CommandExecutor {
             sender.sendMessage("amount は 0 以上");
             return true;
         }
-        catchUp.setProgress(subject.player.getUniqueId(), subject.amount);
+        if (!catchUp.trySetProgress(subject.player.getUniqueId(), subject.amount)) {
+            sender.sendMessage("成長データの読み込み・保存異常により保護中のため変更できません");
+            return true;
+        }
         int earned = skillPoints.totalSpEarned(subject.player.getUniqueId());
         sender.sendMessage(
                 "生涯XPを "

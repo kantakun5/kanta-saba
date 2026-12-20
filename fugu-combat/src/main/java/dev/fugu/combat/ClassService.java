@@ -44,6 +44,10 @@ public final class ClassService {
         if (player == null || job == null) {
             return false;
         }
+        if (!store.ensureHealthy()) {
+            player.sendMessage("§c戦闘データの読み込み異常により保護中のため操作できません。");
+            return false;
+        }
         if (!job.implemented()) {
             player.sendMessage("§e" + job.display() + " は準備中です。");
             return false;
@@ -210,6 +214,9 @@ public final class ClassService {
         if (player == null || job == null) {
             return;
         }
+        if (!store.ensureHealthy()) {
+            return;
+        }
         CombatPlayer data = store.getOrCreate(player);
         data.ensureLoadout();
         int slot = 0;
@@ -230,6 +237,13 @@ public final class ClassService {
     }
 
     public boolean unlock(Player player, String passiveId) {
+        if (player == null) {
+            return false;
+        }
+        if (!store.ensureHealthy()) {
+            player.sendMessage("§c戦闘データの読み込み異常により保護中のため操作できません。");
+            return false;
+        }
         CombatPlayer data = store.getOrCreate(player);
         if (data.hasPassive(passiveId)) {
             player.sendMessage("§eすでに取得済みです。");

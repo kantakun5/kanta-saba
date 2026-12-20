@@ -1,0 +1,2105 @@
+{
+    "generatedAtUtc":  "2026-12-20T08:17:57.4222068Z",
+    "baseMainCommit":  "e5716648a96b05e670fd1edbdb78c5d09ae9ac8f",
+    "branch":  "feat/b305-p0-combat-rpg",
+    "unitTestLogSha256":  "322098DC10CF9173AC1B27EF26AC74E40362050DCE4D22D9F22136FE9A8CB1CF",
+    "downstreamTestLogSha256":  "1EC4F43B54CB64BA2531F2E5ECEC8431482B0C9E5B0A63DA0F4BFA99AFE9D8B8",
+    "preflightJsonSha256":  "8A31ADFA891CBBBB1D044D2CAB1B45F6A0A7AEAFC3D5AFD2521E2C595AA58772",
+    "junit":  {
+                  "fugu-rpg":  {
+                                   "suiteCount":  65,
+                                   "tests":  409,
+                                   "failures":  0,
+                                   "errors":  0,
+                                   "skipped":  0,
+                                   "suites":  [
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackDelegationTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "EEB1ED97BAC92E3B9D48EEE53BFE7AFBE0C4262BD68D28BE4E1721993BCAEF3B"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackDirectionalReachMathTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "F56F4AE71D939749CE54B6D49FE6E1DC17DDEF95B0D5719955F87E127363C3D0"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackEffectMultiplierTest.xml",
+                                                      "tests":  10,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "283021DFA792320BA0A72BD1A0249855D3477F9CF0ABD25B73DE069CAA2D6316"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackReachBonusTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "594917E99249889CC9DABE823809C066C3BBB4A289FAE65E1AFEC828A4866C90"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackTreeGuiLayoutTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "2065A4716A757E30EF8FD7A2BDC7894FAC6592A290A2845171A9A90D8283AFC1"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.AttackTreeServiceTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "2D5F27A0925B17CD63676BEF328426A3128155229D3C465ECE533698707F642E"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.catchup.CatchUpActivityTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "E63B872B6D01DEE104CECF7521D50E58E92C5A859CD0FD4AA0F4442D9A5BD794"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.catchup.CatchUpBonusTest.xml",
+                                                      "tests":  12,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "19B72A9478B41626B218EA034937E7984601BA3CC2BB86A6B8FE0EA695BD2402"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.catchup.CatchUpDropFilterTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "E31EEF6F601679E739F17C8514E4A177F7F51CF14772EB2F29D000B641FE0966"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.catchup.CatchUpMathTest.xml",
+                                                      "tests":  8,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "A1401E19D6F0F444B42E832621FC5D5EEAE05046B6E651E345D761893E92C18F"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.catchup.CatchUpTextsTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "D0D3BF09A0FC0369EB45C55A6021E2F9049347CB86F06A66E86A0CD787D7B4CA"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.AshvaldCompanionCodecTest.xml",
+                                                      "tests":  8,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "1D4E8E7CF44108EAA02EAEAA3D8BD65AE77E5A50847472A4EBC48E580A3BB31D"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.AshvaldStanceTrackerTest.xml",
+                                                      "tests":  11,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "A0A571C959295EB6EE2536F980B7B54639ECA58C1DA8EFC41C7F6E05A8CBDF4F"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.GuideHookSourceTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "8DDC8FC5838B007F263FF0A2ABC562FA369ABACC135B247F7FC3E460EEC3E4EB"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntAimTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "E35A427977A8D49916C3205F5CD221B1BD8E9B06D3B4EB97E80249D65D3B46D2"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntArenaTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "4F4046E3718E3F0FF84E539343195487D9402B0CA72C5DA887F04073EDEAF6AD"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntB190BossAndColosseumTest.xml",
+                                                      "tests":  13,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "D4E6163E67B7D801A0D438B7EECBA017858F06FA55668133F42A9900B3E3496B"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntB197GroundAoeAndVfxTest.xml",
+                                                      "tests":  10,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "F95855A2C0542C1F9A7EE271378FF01888EE3351B836E5F54E8012D981E3D6AE"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntBossKitStanceTest.xml",
+                                                      "tests":  5,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "AE30246BC196B48B8BE544E28257E2E065A8AD4BC143872353AF0ECFA064A35B"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntBossStanceBridgeTest.xml",
+                                                      "tests":  9,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "9C86AE95C8CEE889F1C5DACAFC4800907FDB4D597CCCE4F873F38B31F37500DB"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntChogathMoveTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "DF97068BD8CC3F1DC08EBEDC0E3A3C2A6482902B13F5B4D48398CEDAB01459C3"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntCuesTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "960B69B2FBB38062279F242E66E5E6632134E357C5956E7884D052C7F064B954"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntDebugTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "E98EA2EEB209B78BB7E5E54D43A37DE3FB85991E889C09DC9F0051C6C954185D"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntDeepeningFieldsTest.xml",
+                                                      "tests":  16,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "FF4863231F6E6D6C789A156DDEEE6DC2F908C265000871E74BE6DED9E87EE813"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntDefeatTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "423228B9A9CF020901A4470EA76EC5F2F93393906E605CC6D77A4C5289FC57EB"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntForceMoveTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "FCA61F8C1E0355E59F73061A026D8CF79E59288BAEF5C5F219068F8BF11FFFA7"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntFxTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "98B9E5F3A1C9BD169C7E22F64C2EFF03FB887E55404A96851E837D80D4EB8072"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntIncomingDebugTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "882020138A66070F4376EBD0E8E92341E2E20E75ECABD5B57E2BD16984E4B24C"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntKitDamageTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "7471BDDBB32E36A1EAAC9098AE02977C59F01F9C860E2924EB182834901731EA"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntKitKindTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "530A3B1C4F766771E3DEC786D71304B2B53E98F65E1B5498E515A1A3CD9624E9"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntKomaBridgeTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "7341A53E2D3F21C7C170835D6F7049B6AEF670086DF71D19A13AE92910600088"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntKomaLootPlannerTest.xml",
+                                                      "tests":  5,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "7FC393C3147B3EA0234D25C23314EDDB799FDAC8D30B6F16213F356A16095662"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntLobbyCodecTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "829B247CDDC462DD05B43A60330A6350AD1059925A282A9212A11D348187B45C"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntMapEventProviderTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "B7495E26C6CC87AFE4908E8DA53A92C509980596CB2E05F85DDBEA94B2A0895D"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntModelPackTest.xml",
+                                                      "tests":  10,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "C48A272041AC85FC53B933ECF516C69AA8820DD3F9E3A43F66F3F59753C480F9"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntMoveTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "63A72DD49BC7FE175C9BF0B22E4273D746F18088615617AE91CBB4A85B0082E9"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntPhaseTest.xml",
+                                                      "tests":  2,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "83BF8EA40EDDC879392AC1528BBA4CB0B6242942D30D79B71E271863B6082935"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntResidueSliceTest.xml",
+                                                      "tests":  15,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "0F77298BDB37B34DA47AFCAFC4F3E99BCA70765E818C54CD2B8A4A0252327978"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntResidueStoreAsyncPruneTest.xml",
+                                                      "tests":  11,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "70880432B2E984537DD246A9222DF6B7FD33CA761F8DFD2DBEF0335F56EBA6CE"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntResidueWalMailboxTest.xml",
+                                                      "tests":  17,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "9754EFCABE300536C2C2C1564592816F8C5AB04F9154C5B8F9CB2B2785EEADE7"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntRewardsTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "CA9D7C76F1405118CFA8109018078791B0241876608DB3521B1BB0677FCCB5DB"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntRulesTest.xml",
+                                                      "tests":  5,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "AF57E9DB37BC95BA3523EAC1208FCAD53823DB795F84D18B68389D2E1216B41A"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntStanceMathTest.xml",
+                                                      "tests":  9,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "4C6609D302B2C497A278496A5C3E27592DAFA8B4D49F6BBFFBE85B5FF2672169"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntSupportScoreTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "1F3E352289FE9F29C18534B0E8E7EFEDFB166D52EB8CE6E255C1A63008E63BB1"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntTelegraphTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "23E59AF34AF5E2099D8554270E55AD97581417441EC048484497AFE060B9C0E1"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntTicketTableTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "D8C701974075B20AFD7F8F32DCA778F1D629151ED2A46C47742261CEB2C64EB5"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.hunt.HuntVirtualHealthPoolTest.xml",
+                                                      "tests":  7,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "A326F3D6B8609BC540002727B11C7CDAEF25B0F468618134D4621BD0D87DCB26"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.EncounterGateTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "952EFA88B69AB94642F2E754CFECEBD1F076C913A791DE573A7863B9CC24A65F"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.JobSkillCastNetPityTest.xml",
+                                                      "tests":  15,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "3D53996B74C74ED65A08AA10CB576390AD9E9014468FFD52D53641532B3ADAE9"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.JobSkillMaterialsTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "BEA4C1777AEB5F90C3107CF5F5B9F2B24C8FAAA94E4B3472032A99613B5E4522"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.JobSkillPlaceRulesTest.xml",
+                                                      "tests":  3,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "F14CAEE1C81B3AC12692C94002A2F171A9CC99762F166B94BF2E8FD0A0D8EF7A"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.JobSkillTypeTest.xml",
+                                                      "tests":  4,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "F9B9913D393371C1F70D674AF3ADBAD6F1B139C14267CE469EE544F9617FA288"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.jobskill.JobSkillVeinListenerTest.xml",
+                                                      "tests":  7,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "00FCC4F0AF9F3BBB373EEDDABA15947A1015833E30D89EA07D17153B31FA07E0"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.RpgB305PreservationTest.xml",
+                                                      "tests":  26,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "54A8226A136110323539511105EB0382EF9681D58CF5FFC661F5BD57778523E4"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.RpgHubPanelProviderTest.xml",
+                                                      "tests":  5,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "7E7E4E436DBF70578693679C26CAAD2BD60DC354662AE0795F81B9AEF8630951"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.RpgQolBridgeAndStrictAttackTreeTest.xml",
+                                                      "tests":  6,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "190601BB449FB210B24874655E5D24F9BA3FD88518D086A4D9E027B8E0ADFA95"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.SkillPointServiceTest.xml",
+                                                      "tests":  1,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "BDF588D5D44229922EED1C86F9A51C305F39CBB96B44430A3CA726EA65C62E42"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.AfkTrackerTest.xml",
+                                                      "tests":  7,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "ADFAB9BF658645339451264D8FAA10C1CC32D194EEE56DC79484127F9BD1D952"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.JobsPapiCheckSettingsTest.xml",
+                                                      "tests":  16,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "B0D3DC3C5FD174D951C9EEEC3A7D4CF7BB8C1AB4746045F20CD5299BCD4FC8B9"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.JobsPapiConsistencyTest.xml",
+                                                      "tests":  6,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "5F1B67EEC426B2D98810FB77F391B9B37160500E24A83A2A926D09B41F6D07F5"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.JobsSnapshotBuilderTest.xml",
+                                                      "tests":  8,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "E3FE28C5C1181A5563C86813B401AA547B520BCD695E75D335947566ABA5D48C"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.JobsSummaryTest.xml",
+                                                      "tests":  12,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "672A81A559A8AF4340AC47AF78241317FCF1C5E0E6BB96922DBF8DD0180B6AFD"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.JobsTabCacheTest.xml",
+                                                      "tests":  5,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "254B47B448648F222BF6E8B0F06280EE775A7F92373129B7DFB18F9E36938144"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.RpgTabSourceTest.xml",
+                                                      "tests":  15,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "20830CFBDC2E90740175025064DD61C8D7C1E22DF025C43CD69A201D2FE17F11"
+                                                  },
+                                                  {
+                                                      "file":  "TEST-dev.fugu.rpg.tab.TabRpgPreferencesTest.xml",
+                                                      "tests":  20,
+                                                      "failures":  0,
+                                                      "errors":  0,
+                                                      "skipped":  0,
+                                                      "sha256":  "867045E9A04142503BD12F4AC014D101E64E50BC0FE59D9732FBB352C09E5BF9"
+                                                  }
+                                              ]
+                               },
+                  "fugu-combat":  {
+                                      "suiteCount":  55,
+                                      "tests":  348,
+                                      "failures":  0,
+                                      "errors":  0,
+                                      "skipped":  0,
+                                      "suites":  [
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.AdventureGuideHookSourceContractTest.xml",
+                                                         "tests":  2,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "112CC0A8480114A2D25E537822011FFB71E228AC6F4065FFF56265BADAEED7C6"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.B158Lane3B3CombatEnchantSafetyTest.xml",
+                                                         "tests":  10,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "05DC6DDCA62E3D0BF2B2F854EA569D8F2143865D9B616C15BF02D93ADA2CA7BC"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.B176CombatWave2Test.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "3101C8D42642B87C46475CF96FAE2A3838F4FB9A7B524259CA2652494F8E34F3"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.BossWaveBCombatSyncTest.xml",
+                                                         "tests":  14,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "C84A9FAA097A37F2E47E777E14B00601A5513FE47A66F4C0F72EA366126DFE69"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.BugfixRegressionTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "CDC621CED85CDAB138A875012AAA514EFD75F055FCE3B1BEB8C4EED6C3A41426"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatActorMotionTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "929F35D09FF43ECB0B84B3B9F26E5AD38BE1BB14939D1A725F88F3393F8995A4"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatActorMotionV2TargetsTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "8E6BA58B6D697B9993EEF68F05FFED1051A7BFDC39AD29A6746D9D7ED3D0AD4A"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatB241ServerTest.xml",
+                                                         "tests":  9,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "76F3532F7C94F4271E18AF0EF54C38E4C5AC5A7891A743FBBA1B5BB20795F82F"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatB305ItemAndForgePreservationTest.xml",
+                                                         "tests":  10,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "BD236C7E9E2347F682A886903FAF7781B91F065F59D4036FB28FCD521353C270"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatB305StoreAndMigrationPreservationTest.xml",
+                                                         "tests":  18,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "9DE248E411E2664106517B12B0201960725E130841273A88B30FDECF20AFF2EC"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatCompanionBridgeMainThreadHopTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "BA7BD41C4E8E19148CF514CE8ACA6B916E3BEF0855111F95537B876902814626"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatEquipmentB238Test.xml",
+                                                         "tests":  18,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "084E58479201554F681E1D625CDCEA3CD938D464D102E41C4F75E3503ECA9095"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatMotionBroadcasterMapSpiTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "40DC010904017D6EC83CBFD6DB03F5FF8DC646B435FB41A873707933919D5C7C"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatMotionTriggersV2Test.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "1F41C33209088B7E2FD324349A074AB367796DE25A23F77F6095A25CF49A700B"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatParticipationTest.xml",
+                                                         "tests":  5,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "EC3A10866C52A6B6B0EFCB14D1A324AD85195F3A4B2B412C2E932CF1448AE686"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatQolBridgeAndStrictStoreTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "BE0A0C8EFE97B534BB307B12AEB0FE817B7B99C0F867B02151E761CFBB328830"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatSixJobsCoreTest.xml",
+                                                         "tests":  12,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "C5DDE9BE955FC4F0E18341FD896B32DA961DB5BF23A5CFB574F44F37BD1C6028"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatStudioValidationTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A14A51C82D0C8E0E9CC5AF06CA7E2D74DA9DA551B2A04FBFDCB125D952346BCA"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatTreeTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "D7F033DA22C3CE853A50FAAE788F421F639DD183C329BF50F9379CD60261DBBE"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.CombatVfxAndDodgeV3Test.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "FD2F3E43F43023D004818D03726239C5376642AA679AC498B1D269E91F662FF6"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.ComboMacroTest.xml",
+                                                         "tests":  5,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "078DA9A244E8F301E8400F6F95F4E7BD7F722D5D7BB273D17FFAEB7B3BD0E41A"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.CombatMotionCodecTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "D7F85679F0C01F4998B9CF8F3233B15A1C2ADDA1AA7D007249CB1AB87146AD9C"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.CombatPlayerTest.xml",
+                                                         "tests":  5,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "09726906CD3F2554B0EF678FA7E98CFB8EBF6FDCC0069E722D9D7D66C9388CF2"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.CombatProtocolCodecTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "4D5E1D245E5105A77DEE915AC3569A9C30C84017470A0A6754B5C972E9BFC5B9"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.CombatStatsTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "CB8F9C1A07587C2C8BABE9BE26C8C2D130ABBEEC39AA09E443734BFC0CB3A7ED"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.CooldownMathTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "3967211F38D130A42024CD2EF378277FB988858E9AEF60C60D6A2AA535A57787"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.DamageMathTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "3E87DD21483F45BD076E8D9480AB73134EA39DAD3CDBD277EBCBE748F77E2AEA"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.DropTableTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "647566B9C3A8D57A979C1816887031F24F0B85F6574E43FFE90C431AB71F35F5"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.HunterEvolutionsTest.xml",
+                                                         "tests":  2,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "5D3124310A983ED4239EBE0C180F31BD0E88D824EAC3A1DE40D908481433B25D"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.HunterSkillsTest.xml",
+                                                         "tests":  2,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "8CC7D6197F5F1624AF1FBD6692CC4FE70CCED2EBAB6126508FF737C421AB019A"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.HunterTiersTest.xml",
+                                                         "tests":  5,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "33D11FE7ABDA9398BA24C7C74A8A086C4055CDAB8E14785721D5640386C66CBE"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.ParticipationRulesTest.xml",
+                                                         "tests":  2,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "C5A39734033ECFD5851CB3C1EC77C74977306A597FBA694E20229D1A970B2E4D"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.RaidSkillRollMathTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "BE02F08CAFD9527DDD414E96D3F3631C478818D8BF36970E6CB6AB98CDFDA450"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.SkillForgeRulesTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "6DD0AA3297E38C619702198634386B5D787DDFBD06CB64DB5EB96509F327FD5B"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.SkillItemTest.xml",
+                                                         "tests":  2,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A5D2D7DCE2A2B8DB1B15C835AB446745A67E51403E1F01BC86953D396BFF76C0"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.SoulMathTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "373F19B403731FE9713E9D8E9AD81CE9FD62D9D216EF58225ADD4D3386187974"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.TrainingDummyMetricsTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "53514C5E3EC9114C2C10DB804C04BD5B58C8D00EA131365A362DC438CC5C5F9B"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.core.WeaponPowerMathTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "BF5CCCE256F1C7ADB2790108A545BB4BCB175C45457354A5B161D35D43E31BD0"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.ElementSystemTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "535291BD67E16A99DE56D7CDF70D290AE1136772E3D1C90570B168F06A69470C"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.LifeRuneXpProviderTest.xml",
+                                                         "tests":  10,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A1607D43410C5431399CA9D8ECF14F82836FD584868E5E097DF33AFEAB2AD4FA"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.onboarding.CombatOnboardingQueryProviderTest.xml",
+                                                         "tests":  5,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "B6687FDD91D930D854F544D759C9CED4199397F8C51508714FDC8384C7289CC8"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.PetTargetGuardTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "AC7039017ABE5136F5D1D44E007FF7BA26A287D30F6CD583262E1C5AB54FC3FE"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.Phase2IntegrationTest.xml",
+                                                         "tests":  4,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "203571464AA96050C771EF8693D70DB52E9C257E673BA6167689018A9A868064"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.prep.BossPrepDamageMathTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "19E27127D2D4E7BDD692EFDAF70267DEFAADDD69FA7BE321282F076EB4D15C25"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.prep.BossPrepListenerTest.xml",
+                                                         "tests":  10,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "93FB7836A5A3CD644E32C4D288B998692306F645E58576D409F21156A06436BB"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.prep.BossPrepServiceImplTest.xml",
+                                                         "tests":  28,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "C1FF4EE14A1545D505729A9B9B723C9ADFF0258C9406DFF796AB5D23F402CB2E"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.prep.BossPrepTargetTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "D607FA265DD19A34CA824AFFE0EFCF549C39353BB15071E97C901B704E5A630E"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.prep.HuntBossPrepBridgeListenerTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "F8A99C75382A0686C44C51D75D897E6D6E294FB45FDC6A296028C66589C1D078"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.RaidCombatRewardServiceTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "8CB2117F54F74AF94406567070047C1E8426FF34CAB8E8AD44E14ABBAAB22038"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.RuneTreeSystemTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A4D229AFC740DC66FC60C8863A08DF1DB68111001EDE1B8953952232E993599C"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.SkillForgeExpansionTest.xml",
+                                                         "tests":  6,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "677970FE57A97ADCEC2769C52C974926B4A9FCD578022E2AFF7D254A496D6389"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.SoulListenerRaidTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A624AE3B5B446B1E28553EA1402D78722347CD9350499BEF294EFB09F2988EA0"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.tab.CombatTabSourceTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "2143F62D6313B4BB4B499C8FF4991CAE57283645D0A470427FF66C68DA36FAA6"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.TrainingDummyPlacementStoreTest.xml",
+                                                         "tests":  7,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "8EEA851D3B1A8C58AB583D17E87E7FBCF04B78E09738C500716B92B782126BD3"
+                                                     },
+                                                     {
+                                                         "file":  "TEST-dev.fugu.combat.VirtualStorageTest.xml",
+                                                         "tests":  3,
+                                                         "failures":  0,
+                                                         "errors":  0,
+                                                         "skipped":  0,
+                                                         "sha256":  "A39D5045A757B948CA7962C3FCE52DDBC8C4CE450FDE7E3832749AE004CFFDA5"
+                                                     }
+                                                 ]
+                                  },
+                  "fugu-raid":  {
+                                    "suiteCount":  69,
+                                    "tests":  714,
+                                    "failures":  0,
+                                    "errors":  0,
+                                    "skipped":  0,
+                                    "suites":  [
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.actionbar.RaidActionBarCompatTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "CDB7CDBC4E61CC9615364AE29B98CFD821FF24A154AE10F817D217AC59DC7909"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.GuideHookSourceTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "AA9FD53C439FF6799CA6025DDD960BFDEBA98EB90C8F3A5FBC396C96B3060890"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.PaperRaidBlockApplierP5Test.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "FFBB683D46A6CF799CC3FB5D09DF38BCCAC00C8EB7FE624AA1EFD80DBD348EB4"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.PaperRaidBlockApplierTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "EA3BF8DCAF72BE95E45DCCA225DDD303379C97327D56EDF7B07AB8D200029CB7"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidAbyssBossAndMutatorTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F354ECEB2D4082F3AFEDA213D9ECBA7FFD25B278E4B5937B9A7131DA8738092F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidArtifactCatalogTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5A38637C1F35E8A9FBBB0BB2FA1CE82C8CE4ACF64589A785D5176BA816ECF3BD"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidArtifactExchangeWalTest.xml",
+                                                       "tests":  33,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5EAF0F996AD94A612E0EF7F97572CD333C9A60FB6AA6023A7C836F49121AEADE"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidB197TelegraphAndVfxTest.xml",
+                                                       "tests":  10,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "096181653D344EA7F9ACEE7A54059539EB2017B2314BBC4E282D15D39BA4971A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidB243aLocalLayerTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "6E032B7ACB8C345F24C1B0342706EB2F5641B6F4893B2277CDC2FF254CEB624C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBetterModelAndMotionTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "FDE70050AFC1A3F36D01923081002D4FA8925A4BB6883398640AC63BFF49FC8E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBlockBatcherTest.xml",
+                                                       "tests":  24,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "07108B584F9E28A8A2546F9D128A23205836D474C113F128A3678043A19CA222"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossArenaTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "9AB31B4943A7B1F16AECE125D0607DD661944CF8C6BF7F26F5AE791D6E49D259"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossServiceTest.xml",
+                                                       "tests":  9,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "2177CCD2A84399E19F85BEBC7F761964BC902EECDA8931D1EA315615FF5C47F1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBossStanceWaveBTest.xml",
+                                                       "tests":  27,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "E25E1C8331928CDB9D5533266EF614D1EFCBF8527EA23BA968239B9B53210BA9"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBuildLifecycleAndCommandTest.xml",
+                                                       "tests":  39,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "236857A9A54A013B4ABAE1EBF78925969C6375128C3407D327E50CADF74A48B0"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidBuildMetricsTest.xml",
+                                                       "tests":  22,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F33D096367FA6902E9099D369373737523E49E874CB250465734C5ABB2058419"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCommandGuardTest.xml",
+                                                       "tests":  10,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5272426158B85EC436C9DA96D253CD8703D1627CB8C359EFFA46848DDD9189C9"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCompanionBridgeTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5A6942E1CB4BAA5D17959E21549635C6BFAC4F49B1E660450E038A86D3D31CC1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidConfigTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "63C8703E285F86AB673E9AFE6593F67A888ECAC7668EB9D00C5C83C7C8D091C8"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidCoordinatesAndElevatorTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B79122A210B44B82108557BF38523D499A1F145028B75DD1E64457A5A5AAE496"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDecorPlanAndServiceTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "1A391024B2FD5391EDCC5BE4AB6530351E54A55CCF316775DCC039A7AF3A2309"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDifficultyMathTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "95D125F451078F2FBE3C96E6461160DF830F88DB94CC6537D224F37B876FD842"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidDownedServiceTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "DC30097A7CE32B77807CC47A6A80305747EBE665E0ADE21253546FBD020FDD46"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEmptyCatchGuardTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "C8AD75A89697374E51AD95F0EE02C31DFEC189F0DB571AC0C3EB0CAD5CFF8C94"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEncounterAndPeddlerTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F0C461B1894908B44959A86ECE4A7D96E809D54DDF0E5DB20BBA2C85886643C9"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEntryBillingTest.xml",
+                                                       "tests":  72,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "756C5AEA5A831027058E52482027CD4F93E446EE790C99FD2943C98D2601B2A7"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidEscapeGuardRegressionTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "D1783926CA8F6F021BAD2F225BC683FC682F0574520CC4452E29EA0387851D55"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractedItemGuardListenerTest.xml",
+                                                       "tests":  12,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "729995B63FD44CF6D319A73A2CE6D7DE0A68A784747EEAE39FF0097118A34F57"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractionDefenseTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "555508FCFD7004B7C9331B6B3AE8CC6382B3A203C9379D20BE7A60BBE8376472"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidExtractionTrackerTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B55D635C5D7E4D1D8EFB9EEEB0935176EB32C450D6720063E2B6246D831BF0BE"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidGimmickServiceTest.xml",
+                                                       "tests":  1,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "E23932BE40789567B428C08AECB6F031361C707D1C610AF8400BD08B107CE21D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHubPanelProviderTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "D704AC72565056ADBFDCD56CD57E908DDA9120386A787AAAA59EB000B8D0612F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHudBridgeTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "419FF965B9F3B7D1BAC11631033242CFC850DCEFC8070517CA25086FFAB39B9A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidHudWireCodecTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "80545349D4D2E9FB578C0C2E016785222397C752124A732F4FD9D223D58EE9F3"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidItemModelsTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "798D3BBDAC51B996874FC95A01135FA6C8547E317C7700CB5EF44140517B300D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLayoutGeneratorTest.xml",
+                                                       "tests":  23,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "859573467E9A77FDE1731078B952A821E0AACE58F0E586BFCF9D5DBABF08F1EF"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLiftServiceTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "DB2A6A25BB2838FF7772A07E9DBCD40FE5702FE801466724FD594436DEBE5615"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLobbyInviteQueryTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "9859602003492C8A603A400C165F07F452465A5D1D6ED3EEFD920EB0454D8961"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLootSettlementTest.xml",
+                                                       "tests":  15,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "27CBE165E294485CEF01651AB5905C9BA75DFC4242C57DFD752A2CBF8C44F37A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidLootTagVanillaTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "8281707DB388641C893232E1DA45744B88D7EAC94B7AD6525993EC07C4DC9412"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMailboxFallbackTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "CF2E4886FABDAE820B7F4FA969AA10841FE53EB23F9FD9138239B8E5305ED694"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMapEventProviderTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "32D23382A999CF8F0193B7D4F5B1D516D709AA4CF1733890CA7A5A56C0FD095A"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMobServiceTest.xml",
+                                                       "tests":  13,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "72938EB0A37481C0FF4214D9AEBB4B3CD9142EA347419F938829AB002862F7AE"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidModuleSynthesizerTest.xml",
+                                                       "tests":  25,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "415D2113BC989878B8756DCFD011006D5E90B203AA8689D5995EDD14B437ADE8"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidMutatorTest.xml",
+                                                       "tests":  2,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "F40C026B34BD984D5A442ED524FF20E568419702D00A756F13877D67048AFBA5"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidP5SynthesizerAndCapTest.xml",
+                                                       "tests":  9,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "D9CC5BC9B19ED6F317A60B7408DD27645A73CE751A5A3FA0DF0EF5C4A66F4C5B"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidPartyAndLobbyGuiTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "A90E248C0CC161FB1993D847BAB685E4C2DDCC7C769254AE9F315CAA86640C7E"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidProtectionTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "732088823467973CA963FD2848B7F199D2E00BE1C76B291D385E0BE46C6535F7"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidPublicationGateTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "98D1E6E58B40CCDCE901334C2FBE668E570A79749E21BB9948B494C4915A2B0D"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidQolQueryBridgeTest.xml",
+                                                       "tests":  6,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "5E2564FFD78227BDD667BCFFE4E98AE751F08E8C3D2F63BBA6DB3187ABDADE06"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRecoveryReconcilerTest.xml",
+                                                       "tests":  20,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "3B5DCACC6CAF6ECC6C57CCCE803C6EBB0572117075C18C4D5E91EFAF3DE6FD8F"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRecoveryStoreTest.xml",
+                                                       "tests":  17,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "4A6A1C1E811273B31B765ACADE54131614A203CE9EABB0348D60CF853BDB7107"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidResidueGrantTest.xml",
+                                                       "tests":  19,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "6F0F548EC40BF3346A327C113D7C545539672586C8419CEE102115726F0E6D63"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomArchitectureTest.xml",
+                                                       "tests":  8,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "19716AA98D963BEF07BB9B372686DE0B151D8FDF11BD120C40B9D76CECB5B2FB"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomCatalogTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "79B7D93AD1A4B99E081DD36AD0863920CF3A4C3498C6F0E3DB5256B12B162D7C"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRoomHeightTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "2F58E9C06E9A2637784FCD3B5177D3F36456DAFEE1B397643263C53024622582"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRunServiceL6Test.xml",
+                                                       "tests":  18,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "453D526A51F933F807B8C615D0141A64C7F472186D2CBDCFA0BCD06A2AB90763"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidRunSessionTest.xml",
+                                                       "tests":  18,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "8A998E1871CA3C86F5AEC9E6169F31317A8D39FDD8D181143699BC348A901DB8"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSafetyWave23RegressionTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "AF9AA74F05E795350A6747DF7B266A20884107C6A06EF25BCC6A79F1F3CF8944"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSelfDropRecoveryP5Test.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "D7F71DC147EF561354FE2902FEE17421D63AB01EAF57F6CC4ABB17873AA83F46"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSessionGuardP5Test.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0B20B157BFC6D8C3167B4ED41A6FDE617E7FD879078983735CED9905B4D3E4F5"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidSettlementPlannerTest.xml",
+                                                       "tests":  7,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "0C1CA0B96FD26FFA69EB4252585A153765D0A3F0B4A36ABD7B4778ABB770394B"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidStatsStoreTest.xml",
+                                                       "tests":  22,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "B3C8712801D88D670EC7A53A929E457BAE105F91EE4CB9DA529AACA568F26BF6"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTacticalV2AndMvpTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "784FC603869BFEFEC0B2A5C70EBFC3A5FE535C4344B1EE83DD204CD23C46A279"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTierTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "55B0EC3DF94F501B87697132AC49C6BA543E2D1FE437BD9BAF129414F6A354B1"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTomeAndTacticalTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "7F578F10D341947046311E46F6B464B95DBEDEF6B1175D5D42C958863916BEFE"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidTreasureGeneratorTest.xml",
+                                                       "tests":  5,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "2BA20703E08BB21FC5729DA508D3C1647B2AEA941DDE7CD72CF0514E1C21EA17"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidUiWireCodecTest.xml",
+                                                       "tests":  4,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "62255CD0919E2C0DF0A4205ACF3EF9C720BC40169BB7F859744095238CBDBB3B"
+                                                   },
+                                                   {
+                                                       "file":  "TEST-dev.fugu.raid.RaidWave3ARegressionTest.xml",
+                                                       "tests":  3,
+                                                       "failures":  0,
+                                                       "errors":  0,
+                                                       "skipped":  0,
+                                                       "sha256":  "EF6D04A358B56B177B3DE6383867B7D04EB4334E4909BA5CAECA2CE645A40819"
+                                                   }
+                                               ]
+                                },
+                  "fugu-core-plugin":  {
+                                           "suiteCount":  67,
+                                           "tests":  397,
+                                           "failures":  0,
+                                           "errors":  0,
+                                           "skipped":  1,
+                                           "suites":  [
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.actionbar.ActionBarConnectionTrackerTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "61C51B9C2AC49F39EBDD973E077FCE561BD63553E2F2B4C49BD70B922C8AD9EB"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.actionbar.ActionBarQuitListenerTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "653FE6AC3B76A3FB7C85AE01481ABD9B78957BC10D4257B805744D619077EF05"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.actionbar.ActionBarServiceRegistrarTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "CAFE455F37A94C466023D55F9BD324D83BC7105BAF842C6F0F6752AA23DC7363"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.actionbar.FuguActionBarCommandTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "462875E5B9FCE8AB495417B87E54E29FF1B705D32FCF6D0E64722BD34BC5CD86"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.actionbar.PaperActionBarServiceTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "011040099843DF6E1919CA1B1A64D87DBEE97FFEA173F6DFFCC45126D996A00F"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.B158Lane3B2ClaimAndSummaryTest.xml",
+                                                              "tests":  6,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "E62E98FA26DFD7DD89ACC43E071B94B03DDC032EE35C25BCE8AC008082A78EC5"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.CanonicalSlotFingerprintTest.xml",
+                                                              "tests":  6,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C96C51F2021A17281D5E4619053A124579EC978A3CB943199005D379B20E587F"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.ClaimReceiptJournalTest.xml",
+                                                              "tests":  7,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "9109B17FFDED507AE88937E6364136FDDA569444060608D3CAB98ED4D8D0134A"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.EntitlementItemPayloadTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "E08E741EA34B85C65EA09F291FD5B43C28E63F4C71F52D8919D4B04369C02F06"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.MailboxClaimRunnerTest.xml",
+                                                              "tests":  12,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "81071EC1E9765D28CBD29612FB6BEDA665C2AFAC5182E671B4D35FAC81201D8D"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.MinionRewardClaimGuardTest.xml",
+                                                              "tests":  9,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7DAA2E22982BFC6EB66DE8D438CAE06B664D254F039152BCDA09DFAAA3FFCF5C"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PaperMailboxItemPayloadVerifierTest.xml",
+                                                              "tests":  13,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "2972D8C12860E66462998898BAE7EC874E8278D2089B93F33EDCC8F9169194FF"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PaperWorldChunkSaveVerifierTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "49ED725ED032A3225961D6142D159C2DFC670F1E1436AC4084FE08ED4D2CEB32"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PhaseAClaimOrchestrationEvidenceTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "6421373E66797DA08D819319C4EE9B0CB912E113E5552C7462643914C4F2CC2C"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PlayerdataNbtInspectorTest.xml",
+                                                              "tests":  6,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "63AEE3DF861AEC0855BB6681B9F9228B24B238926E6930467C9D8F1D37078097"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PlayerdataPathsTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  1,
+                                                              "sha256":  "DCCE71CA58A31BC8E41D94F9122F1D6DA9782801766B2C4300C59BCE25B3703A"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.claim.PlayerdataSaveBarrierTest.xml",
+                                                              "tests":  8,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7E63867279655EB796BCB352EBD6BEBA4EDD57327F305585C8D14808431699D8"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.B154EnchantQueryFallbackTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "47A35DFC027242B33AEDB789A0ED6E65E720744C9ED402B221314E3D06A07C70"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CombatStatsFormatTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "5A1FA8C984EA19ED27A72863D8431497F7F10CFBB01705A3305A10B648E6A446"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CompanionHudDetectTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "77C235E5BDC449CEE4CEE84D45F912B742DE71E46986FB32C58664E284A524B5"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CompanionHudEquipPanelTest.xml",
+                                                              "tests":  7,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "86C52F78C586F613886F8E67EC092355E7915FAB817B63433F9E9B04130623F1"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CompanionRequiredGateMatrixTest.xml",
+                                                              "tests":  12,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "5D1419D8056A67EC83A716D6B85FF9119D3E3EF3058FF4447C39AD86C767F993"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CoordinateMessagesTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "F5068F02A8400AB6C3F7CC617CF29A31F81980D0782E71BA3F8B27818C0926A6"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.CoordsCommandTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "1EE4FF4324E21396A0A50E6EF5B47E0266942ADCEEF0F5017CB5977FBB0C0E22"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.DamageNumbersTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "2CA4362D9F01F5B1BC4933F42508AD6B4055C64C977B2D18DC1DC8F5D14A5C9C"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.EquipEnchantSummaryTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "FDDA5E543D638B1976F6CA3EAC8D8D6490EB2EFED246101097BD8F851AB875E6"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.companion.FuguCoordsExpansionTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "82CBF8AF272256D46E75F1FAC1C2AC547B8AA23D907ACFF14B30F25BE0E0CB6A"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.control.ControllerBootGateTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "9359A1DA5C624B20A3F14A83834C2A69687EA99957B6D7BD5E9B232802ECF4AA"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.difficulty.MobDayCapTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "9A685F52B9CA73F9A8DA29F244ED1E650E9E370456BF3D0107E2D9641D71800E"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.FuguCorePluginWiringTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "8E6804B71C7AFBC912C398681AE6327E92233B414AB495A723E608121CC186FB"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.hub.CoreHubPanelProviderTest.xml",
+                                                              "tests":  10,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "72B8778BF6550CC31E156A563E6E4526AC23085EE33CDBF65C8A12B251CC00BC"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.menu.AchievementGuiTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "4A803B5DAA3893CA9D19760F2D58DE772194DA36661EA62498CEFF9A223B89DF"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.menu.AdventureGuideHookSourceContractTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "A4142423B4F85DDD5BFE412E55DC4B1E80BB96F491B2736008C8777B8D8FBB0A"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.menu.CoordsGuiTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "D38C2A9005B1D30A7426045B4DBF8DDAE57806B0381D1E38D374A7C00AE3D464"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.pack.UnifiedResourcePackHostTest.xml",
+                                                              "tests":  8,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "2BF132B7E398C2A7D78297C1D329A621EDCA004BFD17A38553259D54A8A6AD59"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.price.FuguPriceCommandTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "F764DCA598BFFBFB05686D8F8A6BD9AF95282F178E1E253518B0B7DC25A47F08"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.protect.BossSoulbindGuardListenerTest.xml",
+                                                              "tests":  14,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "98B79C104A5C93EC488AC2794656133E073D21AE56A39801362F048C9E173EC3"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.AchievementRewardCommandTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "03418D8807506B3D9E92A23B6F1412706F4B02C1FA226024218C4E70E43B95EC"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.AchievementRewardConfigTest.xml",
+                                                              "tests":  7,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "25F11723E0BD5E3FEAB4009A650DAB07DB1704898B554FF7B78472811EE40E19"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.AchievementRewardGuideMappingTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "57EC28FC5845BAB022AA1905B6EFDC7D2A1AE9F10D53F9BECDD35E74ACE7389D"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.AchievementRewardServiceTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "3512B1C62412E4904AAA40D3269D1DECE6AB44B69AB06C93D09FC57D4951C764"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.AdventureGuideHookSourceContractTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "E76303F45E4C2FAC73387969DF10DB5DEFF6DFB5807F225EF4B5480FCC6EAB0C"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.DailyChallengeServiceTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C4E4B235ED16906E93E956B341BB9F9037438E395FA3D0DA58E572CE6B5FA588"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.LoginRewardIdempotencyTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C8C22DC1CC312060001416D62E8E4C1DB3BA0E4BB3D8385F84B0E257B48A0EFF"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.LoginRewardServiceTest.xml",
+                                                              "tests":  8,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "BD5C4F7F43AB7CAE63ADA13B6615A5460673F2135E524E625D87EBA84A9DBDB9"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.reward.OnlineBonusServiceTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7104A73A90DB3F2D7BFCE89E933E47D9D55CDA0120FCF372F23CD1C91A5F9935"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.FuguTabExpansionTest.xml",
+                                                              "tests":  6,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "35F7B31E2F79430A76C229EABCBDC57457E1FAD9A312DEFD7D57FB948C1FC135"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabAggregationServiceTest.xml",
+                                                              "tests":  27,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "DFE79570A5D3BE1B748E62AFA6843025F9E43DC486873C85A4B2D9B38FD6E253"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCashCacheTest.xml",
+                                                              "tests":  9,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "E8B1D922D1E6891ED9ECF3D1925693CFE9D7BA6B5036D99A71E8A237006CE236"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCashPrivacyIntegrationTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7B279BF7A6A9C2E6CDAD4F0435FCF1956666EB5B56E404EA50F7B1A2F3C550A1"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCashSourceTest.xml",
+                                                              "tests":  16,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "83DE7A199B203C7E0A0213EA76ADBAC3B90A5AF30ACB9392569269D9AE8B03F4"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCommandTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "456D367D90FD93598A1D93022D30B4971F6B7A0CDB7F3F18852D4423FA104CC1"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCompanionChannelHandlerTest.xml",
+                                                              "tests":  10,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C42F9D586A040F73F592A83D3E0BF69FA65FF80DF72AABE41FC2F101F2A30336"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCoopSourceTest.xml",
+                                                              "tests":  7,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "88DFFFE4061BCE24ADEB5EE3E33A0C0082230300896E8DC3A10DAF1D6651B4F3"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCoordinatePolicyTest.xml",
+                                                              "tests":  9,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "4483F1AAC17D2CFB11F41F2D2F3B7F8B330097FE376F48D1F07711EAE28EFC0B"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabCoordinatesSourceTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "E692CF1DD9B5E9F8EC005C71DBB5C9BEC0118992A72108564771C85E97873662"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabFieldTextTest.xml",
+                                                              "tests":  11,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "DE84F3BCEA31FB5E49A23EC66A2C9BC92054FE516FF1E898CA3869EEA9865D5B"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabPreferencesTest.xml",
+                                                              "tests":  29,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "B0CFD34EBA834935A3856DD8AB541A4E6254BA4562D6112C46C06457611729D5"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabProviderRegistryTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C5EC1579B0934AB65E70D42A2F535E896DC9572E4905A277997E47B82C830660"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabSnapshotServiceTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7DB3EE632B314DF4FA4A7476FB576BDAA146FCE47166F143443E6CE33F491F84"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabSnapshotTest.xml",
+                                                              "tests":  5,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "C18B10188051F7A2F7EB81F851BBDE92CFE2635B50ACDC809C8F38BEE1E84A8A"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabTradeGuardTest.xml",
+                                                              "tests":  9,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "B7B0A8E291890069D267928696343109683C9AC4125040C6711FD600E517AFCB"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.TabVanishStateTest.xml",
+                                                              "tests":  4,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "EC83C71C0FA18D921B381A7AD27ED40B784C0D74DD80B097A5FCE8854C5E9B89"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.tab.VanishHideLedgerTest.xml",
+                                                              "tests":  9,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "7F93572F07E0AA65086771E7525A285EF4B810D0E2BA4771A11A265B0E52A510"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.ticket.GachaTicketItemsLoreTest.xml",
+                                                              "tests":  2,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "9C1EBE4A5359571BD5670AA7649659384BDF53A16530500B0F945800F28078C6"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.vault.FuguVaultEconomyTest.xml",
+                                                              "tests":  3,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "6AEE31F479CE6F244E27B31E7A64255D60332E2B2258B852ECCFBD63824F5E15"
+                                                          },
+                                                          {
+                                                              "file":  "TEST-dev.fugu.paper.vault.VaultExclusivePolicyTest.xml",
+                                                              "tests":  1,
+                                                              "failures":  0,
+                                                              "errors":  0,
+                                                              "skipped":  0,
+                                                              "sha256":  "31473872937AE4120667F68FD6C5B9934491B08B057AA63B3866B1983B77F517"
+                                                          }
+                                                      ]
+                                       }
+              },
+    "liveTests":  [
+                      "distribution/spikes/evidence/live-test/20261220-164935-slot-3-p56932-combat-reborn-p3.json",
+                      "distribution/spikes/evidence/live-test/20261220-165345-slot-3-p6068-combat-reborn-p3.json"
+                  ],
+    "slot3Restore":  {
+                         "pluginEntries":  128,
+                         "extraEntries":  2,
+                         "verifyMismatch":  0,
+                         "strayAfter":  0,
+                         "activeSlot3Leases":  0
+                     }
+}

@@ -16,6 +16,9 @@ public final class LifetimeXpListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onExp(PlayerExpChangeEvent event) {
+        if (store == null || !store.ensureHealthy()) {
+            return;
+        }
         int amount = event.getAmount();
         if (amount <= 0) {
             return;

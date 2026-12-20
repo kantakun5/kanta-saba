@@ -52,6 +52,7 @@ public final class LifeRuneXpProvider implements LifeRuneXpSpi {
 
     private final int maxDedupEntries;
     private final Sink sink;
+    private final CombatTreeService treeService;
     private final Map<OpKey, Boolean> seen;
 
     public LifeRuneXpProvider(CombatTreeService treeService) {
@@ -71,6 +72,7 @@ public final class LifeRuneXpProvider implements LifeRuneXpSpi {
     }
 
     private LifeRuneXpProvider(CombatTreeService treeService, Sink sink, int maxDedupEntries) {
+        this.treeService = treeService;
         this.sink =
                 sink != null
                         ? sink
@@ -95,6 +97,12 @@ public final class LifeRuneXpProvider implements LifeRuneXpSpi {
                 || operationId == null
                 || operationId.isBlank()
                 || baseXp <= 0L) {
+            return;
+        }
+        // Degraded combat store (production path via CombatTreeService): grant nothing and do
+        // not consume the dedup entry, so the same operationId can be retried after recovery.
+        // Sink-only test bridges (treeService == null) keep their previous behaviour.
+        if (treeService != null && !treeService.isStoreHealthy()) {
             return;
         }
         // sourceKey is accepted for logging/future use only; the grant does not depend on it.

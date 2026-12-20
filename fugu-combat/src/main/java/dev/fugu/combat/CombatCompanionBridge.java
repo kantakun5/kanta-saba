@@ -309,9 +309,33 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
             resetDummyShopUnlockCache(player.getUniqueId());
         }
         switch (action) {
-            case "MODE:TOGGLE" -> modeService.toggleMode(player);
-            case "MODE:COMBAT" -> modeService.setMode(player, CombatMode.COMBAT);
-            case "MODE:LIFE" -> modeService.setMode(player, CombatMode.LIFE);
+            case "MODE:TOGGLE" -> {
+                if (!store.ensureHealthy()) {
+                    String msg = "現在戦闘データの保護モード中のため変更できません";
+                    ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.RED));
+                    player.sendMessage("§c" + msg);
+                    return msg;
+                }
+                modeService.toggleMode(player);
+            }
+            case "MODE:COMBAT" -> {
+                if (!store.ensureHealthy()) {
+                    String msg = "現在戦闘データの保護モード中のため変更できません";
+                    ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.RED));
+                    player.sendMessage("§c" + msg);
+                    return msg;
+                }
+                modeService.setMode(player, CombatMode.COMBAT);
+            }
+            case "MODE:LIFE" -> {
+                if (!store.ensureHealthy()) {
+                    String msg = "現在戦闘データの保護モード中のため変更できません";
+                    ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.RED));
+                    player.sendMessage("§c" + msg);
+                    return msg;
+                }
+                modeService.setMode(player, CombatMode.LIFE);
+            }
             case "DODGE" -> {
                 if (modeService.mode(player) != CombatMode.COMBAT) {
                     return requireCombatModeNotice(player);
@@ -343,6 +367,11 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
             case "OPEN:CLASS" -> gui.openClass(player);
             case "OPEN:MACRO" -> gui.openMacro(player);
             case "MIGRATE_PAPER" -> {
+                if (!store.ensureHealthy()) {
+                    String msg = "現在戦闘データの保護モード中のため変更できません";
+                    player.sendMessage("§c" + msg);
+                    return msg;
+                }
                 int count = statsService.migratePaperSkills(player);
                 passives.apply(player);
                 String msg = count > 0 ? "紙スキル " + count + "個を仮想倉庫へ取込" : "取り込める紙スキルがありません";
@@ -350,6 +379,11 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
                 return msg;
             }
             case "AUTO_EQUIP" -> {
+                if (!store.ensureHealthy()) {
+                    String msg = "現在戦闘データの保護モード中のため変更できません";
+                    player.sendMessage("§c" + msg);
+                    return msg;
+                }
                 int count = statsService.autoEquipBest(player);
                 passives.apply(player);
                 String msg = "最適スキル " + count + "枠を自動装備";

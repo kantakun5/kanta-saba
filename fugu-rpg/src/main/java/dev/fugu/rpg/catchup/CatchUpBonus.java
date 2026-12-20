@@ -34,6 +34,14 @@ public final class CatchUpBonus {
         return settings;
     }
 
+    /** True only when both backing stores are present and healthy (strict load succeeded). */
+    public boolean isHealthy() {
+        return lifetime != null
+                && ledger != null
+                && lifetime.ensureHealthy()
+                && ledger.ensureHealthy();
+    }
+
     public long now() {
         return clock.getAsLong();
     }
@@ -131,13 +139,56 @@ public final class CatchUpBonus {
         ledger.add(id, baseDroppedExp);
     }
 
-    /** Ops/smoke. Aligns lifetime XP and kill credit, then saves both. */
-    public void setProgress(UUID id, long xp) {
+    /**
+     * B-305 aligned update of both stores. Returns {@code true} only when both stores were
+     * healthy beforehand ({@link #isHealthy()}) and both saves succeeded; on any failure the
+     * in-memory values of both stores are rolled back to their previous existence/value and
+     * {@code false} is returned. A store already persisted in this call is restored by a
+     * compensating save; if that compensating save also fails, {@code lifetime} is marked
+     * degraded (protection mode: {@code loadedSuccessfully=false}, {@code loadGeneration=0},
+     * SEVERE log) so subsequent writes are suppressed instead of silently diverging or
+     * overwriting the piecemeal-persisted state.
+     */
+    public synchronized boolean trySetProgress(UUID id, long xp) {
+        if (id == null || !isHealthy()) {
+            return false;
+        }
         long value = Math.max(0L, xp);
+        boolean lifetimeExisted = lifetime.known(id);
+        long lifetimeOld = lifetime.get(id);
+        boolean ledgerExisted = ledger.known(id);
+        long ledgerOld = ledger.get(id);
         lifetime.set(id, value);
         ledger.set(id, value);
-        lifetime.save();
-        ledger.save();
+        boolean lifetimeSaved = lifetime.trySave();
+        if (lifetimeSaved && ledger.trySave()) {
+            return true;
+        }
+        if (lifetimeExisted) {
+            lifetime.set(id, lifetimeOld);
+        } else {
+            lifetime.remove(id);
+        }
+        if (lifetimeSaved) {
+            // Compensating save so disk does not diverge from the rolled-back memory.
+            boolean compensated = lifetime.trySave();
+            if (!compensated) {
+                lifetime.markDegraded(
+                        "Compensating rollback save failed in CatchUpBonus.trySetProgress for "
+                                + id);
+            }
+        }
+        if (ledgerExisted) {
+            ledger.set(id, ledgerOld);
+        } else {
+            ledger.remove(id);
+        }
+        return false;
+    }
+
+    /** Ops/smoke. Aligns lifetime XP and kill credit, then saves both. */
+    public void setProgress(UUID id, long xp) {
+        trySetProgress(id, xp);
     }
 
     public void save() {

@@ -25,6 +25,8 @@ import org.bukkit.inventory.ItemStack;
 
 /** Unified /combat hub command plus backward-compatible /class, /loadout, /passives, /elite, /fuguskill, /skillforge. */
 public final class CombatCommand implements CommandExecutor, TabCompleter {
+    static final String STORE_DEGRADED_MESSAGE = "§c戦闘データの読み込み異常により保護中のため操作できません。";
+
     private final CombatGui gui;
     private final SkillService skills;
     private final CrazyEliteService crazy;
@@ -77,6 +79,18 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         this.store = store;
     }
 
+    private boolean isStoreDegraded() {
+        return store != null && !store.ensureHealthy();
+    }
+
+    private boolean rejectIfStoreDegraded(Player player) {
+        if (!isStoreDegraded()) {
+            return false;
+        }
+        player.sendMessage(STORE_DEGRADED_MESSAGE);
+        return true;
+    }
+
     public void setMacroService(ComboMacroService macroService) {
         this.macroService = macroService;
     }
@@ -123,18 +137,23 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             case "combat" -> combat(player, args);
             case "class" -> {
                 if (args.length >= 1) {
-                    CombatJob.fromId(args[0])
-                            .ifPresentOrElse(
-                                    job -> classes.select(player, job),
-                                    () ->
-                                            player.sendMessage(
-                                                    "§e/class <hunter|warrior|mage|assassin|priest|necromancer>"));
+                    if (!rejectIfStoreDegraded(player)) {
+                        CombatJob.fromId(args[0])
+                                .ifPresentOrElse(
+                                        job -> classes.select(player, job),
+                                        () ->
+                                                player.sendMessage(
+                                                        "§e/class <hunter|warrior|mage|assassin|priest|necromancer>"));
+                    }
                 } else {
                     gui.openClass(player);
                 }
             }
             case "loadout" -> {
                 if (args.length >= 3 && "set".equalsIgnoreCase(args[0])) {
+                    if (rejectIfStoreDegraded(player)) {
+                        break;
+                    }
                     try {
                         int slot = Integer.parseInt(args[1]);
                         if (slot < 1 || slot > 6) {
@@ -169,12 +188,14 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "class" -> {
                 if (args.length >= 2) {
-                    CombatJob.fromId(args[1])
-                            .ifPresentOrElse(
-                                    job -> classes.select(player, job),
-                                    () ->
-                                            player.sendMessage(
-                                                    "§e/combat class <hunter|warrior|mage|assassin|priest|necromancer>"));
+                    if (!rejectIfStoreDegraded(player)) {
+                        CombatJob.fromId(args[1])
+                                .ifPresentOrElse(
+                                        job -> classes.select(player, job),
+                                        () ->
+                                                player.sendMessage(
+                                                        "§e/combat class <hunter|warrior|mage|assassin|priest|necromancer>"));
+                    }
                 } else {
                     gui.openClass(player);
                 }
@@ -188,6 +209,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             }
             case "loadout" -> {
                 if (args.length >= 4 && "set".equalsIgnoreCase(args[1])) {
+                    if (rejectIfStoreDegraded(player)) {
+                        break;
+                    }
                     try {
                         int slot = Integer.parseInt(args[2]);
                         if (slot < 1 || slot > 6) {
@@ -210,6 +234,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                 }
             }
             case "mode" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    break;
+                }
                 if (args.length < 2 || "toggle".equalsIgnoreCase(args[1])) {
                     modeService.toggleMode(player);
                 } else if ("combat".equalsIgnoreCase(args[1])) {
@@ -221,6 +248,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                 }
             }
             case "migrate" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    break;
+                }
                 int migrated = statsService.migratePaperSkills(player);
                 passives.apply(player);
                 player.sendMessage(
@@ -231,6 +261,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             case "dummy" -> combatDummy(player, args);
             case "admin" -> combatAdmin(player, args);
             case "autoequip" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    break;
+                }
                 int count = statsService.autoEquipBest(player);
                 passives.apply(player);
                 player.sendMessage("§a最適スキル " + count + "枠を自動装備しました");
@@ -271,6 +304,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private void combatDummy(Player player, String[] args) {
         if (equipmentProvider == null) {
             player.sendMessage("§c共通購入サービスが利用できません");
+            return;
+        }
+        if (rejectIfStoreDegraded(player)) {
             return;
         }
         if (args.length == 1) {
@@ -391,12 +427,18 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                                 + (data.macro().isEmpty() ? " (デフォルト)" : " (カスタム)"));
             }
             case "clear" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 CombatPlayer data = store.getOrCreate(player);
                 data.macro(List.of());
                 store.save(data);
                 player.sendMessage("§eカスタムマクロをクリアしました（未設定時はデフォルト [3, 1, 2]）");
             }
             case "set" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 if (args.length < 3) {
                     player.sendMessage("§e/combat macro set <1-6> [1-6... 最大5枠]");
                     return;
@@ -427,6 +469,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private void combatXp(Player player, String[] args) {
         if (!player.hasPermission("fugu.combat.admin")) {
             player.sendMessage("§cOPのみ (fugu.combat.admin)");
+            return;
+        }
+        if (rejectIfStoreDegraded(player)) {
             return;
         }
         if (args.length < 3 || !"add".equalsIgnoreCase(args[1])) {
@@ -464,6 +509,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private void combatRunexp(Player player, String[] args) {
         if (!player.hasPermission("fugu.combat.admin")) {
             player.sendMessage("§cOPのみ (fugu.combat.admin)");
+            return;
+        }
+        if (rejectIfStoreDegraded(player)) {
             return;
         }
         if (args.length < 3) {
@@ -547,6 +595,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private void combatRune(Player player, String[] args) {
         if (treeService == null) {
             player.sendMessage("§cツリーサービスが利用できません");
+            return;
+        }
+        if (rejectIfStoreDegraded(player)) {
             return;
         }
         if (args.length < 3) {
@@ -710,11 +761,17 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
             case "reset" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 boolean inCombat = modeService != null && modeService.inCombat(player);
                 CombatTreeService.ActionResult result = treeService.respec(player, inCombat);
                 player.sendMessage((result.ok() ? "§a" : "§c") + result.message());
             }
             case "unlock" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 if (args.length < 2) {
                     player.sendMessage("§e/passives unlock <nodeId>");
                     return;
@@ -782,6 +839,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (!"status".equals(sub) && rejectIfStoreDegraded(player)) {
+            return;
+        }
         if ("craftult".equals(sub)) {
             report(player, forgeService.craftEpicUlt(player));
             return;
@@ -886,6 +946,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     }
 
     private void setProofs(Player player, String[] args) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         if (args.length < 2) {
             player.sendMessage("§e/elite proofs <0-999>");
             return;
@@ -900,6 +963,9 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     }
 
     private void setSouls(Player player, String[] args) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         if (args.length < 2) {
             player.sendMessage("§e/elite souls <0-100>");
             return;
