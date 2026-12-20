@@ -491,7 +491,7 @@ public final class MinionOverhaulEnabledUiBotScenario {
         String execId = firstUpgradeAction(view, true);
         lastWaitSummary =
                 summarize(view) + " notice=" + noticeNorm + " execUpId=" + execId;
-        if (!noticeNorm.contains("この 強化を実行しますか") || execId.isEmpty()) {
+        if (!noticeNorm.contains("この強化を実行しますか") || execId.isEmpty()) {
             if (subTicks > UPGRADE_WAIT_MAX_TICKS) {
                 throw new IllegalStateException(
                         "Upgrade confirm (確認 notice + 確定 up_) did not appear within "
@@ -516,7 +516,7 @@ public final class MinionOverhaulEnabledUiBotScenario {
         captureScreenshot(client, "03-upgrade-confirm.png");
         recordPass(
                 "03_upgrade_confirm",
-                "up_ confirm notice (確認: この 強化を実行しますか) shown; execute up_="
+                "up_ confirm notice (確認: この強化を実行しますか) shown; execute up_="
                         + upgradeExecuteActionId,
                 now);
         subTicks = 0;
@@ -940,12 +940,20 @@ public final class MinionOverhaulEnabledUiBotScenario {
         return text.contains("権限なし") || text.contains("権限不足");
     }
 
+    // Server failure notices actually emitted on these paths (MinionHubPanelProvider
+    // handleTokenAction + FuguMinionBridgePlugin dispatchUpgrade): 新規操作は現在無効です /
+    // 操作が無効です（期限切れ・…）/ 確認情報が一致しません / 選択対象（対象）が見つかりません /
+    // 権限がありません（fugu.minion.admin）/ アップグレードは現在無効です / 金額が確認できません /
+    // 強化できません（条件を確認してください）/ 処理中です（REJECTED_DUPLICATE_ACTIVE）/ 処理に失敗しました.
     private static boolean isFailureNotice(String noticeNorm) {
         return noticeNorm.contains("失敗")
                 || noticeNorm.contains("無効です")
                 || noticeNorm.contains("一致しません")
                 || noticeNorm.contains("見つかりません")
-                || noticeNorm.contains("権限がありません");
+                || noticeNorm.contains("権限がありません")
+                || noticeNorm.contains("できません")
+                || noticeNorm.contains("処理中です")
+                || noticeNorm.contains("不正です");
     }
 
     private static String summarize(HubMenuModel.PanelView view) {
