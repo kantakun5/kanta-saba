@@ -1,6 +1,6 @@
 # B-310 検証・独立パトロール記録（Fugu TV 一般販売＋公開履歴の既定ON化）
 
-- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`。`main` 統合ハッシュは統合後に追記）
+- **状態**: `CLOSED PASS`（2026-12-20・独立パトロール 4 体全員 `P0=0 / P1=0`・`main` 統合 `752477e2`）
 - **検証日**: 2026-12-20
 - **バッチ計画書**: [B-310-TV-GENERAL-SALE-ENABLE.md](../batches/B-310-TV-GENERAL-SALE-ENABLE.md)
 - **設計メモ**: [2026-12-20-B-310-tv-general-sale-enable-design.md](2026-12-20-B-310-tv-general-sale-enable-design.md)

@@ -1,6 +1,6 @@
 # B-310: Fugu TV 一般販売＋公開履歴の既定ON化（購入停止箇所の再開）
 
-- **状態**: `CLOSED PASS`（2026-12-20・Stage 1 検証・独立パトロール 4 体合格。`main` 統合後に統合ハッシュを追記）
+- **状態**: `CLOSED PASS`（2026-12-20・Stage 1 検証・独立パトロール 4 体合格・`main` 統合 `752477e2`・作業ブランチ `feat/b310-tv-general-sale-enable`）
 - **作成日**: 2026-12-20
 - **ユーザー確認（2026-12-20）**: 未着手の購入停止箇所を全域点検した結果から **「TV一般販売＋公開履歴ON（推奨）」** を選択。TV 3 品の価格・上限等の数値は [B-234b-2](B-234b-2-FUGU-TV-WAVE2B-GENERAL-SALE.md) で確定済みの値を変更しない。
 - **起点 main**: `bf0b559c`（2026-12-20、B-243d-1 統合後・クリーン）
@@ -84,7 +84,7 @@
 - [x] テンプレート実読込テスト追加・既存 15 テスト非破壊（追加後 16 テスト全 PASS）で `:fugu-tv:test :fugu-tv:check :fugu-tv:jar --rerun-tasks --no-daemon` 全 PASS（22 suites / 320 tests / 失敗0・エラー0）
 - [x] 隔離検証スロット（`slot-3`、`lease-73aab77f2e53`）で `b234b2-fugu-tv-general` 2 回連続 PASS（各 8/8・`fuguOrViaErrorCount=0`）・SHA-256 完全復元・リース解放
 - [x] 独立パトロール 4 体（Ember×3＋SubQ Savant×1）全員 `P0=0 / P1=0`
-- [ ] 検証記録・証跡保存、`main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新、片付け完了
+- [x] 検証記録・証跡保存、`main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新、片付け完了
 - [x] 本番・実ベータ・`pins.json`・`slot-1`・`secrets/`・人 OP 名・他レーンファイル未接触
 
 ---
