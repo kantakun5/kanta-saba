@@ -1,0 +1,95 @@
+Fugu Beta（βテスト専用）パック同梱物ライセンス・配布元
+====================================================
+
+このパック（FuguBetaInstaller.zip）はβテスト専用です。
+本番クライアントインストーラ（distribution/client-installer）とは別物であり、
+本書の表記は本βパックに同梱されるファイルだけに適用されます。
+各 Mod JAR に同梱されるライセンス表記が正本です。
+本書は配布元のまとめであり、法的助言ではありません。
+
+Fugu 製同梱物
+-------------
+Fugu Companion（modId: fugu-companion、FuguCompanion-*.jar）
+  License: All Rights Reserved (fugu)
+  Not for redistribution outside this server pack.
+  βテスト参加用の専用 Mod です。本パックの外への再配布はしないでください。
+
+fugu-voxy-sodium094-compat（modId: fugu-voxy-sodium094-compat、1.0.0）
+  fugu-voxy-sodium094-compat-1.0.0.jar
+  License: All Rights Reserved (fugu)
+  Voxy 0.2.19-beta と Sodium 0.9.4+mc26.2 の互換シム（Fugu ビルド）。
+  本パックの外への再配布はしないでください。
+
+Fabric 公式
+-----------
+Fabric Loader（導入時に Fabric Installer 1.1.2 が導入する実行時 Loader、0.19.3）
+  License: Apache-2.0
+  https://fabricmc.net/
+
+Fabric Installer 1.1.2（payload/fabric-installer-1.1.2.jar）
+  License: Apache-2.0
+  https://fabricmc.net/
+  https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.1.2/fabric-installer-1.1.2.jar
+
+Fabric API 0.156.0+26.2（modId: fabric_api）
+  fabric-api-0.156.0+26.2.jar
+  License: Apache-2.0
+  https://github.com/FabricMC/fabric-api
+  https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.156.0+26.2/fabric-api-0.156.0+26.2.jar
+
+第三者 Mod（配布元プロジェクトのライセンス表示が適用されます）
+--------------------------------------------------------------
+各 Mod のライセンスは、配布元プロジェクト（Modrinth 等）の表示と、
+各 JAR 内に同梱されるライセンス表記に従います。下記は配布元の記録です。
+
+Sodium（modId: sodium、0.9.4+mc26.2）
+  sodium-fabric-0.9.4+mc26.2.jar
+  配布元: Modrinth プロジェクト AANobbMI
+  https://cdn.modrinth.com/data/AANobbMI/versions/ptevCkYt/sodium-fabric-0.9.4%2Bmc26.2.jar
+
+YetAnotherConfigLib（modId: yet_another_config_lib_v3、3.9.12+26.2-fabric）
+  yet_another_config_lib_v3-3.9.12+26.2-fabric.jar
+  配布元: Modrinth プロジェクト 1eAoo2KR
+  https://cdn.modrinth.com/data/1eAoo2KR/versions/xfGPVxlw/yet_another_config_lib_v3-3.9.12%2B26.2-fabric.jar
+
+Fabric Language Kotlin（modId: fabric-language-kotlin、1.14.4+kotlin.2.5.0）
+  fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar
+  配布元: Modrinth プロジェクト Ha28R6CL
+  https://cdn.modrinth.com/data/Ha28R6CL/versions/5gm6MHc3/fabric-language-kotlin-1.14.4%2Bkotlin.2.5.0.jar
+
+Swinging Lanterns（modId: swinginglanterns、26.2-2.1.3）
+  swinginglanterns-fabric-26.2-2.1.3.jar
+  配布元: Modrinth プロジェクト 3IOcW74j
+  https://cdn.modrinth.com/data/3IOcW74j/versions/amQceaOR/swinginglanterns-fabric-26.2-2.1.3.jar
+
+BetterBoatMovement（modId: bbm、3.2.0-26.1+fabric）
+  better-boat-movement-3.2.0-26.1+fabric.jar
+  配布元: Modrinth プロジェクト wTfH1dkt
+  https://cdn.modrinth.com/data/wTfH1dkt/versions/YP8ImbNX/better-boat-movement-3.2.0-26.1%2Bfabric.jar
+
+LegacyFreecam（modId: legacyfreecam、2.0.0）
+  legacyfreecam-fabric-2.0.0+mc26.2.jar
+  配布元: Modrinth プロジェクト tWqI1yhH
+  https://cdn.modrinth.com/data/tWqI1yhH/versions/tW7bXP7o/legacyfreecam-fabric-2.0.0%2Bmc26.2.jar
+
+Not Enough Glints（modId: not_enough_glints、1.5.5）
+  NotEnoughGlints-1.5.5-mc26.2-Fabric.jar
+  配布元: Modrinth プロジェクト RRCbhkMA
+  https://cdn.modrinth.com/data/RRCbhkMA/versions/NwmPfQRN/NotEnoughGlints-1.5.5-mc26.2-Fabric.jar
+
+Voxy（modId: voxy、0.2.19-beta）
+  voxy-0.2.19-beta.jar
+  配布元: Modrinth プロジェクト fxxUqruK
+  https://cdn.modrinth.com/data/fxxUqruK/versions/LzyXnE51/voxy-0.2.19-beta.jar
+
+Voxy Server Side（modId: lss、0.24.0）
+  voxy-server-side-fabric-0.24.0.jar
+  配布元: Modrinth プロジェクト 84zcagOb
+  https://cdn.modrinth.com/data/84zcagOb/versions/HBhl7980/voxy-server-side-fabric.jar
+
+配布について
+------------
+- 本パックはβテスト参加者への配布を目的とします。第三者 Mod を本パックから
+  取り出して別途再配布するときは、各配布元のライセンス条件に従ってください。
+- 本番用配布物（distribution/client-installer の pins.json 等）は本パックには
+  含まれず、本パックからも変更されません。
