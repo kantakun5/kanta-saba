@@ -102,7 +102,15 @@ public abstract class ChatScreenMixin extends Screen {
             // B-288 first: Shift+Enter newline, multiline Up/Down, Ctrl+V image paste.
             // Each applies only while the main input is focused; otherwise vanilla and
             // the emoji UI below keep their existing behaviour.
-            if (ChatInputEnhancements.onKeyPressed((ChatScreen) (Object) this, input, event)) {
+            // B-296: Up/Down only is guarded — while vanilla suggestions have key priority
+            // (visible or undeterminable), neither multiline row movement nor Fugu
+            // candidates consume the key; it falls through to vanilla below.
+            boolean verticalOnly = event.isUp() || event.isDown();
+            boolean vanillaPriority =
+                    verticalOnly
+                            && ChatEmojiUi.vanillaPriorityBlocksFuguKeys((ChatScreen) (Object) this);
+            if (!vanillaPriority
+                    && ChatInputEnhancements.onKeyPressed((ChatScreen) (Object) this, input, event)) {
                 cir.setReturnValue(true);
                 return;
             }
@@ -139,7 +147,7 @@ public abstract class ChatScreenMixin extends Screen {
             MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
         try {
             // Voice button/panel first so it never fights the emoji picker or input.
-            if (ChatVoiceUi.onMouseClicked((ChatScreen) (Object) this, event, doubleClick)) {
+            if (ChatVoiceUi.onMouseClicked((ChatScreen) (Object) this, event, doubleClick, input)) {
                 cir.setReturnValue(true);
                 return;
             }

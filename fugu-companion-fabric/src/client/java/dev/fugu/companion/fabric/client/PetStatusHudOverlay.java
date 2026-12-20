@@ -155,14 +155,12 @@ public final class PetStatusHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud() || externalEditorSuppressed) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
-                return;
-            }
-            if (client.gui.screen() != null) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_PET_STATUS,
+                    client,
+                    CombatStudioOverlay.isCutinHidingOtherHud(),
+                    externalEditorSuppressed)) {
                 return;
             }
             if (client.gameDirectory != null) {

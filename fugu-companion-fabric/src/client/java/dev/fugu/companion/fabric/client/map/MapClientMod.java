@@ -122,6 +122,22 @@ public final class MapClientMod {
         }
         handleKeys(mc);
         tickTileRequests(mc);
+        tickMapNavArrival(mc);
+    }
+
+    /**
+     * B-296: navigation arrival (cancel send + once-only latch + inactive reset) runs on the
+     * client tick, not during rendering, so screen/F1/cut-in suppression cannot delay or
+     * duplicate it, and blocked arrivals never toast on return.
+     */
+    private static void tickMapNavArrival(Minecraft mc) {
+        if (mc.player == null || mc.level == null) {
+            MapNavHudOverlay.resetArrivalTracking();
+            return;
+        }
+        MapClientState state = MapClientState.get();
+        MapClientState.NavGuidance guidance = MapNetworking.computeGuidance(mc, state);
+        MapNavHudOverlay.advanceArrival(mc, state, guidance);
     }
 
     private static void handleKeys(Minecraft mc) {
@@ -227,6 +243,7 @@ public final class MapClientMod {
 
     private static void resetMapClientState() {
         MapClientState.get().reset();
+        MapNavHudOverlay.resetArrivalTracking();
         MapTileAtlas.get().release();
         hasLastChunk = false;
         lastTileScanMs = 0L;

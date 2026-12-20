@@ -3,6 +3,7 @@ package dev.fugu.companion.fabric.client.mixin;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import dev.fugu.companion.fabric.client.ChatInputEnhancements;
 import dev.fugu.companion.fabric.client.ChatMultilineText;
+import dev.fugu.companion.fabric.client.voice.MultilineScrollAccessor;
 import java.util.List;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.Font;
@@ -36,7 +37,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@link ChatMultilineText}; this class only reads the resulting widget rectangle.
  */
 @Mixin(EditBox.class)
-public abstract class EditBoxMixin {
+public abstract class EditBoxMixin implements MultilineScrollAccessor {
 
     @Shadow
     @Final
@@ -87,6 +88,18 @@ public abstract class EditBoxMixin {
     /** First visible line of the vertical scroll window; clamped again on every use. */
     @Unique
     private int fugu$multilineScrollLine;
+
+    /** B-296: entry-snapshot read of the vertical scroll line (see {@link MultilineScrollAccessor}). */
+    @Override
+    public int fugu$getMultilineScrollLine() {
+        return fugu$multilineScrollLine;
+    }
+
+    /** B-296: return-restore write of the vertical scroll line (clamped again on use). */
+    @Override
+    public void fugu$setMultilineScrollLine(int line) {
+        fugu$multilineScrollLine = Math.max(0, line);
+    }
 
     @Inject(
             method = "extractWidgetRenderState",
