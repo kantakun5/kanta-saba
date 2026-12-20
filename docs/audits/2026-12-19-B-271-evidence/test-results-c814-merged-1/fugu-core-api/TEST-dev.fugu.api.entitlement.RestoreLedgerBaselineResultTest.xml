@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.827Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="defaultServiceImplementationFailsClosed()" classname="dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest" time="0.001"/>
+  <testcase name="okFactoryCarriesBaselineFields()" classname="dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest" time="0.0"/>
+  <testcase name="errorFactoryIsFailClosedAndNormalizesOkCode()" classname="dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest" time="0.0"/>
+  <testcase name="compactConstructorNormalizesCodeConsistency()" classname="dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

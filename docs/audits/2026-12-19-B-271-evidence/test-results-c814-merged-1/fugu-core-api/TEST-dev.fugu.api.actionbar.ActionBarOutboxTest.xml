@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.actionbar.ActionBarOutboxTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.660Z" hostname="DESKTOP-JNV844T" time="0.084">
+  <properties/>
+  <testcase name="serviceExceptionsDoNotPropagateToCaller()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.077"/>
+  <testcase name="disabledCanonicalPluginWithSameRegistrantInstanceIsRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.001"/>
+  <testcase name="verifierRequiresCanonicalIdentityAndSingleRegistration()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.0"/>
+  <testcase name="classloaderMismatchBetweenProviderAndCanonicalPluginIsRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.002"/>
+  <testcase name="unregisteredServiceSendsNothingAndNeverFallsBack()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.0"/>
+  <testcase name="foreignRegistrantAndDisabledCanonicalPluginAreRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.001"/>
+  <testcase name="sessionForAnotherPlayerOrStaleGenerationIsRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.0"/>
+  <testcase name="nullPlayerAndUnresolvableSessionFailClosed()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.001"/>
+  <testcase name="providerWithoutResolverBridgeOrNotAcceptingIsRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.0"/>
+  <testcase name="duplicateRegistrationsAreRejected()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.001"/>
+  <testcase name="successfulCallsDelegateWithResolvedSession()" classname="dev.fugu.api.actionbar.ActionBarOutboxTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

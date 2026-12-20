@@ -625,6 +625,11 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§c戦績・クールダウン機能が有効ではありません。");
             return;
         }
+        // B-271 (CB210): a degraded stats ledger refuses the reset; show failure, never success.
+        if (statsStore.isDegraded()) {
+            sender.sendMessage("§c戦績ストアが異常なためクールダウンをリセットできません（管理者へ連絡してください）。");
+            return;
+        }
         String targetName = args[1].trim();
         Player online = Bukkit.getPlayerExact(targetName);
         if (online == null) {
@@ -646,6 +651,12 @@ public final class RaidCommand implements CommandExecutor, TabCompleter {
             return;
         }
         boolean cleared = statsStore.clearCooldowns(targetId);
+        // §8.4: the success reply below fires only when the cleared cooldowns were durably
+        // saved; a failed save write-holds the store and takes the failure branch instead.
+        if (!cleared && statsStore.isDegraded()) {
+            sender.sendMessage("§c戦績ストアが異常なためクールダウンをリセットできません（管理者へ連絡してください）。");
+            return;
+        }
         if (cleared) {
             sender.sendMessage("§a" + resolvedName + " のレイド入場クールダウンをリセットしました。");
             if (online != null && online.isOnline()) {

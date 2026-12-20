@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerPurchaseJournalTest" tests="51" skipped="1" failures="0" errors="0" timestamp="2026-12-19T23:11:21.011Z" hostname="DESKTOP-JNV844T" time="4.654">
+  <properties/>
+  <testcase name="itemOnlyCoinZeroDeliveredLifecycleCompletesOnlyAfterDeliveryRecords()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.117"/>
+  <testcase name="operationsAfterMetaGenerationTamperFailClosedAndPreserveState()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.066"/>
+  <testcase name="initApprovalDeleteFailureLeavesConsumedRemnantFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.05"/>
+  <testcase name="initializedThenAllFilesDeletedFailsClosedWithoutApproval()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.049"/>
+  <testcase name="operationsAfterReplacementWithOtherGenerationFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.139"/>
+  <testcase name="deletedDatabaseFailsClosedWithoutRecreatingOrTouchingOriginals()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.061"/>
+  <testcase name="corruptDatabaseFailsClosedAndPreservesBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.064"/>
+  <testcase name="materialReturnUnconfirmedHoldGatesTerminalTransitions()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.146"/>
+  <testcase name="explicitNotAcquiredIsTheOnlySafeExitFromAcquisitionPending()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.153"/>
+  <testcase name="operationsAfterDatabaseDeletionOrMarkerTamperFailClosedWithoutRecreating()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.121"/>
+  <testcase name="notAcquiredProofSurvivesFailedRejectedRecordEquivalent()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.125"/>
+  <testcase name="itemOnlyCoinZeroAcquisitionUnknownHoldsAcrossRestartWithoutAutoReturn()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.09"/>
+  <testcase name="preparedIsDurablyStoredAndReadableFromNewInstance()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.089"/>
+  <testcase name="openExistingRejectsExtraAndTamperedSchemaObjectsWithoutChangingBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.469"/>
+  <testcase name="validApprovalAllAbsentInitializesAndConsumesApproval()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.121"/>
+  <testcase name="schemaV4DatabaseFailsClosedWithoutMigration()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.046"/>
+  <testcase name="ensurePreparedHoldsCommitUnknownWhenRowCannotBeConfirmedDurably()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.139"/>
+  <testcase name="refundPendingLocksFirstKeyAndPriceAgainstRebinding()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.126"/>
+  <testcase name="commitUnknownAfterCommitIsDistinguishedFromPreCommitFailure()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.085"/>
+  <testcase name="consumptionLedgerMissingOrMismatchedFailsClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.084"/>
+  <testcase name="existingDatabaseOpenDoesNotConsumeApprovalFile()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.066"/>
+  <testcase name="ensurePreparedReturnsCommittedRowAfterPostCommitCheckFailureWithoutReinsert()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.067"/>
+  <testcase name="transitionsAreDurableAndTerminalOrdersNeverMove()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.105"/>
+  <testcase name="coinRefundPendingStaysSeparateFromUnconfirmedMaterialHold()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.114"/>
+  <testcase name="initLedgerWriteFailureLeavesPendingJournalFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.022"/>
+  <testcase name="acquiredRecordCommitUnknownHoldsInBothOutcomes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.094"/>
+  <testcase name="nonTerminalStatesRemainPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.118"/>
+  <testcase name="acquisitionUnknownSurvivesRestartAndReconcilesOnSameOrder()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.1"/>
+  <testcase name="ensurePreparedReinsertsSameRecordAfterRolledBackCommitUnknown()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.075"/>
+  <testcase name="refundPendingBindsOriginalChargeKeyAndFixedRefundKey()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.066"/>
+  <testcase name="nonRegularApprovalDirectoryFailsClosedAndPreservesOriginals()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.005"/>
+  <testcase name="barterMaterialSnapshotAndReturnObligationSurviveRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.054"/>
+  <testcase name="coinRefundConfirmationIsSeparateDurableStateBoundToFixedKeyAndAmount()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.125"/>
+  <testcase name="symlinkApprovalFailsClosedAndPreservesTarget()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.005">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: symlink creation unavailable in this environment" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: symlink creation unavailable in this environment
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.villager.VillagerPurchaseJournalTest.symlinkApprovalFailsClosedAndPreservesTarget(VillagerPurchaseJournalTest.java:1018)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="genuineFirstInitializeCreatesMatchingDbAndMarkerAndRefusesExisting()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.088"/>
+  <testcase name="isolatedWalOrShmFailsClosedAndPreservesBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.094"/>
+  <testcase name="deliveredPendingSurvivesRestartAsPendingAndTerminalClearsIt()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.104"/>
+  <testcase name="doubleCreationAndRestartAreIdempotent()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.072"/>
+  <testcase name="invalidApprovalContentFailsClosedAndPreservesApproval()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.054"/>
+  <testcase name="oldSchemaFmVersionTwoFailsClosedAndPreservesBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.065"/>
+  <testcase name="schemaV3DatabaseFailsClosedWithoutMigration()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.031"/>
+  <testcase name="pendingApprovalStateTamperFailsClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.069"/>
+  <testcase name="initMetaConsumeFailureLeavesPendingWithLedgerFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.04"/>
+  <testcase name="acquisitionUnknownNeverRewritesTerminalRows()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.167"/>
+  <testcase name="coinRefundConfirmedPredicateIsStrict()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.002"/>
+  <testcase name="missingOrMismatchedMarkerFailsClosedAndPreservesDbBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.092"/>
+  <testcase name="terminalStatesClearPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.107"/>
+  <testcase name="itemOnlyCoinZeroOrderDurableBeforeRemovalAndNotAcquiredTerminates()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.085"/>
+  <testcase name="unconfirmedMaterialReturnRetainsFullSnapshotWithoutNarrowing()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.083"/>
+  <testcase name="allAbsentWithoutApprovalFailsClosedWithoutCreatingEmptyDatabase()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.004"/>
+  <testcase name="wrongGenerationUserVersionAndOldSchemaFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.124"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

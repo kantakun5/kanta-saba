@@ -607,6 +607,11 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
             sendSnapshot(player, -1, true, "戦績ストアが利用できません", "danger");
             return;
         }
+        // B-271 (CB210): a degraded stats ledger refuses the reset; show failure, never success.
+        if (statsStore.isDegraded()) {
+            sendSnapshot(player, -1, true, "戦績ストアが異常なためクールダウンをリセットできません", "danger");
+            return;
+        }
         String targetName = (rawTarget == null || rawTarget.isBlank()) ? player.getName() : rawTarget.trim();
         Player online = resolveOnlinePlayer(targetName);
         UUID targetId = online != null ? online.getUniqueId() : statsStore.findUuidByLastName(targetName);
@@ -625,6 +630,12 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
             return;
         }
         boolean cleared = statsStore.clearCooldowns(targetId);
+        // §8.4: success snapshot only when the save succeeded; a failed save write-holds
+        // the store (isDegraded) and takes the failure branch instead.
+        if (!cleared && statsStore.isDegraded()) {
+            sendSnapshot(player, -1, true, "戦績ストアが異常なためクールダウンをリセットできません", "danger");
+            return;
+        }
         if (cleared) {
             if (online != null && online.isOnline() && !targetId.equals(player.getUniqueId())) {
                 online.sendMessage("§a[Raid] 管理者によりレイド入場クールダウンがリセットされました。");

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:56.589Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="roundTripsAllSnapshotVariants()" classname="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" time="0.003"/>
+  <testcase name="goldenSnapshotWithPendingToastThree()" classname="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" time="0.0"/>
+  <testcase name="goldenSnapshotFrame()" classname="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" time="0.0"/>
+  <testcase name="strictDecodeRejectsTampering()" classname="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" time="0.001"/>
+  <testcase name="goldenWelcomeToastCelebrateAndC2sFrames()" classname="dev.fugu.playerux.onboarding.OnboardingWireCodecTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

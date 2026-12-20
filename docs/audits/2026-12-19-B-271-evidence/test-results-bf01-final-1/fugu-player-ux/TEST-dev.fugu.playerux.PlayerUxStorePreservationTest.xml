@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PlayerUxStorePreservationTest" tests="34" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:55.867Z" hostname="DESKTOP-JNV844T" time="0.4">
+  <properties/>
+  <testcase name="deathSyntaxDamageBlocksWritesAndPreservesOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.01"/>
+  <testcase name="petMissingYmlWithNoHistoryIsNormalFirstRun(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petMissingYmlWithOnlyCorruptSiblingBlocksAndNeverRegenerates(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.003"/>
+  <testcase name="petOwnersOnlyFileIsNormal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.012"/>
+  <testcase name="deathMissingRequiredWorldBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathMissingEscrowsSectionWithOtherKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="deathClosedRowWithUnknownKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="petUnknownRootKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="petOwnerRowInvalidBlocksWritesButGoodOwnerRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="deathEmptyFileBlocksWritesAndPreservesOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.004"/>
+  <testcase name="deathAllRowsInvalidBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathUnknownRowKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="petRowUnknownKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathMissingFileCreateSavesAndReloads(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.058"/>
+  <testcase name="deathClosedRowWithUndecodableItemsBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petNormalEmptyBracesIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.012"/>
+  <testcase name="petMissingYmlWithConfirmedJournalHistoryBlocksAndNeverRegenerates(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.017"/>
+  <testcase name="deathUndecodableItemsBytesBlocksWritesAndKeepsOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petSyntaxDamageBlocksWritesPreservesOriginalAndCopies(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="petPetsNonSectionBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathPartialRowsBlockWritesButNormalRowRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.015"/>
+  <testcase name="petExistingLedgerWithoutJournalDegradesAndIsNotRecreated(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.003"/>
+  <testcase name="petAllRowsInvalidBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathExistingLedgerWithoutJournalDegradesAndIsNotRecreated(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="deathUnknownRootKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="petPartialRowsBlockWritesButNormalRowRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petOwnersNonSectionBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathNormalOpenPlusClosedIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.03"/>
+  <testcase name="petMissingFileNormalSaveAndReload(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.019"/>
+  <testcase name="deathClosedRowWithInvalidPlayerBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petEmptyFileBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.004"/>
+  <testcase name="deathNormalEmptyBracesIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.048"/>
+  <testcase name="deathEscrowsNonSectionBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathClosedRowTiedToUnconfirmedCreateIsRetainedNotExcluded(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.013"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

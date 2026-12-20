@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.skill.BossProcessingRewardsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:08.107Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="recordConvertsProviderFailureIntoSafeRejectedResult()" classname="dev.fugu.api.skill.BossProcessingRewardsTest" time="0.003"/>
+  <testcase name="recordSafelyRejectsNullUnknownAndOutOfRangeWithoutCallingService()" classname="dev.fugu.api.skill.BossProcessingRewardsTest" time="0.0"/>
+  <testcase name="recordBuildsJobXpOnlyEventWithCanonicalParentAndDigest()" classname="dev.fugu.api.skill.BossProcessingRewardsTest" time="0.0"/>
+  <testcase name="recordMapsEachActionToItsFrozenJobAndBranch()" classname="dev.fugu.api.skill.BossProcessingRewardsTest" time="0.001"/>
+  <testcase name="constantsAndSpecsCarryFrozenKeysJobsXpAndLimits()" classname="dev.fugu.api.skill.BossProcessingRewardsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

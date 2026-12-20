@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBossStanceWaveBTest" tests="27" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:24.668Z" hostname="DESKTOP-JNV844T" time="0.018">
+  <properties/>
+  <testcase name="stanceTuning設定値を読みミリ秒はlongへ変換する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="ヴォイド反撃窓は解決後1_5秒だけ弱点蓄積を2倍にする()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="同一ヒットでシールドブレイクと共通崩しが同時発動しない()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.004"/>
+  <testcase name="共通崩し中はウォーデンシールドが進行しない()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="ヴォイド反撃窓は負値クロックでも明示フラグで判定される()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="ウォーデンシールドブレイク中は共通蓄積を凍結して重複させない()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="共通崩し開始時に進行中テレグラフは取消されずそのまま残る()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="ウォーデン構えの時間切れで進行はリセットされる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="ウォーデン周期は長時間経過後も現在周期へ直接進む()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="RaidUiWireCodecは弱点任意フィールドを導出して出力し往復互換を保つ()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.004"/>
+  <testcase name="stanceTuning不正値は既定へ過大値は上限へクランプされる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="サービスのシグナル入口は攻撃元一致時のみ蓄積しビューを公開する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="崩し中とロック中の部位破壊は無視される()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="共通蓄積の既定量と崩し1_5倍とロックを固定する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="攻撃者帰属は投射物の射手プレイヤーへ解決し帰属不能な攻撃は蓄積対象外になる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="ウォーデン角度判定は正面120度を内積で区切る()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="レイド4ボスのボスIDと弱点がカタログと一致する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="stanceTuning未設定時は既定値になる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="スナップショットは弱点と進捗と崩し状態を運ぶ()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="ウォーデン鉄壁の開始通知は被ダメ経路が先にrefreshしても一度だけ消費できる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="レイドロビーの難易度ボタンに弱点行が追記される()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="サービスの柱破壊は既存窓凍結下で25加算し解除後の初回蓄積で崩しを遅延発動する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="ウォーデン鉄壁周期とシールド進行と2秒窓を固定する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="RaidUiWireCodecは弱点フィールドの無い旧JSONも復号できる()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.001"/>
+  <testcase name="既存窓凍結中は蓄積せず柱破壊のみ加算し解除後の初回有効打で遅延発動する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="倍率解決は既存倍率を優先し重複乗算しない()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <testcase name="アークリッチ詠唱中断は最大HP8パーセント累積で成立する()" classname="dev.fugu.raid.RaidBossStanceWaveBTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

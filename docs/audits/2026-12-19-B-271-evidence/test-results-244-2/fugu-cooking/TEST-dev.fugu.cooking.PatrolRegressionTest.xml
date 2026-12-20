@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.PatrolRegressionTest" tests="49" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:40.821Z" hostname="DESKTOP-JNV844T" time="11.691">
+  <properties/>
+  <testcase name="r4_p1_3_shutdownRefundInsertFailureRescuedToJournalSurvivesRestartAndDeliversOnce()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.173"/>
+  <testcase name="b271_deliveryProgressFailureRecordedUnknownReceiptReconcilesWithoutRedelivery()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.067"/>
+  <testcase name="r2_p2_1_smokerProxyCollectSeparatesChefAndCollectorAttribution()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.07"/>
+  <testcase name="v2_chefJournalExcludesBizarreDiscoveriesAndPaysZeroCoins()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.025"/>
+  <testcase name="b271_feastManagerGuardsPrecedeWorldAndDbSideEffects()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.011"/>
+  <testcase name="r4_p1_2_uncompletedReceiptNeverEvictedAfter300DeliveriesAndCapacityGuard()" classname="dev.fugu.cooking.PatrolRegressionTest" time="8.748"/>
+  <testcase name="b271_feastHeldFeastsRefusedByManagerAndKeptAtStartup()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.089"/>
+  <testcase name="b271_feastStagedEatConfirmsParentDbAndHandoffInBothBranches()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.141"/>
+  <testcase name="b271_laneBSourcesCarryNoIdentifierLogs()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.004"/>
+  <testcase name="b271_deliveryUnknownWithoutReceiptIsRetainedWithoutRedelivery()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.044"/>
+  <testcase name="r2_p1_1b_partialHandoverResumesAtExactItemAcrossRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.072"/>
+  <testcase name="p1_6_and_p1_7_bizarreBaseHasNoRottenFleshAndWaterBucketExcludedFromCookables()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.053"/>
+  <testcase name="b271_feastStagedPartialDbOnlyStaysUnknownHeldAndSurvivesRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.143"/>
+  <testcase name="b271_onEnableDoesNotEarlyReturnWhenLifecycleBlocked()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.002"/>
+  <testcase name="v2_regionGuardRejectsRaidAndHuntWorldsAndNeverProbesOutsideCanPlace()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.003"/>
+  <testcase name="r2_p1_1a_deleteFailureAfterHandoverNeverRedeliversAcrossRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.052"/>
+  <testcase name="p0_1_dropAbsorptionPreventsInfiniteLoopAndSameTickDoubleConsume()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.003"/>
+  <testcase name="v2_p2_4_smokerCompletionRankStaysAtJobStartRankAcrossRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.021"/>
+  <testcase name="b271_feastStagedDbFailureDeniesWithoutHandoff()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.099"/>
+  <testcase name="r3_p1_1c_partialInventoryAddThenOverflowDropFailureRequeuesOnlyRemainder()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.09"/>
+  <testcase name="r5_p1_1_journalFsyncFailureOnProgressOrDoneKeepsReceiptAndNeverRedeliversAfterRecovery()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.12"/>
+  <testcase name="liveRun1_pendingDeliveryNotificationDistinguishesOnlineOutboxOfflineRecoveryAndShopPurchase()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.002"/>
+  <testcase name="r3_p1_1b_interruptionRightBeforeProgressAppendAndRestartNeverDuplicates()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.067"/>
+  <testcase name="p1_1_cropManagerFindCropByIdResolvesDespiteSubBlockInteractionOffset()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.038"/>
+  <testcase name="v2_p1_3_deleteFirstTransitionsBlockAllDistributionOnSqlException()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.004"/>
+  <testcase name="r2_p1_2b_outboxInsertFailureRollsBackStationAndJobAtomically()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.04"/>
+  <testcase name="b271_deliveryGateClosesBeforeSecondHandover()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.049"/>
+  <testcase name="v2_p1_2_ingredientRefundOwnerIsLoaderNotStationPlacer()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.002"/>
+  <testcase name="r3_p1_2_offlineStationRefundAtomicBatchRollsBackPrefixAcrossRetriesAndRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.103"/>
+  <testcase name="r4_p1_1_overflowRemainderInsertFailureNeverLosesRemainderSingleAndMulti()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.338"/>
+  <testcase name="b271_deliveryPartialHandoverThrowingAfterReceiptRetainsUnknownThenReconciles()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.063"/>
+  <testcase name="r2_p1_2_ingredientDropEligibilityAllowsMaturePlacedCropsAndBlocksMushroomKelpLoop()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.003"/>
+  <testcase name="p1_8_and_p2_6_stationOwnerLockAndDisallowedFeastSupport()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.086"/>
+  <testcase name="b271_deliveryProgressDiskReadbackMismatchRetainsUnknown()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.049"/>
+  <testcase name="v2_b219_cookingPackDelegatesToActiveUnifiedHost()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.004"/>
+  <testcase name="b271_deliveryResolverFailureLogCarriesNoIdentifiers()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.024"/>
+  <testcase name="r7_p2_1_suppressedOutboxNoticeOnlyForActorCommittedRowsAndNonActorStillNotified()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.002"/>
+  <testcase name="b271_deliveryReceiptAloneNeverCompletesBeforeDurableProgress()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.057"/>
+  <testcase name="r3_p1_1a_handoverSideEffectThenThrowNeverDuplicatesOnRetryOrRestart()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.077"/>
+  <testcase name="r7_p2_2_resolvePendingDeliveryStacksMatchesCaseInsensitiveKindContract()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.003"/>
+  <testcase name="v2_p1_4_pendingDeliveriesKeptUntilSuccessfulHandover()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.073"/>
+  <testcase name="r2_p1_1_tickBasedBuffPersistenceSurvivesOfflineFreezeAndReplacesOneSlot()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.005"/>
+  <testcase name="r2_p1_2a_outboxCommitSurvivesHandoverInterruptionForCancelClaimAndRemove()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.256"/>
+  <testcase name="b271_feastMaintenanceBlockedMatchesLifecycleGate()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.059"/>
+  <testcase name="v2_p2_2_ingredientDropListenerIgnoresProbingPlacements()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.004"/>
+  <testcase name="v2_aiOverflowRefundStaysPersistedUntilLedgerRetrySucceeds()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.101"/>
+  <testcase name="b271_startupGateHoldsDependentOperationsButStillPublishesNormalCooking()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.045"/>
+  <testcase name="b271_onlineHandoverThrowRecordsUnknownChildAndParent()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.093"/>
+  <testcase name="cookingGuiPlayerFacingFishLabelHasNoInternalBatchId()" classname="dev.fugu.cooking.PatrolRegressionTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 9:56:40 午後 dev.fugu.cooking.db.CookingDatabase persistPendingDeliveriesAtomicWithJournalFallback
+重大: b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex=SQLiteException count=2; falling back to durability journal
+12月 19, 2026 9:56:49 午後 dev.fugu.cooking.feast.FeastDisplayManager start
+警告: b271-feast reason=FEAST_HELD startup orphan cleanup skipped
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.feast.FeastDisplayManager eatServing
+警告: b271-feast reason=FEAST_HELD eat refused
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.feast.FeastDisplayManager reclaimFeast
+警告: b271-feast reason=FEAST_HELD reclaim refused
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.feast.FeastDisplayManager clearAllFeasts
+警告: b271-feast reason=FEAST_HELD clearAll skipped
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.feast.FeastDisplayManager clearAllFeasts
+警告: b271-feast reason=FEAST_HELD clearAll skipped
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.feast.FeastDisplayManager clearAllFeasts
+警告: b271-feast reason=FEAST_HELD clearAll orphan cleanup skipped
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 19, 2026 9:56:50 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 19, 2026 9:56:51 午後 dev.fugu.cooking.db.CookingDatabase persistPendingDeliveriesAtomicWithJournalFallback
+重大: b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex=SQLiteException count=2; falling back to durability journal
+12月 19, 2026 9:56:51 午後 dev.fugu.cooking.db.CookingDatabase persistPendingDeliveriesAtomicWithJournalFallback
+重大: b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex=SQLiteException count=1; falling back to durability journal
+12月 19, 2026 9:56:51 午後 dev.fugu.cooking.pack.CookingResourcePackService start
+情報: cooking resource pack delegated to unified host url=http://unified.test/FuguUnifiedPack.zip
+12月 19, 2026 9:56:51 午後 dev.fugu.cooking.pack.CookingResourcePackService tryStartOwnHostLocked
+警告: cooking resource pack missing at C:\Users\12100f\AppData\Local\Temp\junit-15912506217963314327\resourcepacks\FuguCooking3D.zip
+12月 19, 2026 9:56:52 午後 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (test-blocked); operation writes refused
+12月 19, 2026 9:56:52 午後 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (test-lifecycle-blocked); operation writes refused
+]]></system-err>
+</testsuite>

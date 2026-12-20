@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantQolQueryBridgeTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.293Z" hostname="DESKTOP-JNV844T" time="0.01">
+  <properties/>
+  <testcase name="meleeReachRecordRejectsOversizedRadiiFailClosed()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.001"/>
+  <testcase name="explicitDisabledReflectsEnabledFalseConfig()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.0"/>
+  <testcase name="blockAndEntityQueriesFailClosedWhenNotReady()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.001"/>
+  <testcase name="actionGuardFailsClosedWhenNotReady()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.001"/>
+  <testcase name="durabilityQueriesFailClosedWhenNotReady()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.004"/>
+  <testcase name="metadataContractNeverNullAndGenerationsMonotonic()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.001"/>
+  <testcase name="mendingMetricsEmptyWhenStoreMissing()" classname="dev.fugu.enchant.EnchantQolQueryBridgeTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

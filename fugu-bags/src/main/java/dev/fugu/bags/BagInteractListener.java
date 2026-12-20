@@ -40,6 +40,9 @@ public final class BagInteractListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (BagWriteGuard.refuseIfBlocked(bags.store(), () -> event.getPlayer().sendMessage(BagWriteGuard.messageFor(bags.store())))) {
+            return;
+        }
         bags.open(event.getPlayer(), item);
     }
 
@@ -67,6 +70,9 @@ public final class BagInteractListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (BagWriteGuard.refuseIfBlocked(bags.store(), () -> player.sendMessage(BagWriteGuard.messageFor(bags.store())))) {
+            return;
+        }
         bags.open(player, current);
     }
 
@@ -114,6 +120,13 @@ public final class BagInteractListener implements Listener {
     }
 
     private void sweepBagStack(ItemStack stack) {
+        // B-271/LB01: stripping vanishing items deletes bag contents, so it stays off while
+        // the load is incomplete (contents are kept rather than deleted without persistence).
+        // B-271 §8.2: the strip is journaled and confirmed before the shell lore is refreshed;
+        // on DENIED/UNKNOWN (store now blocked/held) the lore refresh is skipped as well.
+        if (BagWriteGuard.isBlocked(bags.store())) {
+            return;
+        }
         UUID bagId = bags.instanceId(stack);
         if (bagId == null) {
             return;
@@ -123,7 +136,9 @@ public final class BagInteractListener implements Listener {
             return;
         }
         bags.stripVanishingItemsInBag(bagId);
-        BagItems.refreshLore(stack, instance);
+        if (!BagWriteGuard.isBlocked(bags.store())) {
+            BagItems.refreshLore(stack, instance);
+        }
     }
 
     private void closeIfOpen(Player player) {

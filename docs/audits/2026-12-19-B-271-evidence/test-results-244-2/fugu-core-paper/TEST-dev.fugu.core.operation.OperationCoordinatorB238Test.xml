@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.operation.OperationCoordinatorB238Test" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:58:08.062Z" hostname="DESKTOP-JNV844T" time="1.12">
+  <properties/>
+  <testcase name="unwiredSealSecretFailsClosedUnlessTestOptInIsSet()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.072"/>
+  <testcase name="currencyTokenBoundChargeSourceAndChargeGrant()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.14"/>
+  <testcase name="legacyMigrationRefusesWhenAlreadyRefundedOrSinkAbsent()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.139"/>
+  <testcase name="tamperedTokenAndMismatchedVerifiedItemChargeNothing()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.069"/>
+  <testcase name="twoAxisInspectionTracksDeliveryProofLifecycle()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.143"/>
+  <testcase name="stoppedOrInvalidatedProviderBeforeTxChargesNothingThenAbortFences()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.14"/>
+  <testcase name="wiredSealSecretRejectsForgedItemPayloadAtTxBegin()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.068"/>
+  <testcase name="legacyMigrationGrantsAtomicallyTombstonesRefundAndReplays()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.069"/>
+  <testcase name="abortWorksDuringMaintenanceWhileChargeIsAdmissionRejected()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.07"/>
+  <testcase name="abortWithoutIssuedEvidenceWritesNoTombstone()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.068"/>
+  <testcase name="insufficientFundsCommitsCanonicalTombstone()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.068"/>
+  <testcase name="sinkEntitlementChargesAndGrantsAtomicallyWithReplay()" classname="dev.fugu.core.operation.OperationCoordinatorB238Test" time="0.068"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

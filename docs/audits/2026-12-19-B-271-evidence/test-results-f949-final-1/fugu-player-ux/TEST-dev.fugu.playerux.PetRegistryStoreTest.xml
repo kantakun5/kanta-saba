@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetRegistryStoreTest" tests="5" skipped="1" failures="0" errors="0" timestamp="2026-12-19T17:03:47.959Z" hostname="DESKTOP-JNV844T" time="0.057">
+  <properties/>
+  <testcase name="normalSaveUnreadableAfterReplaceHoldsWritesAndReportsFailure(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.008"/>
+  <testcase name="normalSaveReadBackMismatchHoldsWritesAndReportsFailure(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.01"/>
+  <testcase name="savesAndReloadsPetsSoulSanctuaryAppearanceAndPrefsAtomically(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.026"/>
+  <testcase name="normalSaveStillSucceedsAndStaysWritableWhenReadBackMatches(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.011"/>
+  <testcase name="soulGearNonBlankEntriesRoundTripWhenHeadlessCodecAvailable(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; non-blank soul-gear round-trip is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; non-blank soul-gear round-trip is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetRegistryStoreTest.soulGearNonBlankEntriesRoundTripWhenHeadlessCodecAvailable(PetRegistryStoreTest.java:164)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

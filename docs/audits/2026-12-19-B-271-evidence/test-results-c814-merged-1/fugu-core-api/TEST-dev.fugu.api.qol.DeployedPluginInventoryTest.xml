@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.qol.DeployedPluginInventoryTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.893Z" hostname="DESKTOP-JNV844T" time="0.197">
+  <properties/>
+  <testcase name="inlineProvidesQuotedNameCommentAndBomAreAccepted()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.026"/>
+  <testcase name="nullPluginsDirFailsClosed()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.01"/>
+  <testcase name="strictAndInjectedParsersDoNotContaminateEachOtherWithoutClearingCache()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.014"/>
+  <testcase name="descriptorOver256KiBIsUnreadable()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.01"/>
+  <testcase name="missingAddPluginPathForcesArgsUnknownAndExistingExtraJarIsScanned()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.007"/>
+  <testcase name="parserExceptionFailureIsNotCachedAndRetryWithSameParserSucceeds()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.011"/>
+  <testcase name="descriptorMetaNormalizesAndFreezesValues()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.002"/>
+  <testcase name="paperPreferredPluginFallbackProvidesAndUnreadableJars()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.024"/>
+  <testcase name="terminatorAndSpaceSplitPathsBehaveFailClosed()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.003"/>
+  <testcase name="injectedParserHandlesRealDescriptorsThatStrictParserRejects()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.011"/>
+  <testcase name="commandLineTokenizationFollowsCommandLineToArgvWQuoteAndBackslashRules()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.003"/>
+  <testcase name="extractionFailsClosedOnUnclosedQuoteEmptyValueInvalidPathAndMissingPath()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.003"/>
+  <testcase name="threeRouteExtractionPrefersArgumentsThenCommandLineThenSunJavaCommand()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.007"/>
+  <testcase name="extractionFailsClosedOnEqualsPFormArgfileOptionLikeNextTokenAndBlankSeparators()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.006"/>
+  <testcase name="transientIoFailureIsNotCachedAndRecoveredJarIsSeenWithSameStats()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.014"/>
+  <testcase name="cacheHitsOnSameStatsAndReloadsAfterMtimeChange()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.019"/>
+  <testcase name="invalidUtf8AndBrokenJarsAreUnreadable()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.02"/>
+  <testcase name="strictSubsetParserRejectsColonTabEscapePlainNullBoolAndAnchors()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.003"/>
+  <testcase name="strictSubsetParserRejectsOutOfSubsetForms()" classname="dev.fugu.api.qol.DeployedPluginInventoryTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

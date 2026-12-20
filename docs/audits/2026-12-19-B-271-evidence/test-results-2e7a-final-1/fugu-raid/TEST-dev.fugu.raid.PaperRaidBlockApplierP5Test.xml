@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.PaperRaidBlockApplierP5Test" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:14:18.771Z" hostname="DESKTOP-JNV844T" time="0.747">
+  <properties/>
+  <testcase name="strictBlockDataEqualsRewritesOrientationHalfHangingLitAndDefaultResetButSkipsExactMatch()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.656"/>
+  <testcase name="blockDataCacheParsesEachUniqueKeyOnceAndReusesOnSubsequentApplies()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.004"/>
+  <testcase name="applyChestKeepsLegacySimpleDungeonWhenTierIsNoneOrCustomTreasureDisabled()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.006"/>
+  <testcase name="preflightBlockDataFailsClosedOnInvalidBlankMismatchAndNonBlockBeforeAnyWrite()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.008"/>
+  <testcase name="applyChestPopulatesDeterministicCustomTreasureWhenEnabledAndTierNotNone()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.009"/>
+  <testcase name="applyBlockClearsAllStatefulTileEntitiesAndFailsClosedWhenUpdateReturnsFalse()" classname="dev.fugu.raid.PaperRaidBlockApplierP5Test" time="0.026"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

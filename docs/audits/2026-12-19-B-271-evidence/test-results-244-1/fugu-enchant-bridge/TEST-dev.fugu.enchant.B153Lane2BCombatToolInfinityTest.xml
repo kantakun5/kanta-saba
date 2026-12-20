@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:50:56.915Z" hostname="DESKTOP-JNV844T" time="0.008">
+  <properties/>
+  <testcase name="bridgeLootingPowerSubtractsOnlyVanillaMainLevel()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.0"/>
+  <testcase name="consumedEnchantAndInfinityBucketGuardsWorkAsSpecified()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.003"/>
+  <testcase name="lootingPackStackAmountsSplitsOversizedAndConsolidatedStacksCleanly()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.0"/>
+  <testcase name="computeMendStepHandlesLv2048AndHugeValuesWithoutIntOverflow()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.001"/>
+  <testcase name="reducedCombustSecondsConvertsTicksToSeconds()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.0"/>
+  <testcase name="vanillaFortuneBlocksIncludeWave2BlocksAndEnforceAntiDupeRules()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.001"/>
+  <testcase name="isUnprotectableCauseBlocksVoidKillBorderSuicideSonicBoomAndStarvation()" classname="dev.fugu.enchant.B153Lane2BCombatToolInfinityTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

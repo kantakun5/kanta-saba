@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.ShopEquipmentQuotePreissueTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:05:52.186Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="quoteKeyBindsStableKeyOptionAndViewEpoch()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.0"/>
+  <testcase name="targetsCoverFiveUtensilsOnlyWhenCookingShelfAvailable()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.0"/>
+  <testcase name="appliedQuoteConvergesEntryToPurchasable()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.001"/>
+  <testcase name="dedupGateIssuesOnlyWhenUnlockedUncachedAndNotPending()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.0"/>
+  <testcase name="lockedTraderNeverExposesQuote()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.0"/>
+  <testcase name="epochBoundCacheConvergesThenMissesAfterNavigation()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.001"/>
+  <testcase name="unresolvedAndRejectedQuotesStayNonPurchasable()" classname="dev.fugu.villager.ShopEquipmentQuotePreissueTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidQolQueryBridgeTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:30.237Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="queryEntityInRaidWorldOwnedOutsideUnownedUnresolvedUnknown()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.005"/>
+  <testcase name="evaluateActionDeniesRaidWorldAndParticipants()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.001"/>
+  <testcase name="evaluateRespawnRightMapsLocalSevenConditionDecision()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.001"/>
+  <testcase name="metadataAndExplicitlyDisabledBridge()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.0"/>
+  <testcase name="notReadyBridgeIsUnknownEverywhere()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.0"/>
+  <testcase name="queryBlockRaidWorldOwnedOutsideUnownedUnloadedUnknown()" classname="dev.fugu.raid.RaidQolQueryBridgeTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

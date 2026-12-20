@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidMutatorTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:28:42.217Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="lowerTiersSelectNoMutatorsWhileTier3SelectsOneOrTwoDeterministically()" classname="dev.fugu.raid.RaidMutatorTest" time="0.0"/>
+  <testcase name="labelsAndLootBonusMatchSpecification()" classname="dev.fugu.raid.RaidMutatorTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

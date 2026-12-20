@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.combat.BossStanceTrackerTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.778Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="resetで全状態が初期化される()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.002"/>
+  <testcase name="applyHitの不正multiplierは無効化されgained0()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.001"/>
+  <testcase name="既定蓄積量の固定()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="tickが崩しとロックの両期間を跨いでも正しく遷移する()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="既存窓凍結中は蓄積無視だがタイマーは進む()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="凍結中の部位破壊だけが加算され上限100でも崩しは未発動()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="崩し中とロック中の部位破壊は無視される()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="Tuning既定値はRulesと一致する()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="Rules既定定数の確定値()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="ゲージ上限で崩し開始し残量は切り捨てられる()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="崩し中蓄積無視と終了後ロックと再開()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="config上書きチューニングが反映される()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.001"/>
+  <testcase name="遅延発動は加算量0の呼び出しでも部位破壊でも発動する()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="snapshotのボスID解決とView正規化()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="applyGainの不正amountとnull_kindは無効化()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="snapshotとView残り時間計算()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="凍結解除後の次ヒットで遅延発動し3秒崩し20秒ロックへ遷移する()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.001"/>
+  <testcase name="Tuning不正値は既定へ過大値は上限へクランプ()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <testcase name="applyHitのmultiplierは弱点と通常の両方へ乗算される()" classname="dev.fugu.api.combat.BossStanceTrackerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

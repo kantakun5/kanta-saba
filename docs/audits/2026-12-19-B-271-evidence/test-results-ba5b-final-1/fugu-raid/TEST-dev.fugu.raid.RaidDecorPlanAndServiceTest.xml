@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidDecorPlanAndServiceTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:12:43.246Z" hostname="DESKTOP-JNV844T" time="1.39">
+  <properties/>
+  <testcase name="bossArenaMonumentsNeverIntrudeCentral5x5ZoneAcrossAllThreeTiers()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.15"/>
+  <testcase name="serviceSpawnsTaggedDisplaysPurgesSelectivelyAndAppliesLiveUpdates()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.084"/>
+  <testcase name="spawnForPlanExceptionDegradesGracefullyWithoutBreakingRunStart(Path)" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.046"/>
+  <testcase name="buildIs100PercentDeterministicAcrossRepeatedCallsAndTiers()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.084"/>
+  <testcase name="enforcesGlobal320CapAndPerRoomCapsAcrossSeedsAndStressLayout()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.266"/>
+  <testcase name="boundingBoxNonEmbeddingAndSeparationAcrossBossEntrancePillarsAndProps()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.138"/>
+  <testcase name="chunkTicketsEntitiesLoadSweepAndLivingActiveDisplayCount()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.034"/>
+  <testcase name="blockDisplayTransformationCentersBlockAroundOriginUnderRotation()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.0"/>
+  <testcase name="noTextDisplayContainsSurrogatePairEmoji()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.322"/>
+  <testcase name="coversAllSpecialRoomsThreeThemesAllChestTiersAndGimmicks()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.152"/>
+  <testcase name="unattendedRebuildAndPreloadCancelStopTickTaskAndAvoidDecorLeak()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.056"/>
+  <testcase name="allDisplayAndNodeCoordinatesStayStrictlyWithinModuleBounds()" classname="dev.fugu.raid.RaidDecorPlanAndServiceTest" time="0.052"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

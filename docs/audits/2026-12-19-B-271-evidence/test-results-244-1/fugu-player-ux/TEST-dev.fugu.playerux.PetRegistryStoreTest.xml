@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetRegistryStoreTest" tests="2" skipped="1" failures="0" errors="0" timestamp="2026-12-19T12:29:20.870Z" hostname="DESKTOP-JNV844T" time="0.034">
+  <properties/>
+  <testcase name="savesAndReloadsPetsSoulSanctuaryAppearanceAndPrefsAtomically(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.029"/>
+  <testcase name="soulGearNonBlankEntriesRoundTripWhenHeadlessCodecAvailable(Path)" classname="dev.fugu.playerux.PetRegistryStoreTest" time="0.003">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; non-blank soul-gear round-trip is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; non-blank soul-gear round-trip is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetRegistryStoreTest.soulGearNonBlankEntriesRoundTripWhenHeadlessCodecAvailable(PetRegistryStoreTest.java:162)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 9:29:20 午後 dev.fugu.playerux.PetOperationJournal syncParentDirectoryBestEffort
+警告: Pet operation journal parent sync unavailable (AccessDeniedException)
+12月 19, 2026 9:29:20 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 9:29:20 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 9:29:20 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 9:29:20 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of corrupt-pets.yml: Corrupt pets.yml detected; backing up before continuing: failed to parse pets.yml (verified preserved copy: pets.yml.corrupt-1797683360895) cause=InvalidConfigurationException
+]]></system-err>
+</testsuite>

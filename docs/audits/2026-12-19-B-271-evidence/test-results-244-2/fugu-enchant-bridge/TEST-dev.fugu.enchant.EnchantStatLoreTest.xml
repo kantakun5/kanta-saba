@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantStatLoreTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:32.376Z" hostname="DESKTOP-JNV844T" time="0.008">
+  <properties/>
+  <testcase name="durabilityFormattedLine()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.002"/>
+  <testcase name="protectionShowsFlatCut()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.001"/>
+  <testcase name="sharpnessShowsBonusAndCap()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.0"/>
+  <testcase name="lureShowsShorterWaitAsLevelRises()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.002"/>
+  <testcase name="fortuneShowsRolls()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.001"/>
+  <testcase name="luckOfTheSeaShowsExtrasAndGachaMultiplier()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.0"/>
+  <testcase name="infinityShowsRemainingUses()" classname="dev.fugu.enchant.EnchantStatLoreTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

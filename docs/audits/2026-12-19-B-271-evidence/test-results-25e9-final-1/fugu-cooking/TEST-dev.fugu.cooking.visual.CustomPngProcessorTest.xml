@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.visual.CustomPngProcessorTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:25:50.268Z" hostname="DESKTOP-JNV844T" time="0.041">
+  <properties/>
+  <testcase name="toPaletteRejectsBombOversizeAndNonPngInsteadOfDecodingRaw()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.006"/>
+  <testcase name="paletteGridCapsAt32ColorsAndMarksTransparency()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.004"/>
+  <testcase name="parseHexColorRejectsSignedHex()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.0"/>
+  <testcase name="metadataChunksAreStrippedByReEncode()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.002"/>
+  <testcase name="rejectsIhdrBombFakeSignatureAndOversizeBeforeDecode()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.004"/>
+  <testcase name="renderIcon24Produces24x24Png()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.002"/>
+  <testcase name="nonSquareDownscalesKeepingAspectRatio()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.005"/>
+  <testcase name="paletteGridUsesExactColorsWhenFew()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.002"/>
+  <testcase name="normalizeRejectsAllSubVisibleAlphaAfterShrink()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.007"/>
+  <testcase name="square16_24_32KeepOriginalSize()" classname="dev.fugu.cooking.visual.CustomPngProcessorTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

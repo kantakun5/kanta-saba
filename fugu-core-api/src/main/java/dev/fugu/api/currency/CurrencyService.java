@@ -46,6 +46,20 @@ public interface CurrencyService {
     }
 
     /**
+     * Serialized-handoff capability proof version. An implementation returning a non-null version
+     * asserts that its async post entry points ({@code postSinkChargeAsync} /
+     * {@code postSourceRewardAsync}) complete their irreversible handoff synchronously before
+     * returning, so a caller holding its dispatch lock can serialize the handoff start against
+     * stop / generation revocation (cancelling the returned future cannot retract the handoff
+     * once the call has returned). {@code null} (the default) or an unrecognized version means
+     * the serialized handoff is unproven. Bump the returned version whenever that contract
+     * changes.
+     */
+    default String serializedHandoffProofVersion() {
+        return null;
+    }
+
+    /**
      * B-279 (design §3.6): read-only lookup of a previously submitted sink charge by its
      * {@link IdempotencyKey}. Implementations must not write, change balances, or create a new
      * operation (in particular they must not replay/resubmit the charge). The default is

@@ -122,6 +122,38 @@ final class RaidHubPanelProviderTest {
     }
 
     @Test
+    void joinProcessingOutcomeShowsWarnProcessingAndConfirmedShowsOk() {
+        // B-271 P2-4: an async join that has not settled must be displayed as
+        // processing (warn tone, refresh, explicit non-success message) — never as a
+        // completed/success join; only a confirmed outcome shows the OK tone.
+        FakeRuntime rt = new FakeRuntime();
+        RaidHubPanelProvider provider = new RaidHubPanelProvider(rt);
+
+        rt.joinOutcome =
+                ActionOutcome.processing("参加を受け付けました（処理中）。確定結果はチャットでご確認ください");
+        HubPanelView processing =
+                provider.act(
+                                HubPanelRequest.action(
+                                        PLAYER_ID, "Tester", "raid_status", RaidHubPanelProvider.ACT_JOIN_RUN))
+                        .join();
+        assertTrue(rt.joinCalled);
+        assertEquals(HubPanelView.TONE_WARN, processing.noticeTone(), "processing must not look like success");
+        assertTrue(processing.refreshDashboard());
+        assertTrue(processing.notice().contains("処理中"));
+        assertFalse(processing.notice().contains("参加しました！"));
+
+        rt.joinOutcome = ActionOutcome.okRefresh("レイドランに参加しました");
+        HubPanelView confirmed =
+                provider.act(
+                                HubPanelRequest.action(
+                                        PLAYER_ID, "Tester", "raid_status", RaidHubPanelProvider.ACT_JOIN_RUN))
+                        .join();
+        assertEquals(HubPanelView.TONE_OK, confirmed.noticeTone());
+        assertTrue(confirmed.refreshDashboard());
+        assertEquals("レイドランに参加しました", confirmed.notice());
+    }
+
+    @Test
     void opRaidRejectsNonAdminFailClosedOnInspectAndAct() {
         FakeRuntime rt = new FakeRuntime();
         rt.adminOrOp = false;
@@ -292,6 +324,7 @@ final class RaidHubPanelProviderTest {
         boolean endCalled;
         String lastSeedInput;
         String lastResetCdInput;
+        ActionOutcome joinOutcome = ActionOutcome.okRefresh("joined");
 
         StatusSnapshot statusSnapshot =
                 new StatusSnapshot(
@@ -385,7 +418,7 @@ final class RaidHubPanelProviderTest {
         @Override
         public ActionOutcome joinActiveRun(UUID playerId) {
             joinCalled = true;
-            return ActionOutcome.okRefresh("joined");
+            return joinOutcome;
         }
 
         @Override

@@ -17,6 +17,7 @@ import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.DeploymentId;
 import dev.fugu.contracts.ids.OperationId;
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -27,8 +28,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.Test;
@@ -67,14 +71,46 @@ class B262DailyRequestServiceTest {
     }
 
     private static Plugin fakePlugin() {
+        return fakePlugin(true);
+    }
+
+    private static Plugin fakePlugin(boolean enabled) {
         return (Plugin) Proxy.newProxyInstance(
                 B262DailyRequestServiceTest.class.getClassLoader(),
                 new Class<?>[] {Plugin.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getLogger" -> Logger.getLogger("b262-daily-test");
-                    case "isEnabled" -> true;
+                    case "isEnabled" -> enabled;
                     default -> defaultValue(method.getReturnType());
                 });
+    }
+
+    /**
+     * Installs a non-primary-thread fake {@link Server} into the private
+     * {@code Bukkit.server} field so the null-dispatcher disabled fallback in
+     * {@code dispatchMain} becomes reachable (plugin-disabled simulation).
+     * The previous value must be restored via {@link #restoreFakeBukkitServer}.
+     */
+    private static Object installFakeBukkitServer() throws Exception {
+        Field field = Bukkit.class.getDeclaredField("server");
+        field.setAccessible(true);
+        Object previous = field.get(null);
+        Server server = (Server) Proxy.newProxyInstance(
+                B262DailyRequestServiceTest.class.getClassLoader(),
+                new Class<?>[] {Server.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isPrimaryThread" -> false;
+                    case "getName" -> "FakeServer";
+                    default -> defaultValue(method.getReturnType());
+                });
+        field.set(null, server);
+        return previous;
+    }
+
+    private static void restoreFakeBukkitServer(Object previous) throws Exception {
+        Field field = Bukkit.class.getDeclaredField("server");
+        field.setAccessible(true);
+        field.set(null, previous);
     }
 
     private static Object defaultValue(Class<?> type) {
@@ -164,6 +200,8 @@ class B262DailyRequestServiceTest {
         CompletableFuture<PostingResult> manualFuture;
         String manualKey;
         long manualMinor;
+        /** Mid-flight hook fired at the top of {@link #postSinkCharge} (B-271 blocked-turn tests). */
+        Runnable onSinkCharge;
         final Map<String, PostingResult> seen = new HashMap<>();
         final List<String> ops = new ArrayList<>();
 
@@ -237,6 +275,9 @@ class B262DailyRequestServiceTest {
 
         @Override
         public PostingResult postSinkCharge(PostingRequest request) {
+            if (onSinkCharge != null) {
+                onSinkCharge.run();
+            }
             String key = request.idempotencyKey().value();
             if (seen.containsKey(key)) {
                 return replayOf(seen.get(key));
@@ -319,6 +360,18 @@ class B262DailyRequestServiceTest {
         AtomicReference<ClaimOutcome> ref = new AtomicReference<>();
         service.claim(player, ref::set);
         return ref.get();
+    }
+
+    /**
+     * B-271/Dot監査 e0986325: puts the live operation journal into the degraded
+     * (lifecycle-blocked) state so {@code CookingDatabase.isOperationLifecycleBlocked()}
+     * reports true for the rest of this test, mirroring a corrupt/lost journal
+     * generation at startup or a runtime degradation.
+     */
+    private static void degradeLifecycle(CookingDatabase db) {
+        db.operationJournal().degradeWithReason("test-lifecycle-blocked");
+        assertTrue(db.operationJournal().isDegraded());
+        assertTrue(db.isOperationLifecycleBlocked());
     }
 
     @Test
@@ -902,6 +955,284 @@ class B262DailyRequestServiceTest {
             assertEquals(0L, currency.balanceMinor);
             assertEquals(3, port.held(state.uuid, TARGET));
             assertTrue(db.findDailyRequestClaim(DAY_KEY, state.uuid).isEmpty());
+        }
+    }
+
+    // ---- B-271/Dot監査 e0986325: dependent-operation lifecycle gate ----
+
+    @Test
+    void blockedClaimIssuesNoChargeConsumeRowOrDelivery() throws Exception {
+        FakePlayerState state = new FakePlayerState();
+        Player player = fakePlayer(state);
+        FakePort port = new FakePort();
+        port.setHeld(state.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("claim-blocked-entry.db"))) {
+            DailyCookingRequestService service = newService(db, economyWith(currency), port);
+            degradeLifecycle(db);
+
+            ClaimOutcome outcome = claim(service, player);
+            assertNotNull(outcome);
+            assertEquals(ClaimStatus.NOT_AVAILABLE, outcome.status(), outcome.message());
+            assertEquals("料理の台帳が保護状態のため、デイリー依頼は現在停止しています", outcome.message());
+            assertEquals(DailyCookingRequestService.LIFECYCLE_BLOCKED_MESSAGE, outcome.message());
+            assertEquals(0L, currency.balanceMinor, "blocked claim must never post the reward");
+            assertTrue(currency.ops.isEmpty(), "no ledger posting at all while blocked");
+            assertEquals(3, port.held(state.uuid, TARGET), "ingredients never consumed while blocked");
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, state.uuid).isEmpty(),
+                    "no claim row created while blocked");
+            assertTrue(db.listPendingDeliveries(state.uuid).isEmpty(),
+                    "no seed pending-delivery row created while blocked");
+            assertTrue(port.deliveredSeeds.isEmpty());
+            assertFalse(service.isClaimInFlight(state.uuid), "no in-flight residue while blocked");
+        }
+    }
+
+    @Test
+    void blockedReClickOnPendingAndRefundPendingRowsLeavesRowsAndLedgerUntouched() throws Exception {
+        FakePlayerState pendingState = new FakePlayerState();
+        Player pendingPlayer = fakePlayer(pendingState);
+        FakePlayerState refundState = new FakePlayerState();
+        Player refundPlayer = fakePlayer(refundState);
+        FakePort port = new FakePort();
+        port.setHeld(pendingState.uuid, TARGET, 3);
+        port.setHeld(refundState.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("claim-blocked-resume.db"))) {
+            assertTrue(db.insertDailyRequestClaim(new DailyRequestClaimRow(
+                    DAY_KEY, pendingState.uuid.toString(), TARGET.id(), 3, 250L, "tomato",
+                    DailyRequestClaimRow.STATUS_PENDING, 1_000L, 0L)));
+            assertTrue(db.insertDailyRequestClaim(new DailyRequestClaimRow(
+                    DAY_KEY, refundState.uuid.toString(), TARGET.id(), 3, 250L, "tomato",
+                    DailyRequestClaimRow.STATUS_REFUND_PENDING, 1_000L, 0L)));
+            DailyRequestClaimRow pendingBefore =
+                    db.findDailyRequestClaim(DAY_KEY, pendingState.uuid).orElseThrow();
+            DailyRequestClaimRow refundBefore =
+                    db.findDailyRequestClaim(DAY_KEY, refundState.uuid).orElseThrow();
+            DailyCookingRequestService service = newService(db, economyWith(currency), port);
+            degradeLifecycle(db);
+
+            ClaimOutcome pendingOutcome = claim(service, pendingPlayer);
+            assertEquals(ClaimStatus.NOT_AVAILABLE, pendingOutcome.status(), pendingOutcome.message());
+            ClaimOutcome refundOutcome = claim(service, refundPlayer);
+            assertEquals(ClaimStatus.NOT_AVAILABLE, refundOutcome.status(), refundOutcome.message());
+
+            assertTrue(currency.ops.isEmpty(),
+                    "no reward posting and no refund re-query while blocked");
+            assertEquals(0L, currency.balanceMinor);
+            assertEquals(3, port.held(pendingState.uuid, TARGET));
+            assertEquals(3, port.held(refundState.uuid, TARGET));
+            assertEquals(pendingBefore, db.findDailyRequestClaim(DAY_KEY, pendingState.uuid).orElseThrow(),
+                    "PENDING row unchanged by blocked re-click");
+            assertEquals(refundBefore, db.findDailyRequestClaim(DAY_KEY, refundState.uuid).orElseThrow(),
+                    "REFUND_PENDING row unchanged (no revert, no refund mark) while blocked");
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, pendingState.uuid).orElseThrow().pending());
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, refundState.uuid).orElseThrow().refundPending());
+            assertTrue(db.listPendingDeliveries(pendingState.uuid).isEmpty());
+            assertTrue(db.listPendingDeliveries(refundState.uuid).isEmpty());
+            assertTrue(port.deliveredSeeds.isEmpty());
+            assertFalse(service.isClaimInFlight(pendingState.uuid));
+            assertFalse(service.isClaimInFlight(refundState.uuid));
+        }
+    }
+
+    @Test
+    void midFlightBlockDuringRefundRequeryPreventsRevertAndRepost() throws Exception {
+        FakePlayerState state = new FakePlayerState();
+        Player player = fakePlayer(state);
+        FakePort port = new FakePort();
+        port.setHeld(state.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        currency.manualSource = true;
+        currency.failSink = true; // first clawback: MAINTENANCE -> REFUND_PENDING
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("claim-blocked-midflight-requery.db"))) {
+            DailyCookingRequestService service = newService(db, economyWith(currency), port);
+            AtomicReference<ClaimOutcome> ref = new AtomicReference<>();
+            service.claim(player, ref::set);
+            port.setHeld(state.uuid, TARGET, 1);
+            currency.completeManualSourceOk();
+            assertEquals(ClaimStatus.REFUND_FAILED, ref.get().status(), ref.get().message());
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, state.uuid).orElseThrow().refundPending());
+            assertEquals(25_000L, currency.balanceMinor);
+            List<String> opsBefore = List.copyOf(currency.ops);
+
+            // Re-click resumes as REFUND_PENDING; the lifecycle turns blocked while the
+            // already-sent refund re-query is in flight (the hook degrades the journal
+            // inside the sink posting), and the definitive verdict must then neither
+            // revert the row to PENDING nor re-post the reward.
+            port.setHeld(state.uuid, TARGET, 3);
+            currency.manualSource = false;
+            currency.failSink = false;
+            currency.definitiveSinkFail = true;
+            currency.onSinkCharge = () -> db.operationJournal().degradeWithReason("test-midflight-blocked");
+            ClaimOutcome outcome = claim(service, player);
+
+            assertNotNull(outcome);
+            assertEquals(ClaimStatus.NOT_AVAILABLE, outcome.status(), outcome.message());
+            assertEquals(DailyCookingRequestService.LIFECYCLE_BLOCKED_MESSAGE, outcome.message());
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, state.uuid).orElseThrow().refundPending(),
+                    "blocked mid-flight re-query must not revert REFUND_PENDING -> PENDING");
+            assertEquals(opsBefore, currency.ops,
+                    "no new ledger posting (refund or reward) after the block");
+            assertEquals(25_000L, currency.balanceMinor,
+                    "definitive re-query charged nothing; reward never re-posted");
+            assertEquals(3, port.held(state.uuid, TARGET), "ingredients never consumed");
+            assertTrue(port.deliveredSeeds.isEmpty());
+            assertFalse(service.isClaimInFlight(state.uuid));
+        }
+    }
+
+    @Test
+    void midFlightBlockAfterRewardPostedKeepsSeedQueuedUndelivered() throws Exception {
+        FakePlayerState state = new FakePlayerState();
+        Player player = fakePlayer(state);
+        FakePort port = new FakePort();
+        port.setHeld(state.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        currency.manualSource = true;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("claim-blocked-seed-delivery.db"))) {
+            DailyCookingRequestService service = newService(db, economyWith(currency), port);
+            AtomicReference<ClaimOutcome> ref = new AtomicReference<>();
+            service.claim(player, ref::set);
+            assertNull(ref.get(), "claim awaits the coin posting");
+
+            // The lifecycle turns blocked after the reward was sent but before it lands:
+            // the already-posted reward still completes this claim atomically (no new
+            // posting/refund is issued for it), but the immediate seed handover is held
+            // and the seed row stays queued for the gated delivery engine.
+            degradeLifecycle(db);
+            currency.completeManualSourceOk();
+
+            ClaimOutcome outcome = ref.get();
+            assertNotNull(outcome);
+            assertEquals(ClaimStatus.SUCCESS, outcome.status(), outcome.message());
+            assertTrue(db.findDailyRequestClaim(DAY_KEY, state.uuid).orElseThrow().completed());
+            assertEquals(0, port.held(state.uuid, TARGET), "already-paid claim consumes exactly 3");
+            assertEquals(25_000L, currency.balanceMinor);
+            assertTrue(port.deliveredSeeds.isEmpty(),
+                    "no direct seed handover while lifecycle-blocked");
+            var pending = db.listPendingDeliveries(state.uuid);
+            assertEquals(1, pending.size(),
+                    "seed pending row stays queued for the gated delivery engine");
+            assertEquals("seed", pending.get(0).itemKind());
+            assertEquals("tomato", pending.get(0).itemId());
+            assertFalse(service.isClaimInFlight(state.uuid));
+        }
+    }
+
+    @Test
+    void blockedAfterRewardPostedRefundThenFinishHoldsRefundPendingWithoutClawback() throws Exception {
+        FakePlayerState state = new FakePlayerState();
+        Player player = fakePlayer(state);
+        FakePort port = new FakePort();
+        port.setHeld(state.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        currency.manualSource = true;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("claim-blocked-refund-then-finish.db"))) {
+            DailyCookingRequestService service = newService(db, economyWith(currency), port);
+            AtomicReference<ClaimOutcome> ref = new AtomicReference<>();
+            AtomicInteger callbacks = new AtomicInteger();
+            service.claim(player, outcome -> {
+                callbacks.incrementAndGet();
+                ref.set(outcome);
+            });
+            assertNull(ref.get(), "claim awaits the coin posting");
+            assertTrue(service.isClaimInFlight(state.uuid));
+
+            // Ingredients drop short before revalidation, then the lifecycle turns
+            // blocked after the reward was sent but before it lands. Revalidation now
+            // takes the refundThenFinish path, which must post no new clawback while
+            // blocked and instead park the row in REFUND_PENDING for re-query.
+            port.setHeld(state.uuid, TARGET, 1);
+            degradeLifecycle(db);
+            currency.completeManualSourceOk();
+
+            ClaimOutcome outcome = ref.get();
+            assertNotNull(outcome);
+            assertEquals(1, callbacks.get(), "callback fires exactly once");
+            assertEquals(ClaimStatus.REFUND_FAILED, outcome.status(), outcome.message());
+            assertEquals(DailyCookingRequestService.LIFECYCLE_BLOCKED_MESSAGE, outcome.message());
+            assertEquals(25_000L, currency.balanceMinor,
+                    "reward stands: no clawback is posted while blocked");
+            assertEquals(1, currency.ops.stream()
+                    .filter(k -> k.equals("cook-daily-request-" + DAY_KEY + "-" + state.uuid)).count(),
+                    "only the already-sent reward posting exists");
+            assertEquals(0, currency.ops.stream()
+                    .filter(k -> k.equals("cook-daily-request-refund-" + DAY_KEY + "-" + state.uuid)).count(),
+                    "no SINK clawback posting while blocked");
+            DailyRequestClaimRow row = db.findDailyRequestClaim(DAY_KEY, state.uuid).orElseThrow();
+            assertTrue(row.refundPending(),
+                    "blocked refund holds the row in REFUND_PENDING for re-query after repair");
+            assertFalse(row.completed());
+            assertFalse(row.refunded());
+            assertEquals(1, port.held(state.uuid, TARGET), "ingredients never consumed");
+            assertTrue(db.listPendingDeliveries(state.uuid).isEmpty());
+            assertTrue(port.deliveredSeeds.isEmpty());
+            assertFalse(service.isClaimInFlight(state.uuid), "in-flight released");
+        }
+    }
+
+    @Test
+    void blockedRefundAfterDisablePostsNoClawbackAndHoldsRefundPendingQuietly() throws Exception {
+        FakePlayerState state = new FakePlayerState();
+        Player player = fakePlayer(state);
+        FakePort port = new FakePort();
+        port.setHeld(state.uuid, TARGET, 3);
+        ManualCurrencyService currency = new ManualCurrencyService(0L);
+        currency.manualSource = true;
+        // Plugin-disabled simulation: a null main-thread dispatcher plus a disabled
+        // plugin and a non-primary-thread Bukkit server send the reward completion
+        // through dispatchMain's disabled fallback (onDisabledAfterRewardPosted ->
+        // refundAfterDisable) instead of the main-thread onRewardPosted path.
+        Object previousServer = installFakeBukkitServer();
+        try {
+            try (CookingDatabase db =
+                    new CookingDatabase(temp.resolve("claim-blocked-refund-after-disable.db"))) {
+                DailyCookingRequestService service = new DailyCookingRequestService(
+                        fakePlugin(false), CookingConfig.defaults(), db, economyWith(currency),
+                        null, port, () -> DAY_KEY, () -> CropType.TOMATO);
+                service.setImmediateDeliverer(p -> deliverPendingSeeds(db, port, p));
+                AtomicInteger afterChangeCount = new AtomicInteger();
+                service.setAfterChange(p -> afterChangeCount.incrementAndGet());
+                AtomicReference<ClaimOutcome> ref = new AtomicReference<>();
+                AtomicInteger callbacks = new AtomicInteger();
+                service.claim(player, outcome -> {
+                    callbacks.incrementAndGet();
+                    ref.set(outcome);
+                });
+                assertNull(ref.get(), "claim awaits the coin posting");
+                assertTrue(service.isClaimInFlight(state.uuid));
+
+                // The lifecycle turns blocked after the reward was sent but before it
+                // lands; the disabled fallback must then post no clawback, hold the
+                // row in REFUND_PENDING and finish quietly exactly once.
+                port.setHeld(state.uuid, TARGET, 1);
+                degradeLifecycle(db);
+                currency.completeManualSourceOk();
+
+                ClaimOutcome outcome = ref.get();
+                assertNotNull(outcome);
+                assertEquals(1, callbacks.get(), "quiet callback fires exactly once");
+                assertEquals(0, afterChangeCount.get(), "disabled path stays quiet (no afterChange)");
+                assertEquals(ClaimStatus.REFUND_FAILED, outcome.status(), outcome.message());
+                assertEquals(DailyCookingRequestService.LIFECYCLE_BLOCKED_MESSAGE, outcome.message());
+                assertEquals(25_000L, currency.balanceMinor,
+                        "reward stands: no clawback is posted while blocked");
+                assertEquals(0, currency.ops.stream()
+                        .filter(k -> k.equals("cook-daily-request-refund-" + DAY_KEY + "-" + state.uuid)).count(),
+                        "no SINK clawback posting on the disabled path while blocked");
+                DailyRequestClaimRow row = db.findDailyRequestClaim(DAY_KEY, state.uuid).orElseThrow();
+                assertTrue(row.refundPending(), "disabled blocked refund holds REFUND_PENDING");
+                assertFalse(row.completed());
+                assertFalse(row.refunded());
+                assertEquals(1, port.held(state.uuid, TARGET), "inventory untouched on disabled path");
+                assertTrue(db.listPendingDeliveries(state.uuid).isEmpty());
+                assertTrue(port.deliveredSeeds.isEmpty());
+                assertFalse(service.isClaimInFlight(state.uuid), "in-flight released");
+            }
+        } finally {
+            restoreFakeBukkitServer(previousServer);
         }
     }
 }

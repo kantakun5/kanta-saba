@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantActionGuardHelperTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.174Z" hostname="DESKTOP-JNV844T" time="0.059">
+  <properties/>
+  <testcase name="unhealthyDisabledOrDeployedOnlyWorldGuardFailsClosed(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.029"/>
+  <testcase name="healthyWorldGuardFoundByNormalizedNameIntegrates(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.003"/>
+  <testcase name="enabledWorldEditAloneIntegratesWithoutWorldGuardQuery(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.002"/>
+  <testcase name="tokenizeCollapsesBackslashesBeforeQuotes()" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.001"/>
+  <testcase name="otherUnintegratedPluginsStillFailClosedWithHealthyWorldGuard(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.002"/>
+  <testcase name="tokenizeHandlesQuotedPathsWithSpaces()" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.0"/>
+  <testcase name="healthyWorldEditWorldGuardAllowsMendingAndAnswersCells(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.003"/>
+  <testcase name="extractAddPluginArgsKnownAndUnknownForms(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.003"/>
+  <testcase name="spiMatrixJsonUsesCanonicalObjectShape(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.004"/>
+  <testcase name="classifyDeployedIsFailClosed(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.002"/>
+  <testcase name="tokenizeRejectsUnclosedQuote()" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.0"/>
+  <testcase name="deployedButNotLoadedIsNeverNotInstalled(Path)" classname="dev.fugu.enchant.EnchantActionGuardHelperTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

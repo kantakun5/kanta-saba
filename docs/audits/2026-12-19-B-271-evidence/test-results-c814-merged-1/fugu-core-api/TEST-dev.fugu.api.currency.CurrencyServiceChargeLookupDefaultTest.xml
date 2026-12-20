@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.currency.CurrencyServiceChargeLookupDefaultTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:07.795Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="resultFactoriesAndOptionalNormalization()" classname="dev.fugu.api.currency.CurrencyServiceChargeLookupDefaultTest" time="0.001"/>
+  <testcase name="defaultLookupRejectsNullRequest()" classname="dev.fugu.api.currency.CurrencyServiceChargeLookupDefaultTest" time="0.001"/>
+  <testcase name="requestNormalizesNullStringsAndRequiresKeys()" classname="dev.fugu.api.currency.CurrencyServiceChargeLookupDefaultTest" time="0.001"/>
+  <testcase name="defaultLookupReturnsUnsupportedFailClosed()" classname="dev.fugu.api.currency.CurrencyServiceChargeLookupDefaultTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

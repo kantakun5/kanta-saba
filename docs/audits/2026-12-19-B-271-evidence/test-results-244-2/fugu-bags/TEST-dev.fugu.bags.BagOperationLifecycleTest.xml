@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.bags.BagOperationLifecycleTest" tests="48" skipped="5" failures="0" errors="0" timestamp="2026-12-19T12:56:34.385Z" hostname="DESKTOP-JNV844T" time="3.139">
+  <properties/>
+  <testcase name="externalWriterLockExcludesJournalAppend()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.008"/>
+  <testcase name="partialMultiBagAutoDepositMismatchStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.005">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeVanillaStackProbe(BagOperationLifecycleTest.java:2073)
+	at dev.fugu.bags.BagOperationLifecycleTest.partialMultiBagAutoDepositMismatchStaysUnknown(BagOperationLifecycleTest.java:1048)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="journalRecordsWithoutCanonicalDegradesWithoutRecreatingEitherSide()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.012"/>
+  <testcase name="createBagShellFailureOrRegistrationLossStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.098"/>
+  <testcase name="unknownAppendFailureKeepsLastDurableProcessingAndRestartHolds()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="journalCompensationAndEvidenceResolutionLifecycle()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.106"/>
+  <testcase name="createBagIssuesNoItemWhenOutcomeUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.054"/>
+  <testcase name="tryEscrowLinkStaleAppliesNothing()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.045"/>
+  <testcase name="guiDepositWithdrawConfirmedOnlyWithSideEffectCounters()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.003">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeVanillaStackProbe(BagOperationLifecycleTest.java:2073)
+	at dev.fugu.bags.BagOperationLifecycleTest.guiDepositWithdrawConfirmedOnlyWithSideEffectCounters(BagOperationLifecycleTest.java:527)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="journalCorruptTruncatedAndBadHeaderAllDegradeWithPreservation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.02"/>
+  <testcase name="sharedOpLocksEachBagAndUnlocksUnderSameSharedOp()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.238"/>
+  <testcase name="heldAfterEffectBeforeConfirmMarksUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.037"/>
+  <testcase name="autoDepositReturnsTakenOnlyOnConfirmed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.247"/>
+  <testcase name="startupHoldIsAppliedByConstructionBeforeAnyOperationOrQueue()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.053"/>
+  <testcase name="journalFsyncFailureAtAcceptDeniesWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.011"/>
+  <testcase name="runtimeMarkerDeletionOrCorruptionRefusesAppendWithoutRecreatingMarker()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.088"/>
+  <testcase name="autoDepositGroundReductionReconcilesBothSides()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeVanillaStackProbe(BagOperationLifecycleTest.java:2073)
+	at dev.fugu.bags.BagOperationLifecycleTest.autoDepositGroundReductionReconcilesBothSides(BagOperationLifecycleTest.java:880)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="escrowLinkDefaultsUnsupportedAndVoidSignaturesPreserved()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002"/>
+  <testcase name="journalFsyncFailureAtProcessingDeniesWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.014"/>
+  <testcase name="markerOnlyCutoverInterruptedDegradesWithoutRecreatingJournal()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.003"/>
+  <testcase name="depositWithSourceNotRemovedStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeVanillaStackProbe(BagOperationLifecycleTest.java:2073)
+	at dev.fugu.bags.BagOperationLifecycleTest.depositWithSourceNotRemovedStaysUnknown(BagOperationLifecycleTest.java:983)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="tryLockEscrowConfirmedRecordsSharedOpAndBothGenerationsIdempotently()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.117"/>
+  <testcase name="confirmedCreateJournalsFullLifecycleAndReloadsClean()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.043"/>
+  <testcase name="autoDepositGroundRemovalFailureStaysUnknownWithoutConfirmation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack surface unavailable: NullPointerException
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeVanillaStackProbe(BagOperationLifecycleTest.java:2073)
+	at dev.fugu.bags.BagOperationLifecycleTest.autoDepositGroundRemovalFailureStaysUnknownWithoutConfirmation(BagOperationLifecycleTest.java:930)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="runtimeJournalDeletionWithMarkerRetainedRefusesAppendAndNeverRecreates()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="grantBagOverflowStaysUnknownAndHandsOutNothing()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.044"/>
+  <testcase name="runtimeJournalSameSizeReplacementRefusesAppendByDigest()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.045"/>
+  <testcase name="unestablishedAppendRefusedButTrueFirstInitializeThenAppendsSucceed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.015"/>
+  <testcase name="escrowLinkVoidRestoredAndTypedResultConfirmedOnly()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.303"/>
+  <testcase name="runtimeDeletionOfJournalAndMarkerBothRefusedAndNeverRecreated()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="saveFailureAfterEffectMarksUnknownHoldsAndRestartRetainsUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.113"/>
+  <testcase name="grantBagConfirmsOnlyWithShellRegistrationAndInventoryReceipt()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.093"/>
+  <testcase name="journalGenerationMismatchWithCanonicalDegradesWithoutTouchingOriginals()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.018"/>
+  <testcase name="readBackFailureAfterForceDoesNotConfirm()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.013"/>
+  <testcase name="trueFirstRunInitializesJournalAndMarkerDurablyAndDetectsLaterLoss()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.075"/>
+  <testcase name="escrowRetryWithChangedCurrentLockStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.165"/>
+  <testcase name="deleteAndStripSaveFailureReportNoSuccessAndStayUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.158"/>
+  <testcase name="runtimeJournalTruncateToEmptyRefusesAppendAndWritesNothing()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.05"/>
+  <testcase name="canonicalOnlyWithoutJournalOrMarkerDegradesWithoutRecreation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.006"/>
+  <testcase name="deleteAndStripOutcomesAreConfirmedOnly()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.156"/>
+  <testcase name="compensationRequiresLinkedCompensateOpAndSettledStages()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.139"/>
+  <testcase name="danglingProcessingOpRestartsAsUnknownWithoutAutoReexecution()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.047"/>
+  <testcase name="sharedOpSecondBagFailureStaysUnknownFirstStaysConfirmed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.148"/>
+  <testcase name="legacyFubagops1JournalFailsClosedWithPreservation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.008"/>
+  <testcase name="readBackMismatchAfterSaveStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.077"/>
+  <testcase name="heldAfterAcceptAndAfterProcessingDenyWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.03"/>
+  <testcase name="dispatchInvalidationDuringEffectSerializesExactlyOnceToUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.046"/>
+  <testcase name="asyncSaveQueueIsNotSuccessAndLateHoldRefusesWrite()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.041"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

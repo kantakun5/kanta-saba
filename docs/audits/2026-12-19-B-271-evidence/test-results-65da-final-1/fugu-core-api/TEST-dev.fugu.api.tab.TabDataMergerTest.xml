@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.tab.TabDataMergerTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:04:28.639Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="missingRequiredKindsUseTheCallerStateAndCarryNoValue()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.001"/>
+  <testcase name="outputUsesKindDeclarationOrder()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.001"/>
+  <testcase name="missingStateCannotInventAPrivacyOrValueState()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.001"/>
+  <testcase name="hiddenWinsOverAVisibleValueFromAnotherProvider()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.0"/>
+  <testcase name="duplicateRequiredKindsAreRejected()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.0"/>
+  <testcase name="sliceForAnotherTargetIsNeverMerged()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.001"/>
+  <testcase name="visibleAndNoneBeatUnknown()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.0"/>
+  <testcase name="sameRankKeepsTheFirstProvider()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.0"/>
+  <testcase name="duplicateKindsInsideOneSliceAreRejected()" classname="dev.fugu.api.tab.TabDataMergerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

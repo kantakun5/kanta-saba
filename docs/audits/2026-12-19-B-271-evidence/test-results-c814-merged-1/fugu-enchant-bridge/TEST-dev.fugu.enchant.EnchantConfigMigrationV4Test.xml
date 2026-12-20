@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantConfigMigrationV4Test" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.234Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="nullAndNonPositiveVersionsAreInvalid()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.0"/>
+  <testcase name="futureVersionIsNeverRewritten()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.0"/>
+  <testcase name="v1MigratesThroughV4WithNewKeyDefaults()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.0"/>
+  <testcase name="migrateIfNeededCompatibilityAndConfigPropagation()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.001"/>
+  <testcase name="v3IntentionalZerosAndOffArePreserved()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.0"/>
+  <testcase name="upToDateV4IsUnchanged()" classname="dev.fugu.enchant.EnchantConfigMigrationV4Test" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

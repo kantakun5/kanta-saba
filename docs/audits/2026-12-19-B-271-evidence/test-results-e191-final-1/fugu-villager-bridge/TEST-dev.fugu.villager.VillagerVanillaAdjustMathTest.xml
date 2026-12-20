@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerVanillaAdjustMathTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:52:40.269Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="soldOut()" classname="dev.fugu.villager.VillagerVanillaAdjustMathTest" time="0.001"/>
+  <testcase name="factor_markupDoubles()" classname="dev.fugu.villager.VillagerVanillaAdjustMathTest" time="0.0"/>
+  <testcase name="heroBonus_level0()" classname="dev.fugu.villager.VillagerVanillaAdjustMathTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

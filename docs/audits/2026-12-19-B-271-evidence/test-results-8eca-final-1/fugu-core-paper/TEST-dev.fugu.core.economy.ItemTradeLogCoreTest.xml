@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.economy.ItemTradeLogCoreTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:37:55.149Z" hostname="DESKTOP-JNV844T" time="0.515">
+  <properties/>
+  <testcase name="recordIsReadableOnTheNextWindow()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.074"/>
+  <testcase name="recordRejectsBadRowsWithoutThrowing()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.074"/>
+  <testcase name="volumeBetweenSumsBothDirectionsInsideTheWindow()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.072"/>
+  <testcase name="sevenDayFlowsIncludeZerosAndDropOldOrUncataloguedRows()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.078"/>
+  <testcase name="doesNotInsertNonCatalogTargetIntoPriceOracleDirty()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.073"/>
+  <testcase name="writesFixedWidthUtcMillisAndHandlesSubSecondBoundary()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.068"/>
+  <testcase name="migrationCreatesTableWithoutPlayerColumn()" classname="dev.fugu.core.economy.ItemTradeLogCoreTest" time="0.073"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 3:37:55 午前 dev.fugu.core.economy.ItemTradeLogCore record
+警告: item trade log skipped: blank target
+12月 20, 2026 3:37:55 午前 dev.fugu.core.economy.ItemTradeLogCore record
+警告: item trade log skipped: channel
+12月 20, 2026 3:37:55 午前 dev.fugu.core.economy.ItemTradeLogCore record
+警告: item trade log skipped: direction
+12月 20, 2026 3:37:55 午前 dev.fugu.core.economy.ItemTradeLogCore record
+警告: item trade log skipped: quantity
+12月 20, 2026 3:37:55 午前 dev.fugu.core.economy.ItemTradeLogCore record
+警告: item trade log skipped: amount
+]]></system-err>
+</testsuite>

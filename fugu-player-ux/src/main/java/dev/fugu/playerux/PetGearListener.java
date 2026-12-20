@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -89,6 +90,12 @@ public final class PetGearListener implements Listener {
     }
 
     public void resyncLoadedFoxes() {
+        if (isLedgerBlocked()) {
+            // §8.1/§8.5 startup gate: the fox visual resync writes entity PDC, so it must not
+            // run while the pet ledger is uninitialized/degraded/held (PDC must not diverge
+            // from a blocked ledger). It runs only after pending application at startup.
+            return;
+        }
         for (var world : Bukkit.getWorlds()) {
             for (Fox fox : world.getEntitiesByClass(Fox.class)) {
                 syncFox(fox);
@@ -97,12 +104,19 @@ public final class PetGearListener implements Listener {
     }
 
     public void closeAll() {
+        closeAll(Bukkit::getEntity, Bukkit::getPlayer);
+    }
+
+    /** Package-private seam for tests: same close-all path without Bukkit statics. */
+    void closeAll(Function<UUID, Entity> petLookup, Function<UUID, Player> playerLookup) {
         for (PetGearGui.Holder holder : gui.sessions()) {
-            Entity pet = Bukkit.getEntity(holder.petId());
-            Player player = Bukkit.getPlayer(holder.playerId());
+            Entity pet = petLookup.apply(holder.petId());
+            Player player = playerLookup.apply(holder.playerId());
             if (pet != null) {
                 persistTo(pet, holder, player);
-            } else if (player != null) {
+            } else if (player != null && !isLedgerBlocked()) {
+                // Blocked: discard GUI display clones instead of dropping them; the pet's
+                // stored gear remains the sole authoritative copy (see persistTo).
                 dropExported(player.getLocation(), gui.export(holder.inventory()));
             }
             holder.suppressSave = true;
@@ -129,6 +143,12 @@ public final class PetGearListener implements Listener {
         }
         event.setCancelled(true);
         if (holder.suppressSave) {
+            return;
+        }
+        if (isLedgerBlocked()
+                && decision != PetGearClicks.Decision.CLOSE
+                && decision != PetGearClicks.Decision.CANCEL) {
+            sendLedgerBlocked(player);
             return;
         }
         switch (decision) {
@@ -179,7 +199,9 @@ public final class PetGearListener implements Listener {
         Entity pet = Bukkit.getEntity(holder.petId());
         if (pet == null) {
             if (player != null) {
-                dropExported(player.getLocation(), gui.export(holder.inventory()));
+                if (!isLedgerBlocked()) {
+                    dropExported(player.getLocation(), gui.export(holder.inventory()));
+                }
                 gui.clearGear(holder.inventory());
             }
         } else {
@@ -658,12 +680,50 @@ public final class PetGearListener implements Listener {
         }
     }
 
+    private boolean isLedgerBlocked() {
+        return rpgService != null && !rpgService.isLedgerWritable();
+    }
+
+    private void sendLedgerBlocked(Player player) {
+        if (player != null) {
+            player.sendMessage(
+                    PetGearTexts.plain(PetRpgService.LEDGER_BLOCKED_MESSAGE, NamedTextColor.RED));
+        }
+    }
+
     private boolean persistTo(Entity pet, PetGearGui.Holder holder, Player player) {
+        if (isLedgerBlocked()) {
+            // Never write gear PDC or sync ledger attributes, and never drop the exported
+            // GUI display clones: the pet's stored gear is still authoritative, so dropping
+            // the clones would duplicate the equipment. Discard the export untouched.
+            return false;
+        }
+        PetOperationJournal.OpHandle handle = null;
+        if (rpgService != null) {
+            // Journal intent + PROCESSING before the gear PDC write (external side effect);
+            // CONFIRMED only after the ledger save below.
+            handle = rpgService.beginPetOp(
+                    "GEAR_PERSIST",
+                    pet.getUniqueId(),
+                    holder.playerId(),
+                    PetOperationJournal.contentHash("GEAR_PERSIST", pet.getUniqueId().toString()),
+                    "-",
+                    "-");
+            if (handle == null || !rpgService.processingPetOp(handle)) {
+                return false;
+            }
+        }
         PetGearGui.Exported exported = gui.export(holder.inventory());
         try {
             store.write(pet, exported.gear());
         } catch (RuntimeException ex) {
-            plugin.getLogger().warning("Pet gear save failed for " + pet.getUniqueId() + ": " + ex.getMessage());
+            if (plugin != null) {
+                plugin.getLogger().warning(
+                        "Pet gear save failed (" + ex.getClass().getSimpleName() + ")");
+            }
+            if (handle != null) {
+                rpgService.markPetOpUnknown(handle, "GEAR_WRITE_FAILED");
+            }
             dropStacks(player != null ? player.getLocation() : pet.getLocation(), exported.rejected());
             return false;
         }
@@ -681,6 +741,10 @@ public final class PetGearListener implements Listener {
             if (rpgService.visuals().isInBackpack(pet)) {
                 rpgService.visuals().notifyBackAccessoryChanged(pet.getWorld());
             }
+        }
+        if (handle != null && !rpgService.saveAndConfirmPetOp(handle)) {
+            // Gear PDC already written but the ledger is not confirmed: UNKNOWN-held, no refresh/drop.
+            return false;
         }
         gui.refreshAll(holder.inventory(), player, pet, exported.gear());
         if (bridge != null) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidEncounterAndPeddlerTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:25.403Z" hostname="DESKTOP-JNV844T" time="0.07">
+  <properties/>
+  <testcase name="minibossPersistenceUnloadReloadConfirmedRemovalGateAndRelease(Path)" classname="dev.fugu.raid.RaidEncounterAndPeddlerTest" time="0.047"/>
+  <testcase name="encounterLifecycleCoversPeddlerBarterGoldenChestsMimicAndAbyssHunter(Path)" classname="dev.fugu.raid.RaidEncounterAndPeddlerTest" time="0.021"/>
+  <testcase name="peddlerGuiMatchesOffersAndSelectsCheapestEligibleCurrentRunArtifact()" classname="dev.fugu.raid.RaidEncounterAndPeddlerTest" time="0.0"/>
+  <testcase name="mimicRollDistributionMatchesThirtyFivePercentRate()" classname="dev.fugu.raid.RaidEncounterAndPeddlerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

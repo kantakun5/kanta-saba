@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderEnchantmentsTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:13:04.635Z" hostname="DESKTOP-JNV844T" time="0.018">
+  <properties/>
+  <testcase name="bossLifePdcNamespaceIsBlockedRegardlessOfBagServiceAndKeyOrValueType()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.003"/>
+  <testcase name="gachaPrizePdcDetectedAndReceivesZeroEnchantBonus()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.001"/>
+  <testcase name="cookingPdcNamespaceIsBlockedRegardlessOfBagServiceAndZeroesArtifactValue()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.001"/>
+  <testcase name="mismatchedPdcTypesAreSafelyIgnoredWithoutThrowing()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.0"/>
+  <testcase name="bossLifeItemStackOverloadMatchesSellPlayerSlotPredicate()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.0"/>
+  <testcase name="nonEmptyContainerProbeFailureFallsBackToLegacyDetection()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.009"/>
+  <testcase name="raidArtifactAppraisalExtractsValidAndRejectsInvalidOrUnextracted()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.001"/>
+  <testcase name="perEnchantTrueKeyTakesMaxOverVanillaLevel()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.0"/>
+  <testcase name="directPdcBlockCatchesPotionsSkillsDummiesTicketsAndDisabledBags()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.0"/>
+  <testcase name="bossLifeProtectionLeavesPlainAndOtherNamespaceItemsUnchanged()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.001"/>
+  <testcase name="perEnchantTrueKeysAndLegacyKeyBothExtracted()" classname="dev.fugu.villager.TraderEnchantmentsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

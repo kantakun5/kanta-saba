@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.map.PartyServiceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:05.243Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="constantsAndStatusEnumShape()" classname="dev.fugu.api.map.PartyServiceTest" time="0.001"/>
+  <testcase name="partyMemberValidatesNullsAndJoinedAt()" classname="dev.fugu.api.map.PartyServiceTest" time="0.001"/>
+  <testcase name="partySnapshotRequiresLeaderMembershipWhenMembersPresent()" classname="dev.fugu.api.map.PartyServiceTest" time="0.0"/>
+  <testcase name="listenerLambdaAndServiceStubAreUsable()" classname="dev.fugu.api.map.PartyServiceTest" time="0.002"/>
+  <testcase name="partyActionResultFactoriesAndNullChecks()" classname="dev.fugu.api.map.PartyServiceTest" time="0.0"/>
+  <testcase name="partyInviteValidatesWindowAndExpiryBoundary()" classname="dev.fugu.api.map.PartyServiceTest" time="0.001"/>
+  <testcase name="partySnapshotDefensivelyCopiesAndValidates()" classname="dev.fugu.api.map.PartyServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

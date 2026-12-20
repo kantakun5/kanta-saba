@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidCommandGuardTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:28:37.226Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="normalizeRootStripsSlashesWhitespaceNamespaceAndCase()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="blockCommandsForOpFalseLetsOperatorsThroughButNotPlayers()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="nullOrEmptyAllowlistsFailClosed()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.001"/>
+  <testcase name="customAllowlistReplacesTheDefaults()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="noGuardingOutsideAnActiveRun()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="defaultAllowlistMatchesTheDesign()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="blockCommandsForOpTrueBlocksEvenOperators()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="raidAndChatRootsAreAllowedInEverySafeSpelling()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.001"/>
+  <testcase name="namespaceStrippingOnlyTouchesTheRootToken()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <testcase name="everyBagAuctionAndExternalGuiAliasIsBlocked()" classname="dev.fugu.raid.RaidCommandGuardTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

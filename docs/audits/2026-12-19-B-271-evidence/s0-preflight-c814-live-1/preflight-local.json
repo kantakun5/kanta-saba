@@ -1,0 +1,34 @@
+{
+  "capturedAt" : "2026-12-20T05:05:27.416701Z",
+  "manifest" : "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b271-p0-data-preservation\\distribution\\manifests\\platform-s0-s3.json",
+  "target" : "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-b271-preflight-4620327107bb4959adbde077e616df4c",
+  "hashTarget" : "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-b271-preflight-4620327107bb4959adbde077e616df4c",
+  "releaseTarget" : "",
+  "deploymentId" : "e1c65bf9261ff21e85ddbf384cd56d00706fcd67a03ab5cc4dafe6de4fcecca1",
+  "canonicalDeploymentId" : "e1c65bf9261ff21e85ddbf384cd56d00706fcd67a03ab5cc4dafe6de4fcecca1",
+  "clientContractId" : "cc-s0-s3-v1",
+  "passed" : true,
+  "errorCode" : "OK",
+  "findings" : [ ],
+  "artifacts" : [ {
+    "message" : "sha256 matched",
+    "path" : "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-b271-preflight-4620327107bb4959adbde077e616df4c\\paper.jar",
+    "matched" : true,
+    "id" : "paper-server"
+  }, {
+    "message" : "sha256 matched",
+    "path" : "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-b271-preflight-4620327107bb4959adbde077e616df4c\\plugins\\VaultUnlocked-2.20.2.jar",
+    "matched" : true,
+    "id" : "vault-unlocked"
+  }, {
+    "message" : "sha256 matched",
+    "path" : "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-b271-preflight-4620327107bb4959adbde077e616df4c\\plugins\\FuguCore.jar",
+    "matched" : true,
+    "id" : "fugu-core-plugin"
+  }, {
+    "message" : "skipped UNVERIFIED_PLACEHOLDER",
+    "path" : "",
+    "matched" : true,
+    "id" : "fabric-loader"
+  } ]
+}

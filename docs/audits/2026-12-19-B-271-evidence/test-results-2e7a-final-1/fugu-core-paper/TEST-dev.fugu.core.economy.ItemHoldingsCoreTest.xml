@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.economy.ItemHoldingsCoreTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:15:15.660Z" hostname="DESKTOP-JNV844T" time="0.482">
+  <properties/>
+  <testcase name="badKindIsRejectedWithoutThrowing()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.072"/>
+  <testcase name="aggregateCountsThirtyDayTotalsAndOmitsHolderKeys()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.07"/>
+  <testcase name="trackedIdsMatchCatalogAndRejectMutation()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.069"/>
+  <testcase name="emptyMapClearsHolder()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.066"/>
+  <testcase name="reportReplacesOldRowsAndDropsNonPositive()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.067"/>
+  <testcase name="migrationCreatesHoldingsTable()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.069"/>
+  <testcase name="reportWritesFixedWidthUtcMillis()" classname="dev.fugu.core.economy.ItemHoldingsCoreTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: kind
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: key
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: key
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: key
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: kind
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: target
+12月 19, 2026 11:15:15 午後 dev.fugu.core.economy.ItemHoldingsCore report
+警告: item holdings skipped: counts
+]]></system-err>
+</testsuite>

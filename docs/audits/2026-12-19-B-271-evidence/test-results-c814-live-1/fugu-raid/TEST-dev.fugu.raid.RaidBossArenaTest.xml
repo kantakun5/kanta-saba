@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBossArenaTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:07:01.927Z" hostname="DESKTOP-JNV844T" time="0.097">
+  <properties/>
+  <testcase name="bossArenaSynthesisBuildsHeightNineCornerPillarsOpenCenterAndBossSpawn()" classname="dev.fugu.raid.RaidBossArenaTest" time="0.085"/>
+  <testcase name="legacySingleFloorHasNoBossArena()" classname="dev.fugu.raid.RaidBossArenaTest" time="0.006"/>
+  <testcase name="multiFloorLayoutsDeterministicallyPlaceOneBossArenaOnTopFloorPreservingLoot()" classname="dev.fugu.raid.RaidBossArenaTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

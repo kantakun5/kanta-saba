@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderBuybackMathTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:17:38.752Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="zeroSellWithoutBonus_isUnsellable()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.0"/>
+  <testcase name="emptyBackpackSellIsEightyPercentAndStrictlyLessThanBuy()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.0"/>
+  <testcase name="eachEnchant_usesSqrt_thenCaps()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.001"/>
+  <testcase name="noEnchant_isJustOracleSell()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.0"/>
+  <testcase name="levelOne_isTheBase()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.0"/>
+  <testcase name="bonusAppliesPerItemInStack()" classname="dev.fugu.villager.TraderBuybackMathTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

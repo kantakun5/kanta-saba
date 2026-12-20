@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.entitlement.RestoreLedgerBaselineTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:54:14.670Z" hostname="DESKTOP-JNV844T" time="0.269">
+  <properties/>
+  <testcase name="baselineReturnsVerifiedGenerationAndMinimum()" classname="dev.fugu.core.entitlement.RestoreLedgerBaselineTest" time="0.067"/>
+  <testcase name="baselinePropagatesLedgerMinimumOnceOperationsReachIt()" classname="dev.fugu.core.entitlement.RestoreLedgerBaselineTest" time="0.068"/>
+  <testcase name="baselineFailsClosedWhenVerificationFails()" classname="dev.fugu.core.entitlement.RestoreLedgerBaselineTest" time="0.067"/>
+  <testcase name="baselineFailsClosedWhenReaderNotInjected()" classname="dev.fugu.core.entitlement.RestoreLedgerBaselineTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

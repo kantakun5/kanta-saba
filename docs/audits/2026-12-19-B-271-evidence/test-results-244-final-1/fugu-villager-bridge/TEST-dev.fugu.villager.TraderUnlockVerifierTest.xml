@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderUnlockVerifierTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:24:02.477Z" hostname="DESKTOP-JNV844T" time="0.111">
+  <properties/>
+  <testcase name="responseLossRecoversDurableOutcomeByEncounterId()" classname="dev.fugu.villager.TraderUnlockVerifierTest" time="0.031"/>
+  <testcase name="staleDistanceRejectsWithoutEncounterRow()" classname="dev.fugu.villager.TraderUnlockVerifierTest" time="0.019"/>
+  <testcase name="newlyUnlockedCompletesEncounterRow()" classname="dev.fugu.villager.TraderUnlockVerifierTest" time="0.025"/>
+  <testcase name="unconfirmedEncounterStaysCoreUnknownWithNullOutcome()" classname="dev.fugu.villager.TraderUnlockVerifierTest" time="0.035"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 10:24:02 午後 dev.fugu.villager.TraderAuthorityStore syncToCore
+警告: npc authority sync skipped (auth service/principal absent) trader=blocks
+12月 19, 2026 10:24:02 午後 dev.fugu.villager.TraderAuthorityStore syncToCore
+警告: npc authority sync skipped (auth service/principal absent) trader=blocks
+12月 19, 2026 10:24:02 午後 dev.fugu.villager.TraderAuthorityStore syncToCore
+警告: npc authority sync skipped (auth service/principal absent) trader=blocks
+12月 19, 2026 10:24:02 午後 dev.fugu.villager.TraderAuthorityStore syncToCore
+警告: npc authority sync skipped (auth service/principal absent) trader=blocks
+]]></system-err>
+</testsuite>

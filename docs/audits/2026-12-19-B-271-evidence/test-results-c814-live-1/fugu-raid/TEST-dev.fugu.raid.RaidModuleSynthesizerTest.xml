@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidModuleSynthesizerTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:07:05.129Z" hostname="DESKTOP-JNV844T" time="1.996">
+  <properties/>
+  <testcase name="shrunkenPreviousBoundsInsideModuleStillClearsP1Margins()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.045"/>
+  <testcase name="multiFloorTaskCancelStopsQueuedSynthesis()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.002"/>
+  <testcase name="extractPointsAndEditsStayUniqueAcrossEveryFloorAndRoomSize()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.826"/>
+  <testcase name="multiFloorParallelSynthesisIsDeterministic()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.035"/>
+  <testcase name="singleThreadPoolAsyncDoesNotDeadlock()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.003"/>
+  <testcase name="initialSynthesisClearsP1Margins()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.041"/>
+  <testcase name="shrinkingFromFourFloorsClearsEveryRetiredRegion()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.028"/>
+  <testcase name="onlyTheTopFloorCarriesTheExitAnchor()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.006"/>
+  <testcase name="invalidDimensionsAndWorldRangeAreRejected()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.001"/>
+  <testcase name="invalidMultiFloorArgumentsAreRejected()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.001"/>
+  <testcase name="elevatorRoomsPlaceDetectorLanternsAndDirectedLinks()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.005"/>
+  <testcase name="cancelledMultiFloorSupplierAbortsSynthesis()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.0"/>
+  <testcase name="extractionMarkersKeepFeetAndHeadPassable()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.136"/>
+  <testcase name="parallelSynthesisIsDeterministicAcrossSeeds()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.009"/>
+  <testcase name="lootRoomsPlaceTwoChestsInsideTheRoom()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.025"/>
+  <testcase name="shrinkingFromFourFloorsClearsRetiredExtractionMarkers()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.003"/>
+  <testcase name="taskCancelStopsQueuedSynthesis()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.0"/>
+  <testcase name="subsequentRebuildWithModulePreviousBoundsStillClearsP1Margins()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.008"/>
+  <testcase name="extractPointsMatchTheSuccessGenerationCoordinates()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.187"/>
+  <testcase name="partiallyOverlappingPreviousBoundsStillClearsP1Margins()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.02"/>
+  <testcase name="p1DefaultGeometryAcrossSeeds()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.039"/>
+  <testcase name="corridorBoundariesMatchOnBothSides()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.101"/>
+  <testcase name="multiFloorEditsHaveUniqueWorldCoordinates()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.456"/>
+  <testcase name="expandedPreviousBoundsCleanupIsOrdered()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.013"/>
+  <testcase name="cancelledSupplierAbortsSynthesis()" classname="dev.fugu.raid.RaidModuleSynthesizerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

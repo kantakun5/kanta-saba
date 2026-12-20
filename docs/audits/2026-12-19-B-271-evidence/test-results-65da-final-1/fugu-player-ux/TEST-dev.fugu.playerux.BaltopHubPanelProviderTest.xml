@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.BaltopHubPanelProviderTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:06:06.783Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="buildsTop15AndHighlightsViewer()" classname="dev.fugu.playerux.BaltopHubPanelProviderTest" time="0.005"/>
+  <testcase name="viewerOutsideTop15AndExcludedAndEmpty()" classname="dev.fugu.playerux.BaltopHubPanelProviderTest" time="0.001"/>
+  <testcase name="inspectCompletesWithoutHangingOnErrorsAndExceptions()" classname="dev.fugu.playerux.BaltopHubPanelProviderTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
@@ -316,6 +318,76 @@ class PetBackAccessoryTest {
         assertFalse(visualService.isInBackpack(orphanFish));
         assertEquals(1.0d, scales.get(fishId), 1.0e-9);
         assertEquals(300, fishAir[0]);
+    }
+
+    @Test
+    void orphanBackpackRecoveryDoesNothingWhileLedgerBlocked(@TempDir Path tempDir)
+            throws Exception {
+        // P3: 遮断/保留時はPDCを消さず何もしない（write-blocked判定をPDC削除より前へ）。
+        PetGearKeys keys = new PetGearKeys("fuguplayerux");
+        Path storePath = tempDir.resolve("pets.yml");
+        Files.writeString(storePath, "pets:\n  bad: [unclosed\n", StandardCharsets.UTF_8);
+        PetRegistryStore registryStore = new PetRegistryStore(storePath);
+        assertTrue(registryStore.isWriteBlocked());
+        PetVisualService visualService = new PetVisualService(
+                null, PetRpgSettings.defaults(), keys, new PetGearStore(null, keys), registryStore);
+
+        UUID petId = UUID.randomUUID();
+        Map<NamespacedKey, Object> pdcMap = new HashMap<>();
+        pdcMap.put(keys.backpackPet, (byte) 1);
+        pdcMap.put(keys.backpackBaseScale, 1.25d);
+        PersistentDataContainer pdc = pdcProxy(pdcMap);
+        Wolf orphanWolf = (Wolf) Proxy.newProxyInstance(
+                Wolf.class.getClassLoader(),
+                new Class<?>[] {Wolf.class, Sittable.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getUniqueId" -> petId;
+                    case "getType" -> EntityType.WOLF;
+                    case "isValid" -> true;
+                    case "isDead" -> false;
+                    case "getPersistentDataContainer" -> pdc;
+                    default -> defaultReturn(m.getReturnType());
+                });
+        visualService.recoverOrphanedBackpack(orphanWolf);
+        assertTrue(pdcMap.containsKey(keys.backpackPet), "blocked recovery must keep PDC keys");
+        assertTrue(pdcMap.containsKey(keys.backpackBaseScale));
+    }
+
+    @Test
+    void orphanBackpackRecoveryDoesNothingWhenJournalMissing(@TempDir Path tempDir) throws Exception {
+        // §8.1/§8.7-2 startup gate: an existing ledger without its operation journal is
+        // opsDegraded, so the visual backpack recovery must not touch entity PDC either
+        // (PDC must never diverge from a blocked ledger).
+        PetGearKeys keys = new PetGearKeys("fuguplayerux");
+        Path storePath = tempDir.resolve("pets.yml");
+        PetRegistryStore seed = new PetRegistryStore(storePath);
+        seed.saveSyncWithResult();
+        Files.delete(tempDir.resolve("pet-ops.tsv"));
+        PetRegistryStore registryStore = new PetRegistryStore(storePath);
+        assertTrue(registryStore.isWriteBlocked(), "missing journal over an existing ledger must block");
+        assertFalse(registryStore.saveSyncWithResult(), "result alias must report the refusal");
+        PetVisualService visualService = new PetVisualService(
+                null, PetRpgSettings.defaults(), keys, new PetGearStore(null, keys), registryStore);
+
+        UUID petId = UUID.randomUUID();
+        Map<NamespacedKey, Object> pdcMap = new HashMap<>();
+        pdcMap.put(keys.backpackPet, (byte) 1);
+        pdcMap.put(keys.backpackBaseScale, 1.25d);
+        PersistentDataContainer pdc = pdcProxy(pdcMap);
+        Wolf orphanWolf = (Wolf) Proxy.newProxyInstance(
+                Wolf.class.getClassLoader(),
+                new Class<?>[] {Wolf.class, Sittable.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "getUniqueId" -> petId;
+                    case "getType" -> EntityType.WOLF;
+                    case "isValid" -> true;
+                    case "isDead" -> false;
+                    case "getPersistentDataContainer" -> pdc;
+                    default -> defaultReturn(m.getReturnType());
+                });
+        visualService.recoverOrphanedBackpack(orphanWolf);
+        assertTrue(pdcMap.containsKey(keys.backpackPet), "degraded recovery must keep PDC keys");
+        assertTrue(pdcMap.containsKey(keys.backpackBaseScale));
     }
 
     @Test

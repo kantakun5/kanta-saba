@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidArtifactExchangeWalTest" tests="33" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:57:55.170Z" hostname="DESKTOP-JNV844T" time="0.47">
+  <properties/>
+  <testcase name="saveDataFailureHoldsAttemptedThenLoginInspectionCompletesWithoutDuplicate(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.018"/>
+  <testcase name="attemptedWithSameTypeDifferentItemPresentPlacesOnlyMarkedCopy(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.015"/>
+  <testcase name="explicitRejectedRestoresInventoryAndRestartDoesNotDoubleReturn(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.012"/>
+  <testcase name="intentOnlyUnknownIsRetainedWithoutPayOrReturnThenResolveDeniedCancels(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.014"/>
+  <testcase name="intentIsPersistedBeforeRemovalAndOkClearsJournal(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.012"/>
+  <testcase name="currencyGateClosedRejectsExchangeWithoutTouchingItemsOrJournal(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.003"/>
+  <testcase name="journalRoundTripPreservesAmountsUnitPhasesAndItemStates(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.011"/>
+  <testcase name="attemptedMarkerScanExceptionFailsClosedThenRecovers(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.013"/>
+  <testcase name="movedMarkedStackAfterCompletedReturnIsNotReplaced(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.011"/>
+  <testcase name="removalConfirmedSaveFailureSkipsDispatchAndRestartSeesIntentUnknown(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.022"/>
+  <testcase name="replayUsesStoredUnitAndAmountNotCurrentConfig(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.013"/>
+  <testcase name="reconcileForPlayerReplaysUnknownWithSameIdem(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.017"/>
+  <testcase name="journalAllEntriesRejectedDegradesAndLeavesOriginalUntouched(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.01"/>
+  <testcase name="journalMixedCorruptionKeepsValidEntriesAfterCopyPreservation(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.032"/>
+  <testcase name="attemptedPartialPlacementTopsUpOnlyMissingAmountAtLogin(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.015"/>
+  <testcase name="outcomeUnknownIsRetainedAndRestartReplaysSameIdemUntilResolved(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.019"/>
+  <testcase name="removalUnknownEntryBlocksNewExchangeUntilResolved(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.013"/>
+  <testcase name="journalSaveFailureBeforeRemovalAbortsWithoutConsuming(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.003"/>
+  <testcase name="intentOnlyUnknownResolveConfirmedReplaysSameIdem(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.012"/>
+  <testcase name="placedPersistFailureAfterSaveData_loginMarkerInspectionCompletesWithoutDoubleAdd(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.017"/>
+  <testcase name="settlementUnknownConfirmedRemovalDoesNotBlockNewExchange(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.015"/>
+  <testcase name="journalSyntaxCorruptionDegradesAndLeavesOriginalUntouched(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.007"/>
+  <testcase name="donePersistFailureAfterSaveData_loginInspectionCompletesWithoutDoubleAdd(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.019"/>
+  <testcase name="attemptedCrashDeferredWhileOfflineThenPlacedAtLogin(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.015"/>
+  <testcase name="journalWriteAndMoveFailuresKeepPreviousFileBytes(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.011"/>
+  <testcase name="partialRemovalHoldsUnknownWithoutDispatchThenResolveConfirmedPays(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.008"/>
+  <testcase name="offhandOnlyExchangeConsumesOffhandAndClearsJournal(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.007"/>
+  <testcase name="currencyGateOpenAllowsNormalExchange(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.011"/>
+  <testcase name="legacyMarkerlessAttemptedWithSimilarStackHeldFailClosed(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.009"/>
+  <testcase name="journalPartialCorruptionWithCopyFailureDegradesButKeepsValidInMemory(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.018"/>
+  <testcase name="explicitRejectedOffThreadWhileDisabledReturnsViaRecoveryFileWithoutLoss(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.017"/>
+  <testcase name="attemptedMarkerInArmorOrCursorResolvesWithoutReplacing(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.025"/>
+  <testcase name="heldPlacedReturnBlocksNewExchangeUntilResolvedAtLogin(Path)" classname="dev.fugu.raid.RaidArtifactExchangeWalTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

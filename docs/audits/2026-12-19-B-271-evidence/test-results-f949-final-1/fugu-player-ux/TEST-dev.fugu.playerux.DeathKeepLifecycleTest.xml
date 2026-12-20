@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.DeathKeepLifecycleTest" tests="90" skipped="2" failures="0" errors="0" timestamp="2026-12-19T17:03:39.656Z" hostname="DESKTOP-JNV844T" time="3.447">
+  <properties/>
+  <testcase name="chargeFailureDeniesOpWithoutRefundOrDelivery(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.076"/>
+  <testcase name="chargeSyncDispatchExceptionUnknownsChildAndParent(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.068"/>
+  <testcase name="chargeFailureChildDeniedSurvivesRestartAndStoreStaysUsable(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.102"/>
+  <testcase name="expiredRefundCloseFailureSendsHeldNotSuccessMessage(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.116"/>
+  <testcase name="genuineFirstRunCreatesLedgerAndJournalDurably(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.046"/>
+  <testcase name="publishRejectsMissingOrMismatchedRecoveryMetadata(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.163"/>
+  <testcase name="journalFileLockContentionDegradesInsteadOfAppending(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.013"/>
+  <testcase name="runtimeTruncatedJournalDegradesAndRefusesAppendWithoutWriting(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.029"/>
+  <testcase name="executeDropsCountsPartialTotalAndNullDropperFailures()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="publishRejectsLoadedForeignWriterOp(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.013"/>
+  <testcase name="publishPreparedRequiresDurableOpenSaveAndReadback(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.059"/>
+  <testcase name="corruptJournalLineDegradesPreservesOriginalAndRefusesWrites(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.011"/>
+  <testcase name="partialBagLockFailurePreservesPerBagEvidenceAcrossRestart(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.031"/>
+  <testcase name="beginPayWhileHeldRefusesBeforePayingOrCharging(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.016"/>
+  <testcase name="openRowTiedToUnknownOperationIsQuarantinedOnReload(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.048"/>
+  <testcase name="postChargeRefundExceptionHoldsWithoutRefundedClaim(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.09"/>
+  <testcase name="legacyDeathCreateWithoutRecoveryPayloadLoadsWithoutEvidence(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.011"/>
+  <testcase name="preparedRowIsQuarantinedAcrossRestartAndNeverCollectible(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.017"/>
+  <testcase name="generationChangeAfterAcceptBlocksProcessing(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.013"/>
+  <testcase name="runtimeSameSizeReplacedJournalDegradesAndRefusesAppendWithoutWriting(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.028"/>
+  <testcase name="confirmAppendFailureAfterProcessingStillHoldsAfterRestart(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.016"/>
+  <testcase name="bagLedgerGateBlocksLockWhenNotWritableOrUnconfirmed()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="compensatedRequiresConfirmedCompensationChild(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.044"/>
+  <testcase name="unknownWorldDropAllAndCloseAndDropItemsRefuseWithoutConfirming(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.05"/>
+  <testcase name="markerFragmentDegradesAfterInitialization(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.023"/>
+  <testcase name="journalMissingWithPreservedSiblingIsDegradedAndNeverRecreated(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.007"/>
+  <testcase name="bagGateFailsClosedWhenUnconnected()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="publishRejectsMismatchedOpIdentityKindGenerationAndState(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.193"/>
+  <testcase name="openRowWithUnknownCreateOpIsQuarantinedOnLoad(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.029"/>
+  <testcase name="partialDeliveryQuarantinesUnknownWithoutCloseRefundOrSuccess(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.062"/>
+  <testcase name="closeAfterPaidUnknownWorldWithUnselectedRefusesWithoutClosing(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.056">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack close verification is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack close verification is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.DeathKeepLifecycleTest.closeAfterPaidUnknownWorldWithUnselectedRefusesWithoutClosing(DeathKeepLifecycleTest.java:437)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="legacyOpenRowWithoutJournalProvenanceDegradesAndIsQuarantined(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.008"/>
+  <testcase name="bagLinkOutcomesDistinguishResultsAndPreservePerStageEvidence()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="missingYmlWithJournalHistoryIsDegradedAndNeverResurrectsOpen(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.054"/>
+  <testcase name="expireSweepWhileHeldDoesNothing(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.057"/>
+  <testcase name="expiredUnsweptOpenBlocksSecondCreateUntilSweep(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.064"/>
+  <testcase name="unconfirmedOpenIsInvisibleToPayCollectAndExpire(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.013"/>
+  <testcase name="journalDisappearanceAfterInitializationIsDetected(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.022"/>
+  <testcase name="tornJournalLastLineDegrades(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.012"/>
+  <testcase name="chargeUnknownStaysHeldAcrossRestartAndBlocksRepay(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.086"/>
+  <testcase name="bagGateIsVacuousWhenNoBagInvolvedButServicePresent()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="postChargeGenerationLossRefundsOnceAndUnknownRefundHolds(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.087"/>
+  <testcase name="journalFsyncFailureInjectionDegradesAndRefuses(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.008"/>
+  <testcase name="saveFailureUnknownsCreateHoldsStoreAndSurvivesRestart(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.031"/>
+  <testcase name="deliverSaveFailureUnknownsWithoutSuccessMessage(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.063"/>
+  <testcase name="corruptJournalBlocksWritesAndOpenIsQuarantinedDiagnosticOnly(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.013"/>
+  <testcase name="journalGenerationMismatchDegradesAndQuarantinesOpen(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.01"/>
+  <testcase name="resolvedWorldNullSpawnRefusesCloseDropAndDropItems(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack null-spawn verification is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack null-spawn verification is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.DeathKeepLifecycleTest.resolvedWorldNullSpawnRefusesCloseDropAndDropItems(DeathKeepLifecycleTest.java:555)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="vanishingGateConfirmedResolutionsProceedInOrder()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="beginPayWhileBagLedgerBlockedRefusesBeforePaying(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.029"/>
+  <testcase name="chargeExplicitRejectedOutcomeDeniesChildAndParentWithoutDeliveryOrRefund(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.065"/>
+  <testcase name="payingEscrowIsSkippedBySweepAndDropAllAndClose(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.047"/>
+  <testcase name="processingLeftoverBecomesUnknownHeldAndNeverReexecutes(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.019"/>
+  <testcase name="duplicateRecoveryRecordDegradesJournal(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.009"/>
+  <testcase name="deathEscrowPreflightMatrix()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="vanishingTypedResolutionHoldsOnUnprovenOutcomes()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="runtimeDeletedMarkerDegradesWithoutBackfillOrAppend(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.024"/>
+  <testcase name="generationChangeAfterPreparedRegistrationBlocksConfirmAndClose(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.016"/>
+  <testcase name="missingLedgerWithOnlySnapshotTmpIsNotFirstRun(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.002"/>
+  <testcase name="oneSidedPreparedWithNormalDropsCoexistingIsNeverPublished(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.02"/>
+  <testcase name="postChargeRefundConfirmedOnlyAfterFutureOk(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.077"/>
+  <testcase name="chargeConfirmJournalFailureHoldsWithoutDeliveryOrRefund(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.054"/>
+  <testcase name="recoverySaveFailureLeavesDropsBagsAndRegistrationUntouched(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.012"/>
+  <testcase name="markerOnlyWithoutJournalDegradesAndIsNeverRecreated(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.007"/>
+  <testcase name="publishRejectsMissingChangedOrUndecodablePayloadAndHashMismatch(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.18"/>
+  <testcase name="closeAfterPaidSaveFailureHoldsAndRefusesFollowups(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.047"/>
+  <testcase name="snapshotTmpLeftoverDegradesAndPreservesLedger(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.014"/>
+  <testcase name="headerOnlyJournalFragmentDegradesAndIsNeverRecreated(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.011"/>
+  <testcase name="preparedRowIsNeverExpiredBySweep(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.027"/>
+  <testcase name="candidateSelectionIsNonDestructiveAndRemovalIsByIdentity()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="refusedSecondDeathWithBagPresentLeavesExistingOpenUntouched(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.029"/>
+  <testcase name="vanishingGateUnknownStripStopsBeforeLaterBagsAndEffects()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="expiredRefundCloseSuccessSendsRefundSuccessMessage(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.117"/>
+  <testcase name="refusedEscrowMatchesSoloResidueControlBaglessAndBagged()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.001"/>
+  <testcase name="chargeUnknownOutcomeHoldsChildAndParentWithoutDenyDeliveryOrRefund(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.072"/>
+  <testcase name="publishSucceedsForMatchingOpPayloadHashAndMetadata(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.07"/>
+  <testcase name="markerMissingAtLoadDegradesWithoutBackfillOrAdoption(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.012"/>
+  <testcase name="missingYmlWithUnconfirmableJournalIsDegraded(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.003"/>
+  <testcase name="journalWriterExcludesOtherInstanceTransitionsAndLoadAppendsNothing(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.034"/>
+  <testcase name="recoveryEvidenceRestoresRemovedDropsAfterInterruptBeforePublish(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.056"/>
+  <testcase name="vanishingGateRegistrationRefusalLeavesNoCurseSideEffects()" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.0"/>
+  <testcase name="compensationJournalFailureNeverSendsRefundAndHoldsAfterRestart(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.06"/>
+  <testcase name="existingOpenIsUntouchedByRefusedSecondCreate(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.036"/>
+  <testcase name="normalCreateAttachesRecoveryEvidenceAndReloadsClean(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.041"/>
+  <testcase name="alreadyProvidedEscrowIsNotRefundedAfterCharge(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.086"/>
+  <testcase name="publishedOpenInterruptedBeforeConfirmRetainsRecoveryEvidence(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.03"/>
+  <testcase name="deliverSuccessConfirmsBeforeSuccessMessage(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.068"/>
+  <testcase name="journalFileAccessIsRestrictedOwnerOnlyStrict(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.033"/>
+  <testcase name="runtimeDeletedJournalDegradesAndIsNeverRecreated(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.021"/>
+  <testcase name="journalRoundTripsConfirmedOpWithFixedKeys(Path)" classname="dev.fugu.playerux.DeathKeepLifecycleTest" time="0.031"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:03:42 午前 dev.fugu.playerux.DeathEscrowOperationJournal markDegraded
+重大: Blocking death escrow operations after incomplete operation journal load of death-escrow-ops.tsv: journal-runtime-integrity-mismatch records=1 (no verified preserved copy)
+]]></system-err>
+</testsuite>

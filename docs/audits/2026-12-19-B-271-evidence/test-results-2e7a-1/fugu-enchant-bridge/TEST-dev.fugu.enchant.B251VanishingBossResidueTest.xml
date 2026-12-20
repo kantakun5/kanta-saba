@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B251VanishingBossResidueTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:52:05.708Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="hasBossResidueNamespaceScansGetKeysOnly()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.001"/>
+  <testcase name="shouldVanishCompositionKeepsCursedResidueOnly()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.0"/>
+  <testcase name="wipeCoreRemovesEverythingExceptResiduePreservingOrder()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.0"/>
+  <testcase name="bossResidueNamespaceIsFixedAndMatchesAnyKeyInNamespace()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.001"/>
+  <testcase name="stripCoreKeepsCursedResidueAndRemovesCursedNormalItems()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.0"/>
+  <testcase name="neighbourNamespacesNoPdcAirAndNullAreNotBossResidue()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.0"/>
+  <testcase name="wipeChanceAndSoftCapAreUnchanged()" classname="dev.fugu.enchant.B251VanishingBossResidueTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

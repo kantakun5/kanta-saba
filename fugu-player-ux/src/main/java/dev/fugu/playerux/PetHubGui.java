@@ -101,6 +101,15 @@ public final class PetHubGui implements Listener {
         this.bridge = bridge;
     }
 
+    private boolean isLedgerBlocked() {
+        return rpgService != null && !rpgService.isLedgerWritable();
+    }
+
+    private void sendLedgerBlocked(Player player) {
+        player.sendMessage(
+                PetGearTexts.plain(PetRpgService.LEDGER_BLOCKED_MESSAGE, NamedTextColor.RED));
+    }
+
     public void open(Player player) {
         open(player, Tab.ACTIVE);
     }
@@ -175,14 +184,19 @@ public final class PetHubGui implements Listener {
                 List.of(
                         PetGearTexts.plain("蘇生（1個）や ★1〜★5 覚醒に使用", NamedTextColor.GRAY),
                         PetGearTexts.plain("敵対モブ 3% / ボス級 100% でドロップ", NamedTextColor.DARK_AQUA))));
+        List<Component> countLore = new ArrayList<>(List.of(
+                PetGearTexts.plain("活動中: " + activeCount + " / 魂: " + soulCount + " / 非表示: " + archivedCount, NamedTextColor.GRAY),
+                PetGearTexts.plain("呼び寄せCD: " + rpgService.remainingCallCooldownSec(player.getUniqueId()) + "秒 / 蘇生CD: "
+                        + rpgService.remainingReviveCooldownSec(player.getUniqueId()) + "秒", NamedTextColor.DARK_GRAY)));
+        if (isLedgerBlocked()) {
+            countLore.add(PetGearTexts.plain(
+                    "ペット台帳読込異常のため変更不可（表示のみ）", NamedTextColor.RED));
+        }
         inv.setItem(SLOT_COUNT_INFO, infoItem(
                 Material.NAME_TAG,
                 "登録数: " + activeRegistered + " / " + rpgService.settings().maxPetsPerPlayer() + " 匹",
                 NamedTextColor.GOLD,
-                List.of(
-                        PetGearTexts.plain("活動中: " + activeCount + " / 魂: " + soulCount + " / 非表示: " + archivedCount, NamedTextColor.GRAY),
-                        PetGearTexts.plain("呼び寄せCD: " + rpgService.remainingCallCooldownSec(player.getUniqueId()) + "秒 / 蘇生CD: "
-                                + rpgService.remainingReviveCooldownSec(player.getUniqueId()) + "秒", NamedTextColor.DARK_GRAY))));
+                countLore));
         inv.setItem(SLOT_HUD_TOGGLE, infoItem(
                 Material.SPYGLASS,
                 "同行ミニHUD: " + (hudEnabled ? "ON" : "OFF"),
@@ -292,6 +306,9 @@ public final class PetHubGui implements Listener {
                 "スキル: " + PetRpgMath.passiveName(record.species()) + (rank > 0 ? " Rank " + rank : " (Lv5解放)"),
                 NamedTextColor.LIGHT_PURPLE));
 
+        if (isLedgerBlocked()) {
+            lore.add(PetGearTexts.plain("※ 台帳異常のため操作不可（表示のみ）", NamedTextColor.RED));
+        }
         if (record.archived()) {
             lore.add(PetGearTexts.plain("※ 一覧から非表示中（データ完全保持）", NamedTextColor.GRAY));
             lore.add(PetGearTexts.plain("左クリック: 一覧に再表示する", NamedTextColor.GREEN));
@@ -394,20 +411,37 @@ public final class PetHubGui implements Listener {
                 fill(player, holder);
             }
             case SLOT_HUD_TOGGLE -> {
-                boolean next = rpgService.registry().setHudEnabled(
-                        player.getUniqueId(), !rpgService.registry().isHudEnabled(player.getUniqueId()));
-                player.sendMessage(PetGearTexts.plain(next ? "同行ミニHUDを ON にしました" : "同行ミニHUDを OFF にしました", NamedTextColor.AQUA));
-                if (bridge != null) {
-                    bridge.pushHudNow(player);
-                    bridge.notifyOwnerUpdated(player.getUniqueId());
+                if (isLedgerBlocked()) {
+                    sendLedgerBlocked(player);
+                } else {
+                    boolean target = !rpgService.registry().isHudEnabled(player.getUniqueId());
+                    // §8.5: the setter returns an explicit applied-and-saved result, never the
+                    // current value — a blocked refusal must not look like the target was reached.
+                    boolean applied = rpgService.registry().setHudEnabledWithResult(player.getUniqueId(), target);
+                    if (!applied) {
+                        sendLedgerBlocked(player);
+                    } else {
+                        player.sendMessage(PetGearTexts.plain(target ? "同行ミニHUDを ON にしました" : "同行ミニHUDを OFF にしました", NamedTextColor.AQUA));
+                        if (bridge != null) {
+                            bridge.pushHudNow(player);
+                            bridge.notifyOwnerUpdated(player.getUniqueId());
+                        }
+                    }
                 }
                 fill(player, holder);
             }
             case SLOT_COMPANION_SWITCH -> {
-                if (bridge != null && player.getListeningPluginChannels().contains(PetWireCodec.S2C_CHANNEL)) {
-                    rpgService.registry().setClassicPreferred(player.getUniqueId(), false);
-                    player.closeInventory();
-                    bridge.openTerminal(player, holder.tab == Tab.SOUL ? PetWireCodec.PetSnapshot.TAB_SOUL : PetWireCodec.PetSnapshot.TAB_OVERVIEW, null);
+                if (isLedgerBlocked()) {
+                    sendLedgerBlocked(player);
+                    fill(player, holder);
+                } else if (bridge != null && player.getListeningPluginChannels().contains(PetWireCodec.S2C_CHANNEL)) {
+                    if (!rpgService.registry().setClassicPreferredWithResult(player.getUniqueId(), false)) {
+                        sendLedgerBlocked(player);
+                        fill(player, holder);
+                    } else {
+                        player.closeInventory();
+                        bridge.openTerminal(player, holder.tab == Tab.SOUL ? PetWireCodec.PetSnapshot.TAB_SOUL : PetWireCodec.PetSnapshot.TAB_OVERVIEW, null);
+                    }
                 }
             }
             case SLOT_DISMOUNT -> {

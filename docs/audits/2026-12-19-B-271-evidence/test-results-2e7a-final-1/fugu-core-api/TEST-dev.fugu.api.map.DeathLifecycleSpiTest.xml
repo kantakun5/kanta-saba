@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.map.DeathLifecycleSpiTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:12:52.429Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="eventTimestampsMustBeNonNegative()" classname="dev.fugu.api.map.DeathLifecycleSpiTest" time="0.002"/>
+  <testcase name="resolvedEventValidatesAndListenerReceivesAllPhases()" classname="dev.fugu.api.map.DeathLifecycleSpiTest" time="0.001"/>
+  <testcase name="droppedEventCopiesSpawnedIdsAndValidates()" classname="dev.fugu.api.map.DeathLifecycleSpiTest" time="0.001"/>
+  <testcase name="deathItemSummaryCopiesHighlightsAndValidatesAmount()" classname="dev.fugu.api.map.DeathLifecycleSpiTest" time="0.001"/>
+  <testcase name="createdEventCopiesKeyItemsAndValidates()" classname="dev.fugu.api.map.DeathLifecycleSpiTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

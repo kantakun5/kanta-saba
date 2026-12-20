@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.qol.QolSpiContractTypesTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:08.100Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="enumsMatchThePlannedVocabularyExactly()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.002"/>
+  <testcase name="durabilitySnapshotFactoriesAndNormalization()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="meleeDerivedReachValidValuesAreRetainedIncludingBoundary()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="mendingMetricsSnapshotCarriesTxCountClampedAndEmptyIsZero()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="mendingMetricsSnapshotNormalizesNegativeAndNonFiniteValues()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="knownProtectedPluginSetsMatchThePlanExactly()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.001"/>
+  <testcase name="spiDefaultsAndStubImplementationsSatisfyTheContracts()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.001"/>
+  <testcase name="blockOwnershipOwnedWithNullOrBlankOwnerFailsClosed()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="blockOwnershipResultFactoriesEnforceInvariants()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="knownProtectedPluginSetsHaveDeterministicSortedOrder()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="respawnContextCarriesRespawnWorldIdAndAllowsNull()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <testcase name="meleeDerivedReachInvalidValuesDowngradeToUnknown()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.001"/>
+  <testcase name="blockPosKeyRequiresWorldAndRespawnContextCarriesValues()" classname="dev.fugu.api.qol.QolSpiContractTypesTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

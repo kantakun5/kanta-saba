@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidArtifactCatalogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:11.560Z" hostname="DESKTOP-JNV844T" time="3.038">
+  <properties/>
+  <testcase name="r2p21AndR2p22StaleEpochRejectedAndLobbyGuiOverflowButtonText(Path)" classname="dev.fugu.raid.RaidArtifactCatalogTest" time="0.007"/>
+  <testcase name="empiricalRunExpectedArtifactValuesMatchTierTargets()" classname="dev.fugu.raid.RaidArtifactCatalogTest" time="2.614"/>
+  <testcase name="hudEstimationUsesArtifactMinorValueAndExchangeServiceHandlesSellInFlightAndRollback(Path)" classname="dev.fugu.raid.RaidArtifactCatalogTest" time="0.346"/>
+  <testcase name="catalogHasTwentyFiveUniqueSpecsAcrossFiveTiersAndPreservesPdcAcrossClearToVanilla()" classname="dev.fugu.raid.RaidArtifactCatalogTest" time="0.001"/>
+  <testcase name="offThreadCompletionWhilePluginDisabledClearsInFlightWithoutCallingBukkitOrCallback(Path)" classname="dev.fugu.raid.RaidArtifactCatalogTest" time="0.069"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

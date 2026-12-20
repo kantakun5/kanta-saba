@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.EquipmentOrderCoordinatorTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:36:02.179Z" hostname="DESKTOP-JNV844T" time="0.326">
+  <properties/>
+  <testcase name="genericRecursiveCollectorWalksNestedContainers()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.003"/>
+  <testcase name="missingItemSealFencesWithoutCoreSubmission()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.039"/>
+  <testcase name="dummyUnionAtCapRejectsQuote()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.012"/>
+  <testcase name="phaseAQuoteThenPhaseBCommitCompletes()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.032"/>
+  <testcase name="insufficientFundsFencesOrder()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.029"/>
+  <testcase name="nonDummyNonTvQuoteKeepsEmptyOrigin()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.027"/>
+  <testcase name="phaseARejectsLockedTrader()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.008"/>
+  <testcase name="phaseCFullInventoryAbortsToFenced()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.026"/>
+  <testcase name="dummyQuoteBakesReservedOrderOriginAndUnionCapsAtTwo()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.033"/>
+  <testcase name="commitReplayReturnsExistingOrderAndConflictOnMismatch()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.03"/>
+  <testcase name="tvQuoteBakesReservedOrderOriginWithoutDummyUnionCheck()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.041"/>
+  <testcase name="recoveryCompletesCommittedAndNeverTouchesManualReview()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.036"/>
+  <testcase name="dummyMailDecodeFailureFailsClosed()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 3:36:02 午前 dev.fugu.villager.EquipmentOrderCoordinator doCommitPurchase
+警告: verified item seal missing for order=8cdc4686-f632-4acd-aca4-799828f83b6c
+java.lang.IllegalStateException: verified item seal missing for quote=436303b3-23c9-4461-abf1-1a44841871b7
+	at dev.fugu.villager.EquipmentOrderCoordinator.verifiedFromQuote(EquipmentOrderCoordinator.java:1029)
+	at dev.fugu.villager.EquipmentOrderCoordinator.doCommitPurchase(EquipmentOrderCoordinator.java:577)
+	at dev.fugu.villager.EquipmentOrderCoordinator.lambda$commitEquipmentPurchaseAsync$0(EquipmentOrderCoordinator.java:217)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+
+]]></system-err>
+</testsuite>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidLayoutGeneratorTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:40:38.242Z" hostname="DESKTOP-JNV844T" time="0.053">
+  <properties/>
+  <testcase name="legacySingleFloorKeepsFixedSizeAndNoElevator()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="multiSeedLayoutsAreReproducible()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.003"/>
+  <testcase name="entranceAndExitAreUniqueAndTyped()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="secondaryExitSitsOnTheFloorBelowTheTopAndAvoidsFixedAnchors()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="typesMatchDegree()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="missingSecondaryCandidatesFailFast()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="everyLayoutHasAtLeastOneLootRoom()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="elevatorShaftSpansEveryFloorAndAvoidsCorners()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="connectionsAreSymmetricAndInBounds()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="tierAwareGenerationKeepsT3T4LayoutsIdenticalToLegacy()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="fixedRoomSizeBoundsCollapseToSingleValue()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="invalidGeneratorArgumentsAreRejected()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="singleFloorSecondaryExitUsesFloorZero()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="narrowRangeClampsEveryTypeIntoConfiguredBounds()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="determineRoomSizeAlwaysHonoursTheConfiguredBounds()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.014"/>
+  <testcase name="disabledSecondaryExtractLeavesOnlyThePrimaryExit()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="roomSizesStayInsideEachTypeRange()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="seedIsReproducible()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="multiFloorLayoutReachesEveryCellAndTopExit()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.003"/>
+  <testcase name="secondaryExitSelectionIsDeterministic()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.002"/>
+  <testcase name="minimumTwoByTwoByTwoLayoutIsFullyReachable()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.001"/>
+  <testcase name="generatesTwelveConnectedCells()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.0"/>
+  <testcase name="tierAwareGenerationExcludesTier4EliteVaultForT1T2AcrossSeeds()" classname="dev.fugu.raid.RaidLayoutGeneratorTest" time="0.012"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

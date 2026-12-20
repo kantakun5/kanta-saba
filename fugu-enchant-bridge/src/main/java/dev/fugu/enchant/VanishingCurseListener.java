@@ -148,6 +148,24 @@ public final class VanishingCurseListener implements Listener {
         items.addAll(kept);
     }
 
+    static <T> void wipePreservingResidueAndBags(
+            List<T> items, Predicate<T> isBossResidueFn, Predicate<T> containsRetainedBagFn) {
+        if (items == null) {
+            return;
+        }
+        List<T> kept = new ArrayList<>();
+        for (T item : items) {
+            if (item != null
+                    && ((isBossResidueFn != null && isBossResidueFn.test(item))
+                            || (containsRetainedBagFn != null
+                                    && containsRetainedBagFn.test(item)))) {
+                kept.add(item);
+            }
+        }
+        items.clear();
+        items.addAll(kept);
+    }
+
     /** Generic strip-from-list core: stripped entries are removed, survivors are reported. */
     static <T> void stripVanishingFromList(
             List<T> items,
@@ -272,26 +290,41 @@ public final class VanishingCurseListener implements Listener {
                 maxSoft > 0 && roll < config.vanishingInventoryWipeChance(maxSoft);
 
         if (wipeAll) {
-            if (spi != null) {
-                Set<UUID> bagIds = new LinkedHashSet<>();
-                collectBagIds(inv, drops, itemsToKeep, bagIds);
-                deleteWipedBags(bagIds, spi);
-            }
-            wipeInventory(inv);
-            // Boss residue survives wipe-all (B-251): evacuate it from each death list and
-            // restore it into the same list, so drops residue remains available downstream.
-            // Non-residue entries are cleared exactly as before.
-            wipePreservingResidue(drops, VanishingCurseListener::isBossResidue);
-            wipePreservingResidue(itemsToKeep, VanishingCurseListener::isBossResidue);
+            // B-271 §8.2: reconcile the bag ledgers before any physical wipe. Bags whose
+            // deletion is not CONFIRMED (blocked/unsupported/unknown) are retained below;
+            // every other item still wipes exactly as before (boss residue included).
+            Set<UUID> bagIds = new LinkedHashSet<>();
+            collectBagIds(inv, drops, itemsToKeep, bagIds);
+            Set<UUID> unconfirmedBagIds = deleteWipedBags(bagIds, spi);
+            // B-271追加: a container holding an unconfirmed bag is decomposed first, so only
+            // the retained bag shell inside it survives the wipe (other wipe targets inside
+            // the same container still vanish); undecomposable containers stay whole.
+            decomposeWipeContainers(drops, unconfirmedBagIds);
+            decomposeWipeContainers(itemsToKeep, unconfirmedBagIds);
+            wipeInventoryPreservingBags(inv, unconfirmedBagIds);
+            wipePreservingResidueAndBags(
+                    drops,
+                    VanishingCurseListener::isBossResidue,
+                    item -> containsRetainedBag(item, unconfirmedBagIds));
+            wipePreservingResidueAndBags(
+                    itemsToKeep,
+                    VanishingCurseListener::isBossResidue,
+                    item -> containsRetainedBag(item, unconfirmedBagIds));
             return;
         }
 
+        // B-271 §8.2: classify vanished/surviving bags read-only, reconcile the ledgers,
+        // then strip physically only bags whose deletion confirmed. Unconfirmed vanished
+        // bags are retained; surviving shells are kept either way, non-bag curses still strip.
         Set<UUID> vanishedBagIds = new LinkedHashSet<>();
         Set<UUID> survivingBagIds = new LinkedHashSet<>();
-        stripInventory(inv, vanishedBagIds, survivingBagIds);
-        stripItemList(drops, vanishedBagIds, survivingBagIds);
-        stripItemList(itemsToKeep, vanishedBagIds, survivingBagIds);
-        reconcileBagsNoWipe(vanishedBagIds, survivingBagIds, spi);
+        classifyBagsNoWipe(inv, drops, itemsToKeep, vanishedBagIds, survivingBagIds);
+        Set<UUID> unconfirmedBagIds = reconcileBagsNoWipe(vanishedBagIds, survivingBagIds, spi);
+        Set<UUID> retainedBagIds = new HashSet<>(unconfirmedBagIds);
+        retainedBagIds.retainAll(vanishedBagIds);
+        stripInventory(inv, vanishedBagIds, survivingBagIds, retainedBagIds);
+        stripItemList(drops, vanishedBagIds, survivingBagIds, retainedBagIds);
+        stripItemList(itemsToKeep, vanishedBagIds, survivingBagIds, retainedBagIds);
     }
 
     static int maxBagVanishingSoft(Iterable<UUID> bagIds, int softCap, BagCurseSpi spi) {
@@ -307,38 +340,257 @@ public final class VanishingCurseListener implements Listener {
         return max;
     }
 
-    static void deleteWipedBags(Iterable<UUID> bagIds, BagCurseSpi spi) {
-        if (spi == null || bagIds == null) {
+    static BagCurseSpi.CurseOpResult tryDeleteBag(UUID bagId, BagCurseSpi spi) {
+        if (bagId == null) {
+            return BagCurseSpi.CurseOpResult.NOT_APPLIED;
+        }
+        if (spi == null) {
+            return BagCurseSpi.CurseOpResult.UNSUPPORTED;
+        }
+        try {
+            BagCurseSpi.CurseOpResult result = spi.tryDeleteBagInstance(bagId);
+            return result == null ? BagCurseSpi.CurseOpResult.UNKNOWN : result;
+        } catch (RuntimeException | LinkageError ignored) {
+            return BagCurseSpi.CurseOpResult.UNKNOWN;
+        }
+    }
+
+    static BagCurseSpi.CurseOpResult tryStripBag(UUID bagId, BagCurseSpi spi) {
+        if (bagId == null) {
+            return BagCurseSpi.CurseOpResult.NOT_APPLIED;
+        }
+        if (spi == null) {
+            return BagCurseSpi.CurseOpResult.UNSUPPORTED;
+        }
+        try {
+            BagCurseSpi.CurseOpResult result = spi.tryStripVanishingItemsInBag(bagId);
+            return result == null ? BagCurseSpi.CurseOpResult.UNKNOWN : result;
+        } catch (RuntimeException | LinkageError ignored) {
+            return BagCurseSpi.CurseOpResult.UNKNOWN;
+        }
+    }
+
+    static boolean containsRetainedBag(ItemStack stack, Set<UUID> retainedBagIds) {
+        if (stack == null || retainedBagIds == null || retainedBagIds.isEmpty()) {
+            return false;
+        }
+        Set<UUID> ids = new HashSet<>();
+        collectBagIdsFromStack(stack, 0, ids);
+        for (UUID id : ids) {
+            if (retainedBagIds.contains(id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean shouldStripPhysical(ItemStack stack, Set<UUID> retainedBagIds) {
+        return shouldVanish(stack) && !containsRetainedBag(stack, retainedBagIds);
+    }
+
+    /** True when this exact stack is a retained (unconfirmed) bag shell itself. */
+    static boolean isRetainedBagShell(ItemStack stack, Set<UUID> retainedBagIds) {
+        if (stack == null || retainedBagIds == null || retainedBagIds.isEmpty()) {
+            return false;
+        }
+        UUID bagId = extractBagId(stack);
+        return bagId != null && retainedBagIds.contains(bagId);
+    }
+
+    /**
+     * Generic wipe-in-container decision: a child is wiped unless it contains a retained bag
+     * or is boss residue. The retained bag shell itself contains its own id, so it is kept.
+     */
+    static <T> boolean shouldWipeContainerChild(
+            T item, Predicate<T> containsRetainedFn, Predicate<T> isResidueFn) {
+        return item != null
+                && containsRetainedFn != null
+                && !containsRetainedFn.test(item)
+                && (isResidueFn == null || !isResidueFn.test(item));
+    }
+
+    private static boolean shouldWipeContainerChild(ItemStack child, Set<UUID> retainedBagIds) {
+        return child != null
+                && !child.getType().isAir()
+                && !containsRetainedBag(child, retainedBagIds)
+                && !isBossResidue(child);
+    }
+
+    /**
+     * B-271追加 (wipe): decompose a container that contains a retained bag in place, wiping
+     * every non-retained, non-residue child (recursively) instead of preserving the whole
+     * container. Only the retained bag shell(s) — and any residue — remain inside. When the
+     * container cannot be decomposed safely, the stack is kept whole (preservation side).
+     * Returns whether any child was wiped.
+     */
+    static boolean decomposeWipeContainer(ItemStack stack, Set<UUID> retainedBagIds) {
+        if (stack == null
+                || retainedBagIds == null
+                || retainedBagIds.isEmpty()
+                || isRetainedBagShell(stack, retainedBagIds)
+                || !containsRetainedBag(stack, retainedBagIds)) {
+            return false;
+        }
+        try {
+            return decomposeWipeContainerLocked(stack, 0, retainedBagIds);
+        } catch (Throwable ex) {
+            // Safe decomposition only: any failure keeps the whole container untouched here
+            // (children already wiped by a nested step were non-retained/non-residue only).
+            return false;
+        }
+    }
+
+    private static void decomposeWipeContainers(
+            List<ItemStack> items, Set<UUID> retainedBagIds) {
+        if (items == null || retainedBagIds == null || retainedBagIds.isEmpty()) {
             return;
         }
-        Set<UUID> seen = new HashSet<>();
-        for (UUID bagId : bagIds) {
-            if (bagId != null && seen.add(bagId)) {
-                spi.deleteBagInstance(bagId);
+        for (ItemStack item : items) {
+            // A residue stack is preserved whole by the wipe below; never decompose it.
+            if (item != null && !isBossResidue(item)) {
+                decomposeWipeContainer(item, retainedBagIds);
             }
         }
     }
 
-    static void reconcileBagsNoWipe(
-            Iterable<UUID> vanishedBagIds, Iterable<UUID> survivingBagIds, BagCurseSpi spi) {
-        if (spi == null) {
-            return;
+    private static boolean decomposeWipeContainerLocked(
+            ItemStack stack, int depth, Set<UUID> retainedBagIds) {
+        if (stack == null
+                || stack.getType().isAir()
+                || depth > MAX_CONTAINER_DEPTH
+                || isRetainedBagShell(stack, retainedBagIds)) {
+            return false;
         }
+        boolean changed = false;
+        ItemContainerContents containerData = safeContainerContents(stack);
+        if (containerData != null) {
+            List<ItemStack> updated = new ArrayList<>(containerData.contents().size());
+            boolean dataChanged = false;
+            for (ItemStack child : containerData.contents()) {
+                if (shouldWipeContainerChild(child, retainedBagIds)) {
+                    updated.add(ItemStack.empty());
+                    dataChanged = true;
+                } else {
+                    if (child != null
+                            && !child.getType().isAir()
+                            && containsRetainedBag(child, retainedBagIds)
+                            && !isRetainedBagShell(child, retainedBagIds)) {
+                        dataChanged |=
+                                decomposeWipeContainerLocked(child, depth + 1, retainedBagIds);
+                    }
+                    updated.add(child == null ? ItemStack.empty() : child);
+                }
+            }
+            if (dataChanged) {
+                stack.setData(
+                        DataComponentTypes.CONTAINER,
+                        ItemContainerContents.containerContents(updated));
+                changed = true;
+            }
+        }
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BlockStateMeta bsm
+                    && bsm.hasBlockState()
+                    && bsm.getBlockState() instanceof Container c) {
+                Inventory cInv = c.getInventory();
+                ItemStack[] cContents = cInv.getContents();
+                boolean cChanged = false;
+                for (int i = 0; i < cContents.length; i++) {
+                    ItemStack child = cContents[i];
+                    if (shouldWipeContainerChild(child, retainedBagIds)) {
+                        cContents[i] = null;
+                        cChanged = true;
+                    } else if (child != null
+                            && !child.getType().isAir()
+                            && containsRetainedBag(child, retainedBagIds)
+                            && !isRetainedBagShell(child, retainedBagIds)) {
+                        cChanged |=
+                                decomposeWipeContainerLocked(child, depth + 1, retainedBagIds);
+                    }
+                }
+                if (cChanged) {
+                    cInv.setContents(cContents);
+                    bsm.setBlockState((BlockState) c);
+                    stack.setItemMeta(bsm);
+                    changed = true;
+                }
+            }
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                List<ItemStack> kept = new ArrayList<>();
+                boolean bChanged = false;
+                for (ItemStack child : bundle.getItems()) {
+                    if (shouldWipeContainerChild(child, retainedBagIds)) {
+                        bChanged = true;
+                    } else {
+                        if (child != null
+                                && !child.getType().isAir()
+                                && containsRetainedBag(child, retainedBagIds)
+                                && !isRetainedBagShell(child, retainedBagIds)) {
+                            bChanged |=
+                                    decomposeWipeContainerLocked(
+                                            child, depth + 1, retainedBagIds);
+                        }
+                        kept.add(child);
+                    }
+                }
+                if (bChanged) {
+                    bundle.setItems(kept);
+                    stack.setItemMeta(bundle);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * B-271 §8.2: deletes each distinct bag and returns the ids whose deletion was not
+     * CONFIRMED (blocked, unsupported, absent, or unknown). Callers must retain the physical
+     * bags for those ids instead of wiping them.
+     */
+    static Set<UUID> deleteWipedBags(Iterable<UUID> bagIds, BagCurseSpi spi) {
+        Set<UUID> unconfirmed = new LinkedHashSet<>();
+        if (bagIds == null) {
+            return unconfirmed;
+        }
+        Set<UUID> seen = new HashSet<>();
+        for (UUID bagId : bagIds) {
+            if (bagId != null && seen.add(bagId)
+                    && tryDeleteBag(bagId, spi) != BagCurseSpi.CurseOpResult.CONFIRMED) {
+                unconfirmed.add(bagId);
+            }
+        }
+        return unconfirmed;
+    }
+
+    /**
+     * B-271 §8.2: reconciles vanished (delete) and surviving (strip) bags, vanished taking
+     * precedence per distinct id as before, and returns the ids that were not CONFIRMED.
+     * A surviving bag whose strip is not CONFIRMED keeps its physical shell either way; a
+     * vanished bag in this set must be retained physically by the caller.
+     */
+    static Set<UUID> reconcileBagsNoWipe(
+            Iterable<UUID> vanishedBagIds, Iterable<UUID> survivingBagIds, BagCurseSpi spi) {
+        Set<UUID> unconfirmed = new LinkedHashSet<>();
         Set<UUID> handled = new HashSet<>();
         if (vanishedBagIds != null) {
             for (UUID bagId : vanishedBagIds) {
-                if (bagId != null && handled.add(bagId)) {
-                    spi.deleteBagInstance(bagId);
+                if (bagId != null && handled.add(bagId)
+                        && tryDeleteBag(bagId, spi) != BagCurseSpi.CurseOpResult.CONFIRMED) {
+                    unconfirmed.add(bagId);
                 }
             }
         }
         if (survivingBagIds != null) {
             for (UUID bagId : survivingBagIds) {
-                if (bagId != null && handled.add(bagId)) {
-                    spi.stripVanishingItemsInBag(bagId);
+                if (bagId != null && handled.add(bagId)
+                        && tryStripBag(bagId, spi) != BagCurseSpi.CurseOpResult.CONFIRMED) {
+                    unconfirmed.add(bagId);
                 }
             }
         }
+        return unconfirmed;
     }
 
     static int maxVanishingSoft(
@@ -483,6 +735,144 @@ public final class VanishingCurseListener implements Listener {
         }
     }
 
+    private static void classifyBagsNoWipe(
+            PlayerInventory inv,
+            List<ItemStack> drops,
+            List<ItemStack> itemsToKeep,
+            Set<UUID> vanishedBagIds,
+            Set<UUID> survivingBagIds) {
+        if (inv != null) {
+            classifyBagStack(inv.getItemInMainHand(), vanishedBagIds, survivingBagIds);
+            classifyBagStack(inv.getItemInOffHand(), vanishedBagIds, survivingBagIds);
+            classifyBagStack(inv.getHelmet(), vanishedBagIds, survivingBagIds);
+            classifyBagStack(inv.getChestplate(), vanishedBagIds, survivingBagIds);
+            classifyBagStack(inv.getLeggings(), vanishedBagIds, survivingBagIds);
+            classifyBagStack(inv.getBoots(), vanishedBagIds, survivingBagIds);
+            ItemStack[] contents = inv.getContents();
+            if (contents != null) {
+                for (ItemStack stack : contents) {
+                    classifyBagStack(stack, vanishedBagIds, survivingBagIds);
+                }
+            }
+        }
+        if (drops != null) {
+            for (ItemStack stack : drops) {
+                classifyBagStack(stack, vanishedBagIds, survivingBagIds);
+            }
+        }
+        if (itemsToKeep != null) {
+            for (ItemStack stack : itemsToKeep) {
+                classifyBagStack(stack, vanishedBagIds, survivingBagIds);
+            }
+        }
+    }
+
+    private static void classifyBagStack(
+            ItemStack stack, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+        if (shouldVanish(stack)) {
+            collectBagIdsFromStack(stack, 0, vanishedBagIds);
+        } else {
+            recordSurvivingBag(stack, survivingBagIds);
+            classifyNestedBagContainers(stack, 0, vanishedBagIds, survivingBagIds);
+        }
+    }
+
+    private static void classifyNestedBagContainers(
+            ItemStack stack, int depth, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
+        if (stack == null || stack.getType().isAir() || depth > MAX_CONTAINER_DEPTH) {
+            return;
+        }
+        ItemContainerContents containerData = safeContainerContents(stack);
+        if (containerData != null) {
+            for (ItemStack child : containerData.contents()) {
+                if (shouldVanish(child)) {
+                    collectBagIdsFromStack(child, 0, vanishedBagIds);
+                } else if (child != null && !child.getType().isAir()) {
+                    recordSurvivingBag(child, survivingBagIds);
+                    classifyNestedBagContainers(child, depth + 1, vanishedBagIds, survivingBagIds);
+                }
+            }
+        }
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BlockStateMeta bsm
+                    && bsm.hasBlockState()
+                    && bsm.getBlockState() instanceof Container c) {
+                for (ItemStack child : c.getInventory().getContents()) {
+                    if (shouldVanish(child)) {
+                        collectBagIdsFromStack(child, 0, vanishedBagIds);
+                    } else if (child != null && !child.getType().isAir()) {
+                        recordSurvivingBag(child, survivingBagIds);
+                        classifyNestedBagContainers(
+                                child, depth + 1, vanishedBagIds, survivingBagIds);
+                    }
+                }
+            }
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                for (ItemStack child : bundle.getItems()) {
+                    if (shouldVanish(child)) {
+                        collectBagIdsFromStack(child, 0, vanishedBagIds);
+                    } else if (child != null && !child.getType().isAir()) {
+                        recordSurvivingBag(child, survivingBagIds);
+                        classifyNestedBagContainers(
+                                child, depth + 1, vanishedBagIds, survivingBagIds);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void wipeInventoryPreservingBags(
+            PlayerInventory inv, Set<UUID> retainedBagIds) {
+        if (inv == null) {
+            return;
+        }
+        if (retainedBagIds == null || retainedBagIds.isEmpty()) {
+            wipeInventory(inv);
+            return;
+        }
+        ItemStack[] contents = inv.getContents();
+        if (contents != null) {
+            boolean changed = false;
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack item = contents[i];
+                if (item != null && !item.getType().isAir()) {
+                    if (containsRetainedBag(item, retainedBagIds)) {
+                        // Retained container: wipe its other contents in place (above).
+                        changed |= decomposeWipeContainer(item, retainedBagIds);
+                    } else {
+                        contents[i] = null;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                inv.setContents(contents);
+            }
+        }
+        clearEquipmentIfNotRetained(inv.getItemInMainHand(), inv::setItemInMainHand, retainedBagIds);
+        clearEquipmentIfNotRetained(inv.getItemInOffHand(), inv::setItemInOffHand, retainedBagIds);
+        clearEquipmentIfNotRetained(inv.getHelmet(), inv::setHelmet, retainedBagIds);
+        clearEquipmentIfNotRetained(inv.getChestplate(), inv::setChestplate, retainedBagIds);
+        clearEquipmentIfNotRetained(inv.getLeggings(), inv::setLeggings, retainedBagIds);
+        clearEquipmentIfNotRetained(inv.getBoots(), inv::setBoots, retainedBagIds);
+    }
+
+    private static void clearEquipmentIfNotRetained(
+            ItemStack stack, Consumer<ItemStack> setter, Set<UUID> retainedBagIds) {
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+        if (!containsRetainedBag(stack, retainedBagIds)) {
+            setter.accept(null);
+        } else if (decomposeWipeContainer(stack, retainedBagIds)) {
+            setter.accept(stack);
+        }
+    }
+
     private static void recordSurvivingBag(ItemStack stack, Set<UUID> survivingBagIds) {
         UUID bagId = extractBagId(stack);
         if (bagId != null) {
@@ -501,19 +891,26 @@ public final class VanishingCurseListener implements Listener {
     }
 
     private static void stripInventory(
-            PlayerInventory inv, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
+            PlayerInventory inv,
+            Set<UUID> vanishedBagIds,
+            Set<UUID> survivingBagIds,
+            Set<UUID> retainedBagIds) {
         clearOrStripIfVanishing(
-                inv.getItemInMainHand(), inv::setItemInMainHand, vanishedBagIds, survivingBagIds);
+                inv.getItemInMainHand(), inv::setItemInMainHand, vanishedBagIds, survivingBagIds,
+                retainedBagIds);
         clearOrStripIfVanishing(
-                inv.getItemInOffHand(), inv::setItemInOffHand, vanishedBagIds, survivingBagIds);
+                inv.getItemInOffHand(), inv::setItemInOffHand, vanishedBagIds, survivingBagIds,
+                retainedBagIds);
         clearOrStripIfVanishing(
-                inv.getHelmet(), inv::setHelmet, vanishedBagIds, survivingBagIds);
+                inv.getHelmet(), inv::setHelmet, vanishedBagIds, survivingBagIds, retainedBagIds);
         clearOrStripIfVanishing(
-                inv.getChestplate(), inv::setChestplate, vanishedBagIds, survivingBagIds);
+                inv.getChestplate(), inv::setChestplate, vanishedBagIds, survivingBagIds,
+                retainedBagIds);
         clearOrStripIfVanishing(
-                inv.getLeggings(), inv::setLeggings, vanishedBagIds, survivingBagIds);
+                inv.getLeggings(), inv::setLeggings, vanishedBagIds, survivingBagIds,
+                retainedBagIds);
         clearOrStripIfVanishing(
-                inv.getBoots(), inv::setBoots, vanishedBagIds, survivingBagIds);
+                inv.getBoots(), inv::setBoots, vanishedBagIds, survivingBagIds, retainedBagIds);
         ItemStack[] contents = inv.getContents();
         if (contents == null) {
             return;
@@ -524,13 +921,13 @@ public final class VanishingCurseListener implements Listener {
             if (item == null || item.getType().isAir()) {
                 continue;
             }
-            if (shouldVanish(item)) {
+            if (shouldStripPhysical(item, retainedBagIds)) {
                 collectBagIdsFromStack(item, 0, vanishedBagIds);
                 contents[i] = null;
                 changed = true;
             } else {
                 recordSurvivingBag(item, survivingBagIds);
-                if (stripNestedContainers(item, 0, vanishedBagIds, survivingBagIds)) {
+                if (stripNestedContainers(item, 0, vanishedBagIds, survivingBagIds, retainedBagIds)) {
                     changed = true;
                 }
             }
@@ -544,16 +941,17 @@ public final class VanishingCurseListener implements Listener {
             ItemStack stack,
             java.util.function.Consumer<ItemStack> setter,
             Set<UUID> vanishedBagIds,
-            Set<UUID> survivingBagIds) {
+            Set<UUID> survivingBagIds,
+            Set<UUID> retainedBagIds) {
         if (stack == null || stack.getType().isAir()) {
             return;
         }
-        if (shouldVanish(stack)) {
+        if (shouldStripPhysical(stack, retainedBagIds)) {
             collectBagIdsFromStack(stack, 0, vanishedBagIds);
             setter.accept(null);
         } else {
             recordSurvivingBag(stack, survivingBagIds);
-            if (stripNestedContainers(stack, 0, vanishedBagIds, survivingBagIds)) {
+            if (stripNestedContainers(stack, 0, vanishedBagIds, survivingBagIds, retainedBagIds)) {
                 setter.accept(stack);
             }
         }
@@ -561,29 +959,45 @@ public final class VanishingCurseListener implements Listener {
 
     static void stripItemList(
             List<ItemStack> items, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
+        stripItemList(items, vanishedBagIds, survivingBagIds, Set.of());
+    }
+
+    static void stripItemList(
+            List<ItemStack> items,
+            Set<UUID> vanishedBagIds,
+            Set<UUID> survivingBagIds,
+            Set<UUID> retainedBagIds) {
         // Cursed boss residue is kept (B-251); every other cursed stack is removed exactly
-        // as before, and null/air entries are left untouched.
+        // as before, except stacks containing a retained (unconfirmed) bag (B-271 §8.2),
+        // and null/air entries are left untouched.
         stripVanishingFromList(
                 items,
-                item -> shouldVanish(item),
+                item -> shouldStripPhysical(item, retainedBagIds),
                 item -> collectBagIdsFromStack(item, 0, vanishedBagIds),
                 item -> {
                     if (item != null && !item.getType().isAir()) {
                         recordSurvivingBag(item, survivingBagIds);
-                        stripNestedContainers(item, 0, vanishedBagIds, survivingBagIds);
+                        stripNestedContainers(
+                                item, 0, vanishedBagIds, survivingBagIds, retainedBagIds);
                     }
                 });
     }
 
     static boolean stripNestedContainers(ItemStack stack, int depth) {
-        return stripNestedContainers(stack, depth, new HashSet<>(), new HashSet<>());
+        return stripNestedContainers(stack, depth, new HashSet<>(), new HashSet<>(), Set.of());
+    }
+
+    static boolean stripNestedContainers(
+            ItemStack stack, int depth, Set<UUID> vanishedBagIds, Set<UUID> survivingBagIds) {
+        return stripNestedContainers(stack, depth, vanishedBagIds, survivingBagIds, Set.of());
     }
 
     static boolean stripNestedContainers(
             ItemStack stack,
             int depth,
             Set<UUID> vanishedBagIds,
-            Set<UUID> survivingBagIds) {
+            Set<UUID> survivingBagIds,
+            Set<UUID> retainedBagIds) {
         if (stack == null || stack.getType().isAir() || depth > MAX_CONTAINER_DEPTH) {
             return false;
         }
@@ -593,7 +1007,7 @@ public final class VanishingCurseListener implements Listener {
             List<ItemStack> updated = new ArrayList<>(containerData.contents().size());
             boolean dataChanged = false;
             for (ItemStack child : containerData.contents()) {
-                if (shouldVanish(child)) {
+                if (shouldStripPhysical(child, retainedBagIds)) {
                     collectBagIdsFromStack(child, 0, vanishedBagIds);
                     updated.add(ItemStack.empty());
                     dataChanged = true;
@@ -602,7 +1016,8 @@ public final class VanishingCurseListener implements Listener {
                         recordSurvivingBag(child, survivingBagIds);
                         dataChanged |=
                                 stripNestedContainers(
-                                        child, depth + 1, vanishedBagIds, survivingBagIds);
+                                        child, depth + 1, vanishedBagIds, survivingBagIds,
+                                        retainedBagIds);
                     }
                     updated.add(child == null ? ItemStack.empty() : child);
                 }
@@ -624,7 +1039,7 @@ public final class VanishingCurseListener implements Listener {
                 boolean cChanged = false;
                 for (int i = 0; i < cContents.length; i++) {
                     ItemStack child = cContents[i];
-                    if (shouldVanish(child)) {
+                    if (shouldStripPhysical(child, retainedBagIds)) {
                         collectBagIdsFromStack(child, 0, vanishedBagIds);
                         cContents[i] = null;
                         cChanged = true;
@@ -632,7 +1047,8 @@ public final class VanishingCurseListener implements Listener {
                         recordSurvivingBag(child, survivingBagIds);
                         cChanged |=
                                 stripNestedContainers(
-                                        child, depth + 1, vanishedBagIds, survivingBagIds);
+                                        child, depth + 1, vanishedBagIds, survivingBagIds,
+                                        retainedBagIds);
                     }
                 }
                 if (cChanged) {
@@ -646,7 +1062,7 @@ public final class VanishingCurseListener implements Listener {
                 List<ItemStack> kept = new ArrayList<>();
                 boolean bChanged = false;
                 for (ItemStack child : bundle.getItems()) {
-                    if (shouldVanish(child)) {
+                    if (shouldStripPhysical(child, retainedBagIds)) {
                         collectBagIdsFromStack(child, 0, vanishedBagIds);
                         bChanged = true;
                     } else {
@@ -654,7 +1070,8 @@ public final class VanishingCurseListener implements Listener {
                             recordSurvivingBag(child, survivingBagIds);
                             bChanged |=
                                     stripNestedContainers(
-                                            child, depth + 1, vanishedBagIds, survivingBagIds);
+                                            child, depth + 1, vanishedBagIds, survivingBagIds,
+                                            retainedBagIds);
                         }
                         kept.add(child);
                     }

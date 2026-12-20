@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRoomArchitectureTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:51:15.394Z" hostname="DESKTOP-JNV844T" time="0.861">
+  <properties/>
+  <testcase name="perimeterWallReliefHighCeilingCorbelsBeamsChandeliersAndArchiveCobwebs()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.006"/>
+  <testcase name="synthesisIsStrictlyDeterministicAcrossRepeatedAndParallelRuns()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.077"/>
+  <testcase name="floorsShowDeterministicWeatheringThemedCrossInlaysAndProtectSealedObsidian()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.017"/>
+  <testcase name="threeThemedBossArenasDifferArchitecturallyWhileProtectingCenterAndPillars()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.024"/>
+  <testcase name="cornerSetPiecesRespectReservedAndDecorOccupiedAcrossAllThreeThemes()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.002"/>
+  <testcase name="specialRoomsBuildEntranceLandingElevatorShaftAndExitBeaconCanopy()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.005"/>
+  <testcase name="allThirtyNineTemplatesEmitStrictlyValidPaper262BlockDataSpecsAndZeroForbiddenMaterials()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.728"/>
+  <testcase name="doorwaysBuildGatePillarsKeystonesVaultedArchesAndLongStubRibs()" classname="dev.fugu.raid.RaidRoomArchitectureTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

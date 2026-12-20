@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.feast.FeastLogicTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:09:39.754Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="activatesGatheringBonusAtTwoDistinctPlayersAndCapsAt600Seconds()" classname="dev.fugu.cooking.feast.FeastLogicTest" time="0.001"/>
+  <testcase name="resolvesProgressiveFeastModelsForStandardPlattersAiPlattersAndThreeStarDishes()" classname="dev.fugu.cooking.feast.FeastLogicTest" time="0.0"/>
+  <testcase name="enforcesMaxFeastsLimitAndRaidWorldBlock()" classname="dev.fugu.cooking.feast.FeastLogicTest" time="0.0"/>
+  <testcase name="enforcesThreeSecondEatDebounce()" classname="dev.fugu.cooking.feast.FeastLogicTest" time="0.0"/>
+  <testcase name="allowsReclaimOnlyByOwnerWhenUntouched()" classname="dev.fugu.cooking.feast.FeastLogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

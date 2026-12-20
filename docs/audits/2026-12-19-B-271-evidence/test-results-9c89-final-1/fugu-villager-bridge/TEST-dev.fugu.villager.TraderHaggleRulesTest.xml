@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderHaggleRulesTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:08:56.885Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="appliesMarkupWhenMoodBrokenAndSanitizesInput()" classname="dev.fugu.villager.TraderHaggleRulesTest" time="0.001"/>
+  <testcase name="validateNoArbitrageIncludesMaxHaggleDiscountForEnchantedFixedItems()" classname="dev.fugu.villager.TraderHaggleRulesTest" time="0.0"/>
+  <testcase name="clampsTurnDeltasAndTotalDiscountAgainstPromptInjection()" classname="dev.fugu.villager.TraderHaggleRulesTest" time="0.0"/>
+  <testcase name="enforcesHardArbitrageFloorAcrossAllTierAndHaggleCombos()" classname="dev.fugu.villager.TraderHaggleRulesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

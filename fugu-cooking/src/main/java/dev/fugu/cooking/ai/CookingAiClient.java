@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Semaphore;
@@ -47,6 +48,71 @@ public final class CookingAiClient implements AutoCloseable {
 
     public record GeneratedDraft(
             String displayName, String comment, int synergy, AiVesselType vessel, boolean bizarre) {}
+
+    /** Tri-state outcome of one generation attempt; see {@link #generateRecipeTypedAsync}. */
+    public enum GenerationOutcome {
+        /** A draft was produced and parsed; {@link GenerationResult#draft()} is present. */
+        GENERATED,
+        /**
+         * Generation is authoritatively proven not to have produced a draft because the
+         * request was proven never to have been sent (pre-send local conditions only: null
+         * request, AI disabled, no ingredients, concurrency limit, or no configured API key).
+         * Only this outcome may be treated by paid callers as a definitive generation refusal.
+         * A relay's non-2xx error response is NOT this outcome: it cannot prove whether the
+         * upstream service generated anything, so it is {@link #UNKNOWN}.
+         */
+        NOT_GENERATED,
+        /**
+         * Whether generation happened cannot be determined — including any non-2xx HTTP
+         * response from the relay, whose error payload says nothing authoritative about
+         * upstream generation. Paid callers must retain the charge as pending/UNKNOWN and
+         * must not fabricate a refusal or refund on this outcome.
+         */
+        UNKNOWN
+    }
+
+    /**
+     * Typed result of {@link #generateRecipeTypedAsync}. Invariants: {@code GENERATED} always
+     * carries a draft; {@code NOT_GENERATED} and {@code UNKNOWN} never carry one (a draft passed
+     * for those outcomes is discarded). {@code reasonCode} is a fixed internal code, never input.
+     */
+    public record GenerationResult(GenerationOutcome outcome, Optional<GeneratedDraft> draft, String reasonCode) {
+        public GenerationResult {
+            Objects.requireNonNull(outcome, "outcome");
+            draft = outcome == GenerationOutcome.GENERATED
+                    ? Objects.requireNonNull(draft, "draft")
+                    : Optional.empty();
+            if (outcome == GenerationOutcome.GENERATED && draft.isEmpty()) {
+                throw new IllegalArgumentException("generated result requires a draft");
+            }
+            reasonCode = reasonCode == null || reasonCode.isBlank() ? outcome.name() : reasonCode.strip();
+        }
+
+        public static GenerationResult generated(GeneratedDraft draft) {
+            return new GenerationResult(GenerationOutcome.GENERATED,
+                    Optional.of(Objects.requireNonNull(draft, "draft")), "GENERATED");
+        }
+
+        public static GenerationResult notGenerated(String reasonCode) {
+            return new GenerationResult(GenerationOutcome.NOT_GENERATED, Optional.empty(), reasonCode);
+        }
+
+        public static GenerationResult unknown(String reasonCode) {
+            return new GenerationResult(GenerationOutcome.UNKNOWN, Optional.empty(), reasonCode);
+        }
+
+        public boolean isGenerated() {
+            return outcome == GenerationOutcome.GENERATED;
+        }
+
+        public boolean isDefinitivelyNotGenerated() {
+            return outcome == GenerationOutcome.NOT_GENERATED;
+        }
+
+        public boolean isUnknown() {
+            return outcome == GenerationOutcome.UNKNOWN;
+        }
+    }
 
     private final CookingConfig config;
     private final Path dataFolder;
@@ -110,12 +176,64 @@ public final class CookingAiClient implements AutoCloseable {
         }
     }
 
+    /**
+     * Legacy free-path API kept for compatibility: maps every non-generated outcome to
+     * {@code Optional.empty()} and never completes exceptionally. Paid callers must use
+     * {@link #generateRecipeTypedAsync(AiRecipeRequest)} instead, because this mapping
+     * deliberately collapses {@code NOT_GENERATED} and {@code UNKNOWN}.
+     */
     public CompletableFuture<Optional<GeneratedDraft>> generateRecipeAsync(AiRecipeRequest req) {
-        if (req == null || !config.aiEnabled() || req.ingredients().isEmpty()) {
+        CompletableFuture<GenerationResult> typed;
+        try {
+            typed = generateRecipeTypedAsync(req);
+        } catch (RuntimeException ex) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
-        if (!concurrency.tryAcquire()) {
+        if (typed == null) {
             return CompletableFuture.completedFuture(Optional.empty());
+        }
+        return typed.handle((res, err) -> err == null && res != null
+                && res.outcome() == GenerationOutcome.GENERATED
+                ? res.draft()
+                : Optional.<GeneratedDraft>empty());
+    }
+
+    /**
+     * Typed generation used by the paid-overflow path. The future completes normally with a
+     * {@link GenerationResult} separating three cases that the legacy {@code Optional} API
+     * collapsed into a single empty result:
+     *
+     * <ul>
+     *   <li>{@code GENERATED} — a 2xx response was received and a draft was parsed from it.</li>
+     *   <li>{@code NOT_GENERATED} (authoritative refusal; the only outcome a paid caller may
+     *       turn into a definitive generation failure/refund) — the request was proven never
+     *       to have been sent (null request, AI disabled, no ingredients, concurrency limit
+     *       already saturated, or no API key configured at the pre-send check). Only these
+     *       local pre-send conditions, where non-generation is provable, keep this outcome.</li>
+     *   <li>{@code UNKNOWN} (conservative catch-all) — generation may or may not have happened:
+     *       any non-2xx HTTP response from the relay (4xx/5xx; a relay error payload cannot
+     *       prove whether the upstream service generated anything, so it is never upgraded to
+     *       {@code NOT_GENERATED}), any transport exception (I/O, timeout, interruption, or
+     *       unexpected runtime failure; the transport cannot reliably distinguish pre-send from
+     *       post-send failures), a null transport result, a failure submitting the async task,
+     *       an unparsable/missing body or draft on a 2xx response, or any other unexpected
+     *       exception. A 2xx response that cannot be parsed is deliberately {@code UNKNOWN},
+     *       not a refusal: an upstream generation may have been billed even though no draft
+     *       is deliverable here.</li>
+     * </ul>
+     */
+    public CompletableFuture<GenerationResult> generateRecipeTypedAsync(AiRecipeRequest req) {
+        if (req == null) {
+            return CompletableFuture.completedFuture(GenerationResult.notGenerated("REQUEST_MISSING"));
+        }
+        if (!config.aiEnabled()) {
+            return CompletableFuture.completedFuture(GenerationResult.notGenerated("AI_DISABLED"));
+        }
+        if (req.ingredients().isEmpty()) {
+            return CompletableFuture.completedFuture(GenerationResult.notGenerated("INGREDIENTS_EMPTY"));
+        }
+        if (!concurrency.tryAcquire()) {
+            return CompletableFuture.completedFuture(GenerationResult.notGenerated("CONCURRENCY_LIMIT"));
         }
         try {
             return CompletableFuture.supplyAsync(() -> {
@@ -123,7 +241,7 @@ public final class CookingAiClient implements AutoCloseable {
                 try {
                     Optional<String> key = resolveApiKey();
                     if (key.isEmpty()) {
-                        return Optional.empty();
+                        return GenerationResult.notGenerated("NOT_CONFIGURED");
                     }
                     String systemPrompt = buildRecipeSystemPrompt(req.bizarreDetected());
                     String userPrompt = buildRecipeUserPrompt(req);
@@ -134,37 +252,59 @@ public final class CookingAiClient implements AutoCloseable {
                             config.aiMaxCompletionTokens(),
                             config.aiReasoningEffort());
                     String url = completionsUrl(config.aiBaseUrl());
-                    Result result = transport.post(
-                            url,
-                            key.get(),
-                            body,
-                            Duration.ofSeconds(Math.max(2, config.aiTimeoutSeconds())));
-                    if (result.status() < 200 || result.status() >= 300) {
-                        logInfo("cooking ai fallback status=" + result.status()
-                                + " latencyMs=" + elapsedMs(started));
-                        return Optional.empty();
+                    Result result;
+                    try {
+                        result = transport.post(
+                                url,
+                                key.get(),
+                                body,
+                                Duration.ofSeconds(Math.max(2, config.aiTimeoutSeconds())));
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        logInfo("cooking ai unknown reason=interrupted latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown("INTERRUPTED");
+                    } catch (Exception ex) {
+                        logInfo("cooking ai unknown reason=transport-failed latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown("TRANSPORT_FAILED");
                     }
-                    String content = extractMessageContent(result.body());
-                    Optional<GeneratedDraft> parsed = parseRecipeJson(content);
-                    if (parsed.isEmpty()) {
-                        logInfo("cooking ai fallback reason=bad-json latencyMs=" + elapsedMs(started));
-                        return Optional.empty();
+                    if (result == null) {
+                        logInfo("cooking ai unknown reason=null-result latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown("TRANSPORT_NULL_RESULT");
+                    }
+                    if (result.status() < 200 || result.status() >= 300) {
+                        // 受付e1916442: 中継の非2xx障害応答だけでは外部で生成されたか確定できない。
+                        // 4xxはHTTP_REJECTED_UNKNOWN、5xx等はHTTP_ERROR_UNKNOWNとしてUNKNOWNへ寄せ、
+                        // 未送信を証明できる場合のみのNOT_GENERATEDにはしない。
+                        boolean rejected = result.status() >= 400 && result.status() < 500;
+                        logInfo("cooking ai unknown reason=" + (rejected ? "http-rejected" : "http-error")
+                                + " status=" + result.status()
+                                + " latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown(
+                                rejected ? "HTTP_REJECTED_UNKNOWN" : "HTTP_ERROR_UNKNOWN");
+                    }
+                    Optional<GeneratedDraft> parsed;
+                    try {
+                        parsed = parseRecipeJson(extractMessageContent(result.body()));
+                    } catch (RuntimeException ex) {
+                        logInfo("cooking ai unknown reason=parse-failed latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown("PARSE_FAILED");
+                    }
+                    if (parsed == null || parsed.isEmpty()) {
+                        logInfo("cooking ai unknown reason=parse-failed latencyMs=" + elapsedMs(started));
+                        return GenerationResult.unknown("PARSE_FAILED");
                     }
                     logInfo("cooking ai ok latencyMs=" + elapsedMs(started));
-                    return parsed;
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    return Optional.empty();
+                    return GenerationResult.generated(parsed.get());
                 } catch (Exception ex) {
-                    logInfo("cooking ai fallback reason=io latencyMs=" + elapsedMs(started));
-                    return Optional.empty();
+                    logInfo("cooking ai unknown reason=unexpected latencyMs=" + elapsedMs(started));
+                    return GenerationResult.unknown("UNEXPECTED_FAILURE");
                 } finally {
                     concurrency.release();
                 }
             });
         } catch (RuntimeException ex) {
             concurrency.release();
-            return CompletableFuture.completedFuture(Optional.empty());
+            return CompletableFuture.completedFuture(GenerationResult.unknown("SUBMISSION_FAILED"));
         }
     }
 

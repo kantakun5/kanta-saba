@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBuildMetricsTest" tests="22" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:26:06.220Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="initialClearBoundsRejectsInvalidArguments()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="logLineMatchesDesignSection6Format()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="statusFragmentContainsAllRequiredKeys()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="logLineFollowsStrictTokenOrder()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="forLayoutHandlesMinimumDimensions()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="rejectsInvertedBounds()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="floorClearBoundsMatchP1MarginsForTheLegacyLayout()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="logLineUsesRootLocaleDecimalPoint()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="forFloorOffsetsTheModuleRegion()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="unionAllSpansEveryFloor()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="p4ConstructorReportsExtractCountAtTheEndOfTheLogLine()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="legacyConstructorDefaultsToSingleFloorWithoutElevators()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="logLineFormatsNegativeSeedAndIntegralDecimals()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="forLayoutComputesInclusiveBounds()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="initialClearBoundsEndpointsAreInclusive()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="unionWithNullReturnsSameInstance()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="unionExpandsToCoverBothRegions()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="floorClearBoundsAddsMarginsPerFloor()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.001"/>
+  <testcase name="initialClearBoundsClampsToWorldHeight()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="containsIsInclusiveOnEveryBoundary()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="p5FormatLogMatchesStructuredSchemaAndRootLocale()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <testcase name="statusFragmentUsesRootLocale()" classname="dev.fugu.raid.RaidBuildMetricsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

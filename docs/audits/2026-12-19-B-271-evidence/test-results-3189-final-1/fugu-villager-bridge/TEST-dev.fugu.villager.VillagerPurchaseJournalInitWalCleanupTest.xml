@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerPurchaseJournalInitWalCleanupTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:56:54.363Z" hostname="DESKTOP-JNV844T" time="0.146">
+  <properties/>
+  <testcase name="consecutiveOpenExistingWithoutOperationsLeavesNoSidecars()" classname="dev.fugu.villager.VillagerPurchaseJournalInitWalCleanupTest" time="0.059"/>
+  <testcase name="normalInitializationLeavesNoWalOrShmAndJournalIsUsable()" classname="dev.fugu.villager.VillagerPurchaseJournalInitWalCleanupTest" time="0.049"/>
+  <testcase name="preExistingNonEmptyWalStillFailsClosedAndIsPreserved()" classname="dev.fugu.villager.VillagerPurchaseJournalInitWalCleanupTest" time="0.038"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

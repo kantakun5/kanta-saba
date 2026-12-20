@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidItemModelsTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:03.912Z" hostname="DESKTOP-JNV844T" time="0.046">
+  <properties/>
+  <testcase name="allTwentyFiveArtifactsReceiveDistinctModelsAndPreserveAcrossExtraction()" classname="dev.fugu.raid.RaidItemModelsTest" time="0.001"/>
+  <testcase name="peddlerGuiAndShowcaseGuiPopulateCustomModelsAndBlockShowcaseSale()" classname="dev.fugu.raid.RaidItemModelsTest" time="0.002"/>
+  <testcase name="allFiveTacticalItemsAndRaidKeyReceiveModelsAndTomeRemainsUntouched()" classname="dev.fugu.raid.RaidItemModelsTest" time="0.0"/>
+  <testcase name="showcaseAntiAbuseBlocksNonAdminClicksDragsPeddlerAndLiveRaidUse(Path)" classname="dev.fugu.raid.RaidItemModelsTest" time="0.004"/>
+  <testcase name="resourcePackContainsAllThirtyOneValidItemDefsModelsAnd16x16Pngs()" classname="dev.fugu.raid.RaidItemModelsTest" time="0.038"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

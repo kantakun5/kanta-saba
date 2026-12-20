@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.skill.LifeSkillServiceTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:23:47.965Z" hostname="DESKTOP-JNV844T" time="0.013">
+  <properties/>
+  <testcase name="jobKeysAreStableZeroToSixWithJapaneseNames()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="profileSnapshotValidation()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="activityRecordResultEnforcesStatusReasonPairing()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.002"/>
+  <testcase name="activityRecordResultValidatesCanonicalAndBranchKeys()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.002"/>
+  <testcase name="canonicalParentIdDefensivelyCopiesComponents()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.0"/>
+  <testcase name="branchOutcomeResultIdNullabilityIsStrict()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="canonicalParentIdRejectsInvalidShapes()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="eventAndBackfillCarriersCopyAndAllowServiceLevelRejections()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="canonicalStringIsInjectiveAndBounded()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.0"/>
+  <testcase name="reasonCodeClosedSetHasExactlyTwentyCodes()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.001"/>
+  <testcase name="exactlyTenNestedTypes()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.0"/>
+  <testcase name="noopGrantsNoBenefitAndReportsUnconnected()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.002"/>
+  <testcase name="canonicalStringMatchesSpecExamples()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.0"/>
+  <testcase name="enumShapesAreFixed()" classname="dev.fugu.api.skill.LifeSkillServiceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

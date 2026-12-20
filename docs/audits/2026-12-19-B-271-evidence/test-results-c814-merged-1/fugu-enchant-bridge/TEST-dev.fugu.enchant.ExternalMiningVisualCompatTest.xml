@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.ExternalMiningVisualCompatTest" tests="29" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.314Z" hostname="DESKTOP-JNV844T" time="0.875">
+  <properties/>
+  <testcase name="veinminerDropHandlerSilentlyIgnoresNormalBreakAndExpEvents()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.015"/>
+  <testcase name="naturalBaseCacheEvictsOldestTimestampNotArbitraryEntry()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="wearLeaseHandlerPrioritiesMatchSpec()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="veinminerDropStaysUntouchedWhenPlacedBlocksMissing(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.537"/>
+  <testcase name="strippedMappingCoversLogsAndNetherStemsOnly()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="saplingMappingCoversAllNaturalSpeciesAndExcludesStripped()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="virtualWearPreservesTerminalProtectionAtTenRemaining()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="virtualWearAppliesOnceVanillaPoolIsNearlyExhausted()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="naturalLeafGateRequiresNonPersistentLeavesOrNetherWart()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.002"/>
+  <testcase name="toolEnchantHandlersIgnoreVeinminerChainEvents(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.29"/>
+  <testcase name="wearLeaseRestoresOnInventoryDragAndPlayerDeath(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.008"/>
+  <testcase name="preservedAxisCopiesOrientableAxisOnly()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="executeReplantRefusesOwnedUnknownProtectedOfflineAndCancelledPlace(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.004"/>
+  <testcase name="netherStemBfsAcceptsWartBlockConnection()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="tryApplyVirtualWearReconcilesStaleLeaseBeforeNewLease(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.002"/>
+  <testcase name="goldPickaxeAliasWrapperFromContentsIsNotRestoredTwice()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="virtualWearInertWhileVanillaRemainingIsComfortable()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="playerPlacedLogsAreExcludedFromBfsAndRoots()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="naturalBaseCacheEvictsEldestBeyondCap()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="treeRecoveryAndReplantHandlerPrioritiesMatchSpec()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="naturalTreeBfsSkipsUnloadedChunks()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="cachedStumpStillQualifiesAfterUpperLogsAreCutFirst()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="leaflessBuildingWallAndPersistentDecorationAreRejected()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="replantSoilRulesSeparateOverworldAndNether()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="naturalTreeBfsFindsBaseConnectedToNaturalLeaves()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.001"/>
+  <testcase name="treeRecoveryRestoreRefusesOwnedUnknownProtectedAndCancelledPlace(Path)" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.004"/>
+  <testcase name="virtualWearRejectsNonExtendedUnbreakableAndDeadTools()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="axeMaterialGateAcceptsAxesOnly()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <testcase name="veinminerChainEventNameMatchesExactly()" classname="dev.fugu.enchant.ExternalMiningVisualCompatTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

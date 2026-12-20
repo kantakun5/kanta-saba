@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidTomeAndTacticalTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:57:42.689Z" hostname="DESKTOP-JNV844T" time="0.037">
+  <properties/>
+  <testcase name="p11TacticalExcludedFromRaidKeysAndHudAndP12SlotSwapGuard(Path)" classname="dev.fugu.raid.RaidTomeAndTacticalTest" time="0.012"/>
+  <testcase name="sealedSkillTomeRequiresExtractionAndConsumesOnlyOnOk(Path)" classname="dev.fugu.raid.RaidTomeAndTacticalTest" time="0.004"/>
+  <testcase name="tacticalMedkitExtractFlareAndBossContributorTomeDrop(Path)" classname="dev.fugu.raid.RaidTomeAndTacticalTest" time="0.021"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

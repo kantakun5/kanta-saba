@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.entitlement.MinionRewardLookupTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:54:13.664Z" hostname="DESKTOP-JNV844T" time="1.005">
+  <properties/>
+  <testcase name="guardedReplayRejectsEntitlementPlayerMismatch()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.068"/>
+  <testcase name="guardedRewardRefusesNewIssuanceOnBaselineMismatchOrUnavailableLedger()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="lookupRewardByKeyContradictoryWhenOperationHasTwoEntitlements()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.068"/>
+  <testcase name="guardedReplayRejectsZeroEntitlements()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.065"/>
+  <testcase name="lookupDeliveryFulfilledProofStagesAndFields()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.071"/>
+  <testcase name="embeddedRewardOwnerParsing()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.0"/>
+  <testcase name="guardedIssuanceRejectsMalformedIdempotencyKeys()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="guardedReplayRejectsDuplicateEntitlement()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="lookupDeliveryUnclaimedAvailableWithoutJournalInteraction()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.067"/>
+  <testcase name="guardedRewardRejectsNonMinionRewardRequests()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.067"/>
+  <testcase name="guardedRewardIssuesAndReplaysOnlyAtExpectedRestoreBaseline()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="lookupRewardByKeyFoundReturnsStoredFactsVerbatim()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="corruptEntitlementStatusFailsClosedAsLookupUnavailable()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.067"/>
+  <testcase name="lookupDeliveryAbsentOwnerMismatchAndWrongType()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.066"/>
+  <testcase name="lookupRewardByKeyContradictionsAreFailClosed()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.067"/>
+  <testcase name="lookupDeliveryWithoutJournalReaderFailsClosedOnAxis2Only()" classname="dev.fugu.core.entitlement.MinionRewardLookupTest" time="0.065"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

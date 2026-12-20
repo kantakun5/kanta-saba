@@ -206,6 +206,10 @@ public final class PetGearGui {
                     "強化合計: HP+" + hpPct + "% / 攻撃+" + atkPct + "% / 速度+" + spdPct + "%",
                     NamedTextColor.GREEN));
         }
+        if (rpgService != null && !rpgService.isLedgerWritable()) {
+            lore.add(PetGearTexts.plain(
+                    "ペット台帳読込異常のため変更不可（表示のみ）", NamedTextColor.RED));
+        }
         inventory.setItem(PetGearMenu.SUMMARY, chromeItem(Material.PAPER, PetGearTexts.SUMMARY_NAME, NamedTextColor.WHITE, lore));
         inventory.setItem(PetGearMenu.SKILL_INFO, skillInfoButton(type, record));
     }

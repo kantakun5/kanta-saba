@@ -1,11 +1,13 @@
 package dev.fugu.bags;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -43,9 +45,14 @@ final class BagSnapshot {
         }
     }
 
-    record StoreSnapshot(long sequence, List<BagRecord> bags) {
+    record StoreSnapshot(long sequence, List<BagRecord> bags, long loadGeneration) {
         StoreSnapshot {
             bags = bags == null ? List.of() : List.copyOf(bags);
+        }
+
+        /** Legacy/test constructor without a load generation (generation {@code 0}). */
+        StoreSnapshot(long sequence, List<BagRecord> bags) {
+            this(sequence, bags, 0L);
         }
     }
 
@@ -69,10 +76,34 @@ final class BagSnapshot {
                 }
             }
         }
-        return yaml.saveToString();
+        String rendered = yaml.saveToString();
+        return rendered == null || rendered.isBlank() ? "{}\n" : rendered;
+    }
+
+    /** Temp-file replace step. Implementations must move atomically or fail with {@link IOException}. */
+    @FunctionalInterface
+    interface AtomicMover {
+        void move(Path from, Path to) throws IOException;
+    }
+
+    private static void moveAtomically(Path from, Path to) throws IOException {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     static void writeAtomically(Path target, String content) throws IOException {
+        writeAtomically(target, content, BagSnapshot::moveAtomically);
+    }
+
+    /**
+     * Writes {@code content} to a sibling temp file, forces it durably, then atomically replaces
+     * {@code target}.
+     *
+     * <p>B-271/LB01: when the atomic move is unsupported or fails, this fails instead of falling
+     * back to a non-atomic overwrite, so the previous target content stays intact. The temp file
+     * is written through a {@link FileChannel} and {@code force(true)} completes before the
+     * atomic move, so the replaced target is never a merely buffered, unforced write.
+     */
+    static void writeAtomically(Path target, String content, AtomicMover mover) throws IOException {
         Path abs = target.toAbsolutePath();
         Path dir = abs.getParent();
         if (dir == null) {
@@ -81,16 +112,20 @@ final class BagSnapshot {
         Files.createDirectories(dir);
         Path tmp = dir.resolve(abs.getFileName().toString() + ".tmp");
         try {
-            Files.writeString(tmp, content == null ? "" : content, StandardCharsets.UTF_8);
-            try {
-                Files.move(
-                        tmp,
-                        abs,
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
+            byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+            try (FileChannel channel =
+                    FileChannel.open(
+                            tmp,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING,
+                            StandardOpenOption.WRITE)) {
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
             }
+            mover.move(tmp, abs);
         } finally {
             Files.deleteIfExists(tmp);
         }

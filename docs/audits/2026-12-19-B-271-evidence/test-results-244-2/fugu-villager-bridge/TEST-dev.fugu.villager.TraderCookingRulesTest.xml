@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderCookingRulesTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:24.759Z" hostname="DESKTOP-JNV844T" time="0.079">
+  <properties/>
+  <testcase name="blackmarketAppraisalRejectsCookingEquipmentEvenWithOraclePrice()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.004"/>
+  <testcase name="companionCookingBreakdownShowsFixedPriceWithoutDiscountPercent()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.003"/>
+  <testcase name="fixedPriceNeverDiscountsEvenAtTier4WithMaxHaggle()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.004"/>
+  <testcase name="maronPersonalityGuidesPlayersToCookingUtensils()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.004"/>
+  <testcase name="buyOnlyRefusesResaleCompletely()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.004"/>
+  <testcase name="searchHitsMaronFoodShelfByUtensilKeywords()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.048"/>
+  <testcase name="hiddenWhenDisabledOrServiceMissingOrEmpty()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.005"/>
+  <testcase name="legacyTraderDefinitionConstructorsDefaultCookingOff()" classname="dev.fugu.villager.TraderCookingRulesTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

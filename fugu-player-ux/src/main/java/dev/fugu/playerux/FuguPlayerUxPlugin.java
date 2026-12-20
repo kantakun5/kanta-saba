@@ -68,7 +68,29 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         saveDefaultConfig();
         economy = new EconomyClient(this);
         deathLocations = new DeathLocationStore(this);
+        // §8.1 startup/public gate: construct BOTH ledger stores first and let their
+        // constructors complete load + operation-journal verification and held-op application
+        // (unresolved UNKNOWN/PROCESSING leftovers become write-held) BEFORE any dependent
+        // bridge/GUI/listener/periodic task/legacy queue below is created or started. While
+        // degraded/held, dependents still register for safe diagnostics but every
+        // ledger-dependent effect refuses at its own gate (existing §8.5 guard pattern).
         deathEscrowStore = new DeathEscrowStore(this);
+        petRegistryStore = new PetRegistryStore(this);
+        if (deathEscrowStore.isWriteBlocked()) {
+            getLogger().warning(
+                    "death escrow registry is not writable (opsDegraded=" + deathEscrowStore.isOpsDegraded()
+                            + ", writeHeld=" + deathEscrowStore.isWriteHeld()
+                            + "); escrow-dependent changes are blocked until the escrow/journal is "
+                            + "repaired and the server is restarted");
+        }
+        if (!petRegistryStore.isInitialized()) {
+            getLogger().warning(
+                    "pets registry is not writable (load incomplete=" + (petRegistryStore.loadIssue() != null)
+                            + ", opsDegraded=" + petRegistryStore.isOpsDegraded()
+                            + ", writeHeld=" + petRegistryStore.isWriteHeld()
+                            + "); pet ledger changes are blocked until the registry/journal is "
+                            + "repaired and the server is restarted");
+        }
         // Loads death-kept-residues.yml here (onEnable): residue pending across a restart
         // is restored and handed out via the listener's onJoin/onRespawn paths.
         deathKeptResidueStore = DeathKeptResidueStore.paper(this);
@@ -85,7 +107,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         PetGearTexts petGearTexts = new PetGearTexts(petGearSettings);
         PetGearKeys petGearKeys = new PetGearKeys(this);
         PetGearStore petGearStore = new PetGearStore(this, petGearKeys);
-        petRegistryStore = new PetRegistryStore(this);
+        // petRegistryStore was already constructed and pending-applied above (§8.1 gate).
         PetVisualService petVisualService =
                 new PetVisualService(this, petRpgSettings, petGearKeys, petGearStore, petRegistryStore);
         petRpgService =
@@ -101,6 +123,10 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         PetGearGui petGearGui =
                 new PetGearGui(this, petGearTexts, petGearKeys, petGearSettings, petGearStore, petRpgService);
         petRpgService.setPetGearGui(petGearGui);
+        // Paid pet operations are enabled: the production EconomyClient(JavaPlugin) asserts the
+        // serialized-handoff capability proven against the real Core adapter (synchronous writer
+        // enqueue inside DISPATCH_BOUNDARY; see EconomyClient.PRODUCTION_SERIALIZED_HANDOFF_PROVEN),
+        // so no paid-operations-disabled startup warning is emitted.
         petHubGui = new PetHubGui(this, petRpgService, petGearGui, petGearTexts, petGearKeys);
         petCompanionBridge =
                 new PetCompanionBridge(
@@ -194,6 +220,16 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // First stop step (Dot audits 4482520f + 6856449a): close all new charge/refund
+        // dispatch before any other teardown, so in-flight completions and compensation
+        // callbacks can no longer send charges/refunds or deliver main-thread callbacks after
+        // this point. economy.stop() and petRpgService.shutdown() below both adjudicate on
+        // the shared static EconomyClient.DISPATCH_BOUNDARY — the same boundary that starts
+        // irreversible posts and serializes PetRegistryStore.load() generation changes — so
+        // no post can start between the two stop steps.
+        if (economy != null) {
+            economy.stop();
+        }
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -215,7 +251,12 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             petRpgService.shutdown();
         }
         if (petRegistryStore != null) {
-            petRegistryStore.saveSync();
+            if (petRegistryStore.isWriteBlocked()) {
+                getLogger().warning(
+                        "pets registry is not writable; skipping pets.yml save on shutdown");
+            } else {
+                petRegistryStore.saveSyncWithResult();
+            }
         }
         if (quickActionBridge != null) {
             quickActionBridge.stop();

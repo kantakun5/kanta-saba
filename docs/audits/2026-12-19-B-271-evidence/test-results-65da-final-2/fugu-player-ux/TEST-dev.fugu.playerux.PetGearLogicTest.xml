@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetGearLogicTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:13:49.648Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="configAndCopyStringsMatchThePlan()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.003"/>
+  <testcase name="topInventoryClicksAreNeverLeftToVanilla()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.002"/>
+  <testcase name="slotsAcceptOnlyMatchingArmorAndWeapons()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.0"/>
+  <testcase name="ownerMustMatchAndFoxTrustCounts()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.0"/>
+  <testcase name="damageCausesSkipVoidAndWeaponsAreMeleeOnly()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.0"/>
+  <testcase name="horseFamilyExcludedAndOnlyWolfFoxCatGainWeaponBonus()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.0"/>
+  <testcase name="vanillaArmorUsesPointsToughnessAndProtection()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.001"/>
+  <testcase name="weaponBonusIsTheFullTooltipPlusEnchantAndAffix()" classname="dev.fugu.playerux.PetGearLogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

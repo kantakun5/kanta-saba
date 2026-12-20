@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.catalog.CatalogAndMatchingTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:12:04.265Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="multisetRecipeMatchingSeparatesSeasoningsAndMatchesTags()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.0"/>
+  <testcase name="agedCheeseSubRecipeMatchesOnlyOnCauldronWithoutSeasoning()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.0"/>
+  <testcase name="everyDishIsReachableFromConcreteTagExpansion()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.001"/>
+  <testcase name="qualityLogicStarsDurationAndServings()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.004"/>
+  <testcase name="ingredientsCropsAndSeasoningsIntegrity()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.0"/>
+  <testcase name="all40IngredientMultisetsArePairwiseCollisionFreeIncludingTags()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.001"/>
+  <testcase name="qualityLogicMinigameBonusesForAllSixStations()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.0"/>
+  <testcase name="catalogHasExactly40DishesWithCategoryAndStationDistribution()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.001"/>
+  <testcase name="everyStandardDishMatchesOnlyAtItsPreferredStationAcrossAllSixStations()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.001"/>
+  <testcase name="qualityLogicForceThreeStarsFromStationIsDeterministic()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.0"/>
+  <testcase name="utensilTypeCatalogCoversAllFivePlaceableUtensils()" classname="dev.fugu.cooking.catalog.CatalogAndMatchingTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

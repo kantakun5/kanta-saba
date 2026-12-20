@@ -37,6 +37,12 @@ public final class BagGuiListener implements Listener {
             player.closeInventory();
             return;
         }
+        // B-271/LB01: an already-open view must not move items while writes are blocked.
+        // The event is already cancelled above, so refusing here changes nothing for the player.
+        // B-271 §8.2: held/degraded stores refuse with the matching message before any movement.
+        if (BagWriteGuard.refuseIfBlocked(bags.store(), () -> player.sendMessage(BagWriteGuard.messageFor(bags.store())))) {
+            return;
+        }
         ClickType type = event.getClick();
         ItemStack current = event.getCurrentItem();
         int hotbar = event.getHotbarButton();
@@ -66,8 +72,7 @@ public final class BagGuiListener implements Listener {
             return;
         }
         if (clicked.equals(top)) {
-            withdraw(player, instance, event.getSlot(), event.isShiftClick());
-            bags.guiRefresh(player, instance, top, holder.shell());
+            withdraw(player, instance, event.getSlot(), event.isShiftClick(), top, holder.shell());
             return;
         }
         if (clicked instanceof PlayerInventory playerInv) {
@@ -75,8 +80,7 @@ public final class BagGuiListener implements Listener {
                 denyCurse(player);
                 return;
             }
-            deposit(player, instance, playerInv, event.getSlot());
-            bags.guiRefresh(player, instance, top, holder.shell());
+            deposit(player, instance, playerInv, event.getSlot(), top, holder.shell());
         }
     }
 
@@ -102,7 +106,11 @@ public final class BagGuiListener implements Listener {
         }
     }
 
-    private void deposit(Player player, BagInstance instance, PlayerInventory inv, int slot) {
+    private void deposit(
+            Player player, BagInstance instance, PlayerInventory inv, int slot,
+            Inventory top, ItemStack shell) {
+        // Read-only pre-checks with their own messages run before the journaled operation;
+        // the movement itself happens inside BagService.guiDeposit (B-271 §8.2).
         ItemStack current = inv.getItem(slot);
         if (current == null || BagCurseRules.isAir(current.getType())) {
             return;
@@ -119,46 +127,64 @@ public final class BagGuiListener implements Listener {
             denyCurse(player);
             return;
         }
-        ItemStack removed = PlayerFit.takeClicked(inv, slot, current.getAmount());
-        if (removed == null) {
-            return;
+        BagService.GuiDepositResult result = bags.guiDeposit(player, instance, inv, slot);
+        switch (result.outcome()) {
+            case CONFIRMED -> {
+                if (result.accepted() <= 0L) {
+                    player.sendMessage(
+                            Component.text("入りません（満杯または非対応）", NamedTextColor.RED));
+                } else {
+                    player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 1.2f);
+                }
+                bags.guiRefresh(player, instance, top, shell);
+            }
+            case DENIED -> refuseAndClose(player);
+            case UNKNOWN -> holdAndClose(player);
         }
-        long accepted = instance.deposit(removed);
-        int leftover = removed.getAmount() - (int) accepted;
-        if (leftover > 0) {
-            removed.setAmount(leftover);
-            PlayerFit.restore(inv, slot, removed);
-        }
-        if (accepted <= 0L) {
-            player.sendMessage(Component.text("入りません（満杯または非対応）", NamedTextColor.RED));
-            return;
-        }
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 1.2f);
     }
 
-    private void withdraw(Player player, BagInstance instance, int slot, boolean shift) {
+    private void withdraw(
+            Player player, BagInstance instance, int slot, boolean shift,
+            Inventory top, ItemStack shell) {
         BagSlot bagSlot = instance.slot(slot);
         if (bagSlot == null || bagSlot.isEmpty()) {
             return;
         }
         ItemStack proto = bagSlot.prototype();
         int vanilla = BagMath.vanillaStackSize(proto.getMaxStackSize());
-        long requested = vanilla;
-        if (shift) {
-            requested = Math.min(bagSlot.count(), PlayerFit.countRoom(player.getInventory(), proto));
-            if (requested <= 0L) {
-                player.sendMessage(Component.text("インベントリに空きがありません", NamedTextColor.RED));
-                return;
-            }
-        }
-        var stacks = instance.takeVanilla(slot, requested);
-        if (stacks.isEmpty()) {
+        // B-271追加: the room cap applies to plain clicks too, not only Shift. A plain click
+        // asks for one vanilla stack, but it is capped to the room that actually exists; with
+        // no room at all the click is refused here with no journaled operation or side effect
+        // (BagService.guiWithdraw re-verifies the same cap before its effect as defense in
+        // depth, so an overflow drop can no longer fail verification into UNKNOWN/held).
+        long wanted = shift ? bagSlot.count() : vanilla;
+        long requested =
+                Math.min(wanted, Math.min(bagSlot.count(), PlayerFit.countRoom(player.getInventory(), proto)));
+        if (requested <= 0L) {
+            player.sendMessage(Component.text("インベントリに空きがありません", NamedTextColor.RED));
             return;
         }
-        for (ItemStack stack : stacks) {
-            PlayerFit.giveOrDrop(player, stack);
+        BagService.GuiWithdrawResult result = bags.guiWithdraw(player, instance, slot, requested);
+        switch (result.outcome()) {
+            case CONFIRMED -> {
+                player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 0.8f);
+                bags.guiRefresh(player, instance, top, shell);
+            }
+            case DENIED -> refuseAndClose(player);
+            case UNKNOWN -> holdAndClose(player);
         }
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 0.8f);
+    }
+
+    /** DENIED: nothing moved; show the blocked/degraded refusal and close the view. */
+    private void refuseAndClose(Player player) {
+        player.sendMessage(BagWriteGuard.messageFor(bags.store()));
+        player.closeInventory();
+    }
+
+    /** UNKNOWN: the effect may have happened but is unconfirmed; never show success. */
+    private void holdAndClose(Player player) {
+        player.sendMessage(BagWriteGuard.HELD_MESSAGE);
+        player.closeInventory();
     }
 
     private static void denyCurse(Player player) {

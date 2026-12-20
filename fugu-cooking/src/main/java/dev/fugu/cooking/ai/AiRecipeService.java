@@ -8,6 +8,7 @@ import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.DailySpecial;
 import dev.fugu.cooking.db.CookingDatabase;
+import dev.fugu.cooking.db.CookingOperationJournal;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.cooking.economy.CookingEconomy;
 import java.sql.SQLException;
@@ -18,6 +19,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -36,6 +39,13 @@ public final class AiRecipeService {
     private final CookingAiClient aiClient;
     private final Clock clock;
     private final CookingEconomy economy;
+    // B-271 P2-4 test seams (package-private setters below; production defaults delegate
+    // straight to the AI client / DB): tests install synchronously throwing hooks to prove
+    // a confirmed charge is retained as a pending row + UNKNOWN ops instead of stranding
+    // bare PROCESSING operations.
+    private volatile Function<AiRecipeRequest, CompletableFuture<CookingAiClient.GenerationResult>>
+            paidGenerationForTest;
+    private volatile BiConsumer<UUID, String> paidUsageRecorderForTest;
 
     public AiRecipeService(CookingConfig config, CookingDatabase database, CookingAiClient aiClient) {
         this(config, database, aiClient, Clock.system(DailySpecial.JST), null);
@@ -67,6 +77,17 @@ public final class AiRecipeService {
     /** Economy bridge for paid overflow (§5), or {@code null} when overflow charging is disabled. */
     public CookingEconomy economy() {
         return economy;
+    }
+
+    /** B-271 P2-4 test seam: replaces the paid-generation AI call; {@code null} restores the client. */
+    void setPaidGenerationForTest(
+            Function<AiRecipeRequest, CompletableFuture<CookingAiClient.GenerationResult>> override) {
+        this.paidGenerationForTest = override;
+    }
+
+    /** B-271 P2-4 test seam: replaces paid-usage recording; {@code null} restores the DB call. */
+    void setPaidUsageRecorderForTest(BiConsumer<UUID, String> recorder) {
+        this.paidUsageRecorderForTest = recorder;
     }
 
     public CompletableFuture<AiRecipeRecord> getOrGenerateAsync(
@@ -156,24 +177,79 @@ public final class AiRecipeService {
             return CompletableFuture.completedFuture(
                     fallbackRecord(request, playerUuid, safePlayerName));
         }
+        // B-271 revised §8.3: a paid generation depends on durable quota/charge/refund
+        // persistence in the separate operation journal. While the lifecycle is blocked
+        // (legacy load incomplete or ops journal degraded), stop before the reservation,
+        // any new charge, or the AI call, and fall back locally without charging.
+        if (database.isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=PAID_GENERATION_BLOCKED "
+                    + "lifecycle blocked; no reservation, charge, or AI generation attempted");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
         long overflowCoins = config.aiOverflowCostCoins();
         long reserveNowMs = clock.millis();
+        // B-271 revised §8.3: staged children under one parent opId (the nonce):
+        // QUOTA -> CHARGE -> GENERATE -> (REFUND compensation). Each stage is durable
+        // PROCESSING before its single send and re-checked for writability + same op +
+        // current generation; a charge success alone never starts generation or refund.
+        UUID operationNonce = UUID.randomUUID();
+        String chargeKey = "cook-sink-ai_overflow-" + operationNonce;
+        String refundKey = "cook-refund-ai_overflow-" + operationNonce;
+        String chargeOpId = operationNonce.toString();
+        CookingOperationJournal journal = database.operationJournal();
+        String quotaOpId = CookingOperationJournal.stageOpId(chargeOpId, "QUOTA");
+        if (!journal.beginOperation(quotaOpId, chargeOpId, "QUOTA", "QUOTA", "-", "-",
+                chargeOpId, playerUuid.toString(), CookingEconomy.AI_OVERFLOW_ITEM_KEY,
+                overflowCoins, clock.millis())
+                || !journal.markOperationProcessing(quotaOpId)) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=QUOTA_OP_PERSIST_FAILED "
+                    + "no reservation, charge, or AI generation attempted");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
         CookingDatabase.PaidOverflowReservation reservation;
         try {
             reservation = database.tryReservePaidOverflow(
                     playerUuid, dayKey, reserveNowMs, config.aiCooldownMs());
         } catch (SQLException | RuntimeException ex) {
+            journal.markOperationUnknown(quotaOpId, "QUOTA_UNKNOWN");
             return CompletableFuture.completedFuture(
                     fallbackRecord(request, playerUuid, safePlayerName));
         }
         if (reservation == null || !reservation.reserved()) {
             // Another paid generation already owns the cooldown slot: no charge, no AI call.
+            journal.markOperationDenied(quotaOpId, "QUOTA_DENIED");
             return CompletableFuture.completedFuture(
                     fallbackRecord(request, playerUuid, safePlayerName));
         }
-        UUID operationNonce = UUID.randomUUID();
-        String chargeKey = "cook-sink-ai_overflow-" + operationNonce;
-        String refundKey = "cook-refund-ai_overflow-" + operationNonce;
+        if (!journal.markOperationConfirmed(quotaOpId)) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=QUOTA_CONFIRM_FAILED "
+                    + "reservation released; no charge attempted");
+            journal.markOperationUnknown(quotaOpId, "QUOTA_CONFIRM_FAILED");
+            releaseReservation(playerUuid, dayKey, reserveNowMs, reservation);
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
+        // The charge intent (fixed charge/refund keys) is fsynced before any charge side
+        // effect, re-checked, then PROCESSING is fsynced immediately before the single
+        // ledger charge. The nonce doubles as the durable parent/charge opId.
+        if (!journal.beginOperation(chargeOpId, "AI_CHARGE", chargeKey, refundKey,
+                playerUuid.toString(), CookingEconomy.AI_OVERFLOW_ITEM_KEY, overflowCoins, clock.millis())) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=CHARGE_BEGIN_PERSIST_FAILED "
+                    + "no charge attempted");
+            releaseReservation(playerUuid, dayKey, reserveNowMs, reservation);
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
+        if (database.isOperationLifecycleBlocked() || !journal.markOperationProcessing(chargeOpId)) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=CHARGE_PROCESSING_PERSIST_FAILED "
+                    + "no charge attempted");
+            journal.markOperationUnknown(chargeOpId, "JOURNAL_INCOMPLETE");
+            releaseReservation(playerUuid, dayKey, reserveNowMs, reservation);
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
 
         return chargeAiOverflowOutcome(playerUuid, operationNonce)
                 .thenCompose(chargeRes -> {
@@ -182,12 +258,15 @@ public final class AiRecipeService {
                                 playerUuid, safePlayerName, request, dayKey, operationNonce, overflowCoins);
                     }
                     if (chargeRes != null && chargeRes.isDefinitiveUncharged()) {
+                        journal.markOperationDenied(chargeOpId, "UNCHARGED");
                         releaseReservation(playerUuid, dayKey, reserveNowMs, reservation);
                         return CompletableFuture.completedFuture(
                                 fallbackRecord(request, playerUuid, safePlayerName));
                     }
                     // P1-6: COMMIT_UNKNOWN / MAINTENANCE (or a future exception, normalized by
                     // chargeAiOverflowOutcome): immediately re-query under the SAME charge key.
+                    // This replay is the authoritative same-key reconciliation (the ledger
+                    // dedups on the key), never a new charge under a different key.
                     return chargeAiOverflowOutcome(playerUuid, operationNonce)
                             .thenCompose(requeryRes -> {
                                 if (requeryRes != null && requeryRes.ok()) {
@@ -195,19 +274,36 @@ public final class AiRecipeService {
                                             request, dayKey, operationNonce, overflowCoins);
                                 }
                                 if (requeryRes != null && requeryRes.isDefinitiveUncharged()) {
+                                    journal.markOperationDenied(chargeOpId, "UNCHARGED");
                                     releaseReservation(playerUuid, dayKey, reserveNowMs, reservation);
                                     return CompletableFuture.completedFuture(
                                             fallbackRecord(request, playerUuid, safePlayerName));
                                 }
-                                // Still unresolved: persist for startup/login reconciliation.
-                                // The cooldown reservation intentionally remains in place.
-                                persistPendingAiCharge(
+                                // Still unresolved: persist for startup/login reconciliation
+                                // and retain the operation as UNKNOWN. The cooldown reservation
+                                // intentionally remains in place; no AI call, no re-charge.
+                                boolean chargePersisted = persistPendingAiCharge(
                                         chargeKey, refundKey, playerUuid, overflowCoins);
+                                if (!chargePersisted) {
+                                    LOGGER.log(Level.SEVERE, "b271-ai reason=CHARGE_UNRESOLVED_UNPERSISTED "
+                                            + "reconciliation cannot recover it");
+                                }
+                                journal.markOperationUnknown(chargeOpId, reasonCodeOf(requeryRes, "CHARGE_UNKNOWN"));
                                 return CompletableFuture.completedFuture(
                                         fallbackRecord(request, playerUuid, safePlayerName));
                             });
                 })
-                .exceptionally(ex -> fallbackRecord(request, playerUuid, safePlayerName));
+                .exceptionally(ex -> {
+                    // B-271 P2-4 last resort: any failure escaping the paid path still
+                    // tries to retain the charge + UNKNOWN ops before falling back, so a
+                    // bare PROCESSING charge/GENERATE op is never stranded.
+                    LOGGER.log(Level.WARNING, "b271-ai reason=PAID_PATH_FAILED ex="
+                            + ex.getClass().getSimpleName() + "; charge retained UNKNOWN");
+                    return retainChargeUnknownAndFallback(playerUuid, safePlayerName, request,
+                            chargeKey, refundKey,
+                            CookingOperationJournal.stageOpId(chargeOpId, "GENERATE"), chargeOpId,
+                            overflowCoins, "AI_PATH_FAILED");
+                });
     }
 
     /** Normalizes a synchronous throw / exceptional future to {@code COMMIT_UNKNOWN}. */
@@ -235,14 +331,17 @@ public final class AiRecipeService {
             database.releasePaidOverflowReservation(
                     playerUuid, dayKey, reserveNowMs, reservation.previousLastUsedMs());
         } catch (SQLException | RuntimeException ex) {
-            LOGGER.log(Level.WARNING, "Failed to release paid-overflow reservation playerUuid="
-                    + playerUuid + " dayKey=" + dayKey + " reserveNowMs=" + reserveNowMs
-                    + " previousLastUsedMs=" + reservation.previousLastUsedMs()
-                    + "; reservation remains until cooldown expiry", ex);
+            LOGGER.log(Level.WARNING, "b271-ai reason=RESERVATION_RELEASE_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; reservation remains until cooldown expiry");
         }
     }
 
-    private void persistPendingAiCharge(
+    /**
+     * B-271 (§7.2): package-private for tests. Returns {@code true} only when the obligation
+     * is durable in the DB or the fsynced journal; {@code false} when both failed, so the
+     * caller never mistakes an unpersisted charge key for a durable one.
+     */
+    boolean persistPendingAiCharge(
             String chargeKey, String refundKey, UUID playerUuid, long coins) {
         CookingDatabase.PendingAiChargeRow row = new CookingDatabase.PendingAiChargeRow(
                 chargeKey,
@@ -253,55 +352,305 @@ public final class AiRecipeService {
                 clock.millis());
         try {
             database.insertPendingAiCharge(row);
+            return true;
         } catch (SQLException | RuntimeException ex) {
             // R2-P1-3: never lose the charge key silently. Retire the obligation to the
             // on-disk durability journal so reconcile can still find it after a restart.
-            LOGGER.log(Level.SEVERE, "Failed to persist pending AI charge; falling back to "
-                    + "durability journal chargeKey=" + chargeKey + " refundKey=" + refundKey
-                    + " playerUuid=" + playerUuid + " coins=" + coins, ex);
-            database.durabilityJournal().appendPendingAiCharge(row);
+            LOGGER.log(Level.SEVERE, "b271-ai reason=PENDING_CHARGE_PERSIST_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; journal fallback attempted");
+            boolean journaled = database.durabilityJournal().appendPendingAiCharge(row);
+            if (!journaled) {
+                LOGGER.log(Level.SEVERE, "b271-ai reason=PENDING_CHARGE_UNPERSISTED "
+                        + "the obligation is NOT durable");
+            }
+            return journaled;
         }
+    }
+
+    /**
+     * B-271 P2-4: retains a confirmed charge for same-key reconciliation — best-effort
+     * pending-charge row first, then UNKNOWN on the GENERATE stage (when given) and the
+     * charge op — and only then falls back. A synchronous or asynchronous failure on the
+     * paid path must never strand a bare PROCESSING operation; failures inside the
+     * persist helpers already log fixed reason codes only.
+     */
+    private AiRecipeRecord retainChargeUnknownAndFallback(
+            UUID playerUuid, String safePlayerName, AiRecipeRequest request,
+            String chargeKey, String refundKey, String generateOpId, String chargeOpId,
+            long overflowCoins, String reasonCode) {
+        try {
+            persistPendingAiCharge(chargeKey, refundKey, playerUuid, overflowCoins);
+        } catch (RuntimeException ignored) {
+            // Best-effort: still record UNKNOWN below so the op stays reconcilable.
+        }
+        CookingOperationJournal journal = database.operationJournal();
+        try {
+            if (generateOpId != null) {
+                journal.markOperationUnknown(generateOpId, reasonCode);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        try {
+            if (chargeOpId != null) {
+                journal.markOperationUnknown(chargeOpId, reasonCode);
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return fallbackRecord(request, playerUuid, safePlayerName);
     }
 
     /** Charge confirmed (first attempt or same-key re-query): record usage, then generate. */
     private CompletableFuture<AiRecipeRecord> proceedAfterChargeConfirmed(
             UUID playerUuid, String safePlayerName, AiRecipeRequest request, String dayKey,
             UUID operationNonce, long overflowCoins) {
-        try {
-            database.recordPaidAiUsage(playerUuid, dayKey, clock.millis());
-        } catch (SQLException ex) {
-            LOGGER.log(Level.WARNING, "Failed to record paid AI usage playerUuid=" + playerUuid
-                    + " dayKey=" + dayKey + "; generation continues", ex);
+        String chargeOpId = operationNonce.toString();
+        String chargeKey = "cook-sink-ai_overflow-" + operationNonce;
+        String refundKey = "cook-refund-ai_overflow-" + operationNonce;
+        CookingOperationJournal journal = database.operationJournal();
+        // B-271 revised §8.1 rule 4: re-check on this async return before any further side
+        // effect (same op + current generation). The charge is ledger-confirmed but the
+        // durable boundary is gone, so the AI call must not fire: persist the pending
+        // charge for same-key reconciliation and retain the operation as UNKNOWN. A charge
+        // success alone never advances to generation, delivery, or refund.
+        if (database.isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=GENERATION_BLOCKED_AFTER_CHARGE "
+                    + "charge retained for same-key reconciliation; no AI call attempted");
+            persistPendingAiCharge(chargeKey, refundKey, playerUuid, overflowCoins);
+            journal.markOperationUnknown(chargeOpId, "JOURNAL_INCOMPLETE");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
         }
-        return aiClient.generateRecipeAsync(request)
-                .handle((optDraft, err) ->
-                        err == null && optDraft != null ? optDraft : Optional.<CookingAiClient.GeneratedDraft>empty())
-                .thenCompose(optDraft -> {
-                    if (optDraft.isPresent()) {
-                        return CompletableFuture.completedFuture(finalizePaidRecord(
-                                request, optDraft.get(), playerUuid, safePlayerName,
-                                clock.millis(), overflowCoins));
+        // GENERATE stage: durable PROCESSING immediately before the single AI call.
+        String generateOpId = CookingOperationJournal.stageOpId(chargeOpId, "GENERATE");
+        if (!journal.beginOperation(generateOpId, chargeOpId, "GENERATE", "GENERATE", "-", "-",
+                chargeOpId, playerUuid.toString(), CookingEconomy.AI_OVERFLOW_ITEM_KEY,
+                overflowCoins, clock.millis())
+                || database.isOperationLifecycleBlocked()
+                || !journal.markOperationProcessing(generateOpId)) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=GENERATION_OP_PERSIST_FAILED "
+                    + "charge retained for same-key reconciliation; no AI call attempted");
+            if (!database.isOperationLifecycleBlocked()) {
+                journal.markOperationUnknown(generateOpId, "JOURNAL_INCOMPLETE");
+            }
+            persistPendingAiCharge(chargeKey, refundKey, playerUuid, overflowCoins);
+            journal.markOperationUnknown(chargeOpId, "JOURNAL_INCOMPLETE");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
+        try {
+            if (paidUsageRecorderForTest != null) {
+                paidUsageRecorderForTest.accept(playerUuid, dayKey);
+            } else {
+                database.recordPaidAiUsage(playerUuid, dayKey, clock.millis());
+            }
+        } catch (SQLException ex) {
+            LOGGER.log(Level.WARNING, "b271-ai reason=USAGE_RECORD_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; generation continues");
+        } catch (RuntimeException ex) {
+            // B-271 P2-4: a runtime usage failure must not strand GENERATE/charge in
+            // PROCESSING: retain the confirmed charge (pending row + UNKNOWN ops), then
+            // fall back without attempting generation.
+            LOGGER.log(Level.WARNING, "b271-ai reason=USAGE_RECORD_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; charge retained UNKNOWN; no generation attempted");
+            return CompletableFuture.completedFuture(retainChargeUnknownAndFallback(
+                    playerUuid, safePlayerName, request, chargeKey, refundKey,
+                    generateOpId, chargeOpId, overflowCoins, "USAGE_FAILED"));
+        }
+        CompletableFuture<CookingAiClient.GenerationResult> generationFuture;
+        try {
+            generationFuture = paidGenerationForTest != null
+                    ? paidGenerationForTest.apply(request)
+                    : aiClient.generateRecipeTypedAsync(request);
+            if (generationFuture == null) {
+                throw new IllegalStateException("ai generation returned no future");
+            }
+        } catch (RuntimeException ex) {
+            // B-271 P2-4: a synchronous throw (or a null future) from the AI call takes
+            // the same retain-then-fallback path as an async failure: the pending charge
+            // row is persisted and GENERATE/charge are recorded UNKNOWN, never left as
+            // bare PROCESSING ops with no reconcilable record. A synchronous failure
+            // cannot prove generation was absent, so it is never routed to a refund.
+            LOGGER.log(Level.WARNING, "b271-ai reason=GENERATION_SYNC_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; charge retained UNKNOWN");
+            return CompletableFuture.completedFuture(retainChargeUnknownAndFallback(
+                    playerUuid, safePlayerName, request, chargeKey, refundKey,
+                    generateOpId, chargeOpId, overflowCoins, "AI_PATH_FAILED"));
+        }
+        return generationFuture
+                .handle((res, err) -> {
+                    // 受付f9492460: future例外・キャンセル・null結果は生成有無不明として
+                    // UNKNOWNへ寄せる。空結果に畳んでAI_FAILED→返金へ進めない。
+                    if (err != null || res == null || res.outcome() == null) {
+                        return CookingAiClient.GenerationResult.unknown("GENERATION_FUTURE_FAILED");
                     }
-                    // AI failed after a successful charge: refund is mandatory.
-                    return economy.refundAiOverflowAsync(playerUuid, operationNonce)
-                            .handle((refundRes, refundErr) -> {
-                                boolean refunded = refundErr == null
-                                        && refundRes != null && refundRes.ok();
-                                if (!refunded) {
-                                    persistPendingRefund(playerUuid, operationNonce, overflowCoins);
-                                }
-                                return fallbackRecord(request, playerUuid, safePlayerName);
-                            });
+                    return res;
+                })
+                .thenCompose(res -> {
+                    if (res.outcome() == CookingAiClient.GenerationOutcome.GENERATED) {
+                        AiRecipeRecord paid = finalizePaidRecord(
+                                request, res.draft().orElseThrow(() -> new IllegalStateException(
+                                        "generated outcome without a draft")),
+                                playerUuid, safePlayerName,
+                                clock.millis(), overflowCoins);
+                        // B-271 revised §8.3: GENERATE CONFIRMED (generation actually
+                        // produced the record) and charge OP_CONFIRMED are fsynced before
+                        // the paid record (the caller's success notification) is returned.
+                        // If either cannot be persisted, retain the confirmed charge as
+                        // pending/UNKNOWN for same-key reconciliation instead of success.
+                        if (!journal.markOperationConfirmed(generateOpId)
+                                || !journal.markOperationConfirmed(chargeOpId)) {
+                            LOGGER.log(Level.SEVERE, "b271-ai reason=GENERATION_CONFIRM_PERSIST_FAILED "
+                                    + "charge retained for same-key reconciliation; success not reported");
+                            journal.markOperationUnknown(generateOpId, "CONFIRM_FAILED");
+                            journal.markOperationUnknown(chargeOpId, "CONFIRM_FAILED");
+                            persistPendingAiCharge(chargeKey, refundKey, playerUuid, overflowCoins);
+                            return CompletableFuture.completedFuture(
+                                    fallbackRecord(request, playerUuid, safePlayerName));
+                        }
+                        return CompletableFuture.completedFuture(paid);
+                    }
+                    if (res.outcome() == CookingAiClient.GenerationOutcome.NOT_GENERATED) {
+                        // 未送信が証明できる送信前条件のみ（受付e1916442: 非2xx応答はUNKNOWNであり
+                        // ここには来ない）: no delivery can have happened, so the GENERATE stage
+                        // is DENIED and the charge becomes eligible for the separate REFUND
+                        // compensation child (which re-verifies the DENIED/AI_FAILED proof).
+                        journal.markOperationDenied(generateOpId, "AI_FAILED");
+                        return refundAfterAiFailure(
+                                playerUuid, safePlayerName, request, operationNonce, overflowCoins);
+                    }
+                    // UNKNOWN（非2xx中継応答を含む）: 生成したか確認できない。失敗理由を
+                    // 自ら作ってAI_FAILEDにせず、pendingAiCharge＋GENERATE/charge UNKNOWN
+                    // (GENERATION_UNKNOWN)を維持し、pendingRefundを書かず返金APIを呼ばず、
+                    // フォールバックのみ返す。返金可否はNOT_GENERATEDの場合のみ別判定する。
+                    LOGGER.log(Level.WARNING, "b271-ai reason=GENERATION_UNKNOWN "
+                            + "generation outcome unknown; charge retained UNKNOWN; no refund attempted");
+                    return CompletableFuture.completedFuture(retainChargeUnknownAndFallback(
+                            playerUuid, safePlayerName, request, chargeKey, refundKey,
+                            generateOpId, chargeOpId, overflowCoins, "GENERATION_UNKNOWN"));
                 })
                 .exceptionally(ex -> {
-                    // Last-resort durability: persist the refund obligation so the
-                    // startup/login retry re-issues it under the same key.
-                    persistPendingRefund(playerUuid, operationNonce, overflowCoins);
-                    return fallbackRecord(request, playerUuid, safePlayerName);
+                    // B-271追加修正: この経路では返金しない。生成結果不明/チェーン例外時は
+                    // 生成・提供が証明されていないため返金義務を永続化せず、確定済み課金を
+                    // pendingAiChargeとして保持し、GENERATE/charge opを UNKNOWN
+                    // (固定理由AI_PATH_FAILED)のまま残す。返金は GENERATE が権威的に
+                    // DENIED/AI_FAILED と証明された場合のみ行う。
+                    LOGGER.log(Level.WARNING, "b271-ai reason=AI_PATH_FAILED ex="
+                            + ex.getClass().getSimpleName()
+                            + "; charge retained UNKNOWN; no refund on this path");
+                    return retainChargeUnknownAndFallback(playerUuid, safePlayerName, request,
+                            chargeKey, refundKey, generateOpId, chargeOpId,
+                            overflowCoins, "AI_PATH_FAILED");
                 });
     }
 
-    private void persistPendingRefund(UUID playerUuid, UUID operationNonce, long coins) {
+    /**
+     * B-271 revised §8.3 refund compensation sub-operation: eligible only when generation
+     * is authoritatively DENIED (no record was produced, so no delivery can have happened;
+     * a charge success or an unknown generation outcome alone never refunds). The REFUND
+     * child (deterministic id, parent = charge op, fixed refund key) is fsynced PROCESSING
+     * plus {@code REFUND_PENDING} before the single refund call. A ledger-confirmed refund
+     * resolves {@code REFUND_RESOLVED} (legacy journal), confirms the child, then records
+     * {@code COMPENSATED} on the parent; a definitive failure retains the pending refund as
+     * retryable {@code UNKNOWN/REFUND_FAILED}; a commit-unknown retains it as
+     * {@code UNKNOWN/REFUND_UNKNOWN} with no automatic second refund attempt.
+     */
+    private CompletableFuture<AiRecipeRecord> refundAfterAiFailure(
+            UUID playerUuid, String safePlayerName, AiRecipeRequest request,
+            UUID operationNonce, long overflowCoins) {
+        String chargeOpId = operationNonce.toString();
+        String chargeKey = "cook-sink-ai_overflow-" + operationNonce;
+        String refundKey = "cook-refund-ai_overflow-" + operationNonce;
+        String refundOpId = CookingOperationJournal.refundCompensationOpId(refundKey);
+        CookingOperationJournal journal = database.operationJournal();
+        String generateOpId = CookingOperationJournal.stageOpId(chargeOpId, "GENERATE");
+        boolean generationDefinitivelyFailed = journal.readRecordedOperation(generateOpId)
+                .map(op -> op.status() == CookingOperationJournal.OperationStatus.DENIED
+                        && "AI_FAILED".equals(op.reasonCode()))
+                .orElse(false);
+        if (!generationDefinitivelyFailed) {
+            // Delivery/generation outcome is not proven absent: never refund on speculation.
+            LOGGER.log(Level.SEVERE, "b271-ai reason=REFUND_REFUSED_GENERATION_UNKNOWN "
+                    + "charge retained for same-key reconciliation; no refund attempted");
+            persistPendingAiCharge(chargeKey, refundKey, playerUuid, overflowCoins);
+            journal.markOperationUnknown(chargeOpId, "GENERATION_UNKNOWN");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
+        boolean refundBegun = journal.beginOperation(refundOpId, chargeOpId, "REFUND", "REFUND",
+                "-", refundKey, refundKey,
+                playerUuid.toString(), CookingEconomy.AI_OVERFLOW_ITEM_KEY, overflowCoins, clock.millis());
+        if (!refundBegun || database.isOperationLifecycleBlocked()
+                || !journal.markOperationProcessing(refundOpId)
+                || !journal.markRefundPending(refundOpId)) {
+            LOGGER.log(Level.SEVERE, "b271-ai reason=REFUND_INTENT_PERSIST_FAILED "
+                    + "refund obligation retained for retry; no refund attempted");
+            if (refundBegun) {
+                journal.markOperationUnknown(refundOpId, "REFUND_INTENT_FAILED");
+            }
+            persistPendingRefund(playerUuid, operationNonce, overflowCoins);
+            journal.markOperationUnknown(chargeOpId, "REFUND_INTENT_FAILED");
+            return CompletableFuture.completedFuture(
+                    fallbackRecord(request, playerUuid, safePlayerName));
+        }
+        CompletableFuture<CookingEconomy.TxResult> refundFuture;
+        try {
+            refundFuture = economy.refundAiOverflowAsync(playerUuid, operationNonce);
+        } catch (RuntimeException ex) {
+            refundFuture = CompletableFuture.completedFuture(
+                    CookingEconomy.TxResult.error(FuguErrorCode.COMMIT_UNKNOWN));
+        }
+        if (refundFuture == null) {
+            refundFuture = CompletableFuture.completedFuture(
+                    CookingEconomy.TxResult.error(FuguErrorCode.COMMIT_UNKNOWN));
+        }
+        return refundFuture.handle((refundRes, refundErr) -> {
+            boolean refunded = refundErr == null && refundRes != null && refundRes.ok();
+            if (refunded) {
+                boolean refundResolved = database.durabilityJournal().markRefundResolved(refundKey);
+                boolean refundOpConfirmed = journal.markOperationConfirmed(refundOpId);
+                boolean compensated = refundOpConfirmed
+                        && journal.markCompensated(chargeOpId, refundOpId);
+                if (refundResolved && compensated) {
+                    return fallbackRecord(request, playerUuid, safePlayerName);
+                }
+                // The ledger refund landed but its durable resolution did not: keep the
+                // same-key pending obligation; the retry replays the same refund key
+                // idempotently and confirms the operations then.
+                LOGGER.log(Level.SEVERE, "b271-ai reason=REFUND_RESOLUTION_PERSIST_FAILED "
+                        + "refund obligation retained for same-key reconciliation");
+                persistPendingRefund(playerUuid, operationNonce, overflowCoins);
+                journal.markOperationUnknown(refundOpId, "REFUND_RESOLUTION_FAILED");
+                journal.markOperationUnknown(chargeOpId, "REFUND_RESOLUTION_FAILED");
+                return fallbackRecord(request, playerUuid, safePlayerName);
+            }
+            boolean commitUnknown = refundErr != null || refundRes == null || refundRes.isCommitUnknown();
+            String reason = commitUnknown ? "REFUND_UNKNOWN" : "REFUND_FAILED";
+            if (!persistPendingRefund(playerUuid, operationNonce, overflowCoins)) {
+                LOGGER.log(Level.SEVERE, "b271-ai reason=REFUND_UNPERSISTED "
+                        + "the refund obligation is NOT durable");
+            }
+            journal.markOperationUnknown(refundOpId, reason);
+            journal.markOperationUnknown(chargeOpId, reason);
+            return fallbackRecord(request, playerUuid, safePlayerName);
+        });
+    }
+
+    /** Fixed-format reason code for an operation DENIED/UNKNOWN line (never user input). */
+    private static String reasonCodeOf(CookingEconomy.TxResult res, String fallback) {
+        if (res != null && res.errorCode() != null) {
+            String name = res.errorCode().name();
+            if (name.matches("[A-Z][A-Z0-9_]*")) {
+                return name;
+            }
+        }
+        return fallback;
+    }
+
+    /**
+     * B-271 (§7.2): refund counterpart of {@link #persistPendingAiCharge}; returns
+     * {@code true} only when the refund obligation is durable in the DB or the journal.
+     */
+    boolean persistPendingRefund(UUID playerUuid, UUID operationNonce, long coins) {
         String idempotencyKey = "cook-refund-ai_overflow-" + operationNonce;
         CookingDatabase.PendingRefundRow row = new CookingDatabase.PendingRefundRow(
                 idempotencyKey,
@@ -311,13 +660,18 @@ public final class AiRecipeService {
                 clock.millis());
         try {
             database.insertPendingRefund(row);
+            return true;
         } catch (SQLException | RuntimeException ex) {
             // R2-P1-3: never lose the refund key silently. Retire the obligation to the
             // on-disk durability journal so the retry path can still find it after a restart.
-            LOGGER.log(Level.SEVERE, "Failed to persist pending refund; falling back to "
-                    + "durability journal idempotencyKey=" + idempotencyKey
-                    + " playerUuid=" + playerUuid + " coins=" + coins, ex);
-            database.durabilityJournal().appendPendingRefund(row);
+            LOGGER.log(Level.SEVERE, "b271-ai reason=PENDING_REFUND_PERSIST_FAILED ex="
+                    + ex.getClass().getSimpleName() + "; journal fallback attempted");
+            boolean journaled = database.durabilityJournal().appendPendingRefund(row);
+            if (!journaled) {
+                LOGGER.log(Level.SEVERE, "b271-ai reason=PENDING_REFUND_UNPERSISTED "
+                        + "the obligation is NOT durable");
+            }
+            return journaled;
         }
     }
 

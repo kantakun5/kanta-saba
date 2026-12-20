@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.tab.TabWireFormatTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:23:47.997Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="missingFieldBecomesUnknownNotAnEmptyPayload()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.001"/>
+  <testcase name="detailLineKeepsTheEnvelopeAndTheTargetUuid()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.002"/>
+  <testcase name="fieldTextIsCappedAndStripped()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="errorAndTradeEnvelopesStayInTheExistingShape()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.001"/>
+  <testcase name="duplicateRequestedKindsAreRejected()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="errorAndTradeRejectBadNonceOrResult()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.001"/>
+  <testcase name="nonceIsValidatedInsteadOfEscaped()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="jsonEscapesQuotesAndBackslashes()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.001"/>
+  <testcase name="numbersKeepTheirMinorUnitsAndLongRange()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="summaryRejectsDuplicateFields()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="providerTextCannotAddSeparatorsOrAPlaceholderMarker()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <testcase name="hiddenFieldHasNoValueInThePayload()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.001"/>
+  <testcase name="sectionSignIsRemovedFromProviderText()" classname="dev.fugu.api.tab.TabWireFormatTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

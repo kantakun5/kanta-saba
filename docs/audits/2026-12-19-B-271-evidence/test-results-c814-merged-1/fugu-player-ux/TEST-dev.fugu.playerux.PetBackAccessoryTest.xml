@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetBackAccessoryTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:57.587Z" hostname="DESKTOP-JNV844T" time="0.106">
+  <properties/>
+  <testcase name="tropicalFishAppearanceSnapshotRoundTripsThroughRegistryStore(Path)" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.036"/>
+  <testcase name="backpackSafeProtectionAndOrphanScaleRecoveryWorkEndToEnd(Path)" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.034"/>
+  <testcase name="orphanBackpackRecoveryDoesNothingWhenJournalMissing(Path)" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.009"/>
+  <testcase name="carrierStyleMappingAndMiniScalesCoverAllSevenSpecies()" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.002"/>
+  <testcase name="speciesPalettesAndHelmetColorsResolveAccurately()" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.0"/>
+  <testcase name="orphanBackpackRecoveryDoesNothingWhileLedgerBlocked(Path)" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.008"/>
+  <testcase name="spawningGuardProtectsDisplaysAndTransitionVsUnloadRemoveHandledCleanly(Path)" classname="dev.fugu.playerux.PetBackAccessoryTest" time="0.016"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:53:57 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 20, 2026 2:53:57 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: existing pets.yml without operation journal (provenance unknown)
+12月 20, 2026 2:53:57 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 20, 2026 2:53:57 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: Corrupt pets.yml detected; backing up before continuing: failed to parse pets.yml (verified preserved copy: pets.yml.corrupt-1797746037672) cause=InvalidConfigurationException
+]]></system-err>
+</testsuite>

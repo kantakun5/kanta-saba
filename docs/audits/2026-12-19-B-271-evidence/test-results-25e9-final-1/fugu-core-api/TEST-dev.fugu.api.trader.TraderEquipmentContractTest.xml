@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.trader.TraderEquipmentContractTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:24:57.624Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="eligibilityResultEnforcesConsistency()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.001"/>
+  <testcase name="equipmentOfferEnforcesBundleAndPriceCeiling()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.001"/>
+  <testcase name="traderStateAsyncDefaultsThrowOnMinimalImplementation()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.0"/>
+  <testcase name="quoteAndPurchaseResultsEnforceOkReasonConsistency()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.002"/>
+  <testcase name="shopViewSnapshotHelpersAndImmutability()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.0"/>
+  <testcase name="rejectReasonsAreExactlyTheTenWireCodes()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.0"/>
+  <testcase name="traderEquipmentServiceDefaultsFailClosed()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.002"/>
+  <testcase name="dummyLedgerCapacityMathMatchesDesignUnionRule()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.0"/>
+  <testcase name="encounterUnlockResultsSeparateNewAlreadyAndStale()" classname="dev.fugu.api.trader.TraderEquipmentContractTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

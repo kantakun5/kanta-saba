@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetRegistryCallerGuardTest" tests="33" skipped="1" failures="0" errors="0" timestamp="2026-12-19T20:26:42.759Z" hostname="DESKTOP-JNV844T" time="0.278">
+  <properties/>
+  <testcase name="tickRpgSkipsSnapshotAndAiWhenBlocked(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.016"/>
+  <testcase name="duplicateFieldKeyBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="duplicateEquippedAccessoryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="lowercaseSpeciesBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="commentOnlyFileBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.006"/>
+  <testcase name="preservationCopiesAreVerifiedAndNeverOverwritten(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.01"/>
+  <testcase name="whitespaceOnlyFileBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.004"/>
+  <testcase name="soulGearTooManyEntriesBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="provenOutcomeDefaultMapsBooleanTrueToChargedAndFalseToUnknown(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.002"/>
+  <testcase name="unprovenOutcomeDefaultFailsClosedAsUnknownWithoutDelegating(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.002"/>
+  <testcase name="blockedStoreRejectsPutRemoveReplacePrefsAndSave(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="inSoulAndArchivedBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="atomicMoveFailureDoesNotFallBackToPlainOverwrite(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="publicVoidSignaturesMatchHeadAndResultLivesOnAliases(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.017"/>
+  <testcase name="numericKeyCollisionBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="nonStringOwnedAccessoryElementBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="nonFiniteHpBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="writableStoreStillAcceptsMutations(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.016"/>
+  <testcase name="negativeBondLevelBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="callerGuardsRejectBeforeSideEffects(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="awakeningStarsOutOfRangeBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.006"/>
+  <testcase name="invalidBase64SoulGearEntryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="selectedNodePathMismatchBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="blockedBridgeTogglesRejectWithoutChangingSettings(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.013"/>
+  <testcase name="blockedCloseAllDropsNothingAndLeavesPdcUnchanged(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.011"/>
+  <testcase name="blockedLedgerRefusalPrecedesUnprovenPaidGate(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="uuidCaseCollisionBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="unknownOwnedAccessoryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="airSoulGearEntryBlocksWhenHeadlessCodecAvailable(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.003">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR soul-gear row is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR soul-gear row is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetRegistryCallerGuardTest.airSoulGearEntryBlocksWhenHeadlessCodecAvailable(PetRegistryCallerGuardTest.java:279)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="duplicatePetKeyBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="fractionalBondLevelBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="equippedAccessoryNotOwnedBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="nonFiniteCoordinateBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.013"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

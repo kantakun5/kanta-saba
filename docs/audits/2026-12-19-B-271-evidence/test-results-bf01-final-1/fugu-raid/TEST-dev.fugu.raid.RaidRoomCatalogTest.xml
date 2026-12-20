@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRoomCatalogTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:23.504Z" hostname="DESKTOP-JNV844T" time="16.263">
+  <properties/>
+  <testcase name="defaultMaxStride25LongStubsPassAllGeometryInvariants()" classname="dev.fugu.raid.RaidRoomCatalogTest" time="12.75"/>
+  <testcase name="tierAwareSelectionExcludesTier4EliteVaultForT1T2AndKeepsT3T4LegacyPools()" classname="dev.fugu.raid.RaidRoomCatalogTest" time="0.011"/>
+  <testcase name="selectionIsDeterministicStatelessAndReachesEveryPoolMember()" classname="dev.fugu.raid.RaidRoomCatalogTest" time="0.008"/>
+  <testcase name="exhaustiveGeometryAcrossAllTemplateSizeAndConnectionCombinations()" classname="dev.fugu.raid.RaidRoomCatalogTest" time="3.493"/>
+  <testcase name="catalogRegistersAllFiftyThreeUniqueThemedTemplates()" classname="dev.fugu.raid.RaidRoomCatalogTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

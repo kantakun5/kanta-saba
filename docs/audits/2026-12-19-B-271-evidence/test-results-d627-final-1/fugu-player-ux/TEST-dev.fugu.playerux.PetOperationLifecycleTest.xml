@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetOperationLifecycleTest" tests="89" skipped="4" failures="0" errors="0" timestamp="2026-12-19T22:41:28.771Z" hostname="DESKTOP-JNV844T" time="3.625">
+  <properties/>
+  <testcase name="unknownExistenceNeverCreatesAdoptsOrAppendsAtLoadInitOrAppend(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.017"/>
+  <testcase name="buildSwitchAndAccessoryChargeChildrenGateParentConfirm(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.059"/>
+  <testcase name="corruptJournalLineDegradesAndPreservesOriginal(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.012"/>
+  <testcase name="dispatchGateRejectionAtBuyChargeBoundaryHoldsUnknownWithoutChargeGrantOrNotification(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.063"/>
+  <testcase name="capabilityLostAtChargeBoundaryRejectsDispatchAndHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.036"/>
+  <testcase name="stagedTameConsumeContainerReturnFailureKeepsConsumeFact()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.001">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; staged container-return verification is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; staged container-return verification is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetOperationLifecycleTest.stagedTameConsumeContainerReturnFailureKeepsConsumeFact(PetOperationLifecycleTest.java:3745)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="generationLoadFirstRejectsBuildSwitchChargeAtBoundaryWithZeroPosts(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.039"/>
+  <testcase name="economyStoppedAtEntryRefusesChargeBeforeAnyOpBegins(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.017"/>
+  <testcase name="economyStoppedRefundCallbackHoldsUnknownWithoutCompensatedNotify(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.046"/>
+  <testcase name="boundaryAfterAcceptGenerationLossBlocksProcessing(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.013"/>
+  <testcase name="awakenChargeAndConsumeChildrenConfirmBeforeParent(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.053"/>
+  <testcase name="opsDegradedAndHeldStoresRejectServiceOperations(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.031"/>
+  <testcase name="compensationChildMustConfirmBeforeParentCompensated(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.049"/>
+  <testcase name="explicitRejectedBuildSwitchChargeDeniesWithoutBalanceReadHoldOrGrant(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.034"/>
+  <testcase name="compensationThroughProvenRealEconomyClientCompletesAndCompensates(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.033"/>
+  <testcase name="chargeUnknownIsTerminalAndBlocksAnyRecharge(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.018"/>
+  <testcase name="preparedLifecycleConfirmsThroughProcessing(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.029"/>
+  <testcase name="interruptedSnapshotTempBlocksWrites(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.02"/>
+  <testcase name="boundaryBeforeDispatchAsyncGateBlocksChargeAndGrant(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.021"/>
+  <testcase name="runtimeDeletedJournalDegradesWithoutRecreatingAndKeepsKnownHistory(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.011"/>
+  <testcase name="otherExplicitRejectionAccessoryShowsGenericMessageNotInsufficientAndDenies(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.036"/>
+  <testcase name="economyStoppedBeforeCompensationRefundDispatchHoldsUnknownWithoutRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.037"/>
+  <testcase name="runtimeTruncatedJournalDegradesWithoutRewriteAndKeepsKnownHistory(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.014"/>
+  <testcase name="contractTameParentVerdictRequiresEveryStageProvenAbsentForDenied()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.002"/>
+  <testcase name="consumeUnknownHoldsParentWithoutRechargeReconsumeOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.04"/>
+  <testcase name="partialLastJournalLineDegrades(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.01"/>
+  <testcase name="unconnectedServiceRejectsBeforeSideEffects(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.003"/>
+  <testcase name="boundaryAfterSideEffectSaveFailureMarksUnknownAndNeverPersistsPet(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.02"/>
+  <testcase name="initializeDurableCreateNewRaceNeverTruncatesAppearingFile(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.009"/>
+  <testcase name="genuineFirstRunDurablyInitializesJournalAndStaysWritable(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.01"/>
+  <testcase name="existingLedgerWithoutJournalDegradesAndIsNeverRecreated(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.014"/>
+  <testcase name="dispatchGateRejectionAtCompensationRefundBoundaryHoldsUnknownWithoutRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.038"/>
+  <testcase name="initOnlyJournalWithoutLedgerIsStillFirstRun(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.018"/>
+  <testcase name="headerOnlyJournalFragmentDegradesAndBlocks(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.008"/>
+  <testcase name="generationLoadFirstRejectsCompensationRefundAtBoundaryWithZeroPosts(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.041"/>
+  <testcase name="accessoryChargeCallbackConsumerExceptionOnDenialPreservesDeniedOutcome(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.043"/>
+  <testcase name="restartNormalizedUnknownResolvesByIdAndReloadsCleanly(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.035"/>
+  <testcase name="runtimeSameSizeReplacedJournalDegradesWithoutAppendAndKeepsKnownHistory(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.03"/>
+  <testcase name="compensationAfterStopDispatchesNoRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.079"/>
+  <testcase name="stoppedServiceRejectsChargeOpsBeforeAnyDispatch(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.027"/>
+  <testcase name="provenRealEconomyClientDispatchesPaidAccessoryChargeWithoutEntryRefusal(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.04"/>
+  <testcase name="economyStoppedChargeCallbackChargedHoldsUnknownWithoutGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.06"/>
+  <testcase name="economyStoppedJustBeforeChargeDispatchHoldsUnknownWithoutCharge(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.052"/>
+  <testcase name="handoffUnknownOutcomeHoldsParentAndChildUnknownWithoutDenyGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.048"/>
+  <testcase name="compensationBeforeStopStillCompletes(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.045"/>
+  <testcase name="unprovenCompensationHoldsChildAndParentUnknownAndRestartDoesNotRefundOrReexecute(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.065"/>
+  <testcase name="reviveSpawnFailureAfterConsumeConfirmedHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.066"/>
+  <testcase name="awakenChargeRejectionMessagesBranchOnConfirmedInsufficientOnly(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.004">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless shard ItemStack unavailable; awaken wording covered live" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless shard ItemStack unavailable; awaken wording covered live
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetOperationLifecycleTest.awakenChargeRejectionMessagesBranchOnConfirmedInsufficientOnly(PetOperationLifecycleTest.java:1858)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="generationLoadWaitsForCompensationRefundPostStartedAtBoundaryThenHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.309"/>
+  <testcase name="dispatchGateRejectionAtBuildSwitchChargeBoundaryHoldsUnknownWithoutChargeOrGrant(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.036"/>
+  <testcase name="buildSwitchChargeCallbackUnexpectedExceptionHoldsParentUnknownAndNotifiesHeldOnce(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.041"/>
+  <testcase name="confirmedOperationReloadsAsConfirmedAndStoreStaysWritable(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.026"/>
+  <testcase name="initializeDurableNeverTruncatesFileThatAlreadyExists(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.009"/>
+  <testcase name="shutdownWaitsForChargePostStartedAtBoundaryThenHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.294"/>
+  <testcase name="verifiedGrantFullPartialAndDropped()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.0"/>
+  <testcase name="unknownResolvesOnlyWithAuthoritativeEvidence(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.023"/>
+  <testcase name="economyStoppedChargeCallbackUnknownHoldsUnknownWithoutGrantRefundOrSuccess(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.036"/>
+  <testcase name="resolveUnknownToCompensatedRequiresConfirmedCompensationChild(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.014"/>
+  <testcase name="passiveBondXpNotifiesOnlyAfterConfirmedSaveAndHoldsOnFailure(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.048"/>
+  <testcase name="acceptedLeftOverAtRestartAlsoBecomesUnknownHeld(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.014"/>
+  <testcase name="chargeRejectedMessageClaimsInsufficientOnlyWhenConfirmed()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.0"/>
+  <testcase name="chargeExplicitRejectionDeniesChargeChildAndSkipsConsume(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.049"/>
+  <testcase name="verifiedGrantWithRealItemStacksWhenHeadlessItemStackAvailable()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.001">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack grant verification is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack grant verification is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetOperationLifecycleTest.verifiedGrantWithRealItemStacksWhenHeadlessItemStackAvailable(PetOperationLifecycleTest.java:3776)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="processingLeftOverAtRestartBecomesUnknownAndHoldsStore(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.029"/>
+  <testcase name="fsyncFailureDegradesJournalAndRefusesOperationStart(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.009"/>
+  <testcase name="refundCallbackAfterStopHoldsUnknownWithoutCompensatedNotify(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.041"/>
+  <testcase name="journalTransitionGuardsRejectSkips(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.017"/>
+  <testcase name="accessoryChargeCallbackAfterStopHoldsUnknownWithoutGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.045"/>
+  <testcase name="revivePreSpawnFailureWithoutPriorEffectDenies(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.065"/>
+  <testcase name="handoffExplicitRejectedOutcomeDeniesParentAndChildWithoutGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.047"/>
+  <testcase name="stopClosesChargeHandoffProcessingAndConsumeGates(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.043"/>
+  <testcase name="tameConsumeWithRealItemStacksWhenHeadlessItemStackAvailable()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.001">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack tame-consume verification is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack unavailable; real-stack tame-consume verification is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetOperationLifecycleTest.tameConsumeWithRealItemStacksWhenHeadlessItemStackAvailable(PetOperationLifecycleTest.java:3794)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="accessoryChargeCallbackUnexpectedExceptionHoldsParentUnknownAndNotifiesHeldOnce(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.053"/>
+  <testcase name="buildSwitchChargeCallbackAfterStopHoldsUnknownWithoutGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.072"/>
+  <testcase name="staleGenerationChildBeginHoldsParentUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.025"/>
+  <testcase name="preparedGateGenerationLossDeniesProvenNoEffect(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.016"/>
+  <testcase name="preparedLeftoverAtRestartIsIsolatedSoulRecordUnchangedAndJournalNotRewritten(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.024"/>
+  <testcase name="reviveStageUnknownAfterSpawnHoldsParentWithoutRespawnRestoreOrNotify(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.063"/>
+  <testcase name="explicitRejectedChargeOutcomeAfterStopStillHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.039"/>
+  <testcase name="compensatedRequiresCompensationStageChildAndEvidenceOnReload(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.05"/>
+  <testcase name="otherExplicitRejectionBuildSwitchShowsGenericMessageNotInsufficientAndDenies(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.046"/>
+  <testcase name="saveFailureAfterVerifiedConsumeHoldsParentButChildrenStayConfirmed(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.049"/>
+  <testcase name="handoffUnknownBuildSwitchChargeHoldsUnknownWithoutDenyGrantOrRefund(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.041"/>
+  <testcase name="tameConsumeVerificationDistinguishesProvenUnconsumed()" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.002"/>
+  <testcase name="unknownAppendFailureKeepsDurableProcessingHoldBasisWithoutRewrite(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.021"/>
+  <testcase name="accessoryChargeCallbackConsumerExceptionAfterStopDoesNotDoubleNotifyOrRewrite(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.035"/>
+  <testcase name="unprovenSerializedHandoffRefusesPaidPetOpsAtEntryWithNoJournalOrDispatch(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.017"/>
+  <testcase name="compensatedAggregateRequiresAllChildStagesResolved(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.058"/>
+  <testcase name="generationLoadWaitsForAccessoryChargePostStartedAtBoundaryThenHoldsUnknown(Path)" classname="dev.fugu.playerux.PetOperationLifecycleTest" time="0.29"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

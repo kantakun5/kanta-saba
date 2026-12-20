@@ -112,10 +112,12 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
     private final InventorySpaceChecker inventorySpaceChecker;
     private final Supplier<ControlContext> controlContextSupplier;
     private final boolean allowAbsentTraderServiceCompat;
+    private final boolean enforcePurchaseAcceptanceGate;
     private final Logger logger;
     private final long ownerEpoch;
     private final ExecutorService worker;
 
+    /** Production constructor: the purchase-acceptance gate is always enforced. */
     public EquipmentOrderCoordinator(
             EquipmentOrderStore store,
             TraderEquipmentRegistry registry,
@@ -131,6 +133,43 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
             Supplier<ControlContext> controlContextSupplier,
             boolean allowAbsentTraderServiceCompat,
             Logger logger) {
+        this(
+                store,
+                registry,
+                currencyId,
+                principalSupplier,
+                stateSupplier,
+                authorizationSupplier,
+                operationSupplier,
+                verifierSupplier,
+                dummyLedgerSupplier,
+                inventoryScanner,
+                inventorySpaceChecker,
+                controlContextSupplier,
+                allowAbsentTraderServiceCompat,
+                logger,
+                true);
+    }
+
+    // Test-only seam: existing Phase A-E tests pass {@code false} so the internal logic stays
+    // exercisable while the acceptance gate is permanently stopped. Production code never
+    // constructs an instance with {@code false}.
+    EquipmentOrderCoordinator(
+            EquipmentOrderStore store,
+            TraderEquipmentRegistry registry,
+            String currencyId,
+            Supplier<PrincipalHandle> principalSupplier,
+            Supplier<TraderStateService> stateSupplier,
+            Supplier<OperationAuthorizationService> authorizationSupplier,
+            Supplier<OperationService> operationSupplier,
+            Supplier<MailboxItemPayloadVerifier> verifierSupplier,
+            Supplier<TrainingDummyLedgerService> dummyLedgerSupplier,
+            DummyOriginInventoryScanner inventoryScanner,
+            InventorySpaceChecker inventorySpaceChecker,
+            Supplier<ControlContext> controlContextSupplier,
+            boolean allowAbsentTraderServiceCompat,
+            Logger logger,
+            boolean enforcePurchaseAcceptanceGate) {
         this.store = Objects.requireNonNull(store, "store");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.currencyId = currencyId == null || currencyId.isBlank() ? "fugu_coin" : currencyId;
@@ -144,6 +183,7 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
         this.inventorySpaceChecker = inventorySpaceChecker;
         this.controlContextSupplier = controlContextSupplier;
         this.allowAbsentTraderServiceCompat = allowAbsentTraderServiceCompat;
+        this.enforcePurchaseAcceptanceGate = enforcePurchaseAcceptanceGate;
         this.logger = logger == null ? Logger.getLogger(EquipmentOrderCoordinator.class.getName()) : logger;
         long epoch = new java.util.Random().nextLong() & Long.MAX_VALUE;
         this.ownerEpoch = epoch == 0L ? 1L : epoch;
@@ -208,12 +248,28 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
     @Override
     public CompletableFuture<EquipmentQuoteResult> createEquipmentQuoteAsync(EquipmentQuoteRequest req) {
         Objects.requireNonNull(req, "req");
+        // 受付ba5b2cabc: refuse new quotes before worker/store/registry/Core access. Existing-order
+        // recovery ({@link #recoverPendingOnStartupAsync}) is deliberately not gated.
+        if (enforcePurchaseAcceptanceGate
+                && VillagerPurchaseService.isPurchaseAcceptanceStopped()) {
+            return CompletableFuture.completedFuture(
+                    EquipmentQuoteResult.rejected(
+                            EquipmentRejectReason.PURCHASES_DISABLED, 0L, 0L, 0L, req.viewEpoch()));
+        }
         return CompletableFuture.supplyAsync(() -> doCreateQuote(req), worker);
     }
 
     @Override
     public CompletableFuture<EquipmentPurchaseResult> commitEquipmentPurchaseAsync(EquipmentPurchaseRequest req) {
         Objects.requireNonNull(req, "req");
+        // 受付ba5b2cabc: refuse new purchases before worker/store/quote-consumption/charge/delivery.
+        // No existing quote or order row is read or modified here.
+        if (enforcePurchaseAcceptanceGate
+                && VillagerPurchaseService.isPurchaseAcceptanceStopped()) {
+            return CompletableFuture.completedFuture(
+                    EquipmentPurchaseResult.rejected(
+                            EquipmentRejectReason.PURCHASES_DISABLED, "PURCHASES_DISABLED"));
+        }
         return CompletableFuture.supplyAsync(() -> doCommitPurchase(req), worker);
     }
 

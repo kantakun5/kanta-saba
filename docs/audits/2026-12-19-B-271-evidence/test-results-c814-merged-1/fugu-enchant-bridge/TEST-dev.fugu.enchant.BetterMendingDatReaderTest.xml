@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.BetterMendingDatReaderTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:52:32.156Z" hostname="DESKTOP-JNV844T" time="0.01">
+  <properties/>
+  <testcase name="datFingerprintMatchesLiveRecordForPaper262Components()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.007"/>
+  <testcase name="datFingerprintMatchesLiveRecordExactly()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.0"/>
+  <testcase name="zeroDamageOmissionMatchesLiveRecord()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.001"/>
+  <testcase name="wrongSlotStampAndXpAreRejected()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.001"/>
+  <testcase name="slotAsTagIntIsStrictlyRejected()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.0"/>
+  <testcase name="literalStringLoreKeepsQuotesAsPlainText()" classname="dev.fugu.enchant.BetterMendingDatReaderTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

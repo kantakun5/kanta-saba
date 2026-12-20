@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidCoordinatesAndElevatorTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:15.967Z" hostname="DESKTOP-JNV844T" time="0.03">
+  <properties/>
+  <testcase name="graphClearRemovesEverySensorAndLink()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="worldBorderRejectsEmptyRegions()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.001"/>
+  <testcase name="fourFloorChainCoversEveryDirection()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="effectiveSeparationAlwaysCoversSpanPlusMinimumGap()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.001"/>
+  <testcase name="effectiveSeparationRaisesForWideLayouts()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="effectiveSeparationHonoursViewDistanceAndUpperCap()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="threeFloorElevatorRoutesEachDirection()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="graphRejectsInvalidOrNullLinks()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.001"/>
+  <testcase name="effectiveSeparationKeepsDefault256ForStandardLayouts()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="slotOriginsOffsetByFloorAndCell()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="worldBorderIncludesNegativeMarginsThroughTheTopFloor()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.003"/>
+  <testcase name="worldBorderUsesInclusiveCentersAndMinimumSize()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="floorSpawnsSharePlayerFeetYAndChestDetectorContract()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.021"/>
+  <testcase name="detectorCoordinatesAndSingleFeetConversion()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.001"/>
+  <testcase name="cellCentersUseHalfBlockOffsets()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <testcase name="testBuildTierDefaultsToTier1Equivalent()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.001"/>
+  <testcase name="graphHandlesNullKeysSafely()" classname="dev.fugu.raid.RaidCoordinatesAndElevatorTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

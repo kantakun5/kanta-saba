@@ -710,6 +710,12 @@ public final class CookingDatabase implements AutoCloseable {
     private final Path dbFile;
     private final Connection connection;
     private final DurabilityJournal durabilityJournal;
+    /**
+     * B-271 revised §8.3: operation-lifecycle journal in its own file
+     * ({@code cooking-durability-ops.tsv}); assigned during construction (before the
+     * connection is published) so a failed construction can release its writer lock.
+     */
+    private CookingOperationJournal operationJournal;
     private volatile TxHook txHook = () -> {};
     private volatile int journalCompactThreshold = DEFAULT_JOURNAL_COMPACT_THRESHOLD;
     private boolean closed;
@@ -717,6 +723,29 @@ public final class CookingDatabase implements AutoCloseable {
     public CookingDatabase(Path dbFile) throws IOException {
         this.dbFile = Objects.requireNonNull(dbFile, "dbFile").toAbsolutePath();
         Path journalParent = this.dbFile.getParent();
+        // Dot監査 4482520f: snapshot of history evidence BEFORE any journal/DB creation (the
+        // operation journal's writer lock and SQLite both create files as a side effect).
+        // A missing operation journal is a proven true first run only when none of these
+        // traces exist and no pre-existing DB/legacy-journal history is present.
+        Path opsJournalPath = journalParent == null
+                ? Path.of(CookingOperationJournal.FILE_NAME)
+                : journalParent.resolve(CookingOperationJournal.FILE_NAME);
+        boolean dbWalTraceBefore = Files.exists(Path.of(this.dbFile + "-wal"))
+                || Files.exists(Path.of(this.dbFile + "-shm"));
+        boolean opsLockTraceBefore = Files.exists(opsJournalPath.resolveSibling(
+                CookingOperationJournal.FILE_NAME + ".lock"));
+        boolean opsSiblingTraceBefore = Files.exists(opsJournalPath.resolveSibling(
+                CookingOperationJournal.PENDING_FILE_NAME))
+                || hasSiblingFileNamePrefix(journalParent,
+                        CookingOperationJournal.FILE_NAME + ".corrupt-");
+        // Dot 受付c2181385 (P2): DurabilityJournal compaction's real temp name is
+        // ...jsonl.compact.tmp; keep the legacy ...jsonl.tmp prefix for compatibility.
+        boolean legacySiblingTraceBefore = hasSiblingFileNamePrefix(journalParent,
+                        "cooking-durability-journal.jsonl.corrupt-")
+                || hasSiblingFileNamePrefix(journalParent,
+                        "cooking-durability-journal.jsonl.compact.tmp")
+                || hasSiblingFileNamePrefix(journalParent,
+                        "cooking-durability-journal.jsonl.tmp");
         this.durabilityJournal = new DurabilityJournal(
                 journalParent == null
                         ? Path.of("cooking-durability-journal.jsonl")
@@ -756,6 +785,11 @@ public final class CookingDatabase implements AutoCloseable {
         }
 
         try {
+            // B-271 revised §8.3: separate operation journal next to the DB file.
+            this.operationJournal = new CookingOperationJournal(
+                    journalParent == null
+                            ? Path.of(CookingOperationJournal.FILE_NAME)
+                            : journalParent.resolve(CookingOperationJournal.FILE_NAME));
             configurePragmas(conn);
             if (!integrityCheckConn(conn)) {
                 throw new IOException("cooking db integrity check failed: " + this.dbFile);
@@ -769,11 +803,27 @@ public final class CookingDatabase implements AutoCloseable {
             migrateCookProfileColumns(conn);
             migratePendingDeliveriesColumns(conn);
             this.connection = conn;
+            // Dot監査 4482520f: reconcile the operation journal with canonical history before
+            // anything is published — a proven true first run durably initializes it here,
+            // while any pre-existing DB/legacy-journal history or sibling trace with the
+            // journal missing degrades it (missing-journal) without recreating an empty file.
+            reconcileOperationJournalWithCanonical(existedBefore || dbWalTraceBefore,
+                    opsLockTraceBefore, opsSiblingTraceBefore, legacySiblingTraceBefore);
+            // B-271 revised §8.1 startup order: both journals were strictly loaded and
+            // DB integrity + schema migrations have completed before this point, and
+            // compactDurabilityJournal() refuses to run while the lifecycle is blocked
+            // (incomplete legacy load or degraded ops journal), so startup compaction
+            // never replaces a blocked generation. Legacy compaction never touches
+            // cooking-durability-ops.tsv, so retained UNKNOWN/confirmed/compensated
+            // evidence there is unaffected; the plugin's retained-first retry trigger
+            // runs after construction, before anything is published.
             compactDurabilityJournalSafe();
         } catch (IOException ex) {
+            closeOperationJournalQuietly();
             closeQuietly(conn);
             throw ex;
         } catch (SQLException | RuntimeException ex) {
+            closeOperationJournalQuietly();
             closeQuietly(conn);
             throw new IOException("failed to initialize cooking db: " + this.dbFile, ex);
         }
@@ -874,6 +924,67 @@ public final class CookingDatabase implements AutoCloseable {
         }
     }
 
+    private static boolean hasSiblingFileNamePrefix(Path parent, String prefix) {
+        if (parent == null || !Files.isDirectory(parent)) {
+            return false;
+        }
+        try (java.util.stream.Stream<Path> entries = Files.list(parent)) {
+            return entries.anyMatch(entry -> entry.getFileName() != null
+                    && entry.getFileName().toString().startsWith(prefix));
+        } catch (IOException | RuntimeException ex) {
+            return true; // traces cannot be ruled out: fail closed
+        }
+    }
+
+    /**
+     * Startup-gate reconciliation (Dot監査 4482520f), run in the constructor after both files
+     * were loaded, DB integrity + schema migrations completed, and before the store is
+     * published or any startup compaction runs:
+     *
+     * <ul>
+     *   <li>operation journal degraded (incl. marker-present/journal-missing at load) or
+     *       established: left exactly as loaded; never recreated or healed here.
+     *   <li>operation journal missing + no marker + any history evidence — a pre-existing
+     *       {@code cooking.db} (which may hold rows, sequences, and pending delivery/charge/
+     *       refund obligations), recorded legacy {@code cooking-durability-journal.jsonl}
+     *       entries, or pre-construction lock/tmp/corrupt sibling traces: provenance-unknown
+     *       journal loss. Degrade ({@code missing-journal}) without creating an empty journal;
+     *       dependent writes/compaction/confirms stay refused via
+     *       {@link #isOperationLifecycleBlocked()} and only safe reads remain.
+     *   <li>operation journal missing + no marker + no DB + no legacy-journal records + no
+     *       traces: the proven true first run. The journal (header + INIT + force + read-back)
+     *       and its bound existence marker are created durably before publication.
+     * </ul>
+     */
+    private void reconcileOperationJournalWithCanonical(
+            boolean dbExistedBefore,
+            boolean opsLockTraceBefore,
+            boolean opsSiblingTraceBefore,
+            boolean legacySiblingTraceBefore) {
+        CookingOperationJournal ops = operationJournal;
+        if (ops == null || ops.isDegraded() || ops.isEstablished()) {
+            return;
+        }
+        if (ops.fileExistedAtLoad() || ops.markerExistedAtLoad()) {
+            // Unreachable today (an existing valid journal establishes at load; a missing one
+            // with a marker degrades at load) — fail closed rather than guess provenance.
+            ops.degradeWithReason("missing-journal");
+            return;
+        }
+        boolean legacyHasRecords = durabilityJournal.trackedEntryCount() > 0
+                || durabilityJournal.totalAppliedLines() > 0
+                || durabilityJournal.maxNumericDeliveryId() > 0L;
+        if (dbExistedBefore || legacyHasRecords || opsLockTraceBefore
+                || opsSiblingTraceBefore || legacySiblingTraceBefore) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY "
+                    + "operation journal missing despite existing DB/legacy history; "
+                    + "degrading without recreating an empty journal");
+            ops.degradeWithReason("missing-journal");
+            return;
+        }
+        ops.initializeDurably();
+    }
+
     public Path dbFile() {
         return dbFile;
     }
@@ -881,6 +992,31 @@ public final class CookingDatabase implements AutoCloseable {
     /** Append-only file journal next to the DB file (R2-P1-1 / R2-P1-3 fallback durability). */
     public DurabilityJournal durabilityJournal() {
         return durabilityJournal;
+    }
+
+    /**
+     * B-271 revised §8.3: separate operation-lifecycle journal
+     * ({@code cooking-durability-ops.tsv}, header {@code FUGUCOOKOPS1}). Legacy readers of
+     * {@code cooking-durability-journal.jsonl} never open this file, so downgrade/compaction
+     * of the legacy journal can never erase operation state recorded here.
+     */
+    public CookingOperationJournal operationJournal() {
+        return operationJournal;
+    }
+
+    /**
+     * True when ledger-dependent irreversible operations must refuse before any side effect:
+     * the legacy durability load is incomplete/frozen, or the operation journal is degraded
+     * (corrupt/truncated/read/identity/fsync/readback failure, writer conflict, or a missing
+     * journal detected against existing DB/legacy history/marker evidence — Dot監査 4482520f).
+     * Safe read-only queries are unaffected. (§8.1/§8.3, revised.) This is also the
+     * FuguCookingPlugin startup publication gate (§8.7-2): the constructor has already
+     * loaded both journals and checked DB integrity by the time callers consult it, and a
+     * genuine first run passes.
+     */
+    public boolean isOperationLifecycleBlocked() {
+        CookingOperationJournal ops = operationJournal;
+        return durabilityJournal.isLoadIncomplete() || ops == null || ops.isDegraded();
     }
 
     /** Test-only: lowers/raises the auto-compaction threshold for the durability journal (R3-P2-1). */
@@ -897,6 +1033,16 @@ public final class CookingDatabase implements AutoCloseable {
      */
     public synchronized boolean compactDurabilityJournal() throws SQLException {
         ensureOpen();
+        // B-271 (LCO01): never compact an incomplete/frozen journal generation. The journal
+        // re-checks again immediately before replacement; this guard additionally keeps the
+        // startup/periodic callers from even attempting compaction while incomplete.
+        // B-271 revised §8.3: while the operation journal is degraded, compaction (like
+        // delete/confirm) is refused as well; the legacy original stays byte-identical.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=COMPACT_REFUSED_BLOCKED "
+                    + "lifecycle blocked; keeping the original journal unchanged");
+            return false;
+        }
         Set<String> activeDeliveries = new HashSet<>();
         try (Statement st = connection.createStatement();
                 ResultSet rs = st.executeQuery("SELECT id FROM pending_deliveries")) {
@@ -924,14 +1070,25 @@ public final class CookingDatabase implements AutoCloseable {
     /** Compaction that never fails the caller: failures are logged at WARNING (R3-P2-1). */
     private void compactDurabilityJournalSafe() {
         try {
-            compactDurabilityJournal();
+            boolean compacted = compactDurabilityJournal();
+            if (!compacted) {
+                // Includes the B-271 incomplete-load refusal (already logged at SEVERE by
+                // the guard/journal); record the refused startup/periodic attempt here too
+                // so the caller's outcome is never mistaken for a successful compaction.
+                LOGGER.log(Level.WARNING, "b271-cooking-db reason=COMPACT_DID_NOT_RUN "
+                        + "incomplete load or failed rewrite; keeping the original journal");
+            }
         } catch (Exception ex) {
-            LOGGER.log(Level.WARNING, "Failed to compact durability journal " + durabilityJournal.journalPath(), ex);
+            LOGGER.log(Level.WARNING, "b271-cooking-db reason=COMPACT_FAILED ex="
+                    + ex.getClass().getSimpleName());
         }
     }
 
     /** After a successful pending-row delete, compact once the journal history overflows (R3-P2-1). */
     private void maybeCompactDurabilityJournal() {
+        if (isOperationLifecycleBlocked()) {
+            return; // B-271: periodic compaction never runs on an incomplete/blocked generation
+        }
         if (durabilityJournal.totalAppliedLines() >= journalCompactThreshold) {
             compactDurabilityJournalSafe();
         }
@@ -1287,7 +1444,20 @@ public final class CookingDatabase implements AutoCloseable {
     // =========================================================================
 
     public synchronized void insertFeast(PlacedFeastRow row) throws SQLException {
+        tryInsertFeast(row);
+    }
+
+    /**
+     * B-271 (受付244d64ef): feast-row insert boundary returning whether the row was
+     * actually written. While the operation lifecycle is blocked the row is never
+     * written and {@code false} is returned (fixed reason log only).
+     */
+    public synchronized boolean tryInsertFeast(PlacedFeastRow row) throws SQLException {
         ensureOpen();
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=FEAST_INSERT_REFUSED_BLOCKED rows kept");
+            return false;
+        }
         String sql = """
                 INSERT INTO placed_feasts(
                   id, world, x, y, z, yaw, owner_uuid, owner_name, dish_id, display_name,
@@ -1320,7 +1490,7 @@ public final class CookingDatabase implements AutoCloseable {
             ps.setInt(22, row.bizarre() ? 1 : 0);
             ps.setString(23, row.aiComment());
             ps.setString(24, row.visualId() == null ? "" : row.visualId());
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         }
     }
 
@@ -1390,18 +1560,40 @@ public final class CookingDatabase implements AutoCloseable {
 
     public synchronized void updateFeastServings(String id, int servingsLeft, List<String> eaters)
             throws SQLException {
+        tryUpdateFeastServings(id, servingsLeft, eaters);
+    }
+
+    /**
+     * B-271 (受付244d64ef): servings-update boundary returning whether a row was
+     * actually updated. While the operation lifecycle is blocked no row is touched
+     * and {@code false} is returned (fixed reason log only), so callers can tell a
+     * refused update from an applied one before any handoff.
+     */
+    public synchronized boolean tryUpdateFeastServings(String id, int servingsLeft, List<String> eaters)
+            throws SQLException {
         ensureOpen();
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=FEAST_UPDATE_REFUSED_BLOCKED rows kept");
+            return false;
+        }
         String sql = "UPDATE placed_feasts SET servings_left = ?, eaters_json = ? WHERE id = ?";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setInt(1, Math.max(0, servingsLeft));
             ps.setString(2, encodeStringList(eaters));
             ps.setString(3, id);
-            ps.executeUpdate();
+            return ps.executeUpdate() > 0;
         }
     }
 
     public synchronized boolean deleteFeast(String id) throws SQLException {
         ensureOpen();
+        // B-271 (Dot監査 c2181385): while the operation lifecycle is blocked, feast rows
+        // are never deleted — startup/periodic/direct callers all refuse here before
+        // the DELETE is prepared, keeping the frozen ledger byte-identical.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=FEAST_DELETE_REFUSED_BLOCKED rows kept");
+            return false;
+        }
         try (PreparedStatement ps = connection.prepareStatement("DELETE FROM placed_feasts WHERE id = ?")) {
             ps.setString(1, id);
             return ps.executeUpdate() > 0;
@@ -2425,6 +2617,12 @@ public final class CookingDatabase implements AutoCloseable {
         if (feastId == null || feastId.isBlank()) {
             return false;
         }
+        // B-271 (受付244d64ef): while the operation lifecycle is blocked the visual
+        // id is never rewritten — report the refusal so callers skip the handoff.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=FEAST_VISUAL_ID_UPDATE_REFUSED_BLOCKED rows kept");
+            return false;
+        }
         String sql = "UPDATE placed_feasts SET visual_id = ? WHERE id = ?";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, visualId == null ? "" : visualId);
@@ -2772,8 +2970,9 @@ public final class CookingDatabase implements AutoCloseable {
             AtomicPendingBatchResult result = insertPendingDeliveriesAtomic(batchKey, outboxEntries, nowMs);
             return result.committed();
         } catch (SQLException | RuntimeException ex) {
-            String message = "Atomic pending delivery insert failed for batchKey=" + batchKey
-                    + "; falling back to durability journal (SQLite transaction rolled back): " + ex;
+            String message = "b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex="
+                    + ex.getClass().getSimpleName() + " count=" + outboxEntries.size()
+                    + "; falling back to durability journal";
             if (warnLogger != null) {
                 try {
                     warnLogger.accept(message);
@@ -2781,7 +2980,7 @@ public final class CookingDatabase implements AutoCloseable {
                     // A broken warn logger must never block the durable journal fallback.
                 }
             }
-            LOGGER.log(Level.SEVERE, message, ex);
+            LOGGER.log(Level.SEVERE, message);
             List<PendingDeliveryRow> fallbackRows = new ArrayList<>(outboxEntries.size());
             try {
                 for (int idx = 0; idx < outboxEntries.size(); idx++) {
@@ -2796,8 +2995,9 @@ public final class CookingDatabase implements AutoCloseable {
                             nowMs));
                 }
             } catch (RuntimeException generationEx) {
-                LOGGER.log(Level.SEVERE, "Failed to build pending delivery journal fallback rows for batchKey="
-                        + batchKey + "; deliveries are NOT durable", generationEx);
+                LOGGER.log(Level.SEVERE, "b271-cooking-db reason=FALLBACK_ROWS_BUILD_FAILED ex="
+                        + generationEx.getClass().getSimpleName() + " count=" + outboxEntries.size()
+                        + "; deliveries are NOT durable");
                 return false;
             }
             return durabilityJournal.appendPendingDeliveryFallbackBatch(fallbackRows);
@@ -2863,6 +3063,12 @@ public final class CookingDatabase implements AutoCloseable {
     /** String-keyed variant covering UUID-string shop-purchase ids as well as numeric outbox ids. */
     public synchronized boolean updatePendingDeliveryProgress(String id, int deliveredCount) throws SQLException {
         ensureOpen();
+        // B-271 §8.3 (revised): progress mirrors are not confirmed while the operation
+        // lifecycle is blocked (legacy load incomplete or operation journal degraded).
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=PROGRESS_UPDATE_REFUSED_BLOCKED progress kept");
+            return false;
+        }
         String sql = "UPDATE pending_deliveries SET delivered_count = MAX(delivered_count, ?) WHERE id = ?";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setInt(1, Math.max(0, deliveredCount));
@@ -2885,6 +3091,12 @@ public final class CookingDatabase implements AutoCloseable {
 
     public synchronized boolean deletePendingDelivery(String id) throws SQLException {
         ensureOpen();
+        // B-271 §8.3 (revised): while the operation lifecycle is blocked, rows are never
+        // deleted or confirmed from this store; callers keep them for a repaired restart.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=DELETE_DELIVERY_REFUSED_BLOCKED rows kept");
+            return false;
+        }
         boolean deleted;
         try (PreparedStatement ps = connection.prepareStatement("DELETE FROM pending_deliveries WHERE id = ?")) {
             ps.setString(1, id);
@@ -3489,6 +3701,11 @@ public final class CookingDatabase implements AutoCloseable {
 
     public synchronized boolean deletePendingRefund(String idempotencyKey) throws SQLException {
         ensureOpen();
+        // B-271 §8.3 (revised): never delete/confirm a pending refund while blocked.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=DELETE_REFUND_REFUSED_BLOCKED row kept");
+            return false;
+        }
         boolean removed;
         try (PreparedStatement ps = connection.prepareStatement(
                 "DELETE FROM pending_refunds WHERE idempotency_key = ?")) {
@@ -3580,6 +3797,11 @@ public final class CookingDatabase implements AutoCloseable {
 
     public synchronized boolean deletePendingAiCharge(String chargeKey) throws SQLException {
         ensureOpen();
+        // B-271 §8.3 (revised): never delete/confirm a pending charge while blocked.
+        if (isOperationLifecycleBlocked()) {
+            LOGGER.log(Level.SEVERE, "b271-cooking-db reason=DELETE_CHARGE_REFUSED_BLOCKED row kept");
+            return false;
+        }
         boolean removed;
         try (PreparedStatement ps = connection.prepareStatement(
                 "DELETE FROM pending_ai_charges WHERE charge_key = ?")) {
@@ -3608,10 +3830,27 @@ public final class CookingDatabase implements AutoCloseable {
             return;
         }
         closed = true;
+        IOException failure = null;
         try {
             connection.close();
         } catch (SQLException ex) {
-            throw new IOException("failed to close cooking db", ex);
+            failure = new IOException("failed to close cooking db", ex);
+        } finally {
+            // Always release the operation journal writer lock, even when the DB close fails.
+            closeOperationJournalQuietly();
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private void closeOperationJournalQuietly() {
+        CookingOperationJournal ops = operationJournal;
+        if (ops != null) {
+            try {
+                ops.close();
+            } catch (RuntimeException ignored) {
+            }
         }
     }
 

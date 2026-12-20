@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBlockBatcherTest" tests="24" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:01.272Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="recordsPerTickDurationsPercentilesAndOverBudgetTicks()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.003"/>
+  <testcase name="perOperationBudgetCheckStopsSecondOperation()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="mixedChangesRespectBothCaps()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="buildMetricsCountsEveryElevenSensorPad()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="applyBlockExceptionPropagatesFromStepTick()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="highCostApplierCompletesWithOverBudgetTicks()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="appliesAllBlocksBeforeAnyChest()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="failingChestThrowsInsteadOfCompleting()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="buildMetricsReportsTickTotals()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="scanCapCanBindBeforeWriteCap()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="changedEditsStopAtWriteCap()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="zeroBudgetSkipOnlyStillAdvancesAndCountsOverBudget()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="buildMetricsComputesActualPlanProratedExpectedLootValueAcrossMixedTiersAndMultiplier()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="cancelStopsFurtherApplies()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="failingSecondChestNeverCountsOrCompletes()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="countsChangedSkippedAndChestsConsistently()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="splitsWorkAcrossTicksWithinBudget()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="guaranteesForwardProgressWithZeroBudget()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="buildMetricsCountsExtractionPoints()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="chestOnlyTickRunsAfterEditsExhausted()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="unchangedEditsAdvanceUpToScanCap()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.001"/>
+  <testcase name="zeroBudgetSingleOperationLimitStillCompletes()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="chestWritesShareTheSameTickCap()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <testcase name="cancelBeforeFirstTickPreventsChestOnlyTick()" classname="dev.fugu.raid.RaidBlockBatcherTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

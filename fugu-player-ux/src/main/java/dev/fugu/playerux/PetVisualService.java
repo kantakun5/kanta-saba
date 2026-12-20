@@ -347,18 +347,29 @@ public final class PetVisualService {
         if (pet == null || ownerByBackpackPet.containsKey(pet.getUniqueId())) {
             return;
         }
+        if (registryStore != null && registryStore.isWriteBlocked()) {
+            // While blocked/held/degraded, do nothing at all (before any PDC deletion or
+            // physical cleanup): the backpack PDC keys stay in place so PDC and ledger never
+            // diverge. A later recovery after a verified repair + restart cleans up.
+            return;
+        }
         PersistentDataContainer pdc = pet.getPersistentDataContainer();
         Byte flag = pdc.get(keys.backpackPet, PersistentDataType.BYTE);
         boolean hasBaseScale = pdc.has(keys.backpackBaseScale, PersistentDataType.DOUBLE);
         if ((flag != null && flag == (byte) 1) || hasBaseScale) {
             removeBackpackDisplaysForPet(pet.getUniqueId());
             releaseBackpackState(pet, null);
-            registryStore.saveAsync();
+            if (registryStore != null && !registryStore.isWriteBlocked()) {
+                registryStore.saveAsyncWithResult();
+            }
         }
     }
 
     public boolean startBackpack(Player owner, Entity pet) {
         if (owner == null || pet == null || !settings.backpackEnabled()) {
+            return false;
+        }
+        if (registryStore != null && registryStore.isWriteBlocked()) {
             return false;
         }
         if (!PetSpecies.isBackpackEligible(pet.getType()) || !pet.isValid() || pet.isDead()) {
@@ -856,8 +867,15 @@ public final class PetVisualService {
         PersistentDataContainer pdc = pet.getPersistentDataContainer();
         Double savedScale = pdc.get(keys.backpackBaseScale, PersistentDataType.DOUBLE);
         double restoredScale = resolveRestoredScale(savedScale);
-        pdc.remove(keys.backpackPet);
-        pdc.remove(keys.backpackBaseScale);
+        // While the ledger is blocked/held/degraded, physical cleanup may proceed but the
+        // backpack PDC keys and the ledger record are left untouched together, so PDC and
+        // ledger never diverge (B-271 §8.5). A later recovery (after a verified repair +
+        // restart) clears them consistently.
+        boolean ledgerBlocked = registryStore != null && registryStore.isWriteBlocked();
+        if (!ledgerBlocked) {
+            pdc.remove(keys.backpackPet);
+            pdc.remove(keys.backpackBaseScale);
+        }
 
         pet.setGravity(true);
         pet.setSilent(false);
@@ -878,8 +896,8 @@ public final class PetVisualService {
             pet.teleport(safeLoc);
             pet.setFallDistance(0.0f);
         }
-        PetRecord record = registryStore.getPet(pet.getUniqueId());
-        if (record != null) {
+        PetRecord record = registryStore == null ? null : registryStore.getPet(pet.getUniqueId());
+        if (record != null && !ledgerBlocked) {
             record.setBackpack(false);
             record.setSitting(false);
         }

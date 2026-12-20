@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:12:26.916Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="efficiencyMaxBlocksUsesConfiguredCapWhenPositive()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.0"/>
+  <testcase name="bothBulkListenersHoldMonotonicGenerationCounters()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.001"/>
+  <testcase name="efficiencyMaxBlocksCapsOverflowAndFloorsAtOne()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.0"/>
+  <testcase name="expiredLeaseConsumeFailsUntilExactLeaseReleased()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.002"/>
+  <testcase name="efficiencyMaxBlocksUsesTheoreticalLoopBoundWhenCapDisabled()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.0"/>
+  <testcase name="sharedGuardNestedAcquireDeniedConsumeStopsAtCapAndReleaseFreesSlot()" classname="dev.fugu.enchant.BulkMiningGuardEnchantIntegrationTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:22.708Z" hostname="DESKTOP-JNV844T" time="0.249">
+  <properties/>
+  <testcase name="inventoryFitSimilarIgnoringBridgeStatLoreMergesRefreshedStack()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.136"/>
+  <testcase name="traderSellServiceRejectsBindingCurseAndZeroesEmptyBagEnchantBonus()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.015"/>
+  <testcase name="villagerTradeGuiListenerOnClickUsesHighPriorityAndIgnoreCancelled()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.006"/>
+  <testcase name="deliveryIdempotencyKeyIncludesPerCompletionNonce()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.005"/>
+  <testcase name="shopCompanionBridgeDetectsRenamedStackBagInstanceSwapAndCountMismatch()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.014"/>
+  <testcase name="traderEnchantmentsDetectsTraderBoughtCursesAndOrdersSummaryCursesFirst()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.003"/>
+  <testcase name="mailPayloadsPreserveExactCountsAndSaleLogBlocksEnchantBonus()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.002"/>
+  <testcase name="villagerPricingAirChecksWorkOfflineWithoutRegistryAccess()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.002"/>
+  <testcase name="enchantBonusStaysOutsideOracleBuyFloorDiscountAndQuoteIncludesEnchantBonus()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.004"/>
+  <testcase name="shopCompanionBridgeSessionGuardFingerprintAndSlotExpectation()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.002"/>
+  <testcase name="shopWireCodecEncodesLegacyAndEnchantedCurseSellEntries()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.003"/>
+  <testcase name="buyTradeLogSkipsEnchantedAndBagItems()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.002"/>
+  <testcase name="haggleConfigBoundsAreParsedAndHonoredByArbitrageValidation()" classname="dev.fugu.villager.B158Lane3B1VillagerArbitrageAndSellTest" time="0.039"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

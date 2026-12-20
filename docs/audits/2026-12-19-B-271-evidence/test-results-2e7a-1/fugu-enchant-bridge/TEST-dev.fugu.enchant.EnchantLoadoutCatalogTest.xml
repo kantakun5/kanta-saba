@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantLoadoutCatalogTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:52:05.731Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="luckOfTheSeaShowsExtrasAndGachaPercent()" classname="dev.fugu.enchant.EnchantLoadoutCatalogTest" time="0.0"/>
+  <testcase name="midLuckTicketChanceIsElevenPercent()" classname="dev.fugu.enchant.EnchantLoadoutCatalogTest" time="0.0"/>
+  <testcase name="groupsKeepOrder()" classname="dev.fugu.enchant.EnchantLoadoutCatalogTest" time="0.0"/>
+  <testcase name="protectionShowsSummedLevelAndClampedCut()" classname="dev.fugu.enchant.EnchantLoadoutCatalogTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

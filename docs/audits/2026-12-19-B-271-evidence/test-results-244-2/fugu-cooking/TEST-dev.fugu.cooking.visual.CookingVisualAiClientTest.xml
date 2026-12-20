@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.visual.CookingVisualAiClientTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:57:02.113Z" hostname="DESKTOP-JNV844T" time="0.012">
+  <properties/>
+  <testcase name="parsesMicroSizes0008Clamps0001AndPreservesEllipticalWD()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.002"/>
+  <testcase name="parseVisualJsonRescuesConeRatioRTopAndPreservesValidTapers()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.001"/>
+  <testcase name="parseVisualJsonIgnoresFullyTransparentPaletteColors()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.001"/>
+  <testcase name="loopbackUrlAcceptsIpv6BracketsAnd127Slash8Only()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.0"/>
+  <testcase name="promptsContainAll8VesselFloors5ShapesAndDegreeRule()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.002"/>
+  <testcase name="parses5PrimitivesAliasesRotationsRTopClampingAndCompactJsonRoundTrip()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.0"/>
+  <testcase name="groundsBuriedRamenPartsPreservingRelativeOffsets()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.001"/>
+  <testcase name="parseVisualJsonRescuesMinorIcon24RowLengthDriftAndRejectsInvalid()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.001"/>
+  <testcase name="parseVisualJsonAllowsUpTo96PartsAndTruncates110To96()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.002"/>
+  <testcase name="landsFloatingPartsPreservesParfaitInnerLayerCompressesCeilingAndProtectsTiltedParts()" classname="dev.fugu.cooking.visual.CookingVisualAiClientTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

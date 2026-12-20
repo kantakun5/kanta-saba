@@ -40,12 +40,15 @@ public final class DeathKeepGuiListener implements Listener {
         }
         DeathEscrow escrow = holder.escrow();
         boolean paying = service.isPaying(player.getUniqueId()) || escrow.isPaying();
+        boolean writeBlocked = store != null && store.isWriteBlocked();
         ItemStack clicked = event.getCurrentItem();
         String action = (clicked == null || clicked.getType().isAir()) ? null : gui.readAction(clicked);
         int raw = event.getRawSlot();
-        ClickDecision decision = decideTopClick(escrow.isOpen(), paying, clicked != null && !clicked.getType().isAir(), action, raw);
+        ClickDecision decision = decideTopClick(escrow.isOpen(), paying, clicked != null && !clicked.getType().isAir(), action, raw, writeBlocked);
         switch (decision) {
             case CLOSE_VIEW -> player.closeInventory();
+            case REJECT_BLOCKED -> player.sendMessage(Component.text(
+                    DeathKeepService.blockedMessageFor(store), NamedTextColor.RED));
             case REJECT_PAYING -> player.sendMessage(Component.text("決済処理中です…", NamedTextColor.RED));
             case PAY -> {
                 if (escrow.selectedItems().isEmpty()) {
@@ -68,9 +71,23 @@ public final class DeathKeepGuiListener implements Listener {
                         "保管したまま閉じました — /deathkeep で再開できます", NamedTextColor.AQUA));
             }
             case CLOSE_DROP -> {
-                store.dropAllAndClose(escrow);
-                player.closeInventory();
-                player.sendMessage(Component.text("全アイテムを死亡地点へドロップしました", NamedTextColor.YELLOW));
+                if (writeBlocked) {
+                    // Defence in depth: the store drop below is also refused while blocked/held,
+                    // and no success message may be sent for a drop that did not happen.
+                    player.sendMessage(Component.text(
+                            DeathKeepService.blockedMessageFor(store), NamedTextColor.RED));
+                    return;
+                }
+                // B-271 §8.5: the "dropped" success text is shown only after the close-drop
+                // operation is CONFIRMED (drops + sync save journaled); failure keeps the view
+                // open with a held/blocked message instead.
+                if (store.dropAllAndClose(escrow)) {
+                    player.closeInventory();
+                    player.sendMessage(Component.text("全アイテムを死亡地点へドロップしました", NamedTextColor.YELLOW));
+                } else {
+                    player.sendMessage(Component.text(
+                            DeathKeepService.blockedMessageFor(store), NamedTextColor.RED));
+                }
             }
             case TOGGLE_SLOT -> {
                 Integer slot = gui.readSlot(clicked);
@@ -89,6 +106,7 @@ public final class DeathKeepGuiListener implements Listener {
     enum ClickDecision {
         CLOSE_VIEW,
         REJECT_PAYING,
+        REJECT_BLOCKED,
         IGNORE,
         PAY,
         SELECT_ALL,
@@ -100,8 +118,29 @@ public final class DeathKeepGuiListener implements Listener {
 
     static ClickDecision decideTopClick(
             boolean escrowOpen, boolean paying, boolean hasItem, String action, int rawSlot) {
+        return decideTopClick(escrowOpen, paying, hasItem, action, rawSlot, false);
+    }
+
+    static ClickDecision decideTopClick(
+            boolean escrowOpen,
+            boolean paying,
+            boolean hasItem,
+            String action,
+            int rawSlot,
+            boolean writeBlocked) {
         if (!escrowOpen) {
             return ClickDecision.CLOSE_VIEW;
+        }
+        if (writeBlocked) {
+            // Read-only while blocked: inspecting filler/info and merely closing the view
+            // stay available; every ledger/economy-affecting click is refused.
+            if (!hasItem || "noop".equals(action) || "info".equals(action)) {
+                return ClickDecision.IGNORE;
+            }
+            if ("later".equals(action)) {
+                return ClickDecision.LATER;
+            }
+            return ClickDecision.REJECT_BLOCKED;
         }
         if (paying) {
             return ClickDecision.REJECT_PAYING;
@@ -141,6 +180,11 @@ public final class DeathKeepGuiListener implements Listener {
             return;
         }
         if (service.isPaying(player.getUniqueId())) {
+            return;
+        }
+        if (store != null && store.isWriteBlocked()) {
+            player.sendMessage(Component.text(
+                    DeathKeepService.blockedMessageFor(store) + "（表示のみ可能です）", NamedTextColor.RED));
             return;
         }
         player.sendMessage(Component.text(

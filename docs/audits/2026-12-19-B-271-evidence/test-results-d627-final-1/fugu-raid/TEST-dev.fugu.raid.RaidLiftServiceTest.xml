@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidLiftServiceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:40:38.295Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="destinationSafetyRequiresButtonAndTwoSafeAirHeadroomBlocks()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.002"/>
+  <testcase name="monotonicTwoSecondChargeCompletesAtExactlyTwoSecondsAndHonorsCooldown()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.002"/>
+  <testcase name="offHandClickIsCancelledWithoutChargingAndRepeatClickDoesNotResetCharge()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.001"/>
+  <testcase name="directionSelectionRespectsTopBottomAndMiddleShiftRule()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.0"/>
+  <testcase name="movementBeyondTwoPointFiveMetersDeathLeaveAndRunEndCancelCharge()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.0"/>
+  <testcase name="companionSubscriberDoesNotReceiveDuplicateLiftChargingActionBar()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.0"/>
+  <testcase name="noJumpOrSneakEventHandlersExist()" classname="dev.fugu.raid.RaidLiftServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

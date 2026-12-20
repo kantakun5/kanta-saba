@@ -53,6 +53,12 @@ final class BagHoldingsReporter {
     }
 
     private void publish() {
+        // B-271/LB01: never report holdings (incl. startup-purge zeroes) from a partial load.
+        // B-271 §8.2: isWriteBlocked now also covers journal-degraded and write-held states, so
+        // holdings are likewise never published from an unconfirmed in-memory state.
+        if (store.isWriteBlocked()) {
+            return;
+        }
         ItemHoldingsService svc = Bukkit.getServicesManager().load(ItemHoldingsService.class);
         if (svc == null) {
             return;
@@ -130,7 +136,9 @@ final class BagHoldingsReporter {
     }
 
     void saveKnownSync() {
-        if (loadFailed && !initialSyncDone) {
+        // B-271 §8.2: shutdown reporting respects held/degraded/write-blocked states via
+        // isWriteBlocked above and never force-writes on disable.
+        if (store.isWriteBlocked() || (loadFailed && !initialSyncDone)) {
             return;
         }
         long seq = ++knownSeq;
@@ -145,7 +153,17 @@ final class BagHoldingsReporter {
             writeKnown(seq, formatted);
             return;
         }
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeKnown(seq, formatted));
+        // Dot改訂 §8.1: the delayed queue re-adjudicates at actual execution time — a hold,
+        // load block, or journal degradation that landed after queueing must not let this
+        // stale holdings write land either (the sequenced writer only guards ordering).
+        Bukkit.getScheduler()
+                .runTaskAsynchronously(
+                        plugin,
+                        () -> {
+                            if (!store.isWriteBlocked()) {
+                                writeKnown(seq, formatted);
+                            }
+                        });
     }
 
     private void writeKnown(long seq, String formatted) {

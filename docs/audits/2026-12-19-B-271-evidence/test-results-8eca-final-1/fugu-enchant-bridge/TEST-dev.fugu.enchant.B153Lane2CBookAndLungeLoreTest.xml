@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:36:10.076Z" hostname="DESKTOP-JNV844T" time="0.013">
+  <properties/>
+  <testcase name="vanishingBookReadsTrueLevelAbove255AndLoreNeverDowngradesHigherStoredLevel()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.001"/>
+  <testcase name="loadoutCatalogIncludesLungeWithJapaneseLabel()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.002"/>
+  <testcase name="bookSeparationBlocksActiveEffectsWhilePreservingStoredLevelsAndHasAny()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.006"/>
+  <testcase name="depthStriderAndSwiftSneakLoreReflectCappedWave2Bonuses()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.002"/>
+  <testcase name="spearMaterialsHaveMaxStackSizeOne()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.001"/>
+  <testcase name="lungeLoreShowsScaledImpulseAndCapIndicator()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.001"/>
+  <testcase name="anvilVanillaCapAllowsPureRenameAt39LvAndRejectsNormalRepairOver40()" classname="dev.fugu.enchant.B153Lane2CBookAndLungeLoreTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

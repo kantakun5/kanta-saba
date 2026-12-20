@@ -14,6 +14,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** B-149: Fugu Raid Reborn (modular multi-floor extraction raid). */
 public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private boolean enabled;
+    /** B-271 §8.1: true only when both ledgers loaded completely and are not degraded at enable. */
+    private volatile boolean publicationReady;
     private RaidWorldService world;
     private RaidLiftService liftService;
     private RaidMobService mobService;
@@ -57,6 +59,14 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             getLogger().info("FuguRaid disabled by config.");
             return;
         }
+        // B-271 §8.1 (all-lane publication gate): load both ledgers and apply retained holds
+        // BEFORE any ledger-dependent surface is published. The stats load and the billing
+        // journal load (inside the billing constructor) happen here; the billing retry
+        // scheduler stays deferred until isPublicationReady() passes below.
+        statsStore = new RaidStatsStore(getDataFolder().toPath().resolve("raid-stats.yml"), getLogger());
+        statsStore.load();
+        entryBillingService = new RaidEntryBillingService(this, config, statsStore, false);
+        publicationReady = publicationGateOpen(entryBillingService);
         liftService = new RaidLiftService(config.worldName(), config.elevatorCooldownMillis());
         mobService = new RaidMobService(this, config);
         bossService = new RaidBossService(this, config);
@@ -119,11 +129,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         runService.bindMvpTracker(mvpTracker);
         hudBridge = new RaidHudBridge(this, world, runService, mobService, bossService);
         hudBridge.bindWave3Services(gimmickService, downedService);
-        hudBridge.registerChannel();
+        // B-271 §8.1: hudBridge.registerChannel() is deferred to the publication phase below,
+        // after the stats/billing publication gate passes.
         runService.bindHudBridge(hudBridge);
-        statsStore = new RaidStatsStore(getDataFolder().toPath().resolve("raid-stats.yml"), getLogger());
-        statsStore.load();
-        entryBillingService = new RaidEntryBillingService(this, config, statsStore);
         combatSoftDep = new RaidCombatSoftDep(this);
         runService.bindStatsStore(statsStore);
         runService.bindEntryBillingService(entryBillingService);
@@ -136,11 +144,8 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         runService.bindResidueService(residueService);
         bossService.bindBossDefeatRewardHook(runService::onBossDefeated);
         exchangeService = new RaidArtifactExchangeService(this, config, world, runService, mailboxFallback);
-        // B-230 G7-M40-02: replay/reconcile retained exchange journal entries on enable.
-        int recoveredExchanges = exchangeService.recoverPendingOnEnable();
-        if (recoveredExchanges > 0) {
-            getLogger().info("FuguRaid recovered " + recoveredExchanges + " pending artifact exchange(s).");
-        }
+        // B-271 §8.1: recoverPendingOnEnable() is a ledger-dependent replay effect; it is
+        // deferred to the publication phase below (after the gate passes).
         statsGui = new RaidStatsGui(statsStore);
         lobbyService = new RaidLobbyService();
         // B-230 G7-M40-05: /raid join validates live lobby party membership.
@@ -151,6 +156,59 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         RaidLobbyGuiListener lobbyGuiListener = new RaidLobbyGuiListener(lobbyService, lobbyGui, runService);
         lobbyGuiListener.bindWave4Services(statsGui, exchangeService);
 
+        tacticalListener = new RaidTacticalListener(world, runService, gimmickService, downedService);
+        tacticalListener.bindCombatServices(mobService, bossService, encounterService);
+        mobService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
+        bossService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
+        encounterService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
+        runService.bindTacticalCooldownClearHook(tacticalListener::clearCooldowns);
+        runService.bindTacticalPlayerClearHook(tacticalListener::clearPlayerStealth);
+
+        // Ledger-independent world protection stays published even while the publication
+        // gate is closed, so degraded ledgers never leave the raid world unguarded.
+        // B-230 G7-M40-01: guard extracted artifacts/keys/tacticals/tomes on the ground world.
+        getServer()
+                .getPluginManager()
+                .registerEvents(new RaidExtractedItemGuardListener(config.worldName()), this);
+        getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
+        getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
+        // B-271 gate-closed rescue: the session guard's join handler only delegates to
+        // RaidRunService.onPlayerJoin, whose rescue work (pending-residue redelivery, raid-item
+        // stripping, pending-recovery reconciliation to a safe location) touches neither the
+        // stats ledger nor billing and starts no charge/entry/success notification. It is
+        // therefore registered in both gate states; every other guard handler is protective.
+        if (shouldRegisterSessionGuardListener(publicationReady)) {
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new RaidSessionGuardListener(config, world, runService), this);
+        }
+
+        if (!publicationReady) {
+            getLogger()
+                    .log(
+                            java.util.logging.Level.SEVERE,
+                            "FuguRaid publication held (fixed reason: PUBLICATION_NOT_READY): stats/billing"
+                                    + " ledgers incomplete or degraded; dependent listeners, periodic tasks,"
+                                    + " channels, commands and hub surfaces were not registered. Safe"
+                                    + " read-only diagnostics, world protection and ledger-independent"
+                                    + " login rescue (session guard) remain active.");
+            sweepResidualEntitiesOnEnable();
+            return;
+        }
+
+        // Publication phase (B-271 §8.1/§8.7-2 P1-1): both ledgers loaded completely and not
+        // degraded, so retained-obligation effects and dependent surfaces may now start.
+        // Billing construction above was read-only (no sweep/dispatch/scheduler); the first
+        // deferred-refund sweep and the periodic retry scheduler begin only here, after the
+        // gate passed. Companion channels, the raid command, and hub/map providers follow.
+        hudBridge.registerChannel();
+        entryBillingService.startRetryScheduler();
+        // B-230 G7-M40-02: replay/reconcile retained exchange journal entries on enable.
+        int recoveredExchanges = exchangeService.recoverPendingOnEnable();
+        if (recoveredExchanges > 0) {
+            getLogger().info("FuguRaid recovered " + recoveredExchanges + " pending artifact exchange(s).");
+        }
+
         liftService.startTickTask(this);
         getServer().getPluginManager().registerEvents(liftService, this);
         getServer().getPluginManager().registerEvents(mobService, this);
@@ -159,15 +217,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(decorService, this);
         getServer().getPluginManager().registerEvents(encounterService, this);
         getServer().getPluginManager().registerEvents(downedService, this);
-        // B-230 G7-M40-01: guard extracted artifacts/keys/tacticals/tomes on the ground world.
-        getServer()
-                .getPluginManager()
-                .registerEvents(new RaidExtractedItemGuardListener(config.worldName()), this);
-        getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
-        getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
-        getServer()
-                .getPluginManager()
-                .registerEvents(new RaidSessionGuardListener(config, world, runService), this);
+        // RaidSessionGuardListener is already registered above (both gate states, rescue-safe).
         getServer()
                 .getPluginManager()
                 .registerEvents(new RaidDeathListener(world, runService, downedService), this);
@@ -175,13 +225,6 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer()
                 .getPluginManager()
                 .registerEvents(new RaidTomeListener(world, combatSoftDep), this);
-        tacticalListener = new RaidTacticalListener(world, runService, gimmickService, downedService);
-        tacticalListener.bindCombatServices(mobService, bossService, encounterService);
-        mobService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
-        bossService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
-        encounterService.bindSmokeStealthPredicate(tacticalListener::isSmokeStealthed);
-        runService.bindTacticalCooldownClearHook(tacticalListener::clearCooldowns);
-        runService.bindTacticalPlayerClearHook(tacticalListener::clearPlayerStealth);
         getServer().getPluginManager().registerEvents(tacticalListener, this);
         getServer().getPluginManager().registerEvents(this, this);
 
@@ -215,16 +258,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         registerQolSpi();
         registerHubPanel();
         registerMapEventProvider();
-        int swept = sweepResidualOnEnable();
-        if (bossService != null && world != null && world.raidWorldOrNull() != null) {
-            swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
-        }
-        if (encounterService != null && world != null && world.raidWorldOrNull() != null) {
-            swept += encounterService.purgeOwnedEntities(world.raidWorldOrNull());
-        }
-        if (swept > 0) {
-            getLogger().info("FuguRaid startup sweep removed " + swept + " residual owned entities.");
-        }
+        sweepResidualEntitiesOnEnable();
         getLogger()
                 .info(
                         "FuguRaid enabled (B-149 Wave 1, world="
@@ -273,6 +307,44 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         return run != null && run.isActiveParticipant(playerId);
     }
 
+    /**
+     * B-271 §8.1 publication gate over both ledgers: true only when the billing journal and
+     * the stats ledger both loaded completely and are not degraded (see {@link
+     * RaidEntryBillingService#isPublicationReady()}).
+     */
+    static boolean publicationGateOpen(RaidEntryBillingService billing) {
+        return billing != null && billing.isPublicationReady();
+    }
+
+    /**
+     * B-271 gate-closed rescue: the session guard is ledger-independent (protective handlers
+     * plus the {@code RaidRunService.onPlayerJoin} rescue delegation), so it is registered in
+     * both gate states. Ledger-dependent surfaces (billing sweep, exchange reconciliation,
+     * commands, channels, entry) stay gated by {@link #shouldRegisterLedgerDependentSurfaces}.
+     */
+    static boolean shouldRegisterSessionGuardListener(boolean publicationReady) {
+        return true;
+    }
+
+    /** Ledger-dependent surfaces are published only after the publication gate passes. */
+    static boolean shouldRegisterLedgerDependentSurfaces(boolean publicationReady) {
+        return publicationReady;
+    }
+
+    /** Startup residual-entity sweep (ledger-independent cleanup; runs in both gate states). */
+    private void sweepResidualEntitiesOnEnable() {
+        int swept = sweepResidualOnEnable();
+        if (bossService != null && world != null && world.raidWorldOrNull() != null) {
+            swept += bossService.purgeOwnedEntities(world.raidWorldOrNull());
+        }
+        if (encounterService != null && world != null && world.raidWorldOrNull() != null) {
+            swept += encounterService.purgeOwnedEntities(world.raidWorldOrNull());
+        }
+        if (swept > 0) {
+            getLogger().info("FuguRaid startup sweep removed " + swept + " residual owned entities.");
+        }
+    }
+
     int sweepResidualOnEnable() {
         int swept = sweepResidualOnEnable(world, mobService);
         if (decorService != null && world != null && world.raidWorldOrNull() != null) {
@@ -295,6 +367,12 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
+        // B-271 §8.1: retained-exchange reconciliation is a ledger-dependent effect. This
+        // listener is only registered after the publication gate passed at enable, and this
+        // guard keeps the effect off even if registration ever changes.
+        if (!publicationReady) {
+            return;
+        }
         // B-230 G7-M40-02: reconcile this player's retained exchange journal entries.
         if (exchangeService != null && event.getPlayer() != null) {
             try {

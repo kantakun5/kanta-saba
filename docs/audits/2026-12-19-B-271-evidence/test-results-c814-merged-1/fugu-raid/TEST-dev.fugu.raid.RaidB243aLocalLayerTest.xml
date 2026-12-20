@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidB243aLocalLayerTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:53:24.134Z" hostname="DESKTOP-JNV844T" time="0.065">
+  <properties/>
+  <testcase name="willOverrideRespawnUnknownWhenRecoveryStoreCorrupt(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.008"/>
+  <testcase name="willOverrideRespawnAllowedForEmptyOverworldPlayerAndIsSideEffectFree(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.006"/>
+  <testcase name="recoveryStoreGenerationAndLoadedSuccessfullyTrackLoadOutcome(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.009"/>
+  <testcase name="runServicePureReadsReflectPendingAndStoreState(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.009"/>
+  <testcase name="willOverrideRespawnDeniedForSavedReturnLocationWithoutConsumingIt(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.003"/>
+  <testcase name="willOverrideRespawnUnknownWhenUuidMismatchesPlayer(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.002"/>
+  <testcase name="willOverrideRespawnDeniedWhilePlacingIntoRaidWorld(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.003"/>
+  <testcase name="willOverrideRespawnUnknownWhenCapturedExceptionThrown(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.002"/>
+  <testcase name="willOverrideRespawnUnknownWhenPlayerOrUuidNull(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.002"/>
+  <testcase name="recoveryStoreEmptyOrBlankFileIsCorruptWithGenerationZero(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.007"/>
+  <testcase name="willOverrideRespawnDeniedWhenRecoveryStripWouldOverflow(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.003"/>
+  <testcase name="willOverrideRespawnDeniedForPendingRecovery(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.008"/>
+  <testcase name="willOverrideRespawnDeniedForParticipantAndRaidWorlds(Path)" classname="dev.fugu.raid.RaidB243aLocalLayerTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

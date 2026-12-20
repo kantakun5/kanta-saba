@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidDifficultyMathTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:16.759Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="allFiveMobRolesAssignedAndAlarmScoutTimingAndCapWorkDeterministically()" classname="dev.fugu.raid.RaidDifficultyMathTest" time="0.0"/>
+  <testcase name="allArchetypesLandInsideTierHpAndAttackBandsAndScaleWithPartySize()" classname="dev.fugu.raid.RaidDifficultyMathTest" time="0.001"/>
+  <testcase name="partyScaleAndAttackScaleFollowExactMultipliers()" classname="dev.fugu.raid.RaidDifficultyMathTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

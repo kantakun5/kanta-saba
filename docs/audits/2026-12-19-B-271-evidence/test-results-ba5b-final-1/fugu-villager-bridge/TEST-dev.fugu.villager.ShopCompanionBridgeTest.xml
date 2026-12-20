@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.ShopCompanionBridgeTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:11:19.684Z" hostname="DESKTOP-JNV844T" time="0.167">
+  <properties/>
+  <testcase name="capabilityCheckRequiresOnlineChannelAndNotClassic()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.003"/>
+  <testcase name="companionSellEntryMapsAppraisedRaidArtifactAndBlockedLoot()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.004"/>
+  <testcase name="companionEquipmentGateSeamIsClosedWithFixedNonIdentifyingNotice()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="haggleServiceEnforcesCooldownTurnsAndMoodBreakdown()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.114"/>
+  <testcase name="callbackToctouAndDayRolloverAndExecutorRejectionDoNotLeakOrCorrupt()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.018"/>
+  <testcase name="wireCodecEncodesSnapshotAndRoundTripsActions()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.005"/>
+  <testcase name="staticCatalogBaselineIsRecordedBeforeBuyAndNeverSelfCertifiesAtBuy()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="potionBuyEntryMapsDedicatedAlchemyFurnaceMaterialAndNotes()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="handleBuyRefusesStrictEquipmentAtAcceptanceGateBeforePermissionOrPluginAccess()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="ensureEquipmentStateIssuesNoQuoteWhileAcceptanceGateClosed()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.003"/>
+  <testcase name="handleEquipmentBuyRefusesAtAcceptanceGateBeforeCoordinatorAccess()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="computesPreDiscountPriceForOracleAndStandardizesHaggleBreakdown()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.003"/>
+  <testcase name="normalV2BuyResolvesByItemKeyOnVariableShelvesWhereLegacyPositionIsForbidden()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.003"/>
+  <testcase name="rejectsIntOverflowInWireCodecAndChecksBuySellPermissions()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

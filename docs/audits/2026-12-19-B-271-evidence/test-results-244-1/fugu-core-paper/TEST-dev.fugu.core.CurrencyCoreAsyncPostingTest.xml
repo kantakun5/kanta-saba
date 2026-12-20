@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.CurrencyCoreAsyncPostingTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:29:25.913Z" hostname="DESKTOP-JNV844T" time="1.528">
+  <properties/>
+  <testcase name="commitListenersRunAfterCommitForAllBalanceOpsAndOperationCoordinator(Path)" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.347"/>
+  <testcase name="entitlementListenersRunAfterCommitAndSkipRollback(Path)" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.097"/>
+  <testcase name="asyncPostingFailsClosedWithQueueFullWhenWriterQueueIsFull()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.082"/>
+  <testcase name="systemPseudoPlayersUseSystemKindAndNormalizeOnStartup()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.082"/>
+  <testcase name="sinkChargeNsfDoesNotChangeBalance()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.083"/>
+  <testcase name="applySourceRewardSupportsOtherCurrenciesAndRejectsOverflow()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.077"/>
+  <testcase name="getBalanceIsReadOnlyAndMapsStaleAndQueueFull()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.147"/>
+  <testcase name="sourceRewardAsyncEnqueueIsIrreversibleWhileWriterBlockedAndCancelCannotRetract()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.073"/>
+  <testcase name="asyncQueueFullFailsClosedWithoutBlockingForever()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.131"/>
+  <testcase name="sinkChargeBurnsPlayerBalanceAndIdempotentReplay()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.096"/>
+  <testcase name="sourceCommitNotifiesListenerOnceAndSkipsReplay()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.076"/>
+  <testcase name="sinkChargeAsyncEnqueueIsIrreversibleWhileWriterBlockedAndCancelCannotRetract()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.071"/>
+  <testcase name="asyncIdempotentReplayAndReasonInPayloadHash()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.072"/>
+  <testcase name="asyncPostCommitsAndCreditsBalance()" classname="dev.fugu.core.CurrencyCoreAsyncPostingTest" time="0.074"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

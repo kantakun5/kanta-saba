@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.companion.B262BridgeContractTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:52:32.209Z" hostname="DESKTOP-JNV844T" time="0.06">
+  <properties/>
+  <testcase name="seedShopItemLockedAndUnlockedShapes()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.006"/>
+  <testcase name="guideSectionHas48EntriesWithCropAndIngredientShapes()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.004"/>
+  <testcase name="dailyRequestSectionCarriesCountsRewardAndStatusText()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.003"/>
+  <testcase name="shopSectionIntegrationSeedGateAndDailyRequest()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.042"/>
+  <testcase name="seedShopItemWithGateOffIsUnlockedEvenWhenTraderLocked()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.003"/>
+  <testcase name="ingredientSourceTextsAreParallelToIngredients()" classname="dev.fugu.cooking.companion.B262BridgeContractTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

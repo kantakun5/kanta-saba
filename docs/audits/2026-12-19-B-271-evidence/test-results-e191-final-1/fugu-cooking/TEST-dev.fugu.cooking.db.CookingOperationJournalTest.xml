@@ -1,0 +1,444 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.db.CookingOperationJournalTest" tests="36" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:53:16.612Z" hostname="DESKTOP-JNV844T" time="3.246">
+  <properties/>
+  <testcase name="compensatedLineWithUnresolvedSiblingDegradesOnLoad()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.012"/>
+  <testcase name="nextLeftoverBlocksLoadInitAdoptBackfillAndRuntimeWithoutModification()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.149"/>
+  <testcase name="compensatedRequiresAllRelatedStagesResolvedAndNeverOverwritesConfirmedStage()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.173"/>
+  <testcase name="stagedChildrenRefundPendingNotSentCompensatedAndHeldUnknownAreDistinct()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.182"/>
+  <testcase name="fsyncFailureDegradesAndUnsavableUnknownKeepsProcessingBasis()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.039"/>
+  <testcase name="sameHandleIdentityReReadFailureRefusesAppendBeforeWriting()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.023"/>
+  <testcase name="appendFromOtherThreadUsesOneRealHandleAcrossIdentityWriteAndReadback()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.17"/>
+  <testcase name="handleReadbackMismatchAfterFlushDoesNotConfirmAppend()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.03"/>
+  <testcase name="appendOnlyEvidenceSurvivesCloseAndReopenWithNoCompactionApi()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.117"/>
+  <testcase name="secondLiveWriterIsDegradedAndRefused()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.031"/>
+  <testcase name="generationExpiresWhenFileChangesExternally()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.024"/>
+  <testcase name="handleEstablishmentFailureFailsClosedWithoutWriting()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.032"/>
+  <testcase name="generationAndIdempotentReplayRevalidateAfterRuntimeAlteration()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.106"/>
+  <testcase name="completeTailWithPendingMarkerOrLegacyTmpDegradesUnconfirmedTailAndAdoptsNothing()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.075"/>
+  <testcase name="pristineAdoptionPreservesJournalWhenMarkerVerificationTurnsUnknownOrFails()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.026"/>
+  <testcase name="pendingMarkerOrLegacyTmpBlocksInitializeAdoptAndMarkerBackfill()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.077"/>
+  <testcase name="pendingMarkerWriteFailureWritesZeroJournalBytesAndDegrades()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.09"/>
+  <testcase name="postWriteFailuresLeavePendingAndRestartDegradesUnconfirmedTail()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.419"/>
+  <testcase name="runtimeJournalTruncationLeavesStoredDbRowsUntouchedAndRefusesConfirms()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.042"/>
+  <testcase name="runtimeTruncateSameSizeReplacementUnestablishedAppendAndMarkerDamageRefuse()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.125"/>
+  <testcase name="handleWriteFailureDoesNotConfirmOrModifyFile()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.028"/>
+  <testcase name="corruptDuplicateAndPartialLinesDegradeWithPreservationCopy()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.033"/>
+  <testcase name="externalPendingMarkerOrLegacyTmpWhileLiveDegradesGenerationAndReplays()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.058"/>
+  <testcase name="restartMissingJournalWithHistoryEvidenceDegradesWithoutRecreation()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.177"/>
+  <testcase name="lifecycleTransitionsAndRestartProcessingReadsUnknown()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.049"/>
+  <testcase name="successfulAppendRestoresNormalMarkerAndLeavesNoTmp()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.046"/>
+  <testcase name="readbackMismatchRegistersNothing()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.011"/>
+  <testcase name="pristineAdoptionNeverCreatesMarkerWhenItVanishesOrTurnsUnknownAfterChecks()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.038"/>
+  <testcase name="trueFirstRunInitializesDurablyAndPreMarkerJournalDegradesWithoutBackfill()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.119"/>
+  <testcase name="unknownFileStateDegradesWithoutWritingOrBackfill()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.234"/>
+  <testcase name="unknownRecordedRetainedAndDeniedIsTerminal()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.063"/>
+  <testcase name="realHandleBlocksRuntimeDeletionAndReplacementThenRestartMissingDegrades()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.061"/>
+  <testcase name="identicalContentReplacementIsBlockedByHandleAndSameHandleIdentityMismatchRefuses()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.05"/>
+  <testcase name="markerMissingDegradesWithoutBackfillForCurrentAndLegacyGenerations()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.095"/>
+  <testcase name="blockedJournalRegistersNothing()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.007"/>
+  <testcase name="pendingMarkerAtomicRestoreFailureLeavesAppendUnconfirmedAndRestartFenced()" classname="dev.fugu.cooking.db.CookingOperationJournalTest" time="0.229"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (illegal-transition); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal initialization refused; next-marker staging boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal initialization refused; next-marker staging boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal initialization refused; file state unknown (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal markCompensated
+警告: Refusing to record COMPENSATED while a related stage remains unresolved; parent retained UNKNOWN
+12月 20, 2026 2:53:16 午前 dev.fugu.cooking.db.CookingOperationJournal markCompensated
+警告: Refusing to record COMPENSATED while a related stage remains unresolved; parent retained UNKNOWN
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal markCompensated
+警告: Refusing to record COMPENSATED without a confirmed compensation child op naming the parent
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal fileIdentityFailureLocked
+警告: Cooking operation journal handle-bound identity unprovable (IOException); operation writes refused (identity-unbound)
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (identity-unbound); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (identity-unbound); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal readback mismatch; operation journal degraded, append not claimed
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (readback-mismatch); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal beginOperation
+警告: Refusing to begin operation conflicting with an already persisted operation
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal acquireWriterLock
+重大: Cooking operation journal writer conflict (writer-lock-unavailable); operation writes refused in this instance
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (journal-altered-runtime); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal real handle unavailable (IOException); operation writes refused (exclusive-guard-failed)
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (exclusive-guard-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal bindJournalHandleLocked
+警告: Cooking operation journal real handle identity unavailable (exclusive-guard-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (exclusive-guard-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal bindJournalHandleLocked
+警告: Cooking operation journal real handle unavailable (IllegalStateException); operation writes refused (exclusive-guard-failed)
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (exclusive-guard-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal establishJournalHandleLocked
+警告: Cooking operation journal real handle unavailable (IOException); operation writes refused (exclusive-guard-failed)
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (exclusive-guard-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-init-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-init-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal initialization refused; legacy pending append boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal initializeDurably
+警告: Cooking operation journal initialization refused; legacy pending append boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: pending append boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: pending append boundary present (unconfirmed-tail); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker failed (IOException); journal not written (pending-marker-failed); operation journal degraded
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker failed (IOException); journal not written (pending-marker-failed); operation journal degraded
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker failed (IOException); journal not written (pending-marker-failed); operation journal degraded
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-failed); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-altered); operation writes refused
+12月 20, 2026 2:53:17 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal readback mismatch; operation journal degraded, append not claimed
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (readback-mismatch); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal readback failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal preserveCorruptOriginal
+警告: Failed to create preservation copy of degraded cooking operation journal (IOException)
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (readback-failed); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal readback verified but the pending marker is altered (marker-altered-runtime); append not claimed, operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (identity-unbound); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (journal-altered-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase deletePendingDelivery
+重大: b271-cooking-db reason=DELETE_DELIVERY_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (journal-altered-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (journal-altered-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-altered-runtime); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; journal not established (journal-not-established); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (journal-not-established); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (marker-missing-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (marker-altered-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-altered-runtime); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (bad-init); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-altered); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append failed (IOException); operation journal degraded
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (append-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (duplicate-begin); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (truncated-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase deletePendingDelivery
+重大: b271-cooking-db reason=DELETE_DELIVERY_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase deletePendingDelivery
+重大: b271-cooking-db reason=DELETE_DELIVERY_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal beginOperation
+警告: Refusing to begin operation conflicting with an already persisted operation
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (readback-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: existence marker missing (marker-missing-legacy); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: existence marker missing (marker-missing-current); operation writes refused
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-current); operation writes refused; preservation copy created
+12月 20, 2026 2:53:18 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-init-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal legacy pre-marker existence marker missing (marker-missing-legacy); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal legacy pre-marker existence marker missing (marker-missing-legacy); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal legacy pre-marker existence marker missing (marker-missing-legacy); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (marker-missing-runtime); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-runtime); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal append refused; established journal or marker altered at runtime (identity-unbound); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (identity-unbound); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal current-generation existence marker missing (marker-missing-current); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-current); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal current-generation existence marker missing (marker-missing-current); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-current); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal legacy pre-marker existence marker missing (marker-missing-legacy); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal load
+警告: Cooking operation journal legacy pre-marker existence marker missing (marker-missing-legacy); contents not adopted, operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (file-state-unknown); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: existence marker missing (marker-missing-legacy); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-legacy); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal adoptPristineHeaderOnlyLocked
+警告: Cooking operation journal initialization refused: existence marker missing (marker-missing-current); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (marker-missing-current); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (read-failed); operation writes refused
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (IOException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (FileAlreadyExistsException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (IOException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (IOException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (IOException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (IOException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal appendAndApply
+警告: Cooking operation journal pending marker clear failed (AtomicMoveNotSupportedException); append not claimed (pending-marker-clear-failed); operation journal degraded
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (pending-marker-clear-failed); operation writes refused; preservation copy created
+12月 20, 2026 2:53:19 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (unconfirmed-tail); operation writes refused; preservation copy created
+]]></system-err>
+</testsuite>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.economy.CookingEconomyTest" tests="21" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:53:20.348Z" hostname="DESKTOP-JNV844T" time="2.157">
+  <properties/>
+  <testcase name="retryPendingRefundsDeletesOnlyOnSuccessAndKeepsRowOnFailure()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.118"/>
+  <testcase name="retryPendingRefundsHeldWhileRelatedGenerationUnknown()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.137"/>
+  <testcase name="reconcileCommittedChargeRefundsAndDeletesPendingRow()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.115"/>
+  <testcase name="sinkChargesForSeasoningsSkilletAndAllFiveUtensils()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.003"/>
+  <testcase name="reconcileUnknownChargeRetainsOperationUnknownAcrossRestartThenDeniesUncharged()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.072"/>
+  <testcase name="txResultClassifiesCommitUnknownAndDefinitiveUncharged()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.002"/>
+  <testcase name="bridgeQueuePendingDeliveryFallsBackToDurabilityJournalWhenDbInsertFails()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.059"/>
+  <testcase name="deprecatedMilestoneMethodsEmitZeroCoins()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.026"/>
+  <testcase name="reconcileAndRetryRefuseBeforeAnyLedgerSideEffectWhenJournalIncomplete()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.027"/>
+  <testcase name="aiOverflowChargeAndIdempotentRefund()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.002"/>
+  <testcase name="retryRefundsHoldsCommitUnknownButRetriesDefinitiveFailure()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.122"/>
+  <testcase name="reconcileDoubleFailureFallsBackToJournalThenRetryRecovers()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.158"/>
+  <testcase name="reconcileConfirmedChargeWithoutAiFailedProofNeverRefundsAcrossUnknownStates()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.668"/>
+  <testcase name="reconcileCommitUnknownKeepsPendingRowForNextRetry()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.026"/>
+  <testcase name="reconcileDefinitivelyUnchargedDeletesWithoutRefund()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.03"/>
+  <testcase name="reconcileRefundCommitUnknownMigratesToPendingAndHoldsOperationUnknown()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.111"/>
+  <testcase name="reconcileCompensatedHeldUnknownWhileRelatedGenerateStageUnresolved()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.151"/>
+  <testcase name="reconcileCommittedChargeWithFailingRefundMigratesToPendingRefunds()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.14"/>
+  <testcase name="balanceMinorReturnsLedgerBalanceAndZeroWhenDisconnected()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.003"/>
+  <testcase name="reconcileConfirmedChargeRefundsViaCompensationChildAndCompensatesParent()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.112"/>
+  <testcase name="bridgeSeedAndSeasoningSyncDispatchFailureRetainsUnknownOperation()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.072"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:53:20 午前 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD related charge/generation UNKNOWN; row kept; no refund re-issued
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.companion.CookingCompanionBridge queuePendingDeliverySafe
+重大: b271-online-delivery reason=QUEUE_FALLBACK_QUEUED operationId=956c608b-2b35-4f9e-84ce-af1a45e38e72 failure=SQLiteException; durability-journal fallback queued; caller retains op UNKNOWN
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.economy.CookingEconomy reconcilePendingChargesInternal
+重大: b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.economy.CookingEconomy reconcilePendingChargesInternal
+重大: b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.economy.CookingEconomy retryPendingRefundsOnlyAsync
+重大: b271-economy reason=REFUND_RETRY_BLOCKED lifecycle blocked; no refund attempted
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:53:20 午前 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$4
+重大: b271-economy reason=MIGRATE_REFUND_FAILED ex=SQLiteException; journal fallback attempted
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:21 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:22 午前 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 20, 2026 2:53:22 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 2:53:22 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+]]></system-err>
+</testsuite>

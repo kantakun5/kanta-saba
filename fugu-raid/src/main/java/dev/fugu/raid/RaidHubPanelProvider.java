@@ -97,6 +97,14 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
         static ActionOutcome fail(String message) {
             return new ActionOutcome(false, message, false);
         }
+
+        /**
+         * B-271 §8.4: accepted/processing — explicitly not a success. The async entry result
+         * is only known later, so the panel must not show a completed/success outcome yet.
+         */
+        static ActionOutcome processing(String message) {
+            return new ActionOutcome(false, message, true);
+        }
     }
 
     interface Runtime {
@@ -787,8 +795,26 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
             if (runService.hasParticipated(playerId)) {
                 return ActionOutcome.fail("このレイドランにはすでに精算済みのため再参加できません");
             }
-            runService.joinRun(player);
-            return ActionOutcome.okRefresh("進行中のレイドへの参加を試みました（同一パーティのみ／ソロ開始ランは不可）");
+            // B-271 §8.4: join is asynchronous (charge/revalidate/teleport). Until its
+            // confirmation callback has actually fired, report only accepted/processing —
+            // never success. A callback that already fired synchronously decides the outcome.
+            java.util.concurrent.atomic.AtomicBoolean settled =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            java.util.concurrent.atomic.AtomicBoolean confirmed =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            runService.joinRun(
+                    player,
+                    result -> {
+                        confirmed.set(result);
+                        settled.set(true);
+                    });
+            if (!settled.get()) {
+                return ActionOutcome.processing(
+                        "参加を受け付けました（処理中）。確定結果はチャットでご確認ください");
+            }
+            return confirmed.get()
+                    ? ActionOutcome.okRefresh("レイドランに参加しました")
+                    : ActionOutcome.fail("参加できませんでした（チャットを確認してください）");
         }
 
         @Override
@@ -938,6 +964,10 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
             if (statsStore == null) {
                 return ActionOutcome.fail("戦績ストアが利用できません");
             }
+            // B-271 (CB210): a degraded stats ledger refuses the reset; fail, never success.
+            if (statsStore.isDegraded()) {
+                return ActionOutcome.fail("戦績ストアが異常なためクールダウンをリセットできません");
+            }
             Player actor = Bukkit.getPlayer(playerId);
             String targetName =
                     (targetInput == null || targetInput.isBlank())
@@ -969,6 +999,11 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
             }
             boolean cleared = statsStore.clearCooldowns(targetId);
             if (!cleared) {
+                // §8.4: success only when the save succeeded. A failed save write-holds the
+                // store (isDegraded), which is a failure reply — not "nothing to reset".
+                if (statsStore.isDegraded()) {
+                    return ActionOutcome.fail("戦績ストアが異常なためクールダウンをリセットできません");
+                }
                 return ActionOutcome.ok(resolvedName + " にリセット対象のクールダウンはありません");
             }
             if (online != null && online.isOnline()) {
