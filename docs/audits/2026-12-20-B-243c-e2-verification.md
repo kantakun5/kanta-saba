@@ -1,6 +1,7 @@
 # B-243c-e2（追加外部 Paper 26.2 プラグイン 分割2：建築ギミック・運搬整頓・管理倉庫7本）検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（実装・単体テスト579件PASS・`slot-2` ライブ2連続PASS・SHA-256完全復元・隔離実ビルド保護ガード全項目ライブPASS・独立パトロール4体全PASS `P0=0 / P1=0` 完了）
+- **main 統合**: `2ec9e6ff`（2026-12-20、`merge(B-243c-e2): 追加外部Paper 分割2 建築ギミック・運搬整頓・管理倉庫7本の設定シード・FuguQoL保護/段階解放ガード・検証を統合`）
 - **計画書**: [B-243C-E2-GIMMICK-STORAGE-CARRY](../batches/B-243C-E2-GIMMICK-STORAGE-CARRY.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)）
 - **作業ブランチ / worktree**: `feat/b243c-e2-gimmick-storage-carry` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243c-e2-gimmick-storage-carry`（レーン: `ses_d6da3a2e6ffek51mPop6W4y0sZ`、`fugu-qol` 他稼働レーン重複 0 確認済み）
 - **対象 split ID**: `B-243c-e2`（7 JAR ＋ 先行 `B-243c-1` 必須依存 `packetevents-spigot-2.15.1.jar`）
