@@ -1,6 +1,7 @@
 # B-243d-2 検証記録（2026-12-20）— 超遠景 Voxy 実機検証 ＆ β環境横断統合仕上げ（Phase 2 正本）
 
 - **状態**: `CLOSED PASS`（2026-12-20 全工程完了・独立パトロール4体＋e4統合差分再監査4体＋最終確認2体 `P0=0 / P1=0`）
+- **main 統合**: `ab8e6139`（2026-12-20、`merge(B-243d-2): Voxy 0.2.19-beta×Sodium 0.9.4互換シム・VSS 0.24.0実機2連続検証＆e1〜e4/d1/d2 β横断統合（100JAR・LP71権限）・Stage2 2連続スモーク・βクライアント12JARを統合`）
 - **計画書**: [B-243D-2-VOXY-LOD-AND-BETA-PACK](../batches/B-243D-2-VOXY-LOD-AND-BETA-PACK.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)）
 - **作業ブランチ / worktree / レーン**: `feat/b243d-2-voxy-lod-and-beta-pack` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243d-2-voxy-lod-and-beta-pack` / `ses_d6da2066fffeh9CaRpp0ZizN95`（`distribution,docs`）
 - **対象 split ID**: `B-243d-2`（Phase 2 で `B-243c-e1` / `e2` / `e3` / 承認済み `e4` / `B-243d-1` / `B-243d-2` を横断統合）

@@ -1,6 +1,6 @@
 # Batch B-243d-2: 超遠景 Voxy（Fabric 0.2.19-beta × Paper 0.24.0）実機検証 ＆ β環境横断統合仕上げ
 
-- **状態**: `CLOSED PASS`（2026-12-20 全工程完了: Phase 1 Voxy ペア `slot-2` 実クライアント2連続 PASS・LOD実測・Visual QA `P0=0/P1=0` ／ Phase 2 `B-307` Stage 2 ベータ統合パック一時出力＆2連続ヘッドレス起動スモーク PASS（e1〜e3＋承認済み e4＋d1/d2 統合・100 JAR＋クライアント12 JAR・LP 71権限H2永続）／独立パトロール4体＋差分再監査 `P0=0/P1=0` ／ 監査記録 [2026-12-20-B-243d-2-verification](../audits/2026-12-20-B-243d-2-verification.md)）
+- **状態**: `CLOSED PASS（main 統合 ab8e6139）`（2026-12-20 全工程完了: Phase 1 Voxy ペア `slot-2` 実クライアント2連続 PASS・LOD実測・Visual QA `P0=0/P1=0` ／ Phase 2 `B-307` Stage 2 ベータ統合パック一時出力＆2連続ヘッドレス起動スモーク PASS（e1〜e3＋承認済み e4＋d1/d2 統合・100 JAR＋クライアント12 JAR・LP 71権限H2永続）／独立パトロール4体＋差分再監査 `P0=0/P1=0` ／ 監査記録 [2026-12-20-B-243d-2-verification](../audits/2026-12-20-B-243d-2-verification.md)）
 - **作成日**: 2026-12-20
 - **対象 split ID**: `B-243d-2`
 - **親計画 / 関連分割**:
