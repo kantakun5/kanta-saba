@@ -1,0 +1,19 @@
+﻿jar=FuguTv-0.1.0-TV.jar
+jarBytes=607183
+jarSha256=009ADED8C6027167F28F9876803E030700AA6CCBAEC06B96D2C3583E63FF99D8
+configEntryBytes=2005
+purchase:
+  enabled: true
+  verify-harness-enabled: false
+  quote-ttl-ms: 60000
+  auto-refund-on-delivery-failure: false
+external-catalog:
+  enabled: false
+public-history:
+  enabled: true
+  max-entries: 50
+  retention-days: 30
+admin:
+  issue-commands-enabled: false
+  no-return-remove-enabled: false
+  player-max-tvs: 3

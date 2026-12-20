@@ -1,0 +1,198 @@
+{
+  "scenario": "b234b2-fugu-tv-general",
+  "startedAt": "2026-12-20T11:27:40.257Z",
+  "finishedAt": "2026-12-20T11:31:41.850Z",
+  "durationMs": 241593,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join, TV plots, funding",
+      "pass": true,
+      "durationMs": 16969,
+      "detail": "joined fugubot1; plots built; balance>=806461C; buyerUuid=cb6b4337-d129-3943-88eb-75710f561fa2"
+    },
+    {
+      "name": "blocks face unlock",
+      "pass": true,
+      "durationMs": 2312,
+      "detail": "blocks face-unlocked (trader_player_unlock row present)"
+    },
+    {
+      "name": "shop catalog: TV 3 SKUs",
+      "pass": true,
+      "durationMs": 437,
+      "detail": "blocks shelf shows TV 3 SKUs (pages scanned=2; scan source=bot.currentWindow)"
+    },
+    {
+      "name": "FTC1 rejections (buyer/price/expiry)",
+      "pass": true,
+      "durationMs": 67397,
+      "detail": "buyer-mismatch / price-tamper(quote+submit) / expired-quote rejections all matched"
+    },
+    {
+      "name": "FTC1 purchase small + claim + place + pickup",
+      "pass": true,
+      "durationMs": 33842,
+      "detail": "purchased+claimed small; placed db1b162b-7e13-4cbf-a93c-5ef5ea2e78af (GENERAL_ORDER); picked up zero-loss; return claimed"
+    },
+    {
+      "name": "re-place + fixture play + public history + FTH1",
+      "pass": true,
+      "durationMs": 4882,
+      "detail": "re-placed ba9dbc91-510b-48ca-8759-97cb3c07660f; fixture PLAYING; history row recorded; FTH1 exposes fixture (subGen=1)"
+    },
+    {
+      "name": "cap 3: fill to 3 ACTIVE, refuse 4th",
+      "pass": true,
+      "durationMs": 99111,
+      "detail": "3 ACTIVE GENERAL_ORDER installations; 4th placement refused with item unconsumed"
+    },
+    {
+      "name": "sell protection (/shop sell refusal)",
+      "pass": true,
+      "durationMs": 16272,
+      "detail": "shop sell refused the TV item (この品は買い取れません); item and balance unchanged"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "cleanup: no ACTIVE tv_installations for fugubot1 (first run or already clean)",
+    "claim fugubot1: claim delivering type=item payload=id=fugu:raid_loot count=1 [item_b64 omitted] | claim delivering type=item payload=id=fugu:raid_loot count=1 [item_b64 omitted] | claim delivering type=item payload=id=fugu:raid_loot count=1 [item_b64 omitted] | claim delivering type=item payload=id=fugu:raid_loot count=1 [item_b64 omitted] | claim delivering type=item payload={\"id\":\"fugu:gacha_ticket_common\",\"cou",
+    "catalog scan start source=bot.currentWindow title=[object Object] {\"type\":\"compound\",\"value\":{\"color\":{\"type\":\"string\",\"value\":\"dark_green\"},\"text\":{\"type\":\"string\",\"value\":\"Fugu村人 建築士 トビ (1/2)\"}}} slots=90 inventoryStart=54",
+    "catalog page=0 nonBarrier=33 tvMaterial=1 nextArrowSlot=47",
+    "catalog page=1 nonBarrier=3 tvMaterial=3 nextArrowSlot=-1",
+    "catalog blobs[0..9]: p0 s0 oak_log :: oak_log Oak Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"val | p0 s1 spruce_log :: spruce_log Spruce Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s2 birch_log :: birch_log Birch Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s3 jungle_log :: jungle_log Jungle Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s4 acacia_log :: acacia_log Acacia Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s5 dark_oak_log :: dark_oak_log Dark Oak Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp | p0 s6 oak_planks :: oak_planks Oak Planks   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s7 cobblestone :: cobblestone Cobblestone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compou | p0 s8 stone :: stone Stone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\": | p0 s9 stone_bricks :: stone_bricks Stone Bricks   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp",
+    "catalog blobs[10..19]: p0 s10 glass :: glass Glass   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\": | p0 s11 sand :: sand Sand   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\":{\" | p0 s12 gravel :: gravel Gravel   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value | p0 s13 dirt :: dirt Dirt   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\":{\" | p0 s14 netherrack :: netherrack Netherrack   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s15 end_stone :: end_stone End Stone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s16 glowstone :: glowstone Glowstone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s17 nether_brick :: nether_brick Nether Brick   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp | p0 s18 soul_sand :: soul_sand Soul Sand   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s31 light_blue_stained_glass :: light_blue_stained_glass Light Blue Stained Glass {\"type\":\"string\",\"value\":\"ガラス水槽キット\"}  [{\"type\":\"custom_data\",\"data\":{\"",
+    "catalog blobs[20..29]: p0 s32 item_frame :: item_frame Item Frame {\"type\":\"string\",\"value\":\"魚拓フレーム\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"Pub | p0 s33 dark_oak_slab :: dark_oak_slab Dark Oak Slab {\"type\":\"string\",\"value\":\"ビリヤード台\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\" | p0 s34 warped_slab :: warped_slab Warped Slab {\"type\":\"string\",\"value\":\"ブラックジャック卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\": | p0 s35 spruce_slab :: spruce_slab Spruce Slab {\"type\":\"string\",\"value\":\"カード卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"Pub | p0 s36 target :: target Target {\"type\":\"string\",\"value\":\"ダーツボード\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukki | p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"フグ人生ゲーム卓\"}  [{\"type\":\"custom_data\",\"data\":{\" | p0 s38 crimson_slab :: crimson_slab Crimson Slab {\"type\":\"string\",\"value\":\"ポーカー卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\" | p0 s39 mangrove_slab :: mangrove_slab Mangrove Slab {\"type\":\"string\",\"value\":\"ルーレット卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\" | p0 s40 glow_item_frame :: glow_item_frame Glow Item Frame {\"type\":\"string\",\"value\":\"壁掛け株価ボード（1×1）\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compou | p0 s41 glow_item_frame :: glow_item_frame Glow Item Frame {\"type\":\"string\",\"value\":\"壁掛け株価ボード（2×2）\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compou",
+    "catalog tvMaterial blobs: p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"フグ人生ゲーム卓\"}  [{\"type\":\"custom_data\",\"data\":{\" | p1 s0 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 1x1\"}  [{\"type\":\"custom_data\",\"data\" | p1 s1 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 4x3\"}  [{\"type\":\"custom_data\",\"data\" | p1 s2 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 3x2\"}  [{\"type\":\"custom_data\",\"data\"",
+    "expiry probe: waiting 65s for the 60s quote TTL to lapse",
+    "claim fugubot1: claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "purchase EQ:fugu-tv:tv_small_1x1: {\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-1\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-1\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"515b9b38-c06c-492a-aaa3-3225d26dae51\",\"quoteId\":\"77809b75-d30f-4112-9fc9-f0ac5b6df799\",\"coreOperationId\":\"a70213aa-5769-4978-8e29-dfad79ae0faf\",\"entitlementId\":\"95363e85-e8d6-4aea-9fbf-d3e09fc8e298\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":80646084,\"balanceAfterMinor\":80146084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"68ba357b-5962-306c-a228-0d35af88a86a\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"}",
+    "pdc fugu:trader_equipment -> fugubot1 has the following entity data: \"EQ:fugu-tv:tv_small_1x1\"",
+    "pdc fugu_tv:equipment_tag -> fugubot1 has the following entity data: \"fugu_tv:tv_small_1x1\"",
+    "pdc fugu_tv:place_item -> fugubot1 has the following entity data: 1b",
+    "pdc fugu_tv:placement_token -> fugubot1 has the following entity data: \"68ba357b-5962-306c-a228-0d35af88a86a\"",
+    "placed P1 small: {\"plot\":\"P1\",\"skuKey\":\"small\",\"tvId\":\"db1b162b-7e13-4cbf-a93c-5ef5ea2e78af\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"68ba357b-5962-306c-a228-0d35af88a86a\",\"itemToken\":\"68ba357b-5962-306c-a228-0d35af88a86a\"}",
+    "claim fugubot1: claim delivering type=item payload=id=fugu_tv:tv_small_1x1 count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "placed P1 small: {\"plot\":\"P1\",\"skuKey\":\"small\",\"tvId\":\"ba9dbc91-510b-48ca-8759-97cb3c07660f\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\",\"itemToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\"}",
+    "tv play attempt 1: tv: unavailable",
+    "tv play attempt 2: tv: accepted",
+    "tv play accepted after 2 attempt(s): tv: accepted",
+    "claim fugubot1: claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "purchase EQ:fugu-tv:tv_small_1x1: {\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-2\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-2\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"36e4a9b8-1f13-408a-a894-3fc79405bafa\",\"quoteId\":\"e27df0ee-d3af-4a85-854b-312406cbe255\",\"coreOperationId\":\"e7416ebd-67e1-43f0-a774-c2805c1c4ad8\",\"entitlementId\":\"bcb333fe-fbd4-4ae5-bb15-f38286be41bd\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":80146084,\"balanceAfterMinor\":79646084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"}",
+    "placed P2 small: {\"plot\":\"P2\",\"skuKey\":\"small\",\"tvId\":\"97229280-13b2-4f6a-bf6d-6944f0aaa331\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\",\"itemToken\":\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\"}",
+    "claim fugubot1: claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "purchase EQ:fugu-tv:tv_small_1x1: {\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-3\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-3\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"04fc031c-aad8-434d-8a3d-4525cf681279\",\"quoteId\":\"07355951-daaf-4e2a-b3f4-fb65ef39ca7d\",\"coreOperationId\":\"312959c8-5655-44cd-ba9e-a8946991b69d\",\"entitlementId\":\"01471997-7d04-4d71-9c87-77d68dc1a128\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":79646084,\"balanceAfterMinor\":79146084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"c21503ee-9026-3b27-b53b-f784db89378b\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"}",
+    "placed P3 small: {\"plot\":\"P3\",\"skuKey\":\"small\",\"tvId\":\"af9bc92d-fc33-4417-9270-32178d01a631\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"c21503ee-9026-3b27-b53b-f784db89378b\",\"itemToken\":\"c21503ee-9026-3b27-b53b-f784db89378b\"}",
+    "claim fugubot1: claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "purchase EQ:fugu-tv:tv_small_1x1: {\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-4\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-4\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"7a5afba5-13cc-4433-ba5f-45a3b00efb16\",\"quoteId\":\"6b28193e-4ef1-4709-9ed8-237ee0497728\",\"coreOperationId\":\"5997e7be-4d33-44a4-a906-0e3b2c32e449\",\"entitlementId\":\"ba765d38-2ab9-4d26-800c-326cc7a4003a\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":79146084,\"balanceAfterMinor\":78646084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"eaf845a0-c23e-3f94-b8f0-7263ade3dc98\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"}",
+    "cap refusal at P4: installations stay 3, item unconsumed",
+    "B234B2 measurements[1/11]: {\"scenario\":\"b234b2-fugu-tv-general\",\"catalogChecks\":[{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"displayName\":\"Fugu TV 1x1\",\"expectedPriceMinor\":500000,\"observedPriceMinor\":500000,\"page\":1,\"slot\":0,\"pass\":true},{\"skuKey\":\"EQ:fugu-tv:tv_wide_3x2\",\"displayName\":\"Fugu TV 3x2\",\"expectedPriceMinor\":1500000,\"observedPriceMinor\":1500000,\"page\":1,\"slot\":2,\"pass\":true},{\"skuKey\":\"EQ:fugu-tv:tv_theater_4x3\",\"displayName\":\"Fugu TV 4x3\",\"expectedPriceMinor\":3000000,\"observedPriceMinor\":3000000,\"page\":1,\"slot\":1,\"pass\":true}],\"rejections\":{\"buyerMismatch\":{\"connectionId\":\"e93f5c2f-0bd2-41f4-a97b-7c69307f4e27\",\"requestId\":\"b234b2-mxvrhu1i-rej-buyer-1\",\"tvId\":\"\",\"activeSubscriptionGeneration\":0,\"activeTimelineGeneration\":0,\"activeStateRevision\":0,\"activeQueueRevision\":0,\"accepted\":false,\"rejectionCode\":\"PERMISSION_DENIED\",\"detailOrEmpty\":\"tv:buyer_mismatch\"},\"priceTamperQuote\":{\"connectionId\":\"e93f5c2f-0bd2-41f4-a97b-7c69307f4e27\",\"requestId\":\"b234b2-mxvrhu1i-rej-price-1\",\"tvId\":\"\",\"activeSubscriptionGeneration\":0,\"activeTimelineGeneration\":0,\"activeStateRevision\":0,\"activeQueueRevision\":0,\"accepted\":false,\"rejectionCode\":\"RESYNC_RESUBSCRIBE_REQUIRED\",\"detailOrEmpty\":\"equipment:PRICE_OR_GENERATION_MISMATCH\"},\"priceTamperSubmit\":{\"connectionId\":\"e93f5c2f-0bd2-41f4-a97b-7c69307f4e27\",\"requestId\":\"b234b2-mxvrhu1i-rej-submit-1\",\"tvId\":\"\",\"activeSubscriptionGeneration\":0,\"activeTimelineGeneration\":0,\"activeStateRevision\":0,\"activeQueueRevision\":0,\"accepted\":false,\"rejectionCode\":\"RESYNC_RESUBSCRIBE_RE",
+    "B234B2 measurements[2/11]: QUIRED\",\"detailOrEmpty\":\"equipment:PRICE_OR_GENERATION_MISMATCH\"},\"expiredQuote\":{\"connectionId\":\"e93f5c2f-0bd2-41f4-a97b-7c69307f4e27\",\"requestId\":\"b234b2-mxvrhu1i-exp-submit-1\",\"tvId\":\"\",\"activeSubscriptionGeneration\":0,\"activeTimelineGeneration\":0,\"activeStateRevision\":0,\"activeQueueRevision\":0,\"accepted\":false,\"rejectionCode\":\"RESYNC_RESUBSCRIBE_REQUIRED\",\"detailOrEmpty\":\"equipment:QUOTE_REQUIRED_OR_EXPIRED\"}},\"purchases\":[{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-1\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-1\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"515b9b38-c06c-492a-aaa3-3225d26dae51\",\"quoteId\":\"77809b75-d30f-4112-9fc9-f0ac5b6df799\",\"coreOperationId\":\"a70213aa-5769-4978-8e29-dfad79ae0faf\",\"entitlementId\":\"95363e85-e8d6-4aea-9fbf-d3e09fc8e298\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":80646084,\"balanceAfterMinor\":80146084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"68ba357b-5962-306c-a228-0d35af88a86a\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"},{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-2\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-2\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"36e4a9b8-1f13-408a-a894",
+    "B234B2 measurements[3/11]: -3fc79405bafa\",\"quoteId\":\"e27df0ee-d3af-4a85-854b-312406cbe255\",\"coreOperationId\":\"e7416ebd-67e1-43f0-a774-c2805c1c4ad8\",\"entitlementId\":\"bcb333fe-fbd4-4ae5-bb15-f38286be41bd\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":80146084,\"balanceAfterMinor\":79646084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"},{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-3\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-3\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"04fc031c-aad8-434d-8a3d-4525cf681279\",\"quoteId\":\"07355951-daaf-4e2a-b3f4-fb65ef39ca7d\",\"coreOperationId\":\"312959c8-5655-44cd-ba9e-a8946991b69d\",\"entitlementId\":\"01471997-7d04-4d71-9c87-77d68dc1a128\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":79646084,\"balanceAfterMinor\":79146084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"c21503ee-9026-3b27-b53b-f784db89378b\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"},{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-4\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-4\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submi",
+    "B234B2 measurements[4/11]: tDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"7a5afba5-13cc-4433-ba5f-45a3b00efb16\",\"quoteId\":\"6b28193e-4ef1-4709-9ed8-237ee0497728\",\"coreOperationId\":\"5997e7be-4d33-44a4-a906-0e3b2c32e449\",\"entitlementId\":\"ba765d38-2ab9-4d26-800c-326cc7a4003a\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":79146084,\"balanceAfterMinor\":78646084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"eaf845a0-c23e-3f94-b8f0-7263ade3dc98\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"}],\"placements\":[{\"plot\":\"P1\",\"skuKey\":\"small\",\"tvId\":\"db1b162b-7e13-4cbf-a93c-5ef5ea2e78af\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"68ba357b-5962-306c-a228-0d35af88a86a\",\"itemToken\":\"68ba357b-5962-306c-a228-0d35af88a86a\"},{\"plot\":\"P1\",\"skuKey\":\"small\",\"tvId\":\"ba9dbc91-510b-48ca-8759-97cb3c07660f\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\",\"itemToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\"},{\"plot\":\"P2\",\"skuKey\":\"small\",\"tvId\":\"97229280-13b2-4f6a-bf6d-6944f0aaa331\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\",\"itemToken\":\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\"},{\"plot\":\"P3\",\"skuKey\":\"small\",\"tvId\":\"af9bc92d-fc33-4417-9270-32178d01a631\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"p",
+    "B234B2 measurements[5/11]: lacementToken\":\"c21503ee-9026-3b27-b53b-f784db89378b\",\"itemToken\":\"c21503ee-9026-3b27-b53b-f784db89378b\"}],\"pickup\":{\"tvId\":\"db1b162b-7e13-4cbf-a93c-5ef5ea2e78af\",\"pickupLine\":\"tv pickup: accepted\",\"claimJoined\":\"claim delivering type=item payload=id=fugu_tv:tv_small_1x1 count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\",\"heldBeforePickup\":0,\"heldAfterClaim\":1,\"returnTokens\":[\"b1913d06-8a20-4ec5-8381-fef582f45c21\"]},\"publicHistoryDb\":{\"service_candidate\":\"DIRECT_MEDIA\",\"normalized_id\":\"fixture.b234a.sync-test-10s\",\"live_hint\":0,\"access_status\":\"VERIFIED_PUBLIC\",\"recorded_at_ms\":1797766186009},\"homePage\":{\"tvId\":\"ba9dbc91-510b-48ca-8759-97cb3c07660f\",\"shelfId\":\"\",\"totalCount\":1,\"ids\":[\"fixture.b234a.sync-test-10s\"]},\"sellProtection\":{\"status\":\"PROTECTED\",\"refusal\":\"この品は買い取れません\",\"itemsBefore\":1,\"itemsAfter\":1,\"balanceBeforeMinor\":78646084,\"balanceAfterMinor\":78646084},\"capRefusal\":{\"plot\":\"P4\",\"skuKey\":\"small\",\"activeBefore\":3,\"activeAfter\":3,\"itemToken\":\"eaf845a0-c23e-3f94-b8f0-7263ade3dc98\"},\"counters\":{\"purchases\":4,\"placements\":4,\"pickups\":1,\"capRefusals\":1},\"initialBalanceCoins\":806461,\"wireErrorsAtJoin\":[],\"catalogScan\":{\"title\":\"[object Object] {\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"color\\\":{\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"dark_green\\\"},\\\"text\\\":{\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"Fugu村人 建築士 トビ (1/2)\\\"}}}\",\"windowSource\":\"bot.currentWindow\",\"pages\":[\"catalog page=0 nonBarrier=33 tvMaterial=1 nextArrowSlot=47\",\"catalog page=1 nonBarrier=3 tvMater",
+    "B234B2 measurements[6/11]: ial=3 nextArrowSlot=-1\"],\"totalBlobs\":36,\"tvMaterialCount\":4,\"sampleDiv30\":[\"p0 s0 oak_log :: oak_log Oak Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\\\"val\",\"p0 s1 spruce_log :: spruce_log Spruce Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\",\"p0 s2 birch_log :: birch_log Birch Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\",\"p0 s3 jungle_log :: jungle_log Jungle Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\",\"p0 s4 acacia_log :: acacia_log Acacia Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\",\"p0 s5 dark_oak_log :: dark_oak_log Dark Oak Log   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"comp\",\"p0 s6 oak_planks :: oak_planks Oak Planks   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\",\"p0 s7 cobblestone :: cobblestone Cobblestone   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compou\",\"p0 s8 stone :: stone Stone   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compoun",
+    "B234B2 measurements[7/11]: d\\\",\\\"value\\\":\",\"p0 s9 stone_bricks :: stone_bricks Stone Bricks   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"comp\",\"p0 s10 glass :: glass Glass   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":\",\"p0 s11 sand :: sand Sand   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"\",\"p0 s12 gravel :: gravel Gravel   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\",\"p0 s13 dirt :: dirt Dirt   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"\",\"p0 s14 netherrack :: netherrack Netherrack   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\",\"p0 s15 end_stone :: end_stone End Stone   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\",\"p0 s16 glowstone :: glowstone Glowstone   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\",\"p0 s17 nether_brick :: nether_brick Nether Brick   [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"comp\",\"p0 s18 soul_sand :: soul_sand Soul Sand",
+    "B234B2 measurements[8/11]:    [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukkitValues\\\":{\\\"type\\\":\\\"compound\\\",\",\"p0 s31 light_blue_stained_glass :: light_blue_stained_glass Light Blue Stained Glass {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ガラス水槽キット\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"\",\"p0 s32 item_frame :: item_frame Item Frame {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"魚拓フレーム\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"Pub\",\"p0 s33 dark_oak_slab :: dark_oak_slab Dark Oak Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ビリヤード台\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\"\",\"p0 s34 warped_slab :: warped_slab Warped Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ブラックジャック卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":\",\"p0 s35 spruce_slab :: spruce_slab Spruce Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"カード卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"Pub\",\"p0 s36 target :: target Target {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ダーツボード\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"PublicBukki\",\"p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"フグ人生ゲーム卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"\",\"p0 s38 crimson_slab :: crimson_slab Crimson Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ポーカー卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\":{\\\"\",\"p0 s39 mangrove_slab :: mangrove_slab Man",
+    "B234B2 measurements[9/11]: grove Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"ルーレット卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compound\\\",\\\"value\\\"\",\"p0 s40 glow_item_frame :: glow_item_frame Glow Item Frame {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"壁掛け株価ボード（1×1）\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compou\",\"p0 s41 glow_item_frame :: glow_item_frame Glow Item Frame {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"壁掛け株価ボード（2×2）\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"type\\\":\\\"compou\"],\"tvMaterialSample\":[\"p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"フグ人生ゲーム卓\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\":{\\\"\",\"p1 s0 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"Fugu TV 1x1\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\"\",\"p1 s1 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"Fugu TV 4x3\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\"\",\"p1 s2 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\\\"type\\\":\\\"string\\\",\\\"value\\\":\\\"Fugu TV 3x2\\\"}  [{\\\"type\\\":\\\"custom_data\\\",\\\"data\\\"\"]},\"claimedPdc\":{\"fugu:trader_equipment\":\"fugubot1 has the following entity data: \\\"EQ:fugu-tv:tv_small_1x1\\\"\",\"fugu_tv:equipment_tag\":\"fugubot1 has the following entity data: \\\"fugu_tv:tv_small_1x1\\\"\",\"fugu_tv:place_item\":\"fugubot1 has the following entity data: 1b\",\"fugu_tv:placement_token\":\"fugubot1 has the following entity data: \\\"",
+    "B234B2 measurements[10/11]: 68ba357b-5962-306c-a228-0d35af88a86a\\\"\"},\"claimedToken\":{\"token\":\"68ba357b-5962-306c-a228-0d35af88a86a\",\"method\":\"components-walk:$.components.data.value.PublicBukkitValues.value.fugu_tv:placement_token.value\"},\"firstPurchase\":{\"skuKey\":\"EQ:fugu-tv:tv_small_1x1\",\"quoteRequestId\":\"b234b2-mxvrhu1i-quote-1\",\"stableOrderId\":\"b234b2-mxvrhu1i-order-1\",\"quoteDetail\":\"equipment:QUOTE_ISSUED\",\"submitDetail\":\"equipment:COMPLETED\",\"statusDetail\":\"equipment:COMPLETED\",\"orderId\":\"515b9b38-c06c-492a-aaa3-3225d26dae51\",\"quoteId\":\"77809b75-d30f-4112-9fc9-f0ac5b6df799\",\"coreOperationId\":\"a70213aa-5769-4978-8e29-dfad79ae0faf\",\"entitlementId\":\"95363e85-e8d6-4aea-9fbf-d3e09fc8e298\",\"totalPriceMinor\":500000,\"balanceBeforeMinor\":80646084,\"balanceAfterMinor\":80146084,\"balanceDeltaMinor\":-500000,\"tokensBefore\":[],\"tokensAfter\":[\"68ba357b-5962-306c-a228-0d35af88a86a\"],\"claimJoined\":\"claim delivering type=item payload=id=minecraft:polished_blackstone_slab count=1 [item_b64 omitted] | 郵便を 1 件受け取りました claimStatus=CLAIMED saveObserved=true\"},\"replacement\":{\"plot\":\"P1\",\"skuKey\":\"small\",\"tvId\":\"ba9dbc91-510b-48ca-8759-97cb3c07660f\",\"originChannel\":\"GENERAL_ORDER\",\"sizeType\":\"SMALL_1X1\",\"placementToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\",\"itemToken\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\"},\"playLine\":\"tv: accepted\",\"playAttempts\":2,\"subscribe\":{\"tvId\":\"ba9dbc91-510b-48ca-8759-97cb3c07660f\",\"subGen\":1,\"connectionId\":\"e93f5c2f-0bd2-41f4-a97b-7c69307f4e27\"},\"finalActiveInstallations\":[{\"tv_id\":\"ba9dbc91-510b",
+    "B234B2 measurements[11/11]: -48ca-8759-97cb3c07660f\",\"origin_channel\":\"GENERAL_ORDER\",\"size_type\":\"SMALL_1X1\",\"placement_token\":\"b1913d06-8a20-4ec5-8381-fef582f45c21\",\"state\":\"ACTIVE\",\"owner_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"owner_name\":\"fugubot1\"},{\"tv_id\":\"97229280-13b2-4f6a-bf6d-6944f0aaa331\",\"origin_channel\":\"GENERAL_ORDER\",\"size_type\":\"SMALL_1X1\",\"placement_token\":\"e3f79153-f10f-3dcf-8eee-6ded913dcbbd\",\"state\":\"ACTIVE\",\"owner_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"owner_name\":\"fugubot1\"},{\"tv_id\":\"af9bc92d-fc33-4417-9270-32178d01a631\",\"origin_channel\":\"GENERAL_ORDER\",\"size_type\":\"SMALL_1X1\",\"placement_token\":\"c21503ee-9026-3b27-b53b-f784db89378b\",\"state\":\"ACTIVE\",\"owner_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"owner_name\":\"fugubot1\"}],\"wireErrors\":[]}",
+    "B234B2 summary: purchases=4 placements=4 pickups=1 capRefusals=1 active=3 sellProtection=PROTECTED"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 14,
+  "fuguOrViaErrorCount": 12,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [FuguBags] Bag operation journal is degraded (missing-journal); ledger writes refused"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [FuguBags] Refusing bags.yml writes because the operation journal is degraded (missing-journal)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingOperationJournal] Cooking operation journal is degraded (missing-journal); operation writes refused"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [FuguCooking] b271-startup reason=STARTUP_LIFECYCLE_BLOCKED dependent operations held; normal cooking published"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [FuguPlayerUx] Blocking death escrow operations after incomplete operation journal load of death-escrow-ops.tsv: existing ledger without operation journal records=0 (no verified preserved copy)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:35] [Server thread/ERROR]: [FuguPlayerUx] Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:36] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguVillagerBridge\\purchase-orders.db"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[20:27:38] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:40] [Server thread/ERROR]: [FuguCooking] b271-delivery reason=PENDING_DELIVERIES_BLOCKED lifecycle blocked; no pending delivery attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:40] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:27:40] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=REFUND_RETRY_BLOCKED lifecycle blocked; no refund attempted"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.io.IOException: Server returned HTTP response code: 524 for URL: https://ecloud.placeholderapi.com/api/v3/?platform=bukkit\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat PlaceholderAPI-2.12.3.jar//me.clip.placeholderapi.expansion.manager.CloudExpansionManager.lambda$fetch$4(CloudExpansionManager.java:208) ~[?:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b234b2-fugu-tv-general",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}

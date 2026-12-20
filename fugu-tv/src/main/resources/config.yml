@@ -1,16 +1,21 @@
 currency-id: "fugu_coin"
 currency-scale: 2
 
-# Feature gates (Wave 2B): in the general JAR, purchase.enabled and
-# public-history.enabled follow this config (both default false below);
-# purchase.verify-harness-enabled is verify-JAR-only. The remaining four
-# features (external-catalog, admin issue-commands, admin no-return-remove,
-# auto-refund-on-delivery-failure) stay physically sealed OFF in both JARs.
-# In the verify JAR only purchase.verify-harness-enabled may be effective
-# (and only with a VALID VerifyEphemeralPurchaseGate in phase=main);
-# purchase.enabled and public-history.enabled stay OFF there.
+# Feature gates (Wave 2B / B-310): in the general JAR, purchase.enabled and
+# public-history.enabled follow this config (both default true below since
+# B-310 enabled general sale and public history by default on 2026-12-20).
+# purchase.verify-harness-enabled is verify-JAR-only. The other five features
+# (verify-harness in the general JAR, external-catalog, admin issue-commands,
+# admin no-return-remove, auto-refund-on-delivery-failure) stay physically
+# sealed OFF in the general JAR; external-catalog, admin issue-commands,
+# admin no-return-remove and auto-refund-on-delivery-failure also stay OFF
+# in the verify JAR. In the verify JAR only purchase.verify-harness-enabled
+# may be effective (and only with a VALID VerifyEphemeralPurchaseGate in
+# phase=main); purchase.enabled and public-history.enabled stay OFF there.
+# Numeric values (prices, limits, public-history retention) are unchanged
+# from the B-234b-2 confirmed values.
 purchase:
-  enabled: false
+  enabled: true
   verify-harness-enabled: false
   quote-ttl-ms: 60000
   catalog-generation: "b234b-v1"
@@ -21,7 +26,7 @@ external-catalog:
   enabled: false
 
 public-history:
-  enabled: false
+  enabled: true
   max-entries: 50
   retention-days: 30
 

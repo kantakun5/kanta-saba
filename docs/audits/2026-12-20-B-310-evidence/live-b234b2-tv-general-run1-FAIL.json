@@ -1,0 +1,153 @@
+{
+  "scenario": "b234b2-fugu-tv-general",
+  "startedAt": "2026-12-20T11:22:53.254Z",
+  "finishedAt": "2026-12-20T11:24:58.862Z",
+  "durationMs": 125608,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join, TV plots, funding",
+      "pass": true,
+      "durationMs": 17187,
+      "detail": "joined fugubot1; plots built; balance>=806461C; buyerUuid=cb6b4337-d129-3943-88eb-75710f561fa2"
+    },
+    {
+      "name": "blocks face unlock",
+      "pass": true,
+      "durationMs": 2318,
+      "detail": "blocks face-unlocked (trader_player_unlock row present)"
+    },
+    {
+      "name": "shop catalog: TV 3 SKUs",
+      "pass": true,
+      "durationMs": 467,
+      "detail": "blocks shelf shows TV 3 SKUs (pages scanned=2; scan source=bot.currentWindow)"
+    },
+    {
+      "name": "FTC1 rejections (buyer/price/expiry)",
+      "pass": true,
+      "durationMs": 67567,
+      "detail": "buyer-mismatch / price-tamper(quote+submit) / expired-quote rejections all matched"
+    },
+    {
+      "name": "FTC1 purchase small + claim + place + pickup",
+      "pass": false,
+      "durationMs": 37744,
+      "detail": "Error: Fugu TV 1x1 claimed timed out\n    at until (file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b310-tv-general-sale-enable/distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs:224:11)\n    at async purchaseViaWire (file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b310-tv-general-sale-enable/distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs:1056:5)\n    at async stepPurchasePlacePickup (file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b310-tv-general-sale-enable/distribution/live-test/scenarios/b234b2-fugu-tv-general.mjs:1080:20)"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "cleanup: no ACTIVE tv_installations for fugubot1 (first run or already clean)",
+    "claim fugubot1: 受け取りは停止しています（復元台帳を確認してください）。",
+    "catalog scan start source=bot.currentWindow title=[object Object] {\"type\":\"compound\",\"value\":{\"color\":{\"type\":\"string\",\"value\":\"dark_green\"},\"text\":{\"type\":\"string\",\"value\":\"Fugu村人 建築士 トビ (1/2)\"}}} slots=90 inventoryStart=54",
+    "catalog page=0 nonBarrier=33 tvMaterial=1 nextArrowSlot=47",
+    "catalog page=1 nonBarrier=3 tvMaterial=3 nextArrowSlot=-1",
+    "catalog blobs[0..9]: p0 s0 oak_log :: oak_log Oak Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"val | p0 s1 spruce_log :: spruce_log Spruce Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s2 birch_log :: birch_log Birch Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s3 jungle_log :: jungle_log Jungle Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s4 acacia_log :: acacia_log Acacia Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s5 dark_oak_log :: dark_oak_log Dark Oak Log   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp | p0 s6 oak_planks :: oak_planks Oak Planks   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s7 cobblestone :: cobblestone Cobblestone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compou | p0 s8 stone :: stone Stone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\": | p0 s9 stone_bricks :: stone_bricks Stone Bricks   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp",
+    "catalog blobs[10..19]: p0 s10 glass :: glass Glass   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\": | p0 s11 sand :: sand Sand   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\":{\" | p0 s12 gravel :: gravel Gravel   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value | p0 s13 dirt :: dirt Dirt   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\",\"value\":{\" | p0 s14 netherrack :: netherrack Netherrack   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound | p0 s15 end_stone :: end_stone End Stone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s16 glowstone :: glowstone Glowstone   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s17 nether_brick :: nether_brick Nether Brick   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"comp | p0 s18 soul_sand :: soul_sand Soul Sand   [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukkitValues\":{\"type\":\"compound\", | p0 s31 light_blue_stained_glass :: light_blue_stained_glass Light Blue Stained Glass {\"type\":\"string\",\"value\":\"ガラス水槽キット\"}  [{\"type\":\"custom_data\",\"data\":{\"",
+    "catalog blobs[20..29]: p0 s32 item_frame :: item_frame Item Frame {\"type\":\"string\",\"value\":\"魚拓フレーム\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"Pub | p0 s33 dark_oak_slab :: dark_oak_slab Dark Oak Slab {\"type\":\"string\",\"value\":\"ビリヤード台\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\" | p0 s34 warped_slab :: warped_slab Warped Slab {\"type\":\"string\",\"value\":\"ブラックジャック卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\": | p0 s35 spruce_slab :: spruce_slab Spruce Slab {\"type\":\"string\",\"value\":\"カード卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"Pub | p0 s36 target :: target Target {\"type\":\"string\",\"value\":\"ダーツボード\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\"PublicBukki | p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"フグ人生ゲーム卓\"}  [{\"type\":\"custom_data\",\"data\":{\" | p0 s38 crimson_slab :: crimson_slab Crimson Slab {\"type\":\"string\",\"value\":\"ポーカー卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\":{\" | p0 s39 mangrove_slab :: mangrove_slab Mangrove Slab {\"type\":\"string\",\"value\":\"ルーレット卓\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compound\",\"value\" | p0 s40 glow_item_frame :: glow_item_frame Glow Item Frame {\"type\":\"string\",\"value\":\"壁掛け株価ボード（1×1）\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compou | p0 s41 glow_item_frame :: glow_item_frame Glow Item Frame {\"type\":\"string\",\"value\":\"壁掛け株価ボード（2×2）\"}  [{\"type\":\"custom_data\",\"data\":{\"type\":\"compou",
+    "catalog tvMaterial blobs: p0 s37 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"フグ人生ゲーム卓\"}  [{\"type\":\"custom_data\",\"data\":{\" | p1 s0 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 1x1\"}  [{\"type\":\"custom_data\",\"data\" | p1 s1 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 4x3\"}  [{\"type\":\"custom_data\",\"data\" | p1 s2 polished_blackstone_slab :: polished_blackstone_slab Polished Blackstone Slab {\"type\":\"string\",\"value\":\"Fugu TV 3x2\"}  [{\"type\":\"custom_data\",\"data\"",
+    "expiry probe: waiting 65s for the 60s quote TTL to lapse",
+    "claim fugubot1: 受け取りは停止しています（復元台帳を確認してください）。"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 15,
+  "fuguOrViaErrorCount": 13,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:44] [Server thread/ERROR]: [FuguCore] claim-proof restore ledger verification failed closed: deployment id mismatch across anchor/meta/ledger — claim/confirm/prune/link stay OFF until an administrator repairs the ledger"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [FuguBags] Bag operation journal is degraded (missing-journal); ledger writes refused"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [FuguBags] Refusing bags.yml writes because the operation journal is degraded (missing-journal)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingOperationJournal] Cooking operation journal is degraded (missing-journal); operation writes refused"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:47] [Server thread/ERROR]: [FuguCooking] b271-startup reason=STARTUP_LIFECYCLE_BLOCKED dependent operations held; normal cooking published"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:48] [Server thread/ERROR]: [FuguPlayerUx] Blocking death escrow operations after incomplete operation journal load of death-escrow-ops.tsv: existing ledger without operation journal records=0 (no verified preserved copy)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:48] [Server thread/ERROR]: [FuguPlayerUx] Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:48] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguVillagerBridge\\purchase-orders.db"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[20:22:50] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:53] [Server thread/ERROR]: [FuguCooking] b271-delivery reason=PENDING_DELIVERIES_BLOCKED lifecycle blocked; no pending delivery attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:53] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[20:22:53] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=REFUND_RETRY_BLOCKED lifecycle blocked; no refund attempted"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.io.IOException: Server returned HTTP response code: 524 for URL: https://ecloud.placeholderapi.com/api/v3/?platform=bukkit\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat PlaceholderAPI-2.12.3.jar//me.clip.placeholderapi.expansion.manager.CloudExpansionManager.lambda$fetch$4(CloudExpansionManager.java:208) ~[?:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b234b2-fugu-tv-general",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}

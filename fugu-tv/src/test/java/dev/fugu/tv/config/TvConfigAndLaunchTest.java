@@ -2,8 +2,12 @@ package dev.fugu.tv.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -409,5 +413,42 @@ class TvConfigAndLaunchTest {
         writer.shutdownNow();
         core.shutdownNow();
         evidence.shutdownNow();
+    }
+
+    @Test
+    void packagedConfigDefaultsEnablePurchaseAndPublicHistoryOnly() throws Exception {
+        try (InputStream stream = TvConfigAndLaunchTest.class.getResourceAsStream("/config.yml")) {
+            assertNotNull(stream, "packaged /config.yml must be on the test classpath");
+            var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+            yaml.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            TvPluginConfig config = TvPluginConfig.fromFileConfiguration(yaml);
+
+            // General JAR: purchase and public history default ON (B-310).
+            assertTrue(config.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, false));
+            assertTrue(config.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY, false));
+            assertFalse(config.effectiveEnabled(TvPluginConfig.Feature.VERIFY_HARNESS, false));
+            assertFalse(config.effectiveEnabled(TvPluginConfig.Feature.EXTERNAL_CATALOG, false));
+            assertFalse(config.effectiveEnabled(TvPluginConfig.Feature.ADMIN_ISSUE, false));
+            assertFalse(config.effectiveEnabled(TvPluginConfig.Feature.ADMIN_NO_RETURN, false));
+            assertFalse(config.effectiveEnabled(TvPluginConfig.Feature.AUTO_REFUND, false));
+
+            // Verify JAR: all seven features stay OFF with the packaged config.
+            for (TvPluginConfig.Feature feature : TvPluginConfig.Feature.values()) {
+                assertFalse(config.effectiveEnabled(feature, true), feature.name());
+            }
+
+            // Sealed five features stay OFF in the raw packaged config.
+            assertFalse(config.rawEnabled(TvPluginConfig.Feature.VERIFY_HARNESS));
+            assertFalse(config.rawEnabled(TvPluginConfig.Feature.EXTERNAL_CATALOG));
+            assertFalse(config.rawEnabled(TvPluginConfig.Feature.ADMIN_ISSUE));
+            assertFalse(config.rawEnabled(TvPluginConfig.Feature.ADMIN_NO_RETURN));
+            assertFalse(config.rawEnabled(TvPluginConfig.Feature.AUTO_REFUND));
+
+            // B-234b-2 numeric values are unchanged.
+            assertEquals(3, config.playerMaxTvs());
+            assertEquals(50, config.publicHistoryMaxEntries());
+            assertEquals(30, config.publicHistoryRetentionDays());
+            assertEquals(60_000L, config.quoteTtlMs());
+        }
     }
 }
