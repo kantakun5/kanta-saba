@@ -1,118 +1,79 @@
-# B-237: 導線再編 Wave B — 全 Companion 専用 UI `← メニュー` 往復標準化 ＆ バニラ金床・醸造台・かまど右横石造りチップ
+# B-237: 導線再編 Wave B — 全 Companion 専用 UI `← メニュー` 表示成功確定帰還 ＆ バニラ金床・醸造台・かまど右横石造りチップ
 
-> **監査指摘を反映した修正版**: `C:\Users\12100f\Desktop\監査\B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md`
+> **Dot 監査反映・現行 `main` 整合版**: `C:\Users\12100f\Desktop\監査\B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md` の全指摘および 2026-12-20 ユーザー確定判断を反映。
 
-- **作成日**: 2026-12-12
-- **状態**: `計画`（ユーザーヒアリング全項目確定・実装未着手）
-- **ブランチ / Worktree**: `feat/b236-navigation-waves` / `[fugu-wt]/wt-b236-navigation-waves`（実装着手時は独立ブランチ `feat/b237-navigation-wave-b` 分離可）
-- **レーン ID**: `ses-b236-navigation-waves`
-- **本計画フェーズ対象**: `docs`（計画書作成のみ。`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・実装コード・本番・`pins.json` 未接触）
-- **実装フェーズ対象モジュール（予定）**:
-  - `fugu-companion-client`（共通戻りボタンレイアウト契約＋バニラ 3 設備サイドチップ `VanillaStationChipLayout` 純 Java 数学）
-  - `fugu-companion-fabric`（`McGuiChrome` 共通 `← メニュー` 部品＋未対応専用 Screen 全画面適用＋`VanillaStationOverlay`＋`src/clientBot` 検証シナリオ）
-  - 必要最小限のサーバー側オープン受付確認: `fugu-enchant-bridge`（`/forge open` または金床コンテキスト遷移）
+- **作成日**: 2026-12-12（2026-12-20 監査反映・現行 `main` `8c4fc449` 基準へ更新）
+- **状態**: `VERIFIED PASS`（単体 2,144 件 PASS・独立パトロール 4 体 PASS・`slot-2` 2 クライアント OpenGL 2 連続 PASS・ライブ 2 連続 PASS・Visual QA 3 班 PASS・`slot-2` SHA-256 完全復元＆リース解放済み、`main` 統合待ち）
+- **基準 `main`**: `8c4fc449`（`B-312` Wave A 残務統合 `f35abfb1`・`B-297` UI 被り Wave 2 統合 `af484270` 済み）
+- **ブランチ / Worktree / レーン ID**: `feat/b237-navigation-wave-b` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b237-navigation-wave-b` / `ses_d7440dce5ffezgR7753Igm09mv`
+- **対象モジュール**: `fugu-companion-client`, `fugu-companion-fabric`, `fugu-enchant-bridge`, `distribution`, `docs`（`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチ未編集）
+- **並列レーン非重複契約**:
+  - 稼働中 `B-304`（`wt-b304-adventure-hub-plaza`）編集ファイル（`AdventureGuideScreen.java` / `GuideUiLayout.java` / `GuideUiLayoutTest.java` / `AdventureHubPlazaBotScenario.java` / `ForgeEligibility.java`）には一切触れない。
+  - 稼働中 `B-313`（`feat/b313-beta-memory-distance`）のベータ構成スクリプトには一切触れない（`distribution` は `real-client-test.ps1` の `navigation-wave-b` シナリオ配線のみ）。
+- **保護対象（絶対非接触）**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、実ベータ `C:\Users\12100f\Desktop\26.2 beta`、`slot-1`、`distribution/client-installer/`（`pins.json` 含む）、本番 DB、`secrets/`、`ai-worker/`、人 OP 名 5 名。
+- **詳細設計書（全 35 具象 `Screen` 照合表・終了所有権表）**: [2026-12-20-B-237-navigation-wave-b-design.md](../audits/2026-12-20-B-237-navigation-wave-b-design.md)
 
 ---
 
-## 1. 状態・位置づけ
+## 1. 位置づけ・ユーザー確定仕様（2026-12-20）
 
-導線再編 4 ウェーブの第 2 弾（Wave B）。
-現在、Companion 専用 UI は 21 画面まで拡大しているが、左ドック上端の **`← メニュー`** ボタンで `/menu` へ戻れるのは `JukeboxSettingsScreen`（`B-178`）と `FuguRaidScreen`（`B-213`）の **2 画面のみ** であり、残り 19 画面は `ESC` を押すとワールド画面へ落ちて片道切符になっている。
-また、`B-196` で実装した「バニラ作業台（`CraftingScreen`）を開くと右横に石造りサイドパネルが出る」コンテキスト導線が非常に直感的である一方、バニラ金床・醸造台・かまど/燻製器には専用プロジェクト（エンチャント鍛造・禁断の錬金炉・グルメ料理）への誘導が存在しない。
+導線再編 4 ウェーブの第 2 弾（Wave B）。前提の Wave A（`/menu` 9 カテゴリ最終整理 `B-312` ＋ `H` キー等キーバインド再配置 `B-242c`）および UI 被り改修 Wave 2（`B-297`）が完了したため、Dot 監査（`Desktop\監査\B-237-...`）の安全契約を全面反映して実装する。
 
-本バッチでは、**① 全専用 Companion UI への `← メニュー` 標準装備による完全双方向ハブ化** と、**② バニラ金床・醸造台・かまど/燻製器の右横石造りチップによるコマンド暗記ゼロ導線** を一括実装する。
+### 着手前ユーザー確認（2026-12-20 確定）
 
-### 他バッチとの前後・並列関係
-- `B-236`（Wave A：`HubCatalog` への `enchant_forge` / `alchemy` / `cooking` 追加および `H` キー化）完了後に着手すると、各画面からの帰還先カテゴリ選択とツールチップ表記（`H` キー案内）が一貫して揃う。
-- `B-231`（`B-222` Companion 系監査修正）や `B-209` / `B-185` Step 2 / `B-233` / `B-234` / `B-235` と `fugu-companion-*` の編集タイミングが重ならないよう、`fugu-coord.ps1 status` でレーン排他を確保してから実装する。
+| 確認項目 | ユーザー確定判断 |
+|---|---|
+| **並列レーンと対象画面** | **ファイル非重複で並行着工**：`B-304` 編集中の `AdventureGuideScreen`（既存 `戻る` あり）と一時ビューア／サブモーダル 7 画面（計 8 画面）を監査除外表へ明記し、残り **27 専用画面**＋バニラ 3 設備チップ＋金床実コンテナ検証をファイル非重複で実装する |
+| **`← メニュー` の帰還先** | **元機能のカテゴリ＆カード選択**：`/menu` に対応エントリがある画面はそのカテゴリ＆カードを選択表示（自動実行はしない）で開き、対応カードがない画面（`ImagePickScreen` 等）はホームタブを開く |
+| **かまど／燻製器チップ要約文言** | **同期件数＋未同期は汎用**：`CookingSnapshot` 同期済み時はサーバー確定カタログ件数から動的表示（現行 `6種の3D調理器具・定番40種＆AI料理`）し、未同期または従来 54 枠環境では数値を固定しない `レシピ図鑑・調理器具・AI料理` を表示する |
 
 ---
 
 ## 2. ゴール / 非ゴール
 
-### ゴール（ユーザー確定仕様）
-1. **`McGuiChrome` 共通 `← メニュー` ボタン部品の確立と全専用 Screen への標準装備**:
-   - `McGuiChrome`（および `fugu-companion-client` の純 Java レイアウトヘルパー）に、MC UI v2 準拠の等倍（`1.0x`）中立石ボタン **`← メニュー`** と安全な遷移ヘルパーを共通部品として切り出す。
-   - 以下の未対応専用 Screen 全画面に `← メニュー` 帰還導線を標準搭載する（既に搭載済みの `JukeboxSettingsScreen`・`FuguRaidScreen` も共通デバウンス安全契約へ揃える）：
-     1. `TraderShopScreen`（`/shop` 3D 商人ショップ）
-     2. `SignShopScreen`（`/fugushop gui` 看板店ブラウザー）
-     3. `FuguAuctionScreen`（`/auction` オークションハウス）
-     4. `MarketTerminalScreen`（`/kabu` 証券・為替端末）
-     5. `TreasuryTaxScreen`（`/tax` 税・国庫画面）
-     6. `CombatMenuScreen`（`/combat`・`I` キー戦闘メニュー）および `CombatRuneTreeScreen`（`/passives` ルーンツリー）
-     7. `HuntLobbyScreen`（`/hunt` 協力ハント石造りロビー）
-     8. `FishingTerminalScreen`（`/fish` 本格釣り端末）
-     9. `EnchantForgeScreen`（`/forge` エンチャント鍛造）
-     10. `FuguAlchemyScreen`（`/alchemy` 禁断の錬金炉）
-     11. `PetTerminalScreen`（`/pet` ペット端末）
-     12. `FuguGachaScreen`（`/gacha` 3 リール＆10 連ガチャ）
-     13. `FuguCasinoScreen`（`/casino` VIP カジノラウンジ ※カジノ例外パレット上でも浮かない控えめ左上石/黒金枠帰還ボタン）
-     14. `FuguLoungeScreen` / `FuguCardTableScreen` / `FuguRouletteScreen`（`/lounge` 3D ラウンジ各画面 ※対局中ロック時は誤離脱確認または無効化ガード付き）
-     15. `CombatHudLayoutScreen`（`/hud layout` HUD 配置エディタ）および `ImagePickScreen`（画像送信）
-     - ※進行中 WT の新規専用画面（`FuguCookingScreen` / `FuguBlockStudioScreen` / `FireTvHomeScreen` / `FuguLifeGameScreen`）にも同一ヘルパーを標準採用する。
-2. **バニラ 3 設備（金床・醸造台・かまど/燻製器）の右横石造りコンテキストチップ（`VanillaStationOverlay`）**:
-   - `docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md` v2（`#C6C6C6` 石パネル＋トウヒ木ヘッダ＋WCAG AA 高コントラスト等倍 `1.0x` 日本語）に準拠し、`WorkbenchOverlay`（`B-196`）と同じ外枠追従・レシピ本追従・狭幅自動折りたたみ・手動折りたたみ永続化を備えた右横サイドチップを 3 画面へ追加する：
-     1. **バニラ金床（`AnvilScreen`）右横**:
-        - 見出し: `エンチャント鍛造`
-        - 要約: `Lv2048移植・合成（金床Shift+右）`
-        - ワンクリック CTA: **`鍛造を開く`** → 現在見ている金床（または `/forge open` / `/menu` `enchant_forge`）へ安全に遷移。
-     2. **バニラ醸造台（`BrewingStandScreen`）右横**:
-        - 見出し: `禁断の錬金炉`
-        - 要約: `全23種ロマン霊薬・ランク図鑑`
-        - ワンクリック CTA: **`錬金図鑑を開く`** → バニラ醸造台をクリーンに閉じて `/alchemy`（`FuguAlchemyScreen`、薬屋リラでの 3D 錬金炉入手案内込み）を起動。
-     3. **バニラかまど・燻製器（`FurnaceScreen` / `SmokerScreen`）右横**:
-        - 見出し: `グルメ料理`
-        - 要約: `6種の3D調理器具・定番40種＆AI料理`
-        - ワンクリック CTA: **`レシピ手帳を開く`** → バニラかまど/燻製器をクリーンに閉じて `/cook`（`B-185` 料理画面）を起動（※溶鉱炉 `BlastFurnaceScreen` には出さない。またサーバー側に `cook` コマンド／料理機能が未導入のスロットではチップ自体を自動非表示にする）。
+### ゴール
+1. **表示成功（`OPEN_MENU` 成功応答）確定型の `← メニュー` 共通契約と対象 27 専用 Screen への統一適用**:
+   - `BackToMenuButtonMath` および `MenuReturnCoordinator`（`fugu-companion-client` 純 Java）と `HubBackButtons` / `McGuiChrome`（`fugu-companion-fabric`）を新設する。
+   - **クリック受付や `beforeSend` で元画面を先に閉じない**。クリック時は接続・Hub 対応能力（`isServerSupported()`）・レイド禁止・画面固有ロック・250ms デバウンス・同一画面の重複要求のみ検査して `OPEN_REQUEST` を送出し、対応する `OPEN_MENU` 成功応答が同一接続世代・同一ワールド世代・同一元画面で到着し、かつ遷移確定時点でも離脱可能（ロック未発生）であることを再確認した後にのみ、**画面所有の終了処理を一度だけ実行して `HubMenuScreen` へ遷移**する。
+   - 拒否・無応答・タイムアウト・非対応フォールバック時は元画面と入力状態を完全維持し、遅延・重複・切断後・別画面遷移後の `OPEN_MENU` 応答は無効化する（サーバー側が強制終了した元画面も復活させない）。またロック中は `H` キーや外部 `OPEN_MENU` でも既存ロックを迂回させない。
+   - 現行 `fugu-companion-fabric` の全 35 具象 `Screen` を監査表で全件照合し、対象 27 画面（新規搭載 21 画面＋既存 `← メニュー` 6 画面の確定帰還契約への移行）と除外 8 画面を固定の画面数ではなく具象クラス単位で管理・検証する。
+2. **バニラ 3 設備（金床・醸造台・かまど／燻製器）の右横石造りコンテキストチップ（`VanillaStationOverlay`）**:
+   - `MINECRAFT-UI-DESIGN-SYSTEM.md` v2（`#C6C6C6` 石目パネル＋トウヒ木見出し＋WCAG AA 4.5:1 等倍 `1.0x` 日本語・非ネオン）準拠で、`EXPANDED` / `COLLAPSED_MANUAL` / `COLLAPSED_AUTO` / `HIDDEN` と折りたたみ設定保存（`station-chips.properties`）を実装する（溶鉱炉 `BlastFurnaceScreen` は対象外）。
+   - **金床（`AnvilScreen` → `鍛造を開く`）**: 視線・近傍探索（`/forge open`）やカードフォーカスを使わず、`fugu-enchant-bridge` 側で**現在サーバーが開いている `AnvilInventory` の実座標（`getLocation()`）**から同一ディメンション・金床ブロック実在・距離（`<= 6.5m`）・権限・禁止ワールド・鍛造中ロックを検証する。確認できなければ案内のみで `AnvilScreen` を勝手に閉じず別の金床も選ばない。確認成功時は Classic 選好を維持し、Companion モードでは先に旧 `AnvilInventory` をサーバー側で閉じてスロット内アイテムを返却した上でスナップショットを生成し `EnchantForgeScreen` へ直行する。
+   - **醸造台（`BrewingStandScreen` → `錬金図鑑を開く`）**: 炉の購入や起動は一切行わず、`AlchemyNetworking.open("DEX")` でサーバーから `FAL1` `open=true`（図鑑タブ・薬屋リラの入手案内込み）を受信した時点で旧コンテナのみ閉じて `FuguAlchemyScreen` を開く（未導入環境では非表示）。
+   - **かまど／燻製器（`FurnaceScreen` / `SmokerScreen` → `レシピ手帳を開く`）**: 料理の 3 状態（①未導入／未同期＝チップ非表示 `HIDDEN`・初回フラグ非消費、②従来 54 枠のみ＝`/cook dex` サーバー側コンテナ入替、③専用 UI 提供＝`FGCS` `open=true` 受信確定後に旧コンテナのみ閉じて `FuguCookingScreen` 遷移）を厳密に分離する。
+   - **コンテナ外 `slot -999` 誤ドロップ完全遮断（`ContainerSideChipInputGuard`）**: マウス押下起点・ドラッグ・対応するボタン解放をボタン番号単位で追跡し、押下後にチップが折りたたみ・移動・非表示化・画面遷移しても、パネル由来の解放イベントを `AbstractContainerScreen` へ漏らさず、カーソル保持アイテムの誤ドロップをゼロにする（通常スロット操作・ドラッグ分配は維持）。
 
-### 非ゴール（今回やらないこと）
-- バニラ金床・醸造台・かまど自体のバニラレシピやスロット座標の改変。
-- レイド中・エスクロー賭け対局中・エンチャント鍛造 3.8 秒ロックダウン中の強制メニュー離脱（これらは既存の Fail-Closed ロックを最優先で維持する）。
-- 本番サーバー・`pins.json`・本番 DB の変更。
+### 非ゴール
+- バニラ金床・醸造台・かまど／燻製器のレシピ・スロット座標変更、非 Mod 向け新規チェスト GUI 作成。
+- レイド中・鍛造 3.8 秒ロック中・カジノ Crash／スピン中・ラウンジ確定ベット／対局進行中・コマバトル抽選演出中の強制メニュー離脱、および通常 `ESC` の既存戻り先変更。
+- `B-304` 編集中の `AdventureGuideScreen` や一時ビューア `ImagePreviewScreen` 等除外 8 画面への `← メニュー` 追加。
+- 本番・実ベータ・`slot-1`・`pins.json`・本番 DB・`secrets/`・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` の変更。
 
 ---
 
-## 3. ロックした判断（`B-196`・`B-213` 監査教訓に基づく技術・安全契約）
+## 3. 手順 / 並列実装レーン分割（ファイル完全非重複）
 
-1. **`← メニュー` デバウンス競合・ワールド落下防止契約（`B-213` Patrol P1 教訓の共通化）**:
-   - 各画面の `← メニュー` 押下時に、先に `onClose()` や C2S `close` パケットを送ってから `HubClientMod.requestOpenMenuEntry(...)` を呼ぶ実装を **禁止** する（250ms デバウンスで `false` が返った際、現在の画面だけ閉じてワールドへ落ちるため）。
-   - 必ず `HubClientMod.requestOpenMenuEntry(mc, targetEntryId, () -> notifyServerCloseOnce())` の **`beforeSend` コールバック内（デバウンス＆接続検証を通過した後）でのみ** 現画面のクローズ通知を送出する。
-2. **ロックダウン・対局中の誤離脱ガード**:
-   - `EnchantForgeScreen` の鍛造進行中（3.8 秒ロックダウン中）、`FuguCasinoScreen` の Crash 飛行中／スピン中、`FuguCardTableScreen` / `FuguRouletteScreen` のベット確定・対局進行中、`FuguKomaBattleScreen` の抽選決戦中は、`← メニュー` ボタンを `active = false`（グレーアウト＋理由ツールチップ表示）とし、事故離脱を防止する。
-3. **バニラコンテナ外クリック誤ドロップ防止契約（`B-196` 準拠）**:
-   - `AnvilScreen` / `BrewingStandScreen` / `FurnaceScreen` / `SmokerScreen` はいずれも `AbstractContainerScreen` サブクラスであるため、カーソルにアイテムを持った状態で右横サイドチップ領域をクリックした際にバニラが「コンテナ外クリック（slot `-999` ＝アイテム投げ捨て）」と誤認しないよう、`ScreenMouseEvents.allowMouseClick` および `allowMouseRelease` でパネル矩形内のクリック伝播を確実に遮断する。
-   - `FurnaceScreen` / `SmokerScreen` は左側にバニラレシピ本（`AbstractRecipeBookScreen`）を持つため、レシピ本開閉時の `leftPos` 動的移動へ毎フレーム追従し、右余白が `MIN_EXPANDED_WIDTH` 未満になった場合は自動でコンパクト折りたたみチップへ退避する。
-
----
-
-## 4. 手順 / レーン分割（並列非重複）
-
-1. **Lane B1（`fugu-companion-client` — 純 Java レイアウト＆状態契約）**:
-   - `BackToMenuButtonMath`（2 コンテナ案 C 基準 `442×256` の左ドック上端 `18px` タブ帯空き領域、および単一コンテナ画面の左上ヘッダ横安全座標の決定論計算）を実装。
-   - `VanillaStationChipLayout`（金床・醸造台・かまど/燻製器の画面幅・レシピ本開閉に応じた `EXPANDED` / `COLLAPSED_MANUAL` / `COLLAPSED_AUTO` / `HIDDEN` 矩形計算）と折りたたみ設定永続化を実装し、全解像度・境界条件の JUnit 単体テストを作成する。
-2. **Lane B2（`fugu-companion-fabric` — 共通ウィジェット・全画面配線・実機 Bot シナリオ）**:
-   - `McGuiChrome`（または `HubBackButtons`）に `createBackToMenuButton(...)` を実装し、対象全専用 Screen へ組み込む（ロック中非活性ガード込み）。
-   - `VanillaStationOverlay` を実装し、`FuguCompanionClient` のクライアント初期化へ 1 行登録する。
-   - `src/clientBot` に実クライアント自動検証シナリオ `navigation-wave-b`（金床→鍛造→`← メニュー`、醸造台→錬金炉→`← メニュー`、代表専用 UI 往復）を追加する（本番 JAR `BOT_HITS=0` 厳守）。
+1. **Lane B1（`fugu-companion-client` 純 Java 契約・レイアウト・状態機械 ＋ `fugu-enchant-bridge` 開いている金床コンテナ直行検証）**:
+   - `BackToMenuButtonMath`, `MenuReturnCoordinator`, `VanillaStationChipLayout`, `VanillaStationChipState`, `ContainerSideChipInputGuard`、および `ForgeAction` / `ForgeProtocolCodec` の `OPEN_CURRENT_ANVIL` 拡張＋単体テスト。
+   - `fugu-enchant-bridge`: `ForgeWireCodec` / `ForgeCompanionBridge` / `ForgeSessionService` / `ForgeCommand`（`ForgeEligibility.java` 非接触）に開いている `AnvilInventory` 厳格検証＆遷移と単体テストを追加。
+2. **Lane B2-A（`fugu-companion-fabric` 共通帰還基盤 ＋ バニラ 3 設備オーバーレイ ＋ 商店・経済・装備・生活 13 画面）**:
+   - `HubClientMod`（`MenuReturnCoordinator` 統合・ロック中 `H`/`OPEN_MENU` 迂回防止）、`HubBackButtons`、`VanillaStationOverlay`、`FuguCompanionClient`、`ForgeNetworking` / `AlchemyNetworking` / `CookingNetworking` コンテナ安全クローズ。
+   - 画面適用（13 画面）: `TraderShopScreen`, `SignShopScreen`, `FuguAuctionScreen`, `MarketTerminalScreen`, `TreasuryTaxScreen`, `FishingTerminalScreen`, `EnchantForgeScreen`, `FuguAlchemyScreen`, `PetTerminalScreen`, `FuguCookingScreen`, `FuguLifeScreen`, `FuguMapScreen`, `TvControlScreen`。
+3. **Lane B2-B（`fugu-companion-fabric` 戦闘・探索・娯楽・音楽・クライアント作業 14 画面）**:
+   - 画面適用（14 画面）: `CombatMenuScreen`, `CombatRuneTreeScreen`, `HuntLobbyScreen`, `FuguRaidScreen`, `FuguKomaBattleScreen`, `FuguGachaScreen`, `FuguCasinoScreen`, `FuguLoungeScreen`, `FuguCardTableScreen`, `FuguRouletteScreen`, `FuguLifeGameScreen`, `JukeboxSettingsScreen`, `CombatHudLayoutScreen`, `ImagePickScreen`（ロック判定ヘルパー・単体テスト込み）。
+4. **Lane B3（実機検証シナリオ `navigation-wave-b` / `navigation-wave-b-peer` 配線）**:
+   - `src/clientBot` に Companion 必須 2 クライアント検証シナリオ `NavigationWaveBBotScenario` ＋ `NavigationWaveBPeerBotScenario` を追加し、`FuguClientBotMod` と `distribution/scripts/real-client-test.ps1`（`$PeerScenarioMap`・タイムアウト）へ最小追記する。
 
 ---
 
-## 5. 完了条件（品質ゲート＆証跡規律）
+## 4. 完了条件（品質ゲート＆証跡規律）
 
-1. **単体テスト＆ビルド完全通過**:
-   - `./gradlew :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:jar --rerun-tasks --no-daemon` 全件 PASS。
-   - 本番 JAR 内 `BOT_HITS=0` / `JIJ_BOT_HITS=0`。
-   - デバウンス中（250ms 以内連打）に `← メニュー` を押しても `notifyServerCloseOnce` が発火せず画面が落ちないことの単体テスト、および狭幅解像度・レシピ本展開時のチップ非重畳テストが全 PASS。
-2. **独立 Read-Only コードパトロール合格**:
-   - `docs/audits/YYYY-MM-DD-B-237-patrol.md` にて **`P0=0 / P1=0`**（全対象 Screen のクローズライフサイクル整合、コンテナ外ドロップ遮断、MC UI v2 パレット＆等倍フォント準拠）。
-3. **実クライアント OpenGL 視覚検証 2 回連続 PASS ＆ 独立 Visual QA**:
-   - `real-client-test.ps1 -Scenario navigation-wave-b -RequireCompanion` が **2 回連続 PASS**（`fuguErrors=0`）。
-   - `docs/audits/YYYY-MM-DD-B-237-evidence-shots/` に ①金床横チップ、②醸造台横チップ、③かまど/燻製器横チップ（レシピ本展開時含む）、④代表専用 UI 群の `← メニュー` 表示と `/menu` 帰還後画面を保存し、独立マルチモーダル Visual QA で全枚 `P0=0 / P1=0`（重なり・文字切れ・ネオン色ゼロ）。
-
----
-
-## 6. 実装チャットへの依頼文（着手用テンプレート）
-
-```text
-最新の AGENTS.md・docs/NEXT-CONTEXT.md・docs/batches/B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md を読み、fugu-coord.ps1 status と check-main-clean を確認したうえで、専用 worktree 上で B-237（導線再編 Wave B：McGuiChrome 共通『← メニュー』ボタン部品とデバウンス安全帰還の全専用 Companion UI 適用、およびバニラ金床・醸造台・かまど/燻製器右横の MC UI v2 石造りコンテキストチップ実装）を進め、単体テスト全PASS・BOT_HITS=0・独立パトロール・実クライアントOpenGL検証2回連続PASS＆Visual QAまで完了させてください。本番環境・pins.json・docs/STATUS.md・docs/NEXT-CONTEXT.md には触れないでください。
-```
+- [x] `./gradlew :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar :fugu-enchant-bridge:test --rerun-tasks --no-daemon` 全件 PASS（290 suites / 2,144 tests PASS / 失敗 0、証跡: [2026-12-20-B-237-verification.md](../audits/2026-12-20-B-237-verification.md)）。
+- [x] 本番 `FuguCompanion` JAR（`FuguCompanion-0.1.6-S9.jar`）の `BOT_HITS=0` / `JIJ_BOT_HITS=0`。
+- [x] 全 35 具象 `Screen` の対象 27 / 除外 8 照合、拒否・250ms 連打・遅延・切断・別画面・途中ロック・固有終了処理（HUD 保存/ドラッグ解放、画像選択チケット無効化、各画面 `CLOSE` 一回性）、複数金床/消失/距離超過、料理 3 状態、カーソルアイテム保持時の押下/折りたたみ/解放 `slot -999` 非漏洩が単体テストで証明されていること。
+- [x] 異種混成・独立 Read-Only パトロール 4 体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1）＋ Delta 再監査全員 **`PASS`（`P0=0 / P1=0`）**（[2026-12-20-B-237-patrol.md](../audits/2026-12-20-B-237-patrol.md)）。
+- [x] 予約キュー経由の隔離検証スロット（`slot-2`、`lease-4ecacf631c29`）で:
+  - 実クライアント OpenGL 2 クライアント検証 `real-client-test.ps1 -Scenario navigation-wave-b -RequireCompanion` **2 回連続 PASS**（`20261221-001154` / `20261221-001345`、`fuguErrors=0`、全 13 カット・27 ステップ PASS、設定 SHA-256 完全復元）。
+  - サーバー側関連ライブ回帰 `b202-enchant-forge` **2 回連続 PASS**（`fuguOrViaErrorCount=0`）＆スロット全 5,386 ファイル SHA-256 完全復元（`verifyMismatch=0 / strayAfter=0`）＆リース解放済み。
+- [x] 独立 Visual QA 3 班で全 13 カット **`PASS`（`P0=0 / P1=0 / P2=0`）**（[2026-12-20-B-237-visual-qa.md](../audits/2026-12-20-B-237-visual-qa.md)）、ユーザー実機確認チェックリスト（`docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md` §9）追記済み。

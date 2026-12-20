@@ -14,10 +14,13 @@ import dev.fugu.companion.client.gacha.GachaSnapshot.CodexEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.HistoryEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.PullOutcome;
 import dev.fugu.companion.client.gacha.GachaSnapshot.TicketStock;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -55,7 +58,8 @@ import org.slf4j.LoggerFactory;
  * B-279 adds the history/codex third tab (new servers only). Supported minimum logical size is
  * 360x226; narrower windows (e.g. 320px) are unsupported by design.
  */
-public final class FuguGachaScreen extends Screen {
+public final class FuguGachaScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
 
     private static final int PANEL_GAP = 4;
@@ -99,6 +103,7 @@ public final class FuguGachaScreen extends Screen {
     // Widgets — Right header
     private Button skipBtn;
     private Button closeBtn;
+    private Button backToMenuBtn;
 
     // Widgets — Right tab row (B-248 two tabs; B-279 adds the history/codex third tab)
     private Button gachaTabBtn;
@@ -638,6 +643,18 @@ public final class FuguGachaScreen extends Screen {
         this.closeNotified = true;
     }
 
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return !juice.isAnimating();
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu()
+                ? ""
+                : "ガチャ抽選演出中はメニューへ戻れません（スキップ後に移動可）";
+    }
+
     public void onSnapshotUpdated(GachaSnapshot updated) {
         if (updated == null) {
             return;
@@ -828,6 +845,28 @@ public final class FuguGachaScreen extends Screen {
                         Button.builder(Component.literal("×"), b -> onClose())
                                 .bounds(closeX, ctrlY, closeW, ctrlH)
                                 .build());
+
+        // B-237 back-to-menu: left dock top band, or right header left of skip/close on short screens.
+        backToMenuBtn = null;
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        leftX,
+                        panelY,
+                        leftW,
+                        18,
+                        rx,
+                        headerY,
+                        rw,
+                        headerH,
+                        skipW + 2 + f9BadgeW + 2 + closeW + 2);
+        if (!backRect.isEmpty()) {
+            backToMenuBtn =
+                    addRenderableWidget(
+                            HubBackButtons.create(
+                                    this, backRect, "gacha", this::notifyServerCloseOnce));
+        }
 
         // B-248/B-279 tab row: two tabs on old servers (drop pities only); the third
         // history/codex tab appears only when the B-279 tail presents history. tabRects(2) is
@@ -1105,6 +1144,10 @@ public final class FuguGachaScreen extends Screen {
         }
         if (skipBtn != null) {
             skipBtn.active = juice.isAnimating();
+        }
+        if (backToMenuBtn != null) {
+            boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+            backToMenuBtn.active = !locked;
         }
 
         boolean hasActiveSession = hasActiveCompanionSession(snap);
@@ -1522,15 +1565,22 @@ public final class FuguGachaScreen extends Screen {
         McGuiChrome.drawWoodHeaderBar(g, rx, headerY, rw, headerH, McUiPalette.CREATIVE_TAB_GOLD);
         int titleY = headerY + (headerH - 8) / 2;
         String title = "ふぐガチャ神殿";
-        g.text(font, title, rx + 9, titleY, McUiPalette.WOOD_HEADER_TEXT, true);
+        int headerLimitX = skipBtn != null ? skipBtn.getX() - 4 : f9BadgeX - 4;
+        if (backToMenuBtn != null
+                && backToMenuBtn.getY() >= headerY
+                && backToMenuBtn.getY() < headerY + headerH) {
+            headerLimitX = Math.min(headerLimitX, backToMenuBtn.getX() - 4);
+        }
+        String shownTitle = trim(title, Math.max(16, headerLimitX - (rx + 9)));
+        g.text(font, shownTitle, rx + 9, titleY, McUiPalette.WOOD_HEADER_TEXT, true);
 
         TicketStock sel = snap.selectedTicket();
         String selBadge =
                 sel != null
                         ? sel.labelJa() + " ×" + sel.count()
                         : activeSelectedRarity() + " ×0";
-        int badgeStartX = rx + 9 + font.width(title) + 6;
-        int skipLeftX = skipBtn != null ? skipBtn.getX() - 4 : f9BadgeX - 4;
+        int badgeStartX = rx + 9 + font.width(shownTitle) + 6;
+        int skipLeftX = headerLimitX;
         int badgeMaxW = Math.max(16, skipLeftX - badgeStartX);
         int badgeCol = sel != null ? brightenForDark(sel.colorArgb()) : McUiPalette.DARK_GOLD;
         g.text(font, trim(selBadge, badgeMaxW), badgeStartX, titleY, badgeCol, true);
@@ -3214,6 +3264,9 @@ public final class FuguGachaScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         if (key == GLFW.GLFW_KEY_ESCAPE) {
+            if (!fuguCanReturnToMenu()) {
+                return true;
+            }
             onClose();
             return true;
         }

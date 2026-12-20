@@ -14,9 +14,12 @@ import dev.fugu.companion.client.lounge.LoungeScreenCloseGuard;
 import dev.fugu.companion.client.lounge.LoungeSnapshot;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.SeatView;
 import dev.fugu.companion.client.lounge.LoungeSnapshot.TableView;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.companion.fabric.client.lounge.LoungeCardRenderer.ParsedCard;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,7 +46,8 @@ import org.slf4j.LoggerFactory;
  * Dedicated 60fps interactive Table UI for UNO, Daifugo, Old Maid, Sevens, Speed, and
  * Luxury Texas Hold'em Poker ({@code MINECRAFT-UI-DESIGN-SYSTEM.md} v2).
  */
-public final class FuguCardTableScreen extends Screen {
+public final class FuguCardTableScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final long ACTION_DEBOUNCE_MS = 180L;
     private static final char[] SUIT_CODES = {'S', 'H', 'D', 'C'};
@@ -69,6 +73,7 @@ public final class FuguCardTableScreen extends Screen {
     private boolean lastClickDoubled;
     private final LoungeScreenCloseGuard closeGuard = new LoungeScreenCloseGuard();
     private boolean renderWarned;
+    private BackToMenuButtonMath.Rect lastBackToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
 
     public FuguCardTableScreen(Screen parent) {
         super(Component.literal("カードテーブル"));
@@ -95,6 +100,38 @@ public final class FuguCardTableScreen extends Screen {
 
     public LoungeSnapshot currentSnapshot() {
         return snapshot == null ? LoungeSnapshot.EMPTY : snapshot;
+    }
+
+    public static boolean isBackToMenuAllowed(LoungeSnapshot snap) {
+        if (snap == null || snap.table() == null) {
+            return true;
+        }
+        TableView tv = snap.table();
+        boolean seated = tv.viewerSeatIndex() >= 0 || findViewerSeat(tv) != null;
+        if (!seated) {
+            return true;
+        }
+        String phase = tv.phase() == null ? "" : tv.phase().trim().toUpperCase(Locale.ROOT);
+        return switch (phase) {
+            case "", "LOBBY", "WAITING", "WAIT", "READY", "IDLE", "FINISHED", "HAND_OVER",
+                    "RESULT", "COMPLETED", "END", "SETTLEMENT" -> true;
+            default -> false;
+        };
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return isBackToMenuAllowed(currentSnapshot());
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "対局進行中はメニューへ戻れません";
+    }
+
+    /** Latest rendered back-to-menu rect, exposed for clientBot coordinate checks. */
+    public BackToMenuButtonMath.Rect backToMenuRect() {
+        return lastBackToMenuRect;
     }
 
     public void onSnapshotUpdated(LoungeSnapshot updated) {
@@ -261,6 +298,60 @@ public final class FuguCardTableScreen extends Screen {
                             }
                         },
                         canInst));
+
+        // B-237 back-to-menu: panel top band, or header left of the classic/close group.
+        {
+            Rect panel = layout.panel();
+            int rightReserved = h.right() - classicR.x() + 4;
+            BackToMenuButtonMath.Rect backRect =
+                    BackToMenuButtonMath.floatingOrHeader(
+                            width,
+                            height,
+                            panel.x(),
+                            panel.y(),
+                            panel.w(),
+                            18,
+                            h.x(),
+                            h.y(),
+                            h.w(),
+                            h.h(),
+                            rightReserved);
+            lastBackToMenuRect = backRect;
+            if (!backRect.isEmpty()) {
+                boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+                boolean hovered = backRect.contains(mouseX, mouseY);
+                HubBackButtons.drawStoneBackButton(
+                        g,
+                        font,
+                        backRect.x(),
+                        backRect.y(),
+                        backRect.width(),
+                        backRect.height(),
+                        hovered,
+                        !locked);
+                hitZones.add(
+                        new HitZone(
+                                new Rect(
+                                        backRect.x(),
+                                        backRect.y(),
+                                        backRect.width(),
+                                        backRect.height()),
+                                () ->
+                                        HubBackButtons.triggerReturn(
+                                                this,
+                                                "lounge",
+                                                () -> isBackToMenuAllowed(currentSnapshot()),
+                                                this::notifyCloseOnce),
+                                true));
+                if (hovered && locked) {
+                    g.setComponentTooltipForNextFrame(
+                            font,
+                            List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                            mouseX,
+                            mouseY);
+                }
+            }
+        }
 
         // Leave button carved cleanly on the right of statusStrip
         Rect st = layout.statusStrip();
@@ -1746,6 +1837,9 @@ public final class FuguCardTableScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (!fuguCanReturnToMenu()) {
+                return true;
+            }
             onClose();
             return true;
         }

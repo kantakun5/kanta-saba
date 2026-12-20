@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
 import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.market.MarketAction;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.market.MarketLayoutMath;
@@ -19,6 +20,7 @@ import dev.fugu.companion.client.market.MarketSnapshot.TradeRow;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,6 +66,7 @@ public final class MarketTerminalScreen extends Screen {
     private int listScroll;
     private boolean renderWarned;
     private boolean closeNotified;
+    private BackToMenuButtonMath.Rect backToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
     private Integer testHoveredCandleIdx;
     private String localFeedback = "";
     private final List<CancelHitbox> cancelHitboxes = new ArrayList<>();
@@ -164,6 +167,24 @@ public final class MarketTerminalScreen extends Screen {
         InstrumentRow sel = snapshot.selectedInstrument();
         lastSelectedFx = sel != null && sel.fx();
         layout = MarketLayoutMath.compute(width, height, lastSelectedFx);
+
+        backToMenuRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        layout.leftPane().x(),
+                        layout.tabBar().y(),
+                        layout.leftPane().width(),
+                        16,
+                        layout.rightHeader().x(),
+                        layout.rightHeader().y(),
+                        layout.rightHeader().width(),
+                        layout.rightHeader().height(),
+                        layout.balancePill().width() + 6);
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "kabu", this::notifyServerCloseOnce));
+        }
 
         String prevAmount = amountInput != null && !amountInput.getValue().isBlank() ? amountInput.getValue() : "100";
         String prevTarget =
@@ -664,6 +685,14 @@ public final class MarketTerminalScreen extends Screen {
             textLeft += 15;
         }
         int maxTitleW = Math.max(24, pill.x() - 4 - textLeft);
+        if (backToMenuRect != null
+                && !backToMenuRect.isEmpty()
+                && backToMenuRect.x() < h.x() + h.width()
+                && backToMenuRect.right() > h.x()
+                && backToMenuRect.y() < h.y() + h.height()
+                && backToMenuRect.bottom() > h.y()) {
+            maxTitleW = Math.min(maxTitleW, Math.max(0, backToMenuRect.x() - textLeft - 4));
+        }
         String title;
         if (sel == null) {
             title = "株と為替ターミナル";

@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.pet.PetBuildClientCatalog;
 import dev.fugu.companion.client.pet.PetBuildClientCatalog.AccessoryDef;
 import dev.fugu.companion.client.pet.PetBuildClientCatalog.NodeDef;
@@ -13,6 +14,7 @@ import dev.fugu.companion.client.pet.PetSnapshot.GearSlotEntry;
 import dev.fugu.companion.client.pet.PetSnapshot.PetEntry;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -180,6 +182,21 @@ public final class PetTerminalScreen extends Screen {
         layout = PetLayoutMath.compute(width, height);
         transitioningOut = false;
         dynamicActionButtons.clear();
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width, height, layout.leftPane().x(), layout.leftPane().y(), layout.leftPane().width(), 18);
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(
+                            this,
+                            backToMenuRect,
+                            "pet",
+                            () -> {
+                                transitioningOut = true;
+                                notifyServerCloseOnce();
+                            }));
+        }
 
         // Left footer HUD toggle
         Rect hudRect = layout.hudToggleButton();

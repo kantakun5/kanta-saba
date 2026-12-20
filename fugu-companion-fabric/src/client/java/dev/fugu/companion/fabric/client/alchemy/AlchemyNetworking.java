@@ -58,10 +58,15 @@ public final class AlchemyNetworking {
                                                                     snap.seq());
                                                             return;
                                                         }
-                                                        if (active instanceof AbstractContainerScreen<?>) {
-                                                            active.onClose();
+                                                        if (active instanceof AbstractContainerScreen<?> containerScreen) {
+                                                            if (client.player != null
+                                                                    && client.player.containerMenu == containerScreen.getMenu()) {
+                                                                client.player.closeContainer();
+                                                                client.gui.setScreen(new FuguAlchemyScreen(null));
+                                                            }
+                                                        } else {
+                                                            client.gui.setScreen(new FuguAlchemyScreen(null));
                                                         }
-                                                        client.gui.setScreen(new FuguAlchemyScreen(null));
                                                     }
                                                 } else if (client.gui.screen()
                                                         instanceof FuguAlchemyScreen screen) {

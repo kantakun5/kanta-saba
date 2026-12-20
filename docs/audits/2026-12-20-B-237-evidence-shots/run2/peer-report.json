@@ -1,0 +1,26 @@
+{
+  "scenario": "navigation-wave-b-peer",
+  "scenarioClass": "dev.fugu.companion.bot.NavigationWaveBPeerBotScenario",
+  "user": "fugubot2",
+  "pass": true,
+  "readyFlagWritten": true,
+  "peerJoinedFlagWritten": true,
+  "confirmedMatchSeen": true,
+  "lockSurvived": true,
+  "hostStopSeen": true,
+  "joinedSeat": 0,
+  "spinsExecuted": 1,
+  "reachedSettlement": true,
+  "error": null,
+  "elapsedMs": 58531,
+  "steps": [
+    { "name": "peer_join_life_mode", "status": "PASS", "detail": "mode=life user=fugubot2", "durationMs": 4917 },
+    { "name": "peer_ready_flag", "status": "PASS", "detail": "flag=host-ready.flag", "durationMs": 3996 },
+    { "name": "lifegame_table_ready_seen", "status": "PASS", "detail": "flag=lifegame-table-ready.flag", "durationMs": 37619 },
+    { "name": "peer_seated_ready", "status": "PASS", "detail": "seat=0 ready=true", "durationMs": 1094 },
+    { "name": "peer_lock_survived", "status": "PASS", "detail": "still seated after host-lock-done phase=TURN_READY confirmed=true", "durationMs": 6101 }
+  ],
+  "screenshots": [
+    { "name": "peer-01-lifegame-table.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\wt-b237-navigation-wave-b\\distribution\\spikes\\evidence\\real-client\\20261221-001345-slot-2-p66580-navigation-wave-b\\peer-01-lifegame-table.png", "bytes": 19630 }
+  ]
+}

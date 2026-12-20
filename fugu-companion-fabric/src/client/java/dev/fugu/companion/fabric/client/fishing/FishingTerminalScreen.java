@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client.fishing;
 
 import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.fishing.FishingClientState;
 import dev.fugu.companion.client.fishing.FishingCustomModels;
 import dev.fugu.companion.client.fishing.FishingLayoutMath;
@@ -18,6 +19,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -125,6 +127,21 @@ public final class FishingTerminalScreen extends Screen {
         }
         layout = FishingLayoutMath.compute(width, height);
         transitioningOut = false;
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width, height, layout.leftPane().x(), layout.leftPane().y(), layout.leftPane().width(), 18);
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(
+                            this,
+                            backToMenuRect,
+                            "fishing",
+                            () -> {
+                                transitioningOut = true;
+                                notifyServerCloseOnce();
+                            }));
+        }
 
         for (int i = 0; i < FishingLayoutMath.TAB_COUNT; i++) {
             Rect tr = layout.tabRect(i);

@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.forge;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.forge.ForgeAction;
 import dev.fugu.companion.client.forge.ForgeClientState;
 import dev.fugu.companion.client.forge.ForgeLayoutMath;
@@ -16,6 +17,8 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -42,7 +45,7 @@ import org.lwjgl.glfw.GLFW;
  * (B-202), featuring live AION 2-style 1-bar tug-of-war forging animation, 2D blacksmith hammer
  * strikes + sparks, zero neon glow, WCAG AA >= 4.5:1 contrast, and Mojang purple tooltips.
  */
-public final class EnchantForgeScreen extends Screen {
+public final class EnchantForgeScreen extends Screen implements HubMenuReturnGuard.LockAwareScreen {
     private static final int PARCHMENT_INK = 0xFF2B241B;
     private static final int PARCHMENT_MUTED = 0xFF4A4035;
     private static final int PARCHMENT_GREEN = 0xFF145E25;
@@ -84,6 +87,7 @@ public final class EnchantForgeScreen extends Screen {
     private boolean localNoticeError;
     private boolean closedByServer;
     private boolean closeNotified;
+    private BackToMenuButtonMath.Rect backToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
     private Long testElapsedOverrideMs;
     private final Map<String, ItemStack> itemCache = new HashMap<>();
 
@@ -151,6 +155,16 @@ public final class EnchantForgeScreen extends Screen {
     }
 
     @Override
+    public boolean fuguCanReturnToMenu() {
+        return snapshot == null || !ForgeSnapshot.PHASE_FORGING.equals(snapshot.phase());
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return fuguCanReturnToMenu() ? "" : "鍛造進行中はメニューへ戻れません";
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }
@@ -159,6 +173,24 @@ public final class EnchantForgeScreen extends Screen {
     protected void init() {
         clearWidgets();
         layout = ForgeLayoutMath.compute(this.width, this.height);
+
+        backToMenuRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width,
+                        height,
+                        layout.leftPanel().x(),
+                        layout.leftPanel().y(),
+                        layout.leftPanel().width(),
+                        18,
+                        layout.leftHeader().x(),
+                        layout.leftHeader().y(),
+                        layout.leftHeader().width(),
+                        layout.leftHeader().height(),
+                        0);
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "enchant_forge", this::notifyServerCloseOnce));
+        }
 
         Rect mb = layout.modeBaseBtn();
         modeBaseBtn =
@@ -490,6 +522,12 @@ public final class EnchantForgeScreen extends Screen {
         String lvTag = "鍛冶Lv." + snapshot.smithingLevel();
         int tagW = font.width(lvTag) + 6;
         int titleMaxW = Math.max(24, h.width() - tagW - 14);
+        if (backToMenuRect != null
+                && !backToMenuRect.isEmpty()
+                && backToMenuRect.y() < h.y() + h.height()
+                && backToMenuRect.bottom() > h.y()) {
+            titleMaxW = Math.min(titleMaxW, Math.max(0, backToMenuRect.x() - (h.x() + 9) - 2));
+        }
         g.text(
                 font,
                 trim("エンチャント鍛造", titleMaxW),
@@ -1205,6 +1243,11 @@ public final class EnchantForgeScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (event.key() == GLFW.GLFW_KEY_ESCAPE
+                && snapshot != null
+                && ForgeSnapshot.PHASE_FORGING.equals(snapshot.phase())) {
+            return true;
+        }
         if (event.key() == GLFW.GLFW_KEY_F9) {
             FovClientSettings.toggleReduceMotion();
             if (FovClientSettings.reduceMotion()) {

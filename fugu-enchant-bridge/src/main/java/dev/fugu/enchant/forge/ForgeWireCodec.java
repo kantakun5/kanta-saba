@@ -45,7 +45,8 @@ public final class ForgeWireCodec {
         START_FORGE(8),
         RESET_PREP(9),
         OPEN_CLASSIC(10),
-        CLOSE(11);
+        CLOSE(11),
+        OPEN_CURRENT_ANVIL(12);
 
         private final int wireId;
 

@@ -1,8 +1,10 @@
 package dev.fugu.companion.fabric.client.tv;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.tv.core.furniture.TvSizeType;
 import dev.fugu.tv.core.protocol.TvStateAnchorFrame;
 import dev.fugu.tv.core.protocol.TvStateAnchorFrame.PlayState;
@@ -51,6 +53,7 @@ public final class TvControlScreen extends Screen {
     private int urlY;
     private int buttonsY;
     private int statusY;
+    private BackToMenuButtonMath.Rect backToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
 
     public TvControlScreen(String tvId, TvStateAnchorFrame frame) {
         super(Component.literal("Fugu TV"));
@@ -84,6 +87,13 @@ public final class TvControlScreen extends Screen {
         urlY = panelY + 96;
         buttonsY = urlY + 26;
         statusY = panelY + panelH - 24;
+
+        backToMenuRect =
+                BackToMenuButtonMath.floatingOrHeader(
+                        width, height, panelX, panelY, panelW, 18, panelX + 8, panelY + 8, panelW - 16, 20, 0);
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(HubBackButtons.create(this, backToMenuRect, "fugu_tv", () -> {}));
+        }
 
         urlBox = new EditBox(font, innerX, urlY, innerW, 20, Component.literal("URL"));
         urlBox.setMaxLength(MAX_URL_LENGTH);
@@ -228,7 +238,14 @@ public final class TvControlScreen extends Screen {
             int headerW = panelW - 16;
             McGuiChrome.drawWoodHeaderBar(
                     g, headerX, headerY, headerW, 20, McUiPalette.CREATIVE_TAB_GOLD);
-            g.text(font, trim("Fugu TV", headerW - 16), headerX + 9, headerY + 6,
+            int titleMaxW = headerW - 16;
+            if (backToMenuRect != null
+                    && !backToMenuRect.isEmpty()
+                    && backToMenuRect.y() < headerY + 20
+                    && backToMenuRect.bottom() > headerY) {
+                titleMaxW = Math.min(titleMaxW, Math.max(0, backToMenuRect.x() - (headerX + 9) - 2));
+            }
+            g.text(font, trim("Fugu TV", titleMaxW), headerX + 9, headerY + 6,
                     McUiPalette.WOOD_HEADER_TEXT, true);
 
             int textMaxW = Math.max(40, innerW);

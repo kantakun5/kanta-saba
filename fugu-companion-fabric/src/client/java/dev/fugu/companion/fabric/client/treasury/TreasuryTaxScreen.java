@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.treasury;
 
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.signshop.SignShopLayoutMath;
 import dev.fugu.companion.client.treasury.TreasuryClientState;
 import dev.fugu.companion.client.treasury.TreasuryLayoutMath;
@@ -12,6 +13,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -166,6 +168,19 @@ public final class TreasuryTaxScreen extends Screen {
             snapshot = TreasuryClientState.get().snapshot();
         }
         layout = TreasuryLayoutMath.compute(width, height);
+
+        BackToMenuButtonMath.Rect backToMenuRect =
+                BackToMenuButtonMath.aboveContainer(
+                        width,
+                        height,
+                        layout.leftPane().x(),
+                        layout.leftPane().y(),
+                        layout.leftPane().width(),
+                        layout.tabBar().height());
+        if (!backToMenuRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(this, backToMenuRect, "tax", this::notifyCloseOnce));
+        }
         boolean isAdmin = snapshot.isAdmin();
 
         // Top-attached Creative Tabs
@@ -1163,10 +1178,7 @@ public final class TreasuryTaxScreen extends Screen {
     @Override
     public void onClose() {
         blurAllBoxes();
-        if (!closeNotified && !serverClosed) {
-            closeNotified = true;
-            TreasuryNetworking.close();
-        }
+        notifyCloseOnce();
         if (minecraft != null) {
             minecraft.gui.setScreen(parent);
         }
@@ -1175,11 +1187,15 @@ public final class TreasuryTaxScreen extends Screen {
     @Override
     public void removed() {
         blurAllBoxes();
+        notifyCloseOnce();
+        super.removed();
+    }
+
+    private void notifyCloseOnce() {
         if (!closeNotified && !serverClosed) {
             closeNotified = true;
             TreasuryNetworking.close();
         }
-        super.removed();
     }
 
     @Override

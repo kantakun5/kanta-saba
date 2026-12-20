@@ -11,7 +11,10 @@ import dev.fugu.companion.client.casino.CasinoSnapshot.JuiceEvent;
 import dev.fugu.companion.client.casino.CasinoSnapshot.RouletteView;
 import dev.fugu.companion.client.casino.CasinoSnapshot.SlotView;
 import dev.fugu.companion.client.casino.CasinoThemePalette;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +38,8 @@ import org.slf4j.LoggerFactory;
  * ({@code B-170}). Proportionally responsive from {@code 360x230} up to {@code 456x262}, and fully
  * honors {@link FovClientSettings#reduceMotion()} ({@code F9}).
  */
-public final class FuguCasinoScreen extends Screen {
+public final class FuguCasinoScreen extends Screen
+        implements HubMenuReturnGuard.LockAwareScreen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
 
     /** Authentic 37-pocket European Roulette wheel order (matches server {@code RouletteMath}). */
@@ -100,6 +104,7 @@ public final class FuguCasinoScreen extends Screen {
     private float animTimeSec;
     private boolean closeNotified;
     private boolean renderWarned;
+    private BackToMenuButtonMath.Rect backToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
 
     // Local UI selections
     private String selectedRouletteBet = "RED";
@@ -138,6 +143,67 @@ public final class FuguCasinoScreen extends Screen {
 
     public void markServerClosed() {
         this.closeNotified = true;
+    }
+
+    /**
+     * Pure lock policy kept in a static nested class so headless tests can call it without
+     * initializing {@code FuguCasinoScreen} itself (whose static {@code ItemStack} fields
+     * require the Minecraft registries; JLS 12.4.1).
+     */
+    public static final class LockPolicy {
+        private LockPolicy() {}
+
+        public static boolean isBackToMenuAllowed(CasinoSnapshot snap) {
+            if (snap == null) {
+                return true;
+            }
+            CrashView crash = snap.crash();
+            if (crash != null
+                    && ("FLYING".equalsIgnoreCase(crash.phase())
+                            || ("WAITING".equalsIgnoreCase(crash.phase())
+                                    && crash.stakeMinor() > 0L))) {
+                return false;
+            }
+            RouletteView roulette = snap.roulette();
+            if (roulette != null && "SPINNING".equalsIgnoreCase(roulette.phase())) {
+                return false;
+            }
+            SlotView slot = snap.slot();
+            if (slot != null && "SPINNING".equalsIgnoreCase(slot.phase())) {
+                return false;
+            }
+            CoinflipView coinflip = snap.coinflip();
+            if (coinflip != null && "FLIPPING".equalsIgnoreCase(coinflip.phase())) {
+                return false;
+            }
+            BlackjackView blackjack = snap.blackjack();
+            if (blackjack != null
+                    && ("PLAYING".equalsIgnoreCase(blackjack.phase())
+                            || "INSURANCE".equalsIgnoreCase(blackjack.phase())
+                            || "PLAYER_TURN".equalsIgnoreCase(blackjack.phase())
+                            || "DEALER_TURN".equalsIgnoreCase(blackjack.phase()))) {
+                return false;
+            }
+            return true;
+        }
+
+        public static String lockReason(CasinoSnapshot snap) {
+            return isBackToMenuAllowed(snap) ? "" : "ゲーム進行中はメニューへ戻れません";
+        }
+    }
+
+    public static boolean isBackToMenuAllowed(CasinoSnapshot snap) {
+        return LockPolicy.isBackToMenuAllowed(snap);
+    }
+
+    @Override
+    public boolean fuguCanReturnToMenu() {
+        return LockPolicy.isBackToMenuAllowed(snapshot);
+    }
+
+    @Override
+    public String fuguReturnToMenuLockReason() {
+        return LockPolicy.lockReason(snapshot);
     }
 
     public void onSnapshotUpdated(CasinoSnapshot updated) {
@@ -223,6 +289,7 @@ public final class FuguCasinoScreen extends Screen {
                 snapshot = CasinoClientState.get().snapshot();
             }
             hitZones.clear();
+            backToMenuRect = BackToMenuButtonMath.Rect.EMPTY;
 
             cabW = Math.min(456, Math.max(360, width - 16));
             cabH = Math.min(262, Math.max(230, height - 14));
@@ -240,6 +307,9 @@ public final class FuguCasinoScreen extends Screen {
             int dockW = cabW < 404 ? 82 : 96;
 
             renderCabinetFrame(g, reduceMotion);
+            if (cabY - 3 >= 16) {
+                drawCasinoBackToMenuButton(g, cabX + 4, cabY - 3 - 16, 68, 15, mouseX, mouseY);
+            }
             renderTopHeader(g, cabX + 6, cabY + 6, cabW - 12, headerH, mouseX, mouseY, reduceMotion);
             renderLeftDock(g, cabX + 6, bodyY, dockW, bodyH, mouseX, mouseY);
 
@@ -301,6 +371,36 @@ public final class FuguCasinoScreen extends Screen {
         }
     }
 
+    public BackToMenuButtonMath.Rect backToMenuRect() { return backToMenuRect; }
+
+    private void drawCasinoBackToMenuButton(
+            GuiGraphicsExtractor g, int x, int y, int w, int h, int mouseX, int mouseY) {
+        this.backToMenuRect = new BackToMenuButtonMath.Rect(x, y, w, h);
+        boolean locked = !fuguCanReturnToMenu() || HubMenuReturnGuard.isRaidLocked();
+        boolean hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+        HubBackButtons.drawCasinoBackButton(g, font, x, y, w, h, hovered, !locked);
+        hitZones.add(
+                new HitZone(
+                        x,
+                        y,
+                        w,
+                        h,
+                        () ->
+                                HubBackButtons.triggerReturn(
+                                        this,
+                                        "casino",
+                                        () -> isBackToMenuAllowed(snapshot),
+                                        this::notifyServerCloseOnce),
+                        true));
+        if (hovered && locked) {
+            g.setComponentTooltipForNextFrame(
+                    font,
+                    List.of(Component.literal(HubMenuReturnGuard.lockReason(this))),
+                    mouseX,
+                    mouseY);
+        }
+    }
+
     private void renderTopHeader(
             GuiGraphicsExtractor g,
             int hx,
@@ -317,9 +417,10 @@ public final class FuguCasinoScreen extends Screen {
         int balW = Math.min(92, Math.max(66, (hw * 20) / 100));
         int clW = 28;
         int xBtnW = 14;
-        int rightW = balW + clW + xBtnW + 7;
+        int backW = cabY - 3 < 16 ? 64 : 0;
+        int rightW = balW + clW + xBtnW + 7 + (backW > 0 ? backW + 3 : 0);
         int jpX = hx + leftW + 4;
-        int jpW = Math.max(76, hw - leftW - rightW - 8);
+        int jpW = Math.max(backW > 0 ? 56 : 76, hw - leftW - rightW - 8);
 
         // Left VIP Title + Streak/FEVER badge
         int titleCol =
@@ -415,6 +516,10 @@ public final class FuguCasinoScreen extends Screen {
                 0.72f,
                 CasinoThemePalette.NEON_EMERALD,
                 true);
+
+        if (backW > 0) {
+            drawCasinoBackToMenuButton(g, rx - backW - 3, balY + 2, backW, 16, mouseX, mouseY);
+        }
 
         int clX = rx + balW + 3;
         drawNeonButton(
@@ -2108,6 +2213,9 @@ public final class FuguCasinoScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (!isBackToMenuAllowed(snapshot)) {
+                return true;
+            }
             onClose();
             return true;
         }

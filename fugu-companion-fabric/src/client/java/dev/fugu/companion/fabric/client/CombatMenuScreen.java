@@ -11,7 +11,9 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.CombatStatsSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
+import dev.fugu.companion.client.navigation.BackToMenuButtonMath;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -125,15 +127,29 @@ public final class CombatMenuScreen extends Screen {
         previewY2 = Math.min(height - 40, contentTop + Math.max(104, (height - contentTop - 40) * 2 / 3));
 
         // Top bar
+        int invW = width < 340 ? 112 : 146;
+        int closeX = width - 54 - pad;
         addRenderableWidget(
                 Button.builder(
                                 Component.literal("🎒 通常インベントリへ戻る"),
                                 btn -> backToInventory())
-                        .bounds(pad, 6, 146, 20)
+                        .bounds(pad, 6, invW, 20)
                         .build());
+        BackToMenuButtonMath.Rect backRect =
+                BackToMenuButtonMath.topBarBetween(width, pad + invW, closeX, 6, 20);
+        if (!backRect.isEmpty()) {
+            addRenderableWidget(
+                    HubBackButtons.create(
+                            this,
+                            backRect,
+                            "combat_hub",
+                            () -> {
+                                draggingModel = false;
+                            }));
+        }
         addRenderableWidget(
                 Button.builder(Component.literal("閉じる"), btn -> onClose())
-                        .bounds(width - 54 - pad, 6, 54, 20)
+                        .bounds(closeX, 6, 54, 20)
                         .build());
 
         // Left pane bottom: Mode toggle

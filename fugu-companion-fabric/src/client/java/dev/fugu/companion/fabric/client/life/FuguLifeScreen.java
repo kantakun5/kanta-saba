@@ -13,7 +13,9 @@ import dev.fugu.companion.fabric.client.FuguCompanionClient;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
+import dev.fugu.companion.fabric.client.hub.HubBackButtons;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.hub.HubMenuReturnGuard;
 import dev.fugu.life.core.LifeConsentClientState;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -162,7 +164,9 @@ public final class FuguLifeScreen extends Screen {
             }
         }
         if (backBtn != null) {
-            backBtn.active = !transitioningOut;
+            boolean canBack = !transitioningOut && HubMenuReturnGuard.canLeaveForMenu(this);
+            backBtn.active = canBack;
+            backBtn.setTooltip(canBack ? null : HubBackButtons.buildTooltip(this, null));
         }
     }
 
@@ -186,6 +190,7 @@ public final class FuguLifeScreen extends Screen {
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         try {
             clearStaleTransition();
+            syncWidgets();
             if (layout == null) {
                 layout = LifeUiLayoutMath.compute(width, height);
             }
@@ -1397,19 +1402,18 @@ public final class FuguLifeScreen extends Screen {
             return;
         }
         Minecraft mc = this.minecraft != null ? this.minecraft : Minecraft.getInstance();
-        // B-237 contract: only inside beforeSend (after debounce/connect checks) may
-        // the current screen close; never call onClose() before this request.
+        // B-237 contract: the close bookkeeping runs only as the confirmed-exit hook after the
+        // matching OPEN_MENU success arrives; never close this screen before that confirmation.
         HubClientMod.requestOpenMenuEntry(
                 mc,
+                this,
                 "life",
+                () -> true,
                 () -> {
                     transitioningOut = true;
                     transitioningOutSinceMs = System.currentTimeMillis();
                     closeNotified = true;
                     LifeClientNetworking.noteManualClose();
-                    if (!HubClientMod.state().isServerSupported() && mc != null && mc.gui != null) {
-                        mc.gui.setScreen(parent);
-                    }
                 });
     }
 

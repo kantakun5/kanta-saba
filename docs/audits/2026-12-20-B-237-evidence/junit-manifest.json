@@ -1,0 +1,43 @@
+﻿{
+    "batch":  "B-237",
+    "generatedAt":  "2026-12-21T00:17:29.1929923+09:00",
+    "gradleCommand":  "gradlew.bat :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar :fugu-enchant-bridge:test :fugu-enchant-bridge:jar --rerun-tasks --no-daemon",
+    "gradleExitCode":  0,
+    "companionJar":  {
+                         "name":  "FuguCompanion-0.1.6-S9.jar",
+                         "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-build\\wt-b237-navigation-wave--30ffab4d\\fugu-companion-fabric\\libs\\FuguCompanion-0.1.6-S9.jar",
+                         "bytes":  17890718,
+                         "sha256":  "64ec1ad4eeae8924f6e54f3ab04679a75f56de53594bd4ecd53350682dea9181",
+                         "botHits":  0,
+                         "jijBotHits":  0
+                     },
+    "enchantBridgeJar":  {
+                             "name":  "FuguEnchantBridge-0.1.0-S10.jar",
+                             "path":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\fugu-build\\wt-b237-navigation-wave--30ffab4d\\fugu-enchant-bridge\\libs\\FuguEnchantBridge-0.1.0-S10.jar",
+                             "bytes":  570817,
+                             "sha256":  "4d2ce938a04216b0f3e00a45cca439b664271f3071b6ba36858ec65dfbc7e361"
+                         },
+    "junit":  {
+                  "fugu-companion-fabric":  {
+                                                "suites":  101,
+                                                "tests":  733,
+                                                "failures":  0,
+                                                "errors":  0,
+                                                "skipped":  0
+                                            },
+                  "fugu-companion-client":  {
+                                                "suites":  148,
+                                                "tests":  1096,
+                                                "failures":  0,
+                                                "errors":  0,
+                                                "skipped":  0
+                                            },
+                  "fugu-enchant-bridge":  {
+                                              "suites":  41,
+                                              "tests":  315,
+                                              "failures":  0,
+                                              "errors":  0,
+                                              "skipped":  0
+                                          }
+              }
+}
