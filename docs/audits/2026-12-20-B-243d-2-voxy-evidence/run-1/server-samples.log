@@ -1,0 +1,111 @@
+[2026-12-20T09:29:31.1536312Z] >>> tps
+§6TPS from last 1m, 5m, 15m: §a19.8§r, §a19.8§r, §a19.8
+
+[2026-12-20T09:29:31.1536312Z] >>> mspt
+§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:
+§6◴ §a28.4§7/§a0.8§7/§c344.6§e, §a17.1§7/§a0.2§7/§c344.6§e, §a8.6§7/§a0.2§7/§c344.6
+
+[2026-12-20T09:29:31.1536312Z] >>> vsslod stats
+=== VSS LOD Request Stats ===
+fugubot1: handshake=yes, sent=3 sections (101.4 KB), pending_sync=0, pending_gen=0, send_queue=0, requests=3
+
+[2026-12-20T09:29:31.1536312Z] >>> vsslod diag
+=== VSS LOD Diagnostics ===
+Config: enabled=true, lodDist=256, bw/player=8.0 MB/s, bw/global=24.0 MB/s
+Throughput: sent=3 (101.4 KB), rate=0 sections/s (4.2 KB/s), uptime=24s
+Sources (total): in_mem=3, disk=0, up_to_date=0, gen=0, re_resolved=0, grace_skipped=0
+Sources (tick): sent=0, disk=0/0, utd=0, gen=0, in_mem=0, skipped=0, bytes=0 B, qpeak=0/1024
+DiskReader: submitted=0, completed=0, not_found=0, all_air=0, errors=0, saturated=0, header_hits=0, avg_read=0.0ms, pending=0, read_gate=0/4, gate_parked=0, gate_stops=0, gated=0, memo_hits=0, store=full h=0 m=0 dep=0 drop=0 err=0 q=0 avg_read=0us
+Generation: submitted=0, completed=0, active=0, timeouts=0, removed=0, null_failures=0, vanished=0, outside_border=0, order_gated=0, inversions=0
+Dialects: v20=1, v19=0, v18=0, v16=0, started=1/0/0/0, ended=0/0/0/0 in 0m
+Xray: active=off, masked_sections=0
+Yield: armed=true, ticks_total=0, bytes_withheld=0 B
+FarPlayers: subs=1, rosters=1, updates=0, entries=0, suppressed=0, bytes=4
+Summary: reqs=1, frames=1, tiles known=11 never_clean=0 no_region=350, range_filtered=0, bytes=425, refresh_ms_max=28, stamps=0/0
+Bandwidth: 19.5 KB/s / 24.0 MB/s global (101.4 KB total, 14.4 KB wire, cols zstd=3 raw=0)
+  fugubot1: sq=0/1024, psync=0, pgen=0, sent=3 (101.4 KB), rate=0/s, obuf=24.3 KB/24.3 KB, pingf=1.00, yielded=0, paced=0
+
+[2026-12-20T09:29:31.1536312Z] >>> vsslod store status
+LOD store: store=full h=0 m=0 dep=0 drop=0 err=0 q=0 avg_read=0us state=ok driver=private/3.49.1.0 db=0MB wal=0MB sweep_drops=0 evicted=0
+
+[2026-12-20T09:29:43.5207393Z] >>> tps
+§6TPS from last 1m, 5m, 15m: §a19.8§r, §a19.8§r, §a19.8
+
+[2026-12-20T09:29:43.5207393Z] >>> mspt
+§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:
+§6◴ §a6.3§7/§a3.1§7/§a19.2§e, §a9.5§7/§a3.1§7/§c73.8§e, §a9.6§7/§a0.2§7/§c344.6
+
+[2026-12-20T09:29:43.5207393Z] >>> vsslod stats
+=== VSS LOD Request Stats ===
+fugubot1: handshake=yes, sent=1154 sections (35.6 MB), pending_sync=0, pending_gen=0, send_queue=102, requests=1266
+
+[2026-12-20T09:29:43.5207393Z] >>> vsslod diag
+=== VSS LOD Diagnostics ===
+Config: enabled=true, lodDist=256, bw/player=8.0 MB/s, bw/global=24.0 MB/s
+Throughput: sent=1154 (35.6 MB), rate=32 sections/s (1011.3 KB/s), uptime=36s
+Sources (total): in_mem=551, disk=705, up_to_date=0, gen=0, re_resolved=0, grace_skipped=4
+Sources (tick): sent=15, disk=0/0, utd=0, gen=0, in_mem=0, skipped=0, bytes=432.7 KB, qpeak=132/1024
+DiskReader: submitted=705, completed=705, not_found=0, all_air=0, errors=0, saturated=0, header_hits=0, avg_read=0.5ms, pending=0, read_gate=0/4, gate_parked=0, gate_stops=0, gated=0, memo_hits=0, store=full h=0 m=705 dep=705 drop=0 err=0 q=0 avg_read=0us
+Generation: submitted=0, completed=0, active=0, timeouts=0, removed=0, null_failures=0, vanished=0, outside_border=0, order_gated=0, inversions=0
+Dialects: v20=1, v19=0, v18=0, v16=0, started=1/0/0/0, ended=0/0/0/0 in 0m
+Xray: active=off, masked_sections=0
+Yield: armed=true, ticks_total=0, bytes_withheld=0 B
+FarPlayers: subs=1, rosters=1, updates=0, entries=0, suppressed=0, bytes=4
+Summary: reqs=1, frames=1, tiles known=11 never_clean=0 no_region=350, range_filtered=0, bytes=425, refresh_ms_max=28, stamps=0/0
+Bandwidth: 5.4 MB/s / 24.0 MB/s global (35.6 MB total, 5.6 MB wire, cols zstd=1256 raw=0)
+  fugubot1: sq=102/1024, psync=0, pgen=0, sent=1154 (35.6 MB), rate=32/s, obuf=0 B/24.3 KB, pingf=1.00, yielded=0, paced=64
+
+[2026-12-20T09:29:43.5207393Z] >>> vsslod store status
+LOD store: store=full h=0 m=705 dep=705 drop=0 err=0 q=0 avg_read=0us state=ok driver=private/3.49.1.0 db=0MB wal=7MB sweep_drops=0 evicted=0
+
+[2026-12-20T09:29:55.5305675Z] >>> tps
+§6TPS from last 1m, 5m, 15m: §a19.9§r, §a19.9§r, §a19.9
+
+[2026-12-20T09:29:55.5305675Z] >>> mspt
+§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:
+§6◴ §a12.5§7/§a3.0§7/§c131.8§e, §a9.5§7/§a2.8§7/§c131.8§e, §a9.5§7/§a0.2§7/§c344.6
+
+[2026-12-20T09:29:55.5305675Z] >>> vsslod stats
+=== VSS LOD Request Stats ===
+fugubot1: handshake=yes, sent=4026 sections (128.4 MB), pending_sync=200, pending_gen=4, send_queue=0, requests=5864
+
+[2026-12-20T09:29:55.5305675Z] >>> vsslod diag
+=== VSS LOD Diagnostics ===
+Config: enabled=true, lodDist=256, bw/player=8.0 MB/s, bw/global=24.0 MB/s
+Throughput: sent=4026 (128.4 MB), rate=84 sections/s (2.7 MB/s), uptime=48s
+Sources (total): in_mem=551, disk=3471, up_to_date=0, gen=4, re_resolved=0, grace_skipped=176
+Sources (tick): sent=0, disk=0/0, utd=0, gen=0, in_mem=0, skipped=0, bytes=0 B, qpeak=0/1024
+DiskReader: submitted=3820, completed=3820, not_found=349, all_air=0, errors=0, saturated=0, header_hits=0, avg_read=0.8ms, pending=200, read_gate=0/4, gate_parked=0, gate_stops=0, gated=0, memo_hits=194, store=full h=0 m=3820 dep=3475 drop=0 err=0 q=0 avg_read=0us
+Generation: submitted=4, completed=4, active=0, timeouts=0, removed=0, null_failures=0, vanished=0, outside_border=0, order_gated=20, inversions=0
+Dialects: v20=1, v19=0, v18=0, v16=0, started=1/0/0/0, ended=0/0/0/0 in 0m
+Xray: active=off, masked_sections=0
+Yield: armed=true, ticks_total=1, bytes_withheld=490.6 KB
+FarPlayers: subs=1, rosters=1, updates=0, entries=0, suppressed=0, bytes=4
+Summary: reqs=1, frames=1, tiles known=11 never_clean=0 no_region=350, range_filtered=0, bytes=425, refresh_ms_max=28, stamps=0/0
+Bandwidth: 7.3 MB/s / 24.0 MB/s global (128.4 MB total, 20.3 MB wire, cols zstd=4026 raw=0)
+  fugubot1: sq=0/1024, psync=200, pgen=4, sent=4026 (128.4 MB), rate=84/s, obuf=0 B/66.9 KB, pingf=1.00, yielded=1, paced=112
+
+[2026-12-20T09:29:55.5305675Z] >>> vsslod store status
+LOD store: store=full h=0 m=3820 dep=3475 drop=0 err=0 q=0 avg_read=0us state=ok driver=private/3.49.1.0 db=23MB wal=18MB sweep_drops=0 evicted=0
+
+[2026-12-20T09:29:59.1677439Z] >>> vsslod stats
+No players connected with VSS
+
+[2026-12-20T09:29:59.1731799Z] >>> vsslod diag
+=== VSS LOD Diagnostics ===
+Config: enabled=true, lodDist=256, bw/player=8.0 MB/s, bw/global=24.0 MB/s
+Throughput: sent=4034 (128.7 MB), rate=78 sections/s (2.5 MB/s), uptime=52s
+Sources (total): in_mem=551, disk=3471, up_to_date=0, gen=12, re_resolved=0, grace_skipped=176
+Sources (tick): sent=0, disk=0/0, utd=0, gen=0, in_mem=0, skipped=0, bytes=0 B, qpeak=0/1024
+DiskReader: submitted=3866, completed=3866, not_found=395, all_air=0, errors=0, saturated=0, header_hits=0, avg_read=0.8ms, pending=0, read_gate=0/4, gate_parked=0, gate_stops=0, gated=0, memo_hits=952, store=full h=0 m=3866 dep=3483 drop=0 err=0 q=0 avg_read=0us
+Generation: submitted=16, completed=12, active=0, timeouts=0, removed=4, null_failures=0, vanished=0, outside_border=0, order_gated=22, inversions=0
+Dialects: v20=0, v19=0, v18=0, v16=0, started=1/0/0/0, ended=1/0/0/0 in 0m
+Xray: active=off, masked_sections=0
+Yield: armed=true, ticks_total=1, bytes_withheld=490.6 KB
+FarPlayers: subs=0, rosters=1, updates=0, entries=0, suppressed=0, bytes=4
+Summary: reqs=1, frames=1, tiles known=11 never_clean=0 no_region=350, range_filtered=0, bytes=425, refresh_ms_max=28, stamps=0/0
+Bandwidth: 1.4 MB/s / 24.0 MB/s global (128.7 MB total, 20.3 MB wire, cols zstd=4034 raw=0)
+
+[2026-12-20T09:29:59.1762001Z] >>> vsslod store status
+LOD store: store=full h=0 m=3866 dep=3483 drop=0 err=0 q=0 avg_read=0us state=ok driver=private/3.49.1.0 db=28MB wal=18MB sweep_drops=0 evicted=0
+

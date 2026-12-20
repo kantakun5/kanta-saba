@@ -284,7 +284,7 @@ try {
     $line = ([string]$rawLine).Trim()
     if ($line.Length -eq 0) { continue }
     if ($line.StartsWith("#")) { continue }
-    if ($line -cnotmatch '^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-]+)\s+(true|false)$') {
+    if ($line -cnotmatch '^lp\s+group\s+default\s+permission\s+set\s+([a-z0-9_.\-*]+)\s+(true|false)$') {
       throw ("REFUSAL: invalid seed command at line {0}: {1}" -f $lineNo, $line)
     }
     $commands.Add($line)

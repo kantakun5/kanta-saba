@@ -1,0 +1,24 @@
+=== test-b243c4-admin-chat-configs.ps1 exit=0 ===
+B243C-4 self-test: passed=186 failed=0 overallOk=True
+B243C-4 self-test cleaned work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c4-config-test-488177f1f8c14436993891a461a56da4
+=== test-b243c5-configs-and-scripts.ps1 exit=0 ===
+[PASS] upgrade rollback: files[].path traversal refusal + outside unchanged --
+B-243c-5 self-test: 27 passed, 0 failed
+=== test-b243c6-beta-unification.ps1 exit=0 ===
+[PASS] WorkRoot guard: strictly-under + pre-existing/finally guards in c5/c6 -- baseExit=1
+B-243c-6 self-test: 23 passed, 0 failed
+=== test-b243c-e3-configs.ps1 exit=0 ===
+PASS: i-restore-sha256
+{"passed":86,"failed":0,"overallOk":true}
+=== test-b243d1-configs.ps1 exit=0 ===
+[PASS] protection-boundary-git-diff -- exit=0 changedFiles=6 forbiddenHits=0 hits=
+B243D1 self-test total=19 passed=19 failed=0 pass=True
+=== test-b243c-e4-isolated-trials.ps1 exit=0 ===
+{"total":33,"passed":33,"failed":0,"overallOk":true}
+B243C-E4 self-test cleaned work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c-e4-tests\ec54ea5541c04619a5084a3b6f253e34
+=== test-b243d2-beta-stage2.ps1 exit=0 ===
+[PASS] apply-luckperms-default-seed: -DryRun commandCount=71 -- exit=0 commandCount=71 listed=71
+B-243d-2 stage-2 self-test: 17 passed, 0 failed
+=== test-b243d2-voxy-and-beta.ps1 exit=0 ===
+[PASS] Protect-EvidenceLogFiles masks *.log in-place UTF-8 no-BOM without touching JSON -- bom=False hits=0 redacted=2 jsonUnchanged=True
+PASS 92/92

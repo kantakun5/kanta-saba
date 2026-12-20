@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "fugu-voxy-sodium094-compat",
+  "version": "1.0.0",
+  "name": "Fugu Voxy Sodium 0.9.4 Compat",
+  "description": "Compatibility shim that lets Voxy 0.2.19-beta run with Sodium 0.9.4+mc26.2 by replacing the broken Sodium chunk renderer mixin, without modifying either jar.",
+  "environment": "client",
+  "mixins": [
+    "fugu-voxy-sodium094-compat.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "java": ">=25",
+    "sodium": ">=0.9.4 <0.10.0",
+    "voxy": "=0.2.19-beta"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "batch": "B-243d-2",
+  "pinDir": "distribution/artifacts/b243d2-vss-client",
+  "artifacts": [
+    {
+      "id": "voxy-server-side-fabric",
+      "modId": "lss",
+      "modName": "Voxy Server Side",
+      "source": "modrinth",
+      "projectId": "84zcagOb",
+      "versionId": "HBhl7980",
+      "version": "0.24.0",
+      "descriptorVersion": "0.24.0",
+      "filename": "voxy-server-side-fabric-0.24.0.jar",
+      "upstreamFilename": "voxy-server-side-fabric.jar",
+      "size": 9487845,
+      "sha256": "e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5",
+      "sha512": "72f79fd6103db9247d5dd35a229046d7b472ca85817b9f803c3a9ee8c5e2e455464b18687e496274a5d45924172570ae93ca609c9870f0a87993689d09c243f7",
+      "url": "https://cdn.modrinth.com/data/84zcagOb/versions/HBhl7980/voxy-server-side-fabric.jar",
+      "localPath": "distribution/artifacts/b243d2-vss-client/voxy-server-side-fabric-0.24.0.jar",
+      "split": "B-243d-2"
+    }
+  ]
+}
