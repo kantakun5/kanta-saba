@@ -485,20 +485,24 @@ public final class ChatEmojiUi {
         int startIdx = effectiveScrollRow * EmojiPickerLayout.PICKER_COLS;
         int visibleCount = EmojiPickerLayout.PICKER_COLS * visRows;
         Rect gr = geom.grid();
-        g.enableScissor(gr.x(), gr.y(), gr.right(), gr.bottom());
-        try {
-            for (int slot = 0; slot < visibleCount; slot++) {
-                Rect cell = geom.gridCellRect(slot);
-                int idx = startIdx + slot;
-                Entry e = idx < filtered.size() ? filtered.get(idx) : null;
-                boolean hovered = e != null && cell.contains(mouseX, mouseY);
-                if (hovered) {
-                    hoveredEntry = e;
+        // Visual QA (B-296): with no matches, skip the empty slot cells entirely so the
+        // centered empty message sits on the plain well background instead of grid lines.
+        if (!filtered.isEmpty()) {
+            g.enableScissor(gr.x(), gr.y(), gr.right(), gr.bottom());
+            try {
+                for (int slot = 0; slot < visibleCount; slot++) {
+                    Rect cell = geom.gridCellRect(slot);
+                    int idx = startIdx + slot;
+                    Entry e = idx < filtered.size() ? filtered.get(idx) : null;
+                    boolean hovered = e != null && cell.contains(mouseX, mouseY);
+                    if (hovered) {
+                        hoveredEntry = e;
+                    }
+                    drawEmojiCell(g, font, cell, e, hovered, nowMs);
                 }
-                drawEmojiCell(g, font, cell, e, hovered, nowMs);
+            } finally {
+                g.disableScissor();
             }
-        } finally {
-            g.disableScissor();
         }
 
         // Scrollbar track & raised stone thumb
@@ -536,13 +540,16 @@ public final class ChatEmojiUi {
                             ? "絵文字なし"
                             : "一致なし";
             int ew = font.width(emptyMsg);
-            g.text(
-                    font,
-                    emptyMsg,
-                    gr.x() + Math.max(2, (gr.width() - ew) / 2),
-                    gr.y() + gr.height() / 2 - 4,
-                    McUiPalette.DARK_TEXT_PRIMARY,
-                    true);
+            int msgX = gr.x() + Math.max(2, (gr.width() - ew) / 2);
+            int msgY = gr.y() + gr.height() / 2 - 4;
+            // Small dark band behind the message keeps the near-white text readable
+            // on the mid-gray well background now that no slot cells are drawn.
+            int bandX = Math.max(gr.x(), msgX - 4);
+            int bandW = Math.min(gr.right() - bandX, ew + 8);
+            if (bandW > 0) {
+                g.fill(bandX, msgY - 2, bandX + bandW, msgY + 11, 0xFF3A3A3A);
+            }
+            g.text(font, emptyMsg, msgX, msgY, McUiPalette.DARK_TEXT_PRIMARY, true);
         }
 
         if (hoveredEntry != null) {

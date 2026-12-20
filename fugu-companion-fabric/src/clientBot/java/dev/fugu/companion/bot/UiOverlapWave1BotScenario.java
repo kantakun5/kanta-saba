@@ -42,6 +42,8 @@ import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import dev.fugu.companion.fabric.client.mixin.ChatScreenAccessor;
 import dev.fugu.companion.fabric.client.mixin.MultilineChatAccessor;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingClientController;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingSnapshotBridge;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
 import dev.fugu.companion.fabric.client.voice.VoiceMessagePorts;
@@ -118,6 +120,8 @@ public final class UiOverlapWave1BotScenario {
     private static final int MAX_WAIT_TICKS = 1200;
 
     private static final String DRAFT_TEXT = "B296DRAFT1\nB296DRAFT2";
+    /** Fallback search query for EMOJI_BUTTONS when the catalog has no "image" match. */
+    private static final String PICKER_QUERY_FALLBACK = "image";
     private static final int DRAFT_CURSOR = 16;
     private static final int DRAFT_HIGHLIGHT = 21;
     private static final String ASSET_1 = "asset-0000000000000001";
@@ -472,6 +476,8 @@ public final class UiOverlapWave1BotScenario {
     private final JsonObject emojiJson = new JsonObject();
     private boolean emojiCatalogAvailable;
     private String emojiFirstAlias = "";
+    /** EMOJI_BUTTONS search query, selected against the live catalog at phase start. */
+    private String pickerQuery = PICKER_QUERY_FALLBACK;
 
     // HUD observations
     private final Map<String, HudRecord> hudRecords = new LinkedHashMap<>();
@@ -2506,6 +2512,8 @@ public final class UiOverlapWave1BotScenario {
             }
             case 28 -> {
                 // Open picker (setup entrance) under vanilla priority: suppressed frame-only.
+                // "smile296" is intentional here: FRAME_ONLY draws only the search string
+                // (no entries), so a no-match query is fine and proves the well text renders.
                 ChatEmojiUi.setSearchQueryForTest("smile296");
                 ChatEmojiUi.setPickerOpenForTest(chat, input, true);
                 tickWait = 2;
@@ -2540,9 +2548,25 @@ public final class UiOverlapWave1BotScenario {
         EditBox input = inputOf(chat);
         switch (subStep) {
             case 0 -> {
+                // PF2-C-01: pick the picker query against the live catalog so the open
+                // screenshot cannot silently pass with an empty (no-match) result list.
+                // Prefer "image"; otherwise fall back to the first usable entry's alias.
+                DiscordEmojiClientState emojiState = DiscordEmojiClientState.get();
+                if (!emojiState.searchUsable(PICKER_QUERY_FALLBACK, 512).isEmpty()) {
+                    pickerQuery = PICKER_QUERY_FALLBACK;
+                } else {
+                    var usable = emojiState.searchUsable("", 512);
+                    String alias = usable.isEmpty() || usable.get(0).alias() == null
+                            ? ""
+                            : usable.get(0).alias().replaceFirst("^:+", "");
+                    pickerQuery = alias.isBlank() ? PICKER_QUERY_FALLBACK : alias;
+                }
+                int matches = emojiState.searchUsable(pickerQuery, 512).size();
+                check("picker_query_matches_catalog", matches > 0,
+                        "queryLen=" + pickerQuery.length() + " matches=" + matches);
                 // Case 1: closed + no vanilla priority + fit -> button opens (true).
                 ChatEmojiUi.setChatInputForTest("plain296");
-                ChatEmojiUi.setSearchQueryForTest("smile296");
+                ChatEmojiUi.setSearchQueryForTest(pickerQuery);
                 if (ChatEmojiUi.isPickerOpenForTest()) {
                     ChatEmojiUi.setPickerOpenForTest(chat, input, false);
                 }
@@ -2569,7 +2593,7 @@ public final class UiOverlapWave1BotScenario {
                 boolean consumed = clickEmojiButton(chat, input);
                 tickWait = 2;
                 check("button_open_closes_normally", consumed && !ChatEmojiUi.isPickerOpenForTest()
-                                && "smile296".equals(searchQueryOf()),
+                                && pickerQuery.equals(searchQueryOf()),
                         "consumed=" + consumed + " open=" + ChatEmojiUi.isPickerOpenForTest()
                                 + " queryLen=" + queryLen(searchQueryOf()));
                 subStep = 3;
@@ -2596,7 +2620,7 @@ public final class UiOverlapWave1BotScenario {
                 boolean consumed = clickEmojiButton(chat, input);
                 tickWait = 2;
                 check("button_vanilla_priority_blocked", !consumed && !ChatEmojiUi.isPickerOpenForTest()
-                                && "smile296".equals(searchQueryOf()),
+                                && pickerQuery.equals(searchQueryOf()),
                         "consumed=" + consumed + " open=" + ChatEmojiUi.isPickerOpenForTest());
                 subStep = 5;
             }
@@ -2620,7 +2644,7 @@ public final class UiOverlapWave1BotScenario {
                 check("button_nofit_blocked", res != null
                                 && res.pickerState() == EmojiResolution.PickerState.NO_FIT
                                 && !consumed && !ChatEmojiUi.isPickerOpenForTest()
-                                && "smile296".equals(searchQueryOf()),
+                                && pickerQuery.equals(searchQueryOf()),
                         "state=" + (res == null ? "null" : res.pickerState())
                                 + " consumed=" + consumed + " open=" + ChatEmojiUi.isPickerOpenForTest());
                 subStep = 7;
@@ -2630,7 +2654,7 @@ public final class UiOverlapWave1BotScenario {
                 // then change fit between entrances (responder swapped only for the staging
                 // setValue so no edited entrance closes it first), then use the real entrances.
                 ChatEmojiUi.setChatInputForTest("plain296");
-                ChatEmojiUi.setSearchQueryForTest("smile296");
+                ChatEmojiUi.setSearchQueryForTest(pickerQuery);
                 tickWait = 2;
                 subStep = 8;
             }
@@ -2646,7 +2670,7 @@ public final class UiOverlapWave1BotScenario {
                         new KeyEvent(GLFW.GLFW_KEY_ESCAPE, 0, 0));
                 tickWait = 2;
                 check("escape_nofit_closes_normally", escConsumed && !ChatEmojiUi.isPickerOpenForTest()
-                                && "smile296".equals(searchQueryOf())
+                                && pickerQuery.equals(searchQueryOf())
                                 && client.gui.screen() instanceof ChatScreen,
                         "esc=" + escConsumed + " open=" + ChatEmojiUi.isPickerOpenForTest()
                                 + " queryLen=" + queryLen(searchQueryOf()));
@@ -2670,7 +2694,7 @@ public final class UiOverlapWave1BotScenario {
                 boolean consumed = clickEmojiButton(chat, input);
                 tickWait = 2;
                 check("button_open_nofit_closes_normally", consumed && !ChatEmojiUi.isPickerOpenForTest()
-                                && "smile296".equals(searchQueryOf()),
+                                && pickerQuery.equals(searchQueryOf()),
                         "consumed=" + consumed + " open=" + ChatEmojiUi.isPickerOpenForTest());
                 restoreResponder(chat, input);
                 recordPass("emoji_buttons", "toggle cases: open / vanilla-blocked / NO_FIT-blocked / open-close / Escape x NO_FIT", now);
@@ -3049,9 +3073,14 @@ public final class UiOverlapWave1BotScenario {
                 return MapClientSettings.get().minimapVisible();
             }
             if (FuguHudGate.ID_ONBOARDING_MINI.equals(id)) {
-                OnboardingClientState.get().applySnapshot(
+                // OnboardingMiniHudOverlay reads the fabric-side controller, not the
+                // companion-client state, so both must be fed (Visual QA round: client-only
+                // injection left the overlay undrawn at G4).
+                OnboardingProtocolCodec.OnboardingSnapshot snap =
                         new OnboardingProtocolCodec.OnboardingSnapshot(
-                                false, true, false, false, true, true, true, 0, 0, -1));
+                                false, true, false, false, true, true, true, 0, 0, -1);
+                OnboardingClientState.get().applySnapshot(snap);
+                OnboardingClientController.get().onSnapshot(OnboardingSnapshotBridge.from(snap));
                 return OnboardingClientState.get().isMiniHudVisible();
             }
             if (FuguHudGate.ID_PET_STATUS.equals(id)) {

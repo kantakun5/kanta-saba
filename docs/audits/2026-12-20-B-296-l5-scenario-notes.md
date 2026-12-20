@@ -11,6 +11,8 @@
 - **修正ラウンド3（PA14/PD14 指摘対応）**: F1プローブ読取のtick分割＋Screen無し状態でのtoggle（PA14-01）、HUD blocked観測を in-game UI Screen（`InventoryScreen`）へ変更（PD14-01。javap確認は §3-D）、バニラ候補可視化入力を `/` 単一行へ変更し複数行ガードを分離（PD14-02）、スクショ枚数・settle・カウンタnotFinalized・watchdog同一tick読取の是正（PB14-P2/PA14 P2）。**コンパイルは L5 修正段階では未実行。指揮官が `:fugu-companion-fabric:compileClientBotJava` を実行し、結果を `docs/audits/2026-12-20-B-296-unit-tests.txt` 等へ記録する（PD14-03）。実クライアント実行も G4 で指揮官実施。**
 - **修正ラウンド4（PD15/PB15/PA14-P2 指摘対応）**: 複数行バニラガードを raw setter staging（単一行 `/` で可視を確立後に `fugu$setValue` で複数行化し responder を呼ばない）へ変更（PD15-01）、F1 blocked を hidden＋InventoryScreen 複合で観測へ是正（PD15-02）、DRAFT改行保持を `MultilineChatAccessor.fugu$setValue`＋`fugu$onValueChange` 化（PD15-03）、slot_odds を非必須INFOへ格下げ（pass条件から除外）、notesのChatScreen記述是正・EMOJI_SETUP待ち上限・スクロールsettle撮影順の追記。**本ラウンドでも未実行（実測は G4）。**
 - **修正ラウンド5（G4 Run1 実行時バグ）**: `tickDimTour`/`tickFocusTests` のメソッド先頭 `requireVoiceScreen` が、破棄確定後に ChatScreen へ戻った直後のチャット側ケース（dim case9 / focus case7）より先に走り例外になる問題を修正。両メソッドともチャット側ケースを switch 前に分離処理し、voice画面が開いているケースでのみ `requireVoiceScreen` する構造へ変更（case番号・ディスパッチ先は不変）。他フェーズも同型監査済み（先頭requireはこの2メソッドのみで、他は全てケース内取得のため問題なし）。
+- **修正ラウンド6（Visual QA／G4証跡）**: `onboarding_mini_hud` 活性化に fabric 側 `OnboardingClientController.onSnapshot(OnboardingSnapshotBridge.from(snap))` を追加（overlayはcontrollerを読むため、client側のみの注入では描画されなかった。controllerはリセットしない）。`EMOJI_BUTTONS` の検索語を実在候補に一致する `"image"`（`PICKER_QUERY`）へ統一し、picker-openスクショに実候補を表示。`EMOJI_VANILLA` の `"smile296"` は FRAME_ONLY の文字列表示確認として意図的に残置（コード内コメント・§4参照）。
+- **修正ラウンド7（PF2-C-01）**: `EMOJI_BUTTONS` の検索語を固定値から動的選択（`pickerQuery`）へ変更。開始時に `searchUsable("image")` が非空なら `"image"`、空なら `searchUsable("")` 先頭エントリの alias を選択し、`picker_query_matches_catalog`（一致件数>0）で検証する。カタログ未達時は false で全体FAILとなる（空結果のままスクショPASSしない）。
 
 ## 1. シナリオ契約（L5B との一致事項）
 
@@ -148,7 +150,7 @@ PS Timeout 600 秒に対し bot hard timeout 540 秒。見積もりは実測で�
 | `minimap_hud` | 必須 | `MapClientSettings.setMinimapVisible(true)` | `minimapVisible()` |
 | `raid_hud` | 必須 | `RaidHudProtocolCodec.encodeS2C(active snapshot)`→`RaidHudState.onPayloadBytes`（最後に実行し、終了時reset） | `snapshot().active()` |
 | `pet_status_hud` | 必須 | `PetProtocolCodec.encodeHudS2C(1件)`→`PetClientState.onHudBytes`＋表示ON | `shouldRenderHud()`/entries件数 |
-| `onboarding_mini_hud` | 必須 | `OnboardingClientState.applySnapshot(hudVisible&capabilities)`（raid前に実施） | `isMiniHudVisible()` |
+| `onboarding_mini_hud` | 必須 | `OnboardingClientState.applySnapshot(snap)`＋`OnboardingClientController.get().onSnapshot(OnboardingSnapshotBridge.from(snap))`（overlay は fabric 側 controller を読む。raid前に実施し、controller はリセットしない） | `isMiniHudVisible()` |
 | `slot_odds_hud` | 努力（実施・非必須INFO。pass条件外） | `NoticeS2C(slot_odds)` | `slotOddsLines()` |
 | 残り7本 | N/A理由付き | 注入せず（§5.4） | 最終プローブ件数を `hud.probesFinal` に記録 |
 
@@ -172,7 +174,7 @@ L6 は次を保存・比較すること（本レーンは未実行のため仕�
    - `voice-idle-640x360-2.png` / `voice-preview.png`: 最小構成（状態表示と操作ボタンのみ、2ペイン装飾なし）、石調トーン。
    - `voice-send-unknown.png`: 「送信結果を確認できません（未送信の可能性）」と再確認/保留ボタン。
    - `voice-preview-319x240.png`: 小寸法通知＋送信無効表示。
-   - `emoji-picker-open.png`（open適用後settleして撮影）/ `emoji-autocomplete.png`（VALID候補表示中・消費前に撮影）/ `emoji-frame-only.png`（抑止適用後settleして撮影）/ `emoji-nofit-closed.png`（閉鎖適用後settleして撮影）/ `emoji-picker-scroll.png`（スクロール入口適用後2tick settleして撮影・case25）: パネル描画・候補行・枠のみ表示（候補なし）・no-fit時無描画・スクロール所有権。
+   - `emoji-picker-open.png`（open適用後settleして撮影。検索語は開始時にカタログから動的選択され `picker_query_matches_catalog` で一致を検証済みのため実候補が表示される）/ `emoji-autocomplete.png`（VALID候補表示中・消費前に撮影）/ `emoji-frame-only.png`（抑止適用後settleして撮影。検索語 `"smile296"` は枠内の文字列表示確認用で一致なしが意図）/ `emoji-nofit-closed.png`（閉鎖適用後settleして撮影）/ `emoji-picker-scroll.png`（スクロール入口適用後2tick settleして撮影・case25）: パネル描画・候補行・枠のみ表示（候補なし）・no-fit時無描画・スクロール所有権。
    - `hud-<id>-visible/blocked/restored.png`: 可視→非表示→復帰の差分（各HUDの定位置。blocked は InventoryScreen 表示中であり、HUDが消えていること自体を確認する）。
    - `hud-longopen-restored.png`: 復帰直後に旧増減行・到着toast・ready発火痕跡がないこと。
 3. **2 Run比較**: `runId`・時刻・絶対パスを除く安定フィールド（HEAD・候補/実ロードSHA（moduleAudit）・guiScale・設定ハッシュ（PS）・dimensions実測・hud必須7 observed）で run1/run2 を比較し、不一致は FAIL。
@@ -191,6 +193,7 @@ L6 は次を保存・比較すること（本レーンは未実行のため仕�
 8. **初期窓前提**: `DIM_OPEN` は起動時窓で声ボタンが見えることを前提とする（PS の通常オプション想定）。HostLowSpec（320×240）でもボタンは出る見込みだが、PS 側は通常オプション推奨。
 9. **サーバー状態上書き**: Money/Combat/Onboarding 等はサーバーpushで合成状態が上書きされうるため、各HUDフェーズで注入を再適用し続ける。raid は onboarding を抑制するため順序は onboarding→raid（raidは最後、終了時reset）。
 10. **MapNav到着のcancel送信**: 長時間フェーズの到着注入は `advanceArrival` 経由で検証スロットのサーバーへ cancel が送られる（ローカル検証内のみ。本番不可侵/audit対象ファイルは検証スロットのみに限定すること）。到着toast無しを判定材料とし、cancel送信回数の公開カウンタは無い。
+11. **HUD同士の重なり（raid_hud×minimap_hud、map_nav_hud×更新通知）は既知残置**: G4スクショで確認された配置の重なりは B-297/B-298 の非ゴール領域であり、本シナリオ・本バッチでは変更しない。Visual QA の減点対象とせず、次バッチの課題として記録する。
 
 ## 6. 使用した既存フック一覧（参照のみ・編集なし）
 
