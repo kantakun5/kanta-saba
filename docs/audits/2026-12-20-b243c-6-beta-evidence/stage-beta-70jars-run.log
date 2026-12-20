@@ -1,0 +1,30 @@
+LOCK verified 14 pinned artifacts
+B-243c-5 pins verified 6 artifacts
+B-243c-1 verified 8 pinned artifacts
+LOCK verified 6 B-243c-3 pinned artifacts
+B-243c-2 verified 6 pinned artifacts
+B-243c-4 verified 5 pinned artifacts
+B-243c-4 support verified 2 pinned artifacts
+JavaHome=C:\fugu-work\tools\jdk-25
+BuildRoot=C:/Users/12100f/AppData/Local/Temp/fugu-build/b243c-6-beta-unification-5afea479
+Target=C:\Users\12100f\Desktop\26.2 beta
+SkipBuild: reusing existing jars under BuildRoot
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\pack-iso\distribution\resourcepack\FuguGachaTickets.zip (SHA1=f3c926067a3d8288c7fad5271f948bc9d26ec853)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\pack-iso\distribution\resourcepack\FuguLounge3D.zip (SHA1=53a4bac1a66fc00ab376bb2345118066a91d856b)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\pack-iso\distribution\resourcepack\FuguCooking3D.zip (Entries=571, Models=190, Backslashes=0, SHA1=ef644571ad82ff2e0a3afce7c6c44d0c63e84e7b)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\pack-iso\distribution\resourcepack\FuguPotions3D.zip (Entries=17, SHA1=ee6458a88a4b1676de99aefeb78c290a6e83056f)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\pack-iso\unified\FuguUnifiedPack.zip (entries=1259, bytes=15549167, SHA1=721b2c7489ab35ccdc798daf459f52964ed93d6a, SHA256=6c96eaa6bc0a4d5a61447711ef542d9d2a6145e74e9bd049f69d400c23b5c513, buildId=unified-6c96eaa6bc0a4d5a)
+Source packs: fugu-cooking, fugu-fishing, fugu-gacha, fugu-lounge, fugu-potions, fugu-tv
+Staged resource packs
+B-243c-4 packetevents already staged; skipping duplicate packetevents-spigot-2.15.1.jar
+Staged paper, external jars, BetterModel
+Staged Fugu plugin jars
+Staged client-mods/FuguCompanion.jar
+Wrote C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-a94c9d79b85e4ddebb949e4e0b8ae0c3\stage\plugins\LevelledMobs\rules.yml bytes=16979 presetLine=265
+Seeded config files
+Wrote launchers, server.properties, eula.txt, README.txt
+Staged media-gateway
+Staged map-gateway
+Staged ai-worker
+Staged tree verified
+Beta stage complete: target=C:\Users\12100f\Desktop\26.2 beta files=173

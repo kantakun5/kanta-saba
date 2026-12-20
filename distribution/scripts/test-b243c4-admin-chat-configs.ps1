@@ -64,6 +64,42 @@ function Get-Sha256Lower([string]$Path) {
   return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
 }
 
+function Test-HasNonAscii([string]$Text) {
+  if ([string]::IsNullOrEmpty($Text)) { return $false }
+  foreach ($ch in $Text.ToCharArray()) {
+    if ([int]$ch -gt 0x7F) { return $true }
+  }
+  return $false
+}
+
+function ConvertTo-CpPath([string]$PathText) {
+  if (-not (Test-HasNonAscii $PathText)) { return $PathText }
+  try {
+    $fso = New-Object -ComObject Scripting.FileSystemObject
+    $shortPath = ""
+    if (Test-Path -LiteralPath $PathText -PathType Leaf) {
+      $shortPath = [string]$fso.GetFile($PathText).ShortPath
+    } elseif (Test-Path -LiteralPath $PathText -PathType Container) {
+      $shortPath = [string]$fso.GetFolder($PathText).ShortPath
+    }
+    if (-not [string]::IsNullOrWhiteSpace($shortPath) -and -not (Test-HasNonAscii $shortPath)) { return $shortPath }
+  } catch { }
+  return $PathText
+}
+
+function Write-JavaArgFile([string]$Path, [string]$Text) {
+  $parent = Split-Path -Parent $Path
+  if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+    [void](New-Item -ItemType Directory -Force -Path $parent)
+  }
+  if (Test-HasNonAscii $Text) {
+    [System.IO.File]::WriteAllBytes($Path, [System.Text.Encoding]::Default.GetBytes($Text))
+  } else {
+    $enc = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllBytes($Path, $enc.GetBytes($Text))
+  }
+}
+
 function Count-Literal([string]$Text, [string]$Needle) {
   if ([string]::IsNullOrEmpty($Text) -or [string]::IsNullOrEmpty($Needle)) { return 0 }
   return ([regex]::Matches($Text, [regex]::Escape($Needle))).Count
@@ -444,9 +480,9 @@ try {
 
   $probeValues = @{}
   if ($miniReady) {
-    $libJars = @(Get-ChildItem -LiteralPath $slotLibraries -Recurse -File -Filter '*.jar' | Sort-Object FullName | ForEach-Object { $_.FullName })
+    $libJars = @(Get-ChildItem -LiteralPath $slotLibraries -Recurse -File -Filter '*.jar' | Sort-Object FullName | ForEach-Object { ConvertTo-CpPath $_.FullName })
     $cpParts = New-Object System.Collections.Generic.List[string]
-    [void]$cpParts.Add($miniJarPath)
+    [void]$cpParts.Add('minimotd.jar')
     foreach ($libJar in $libJars) { [void]$cpParts.Add($libJar) }
     $classPath = ($cpParts.ToArray() -join ';')
     $probeDir = Join-Path $script:WorkRoot 'minimotd-probe'
@@ -454,6 +490,9 @@ try {
     $probeOutDir = Join-Path $probeDir 'classes'
     [void](New-Item -ItemType Directory -Force -Path $probeSrcDir)
     [void](New-Item -ItemType Directory -Force -Path $probeOutDir)
+    Copy-Item -LiteralPath $miniJarPath -Destination (Join-Path $probeDir 'minimotd.jar') -Force
+    Copy-Item -LiteralPath $mainConfPath -Destination (Join-Path $probeDir 'main.conf') -Force
+    Copy-Item -LiteralPath $pluginSettingsPath -Destination (Join-Path $probeDir 'plugin_settings.conf') -Force
     $javaSource = @'
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -490,17 +529,31 @@ public class B243c4MiniMotdProbe {
     $probeSrc = Join-Path $probeSrcDir 'B243c4MiniMotdProbe.java'
     Write-Utf8File $probeSrc $javaSource
     # Arg files keep the long slot-library classpath off the Windows command line.
+    # All probe-local paths are relative ASCII (minimotd.jar / classes / src) so
+    # the CP932-read @argfile stays correct even under a non-ASCII RepoRoot.
     $javacArgFile = Join-Path $probeDir 'javac-args.txt'
-    $javacArgLines = @('-cp', ('"' + $classPath.Replace('\', '/') + '"'), '-d', ('"' + $probeOutDir.Replace('\', '/') + '"'), ('"' + $probeSrc.Replace('\', '/') + '"'))
-    Write-Utf8File $javacArgFile (($javacArgLines -join "`n") + "`n")
-    $compileRes = Invoke-Native $javacExe @("@" + $javacArgFile)
+    $javacArgLines = @('-cp', ('"' + $classPath.Replace('\', '/') + '"'), '-d', 'classes', 'src/B243c4MiniMotdProbe.java')
+    Write-JavaArgFile $javacArgFile (($javacArgLines -join "`n") + "`n")
+    $compileRes = $null
+    Push-Location -LiteralPath $probeDir
+    try {
+      $compileRes = Invoke-Native $javacExe @("@javac-args.txt")
+    } finally {
+      Pop-Location
+    }
     Add-Result "MiniMOTD probe compile" ($compileRes.ExitCode -eq 0) ("exit=" + $compileRes.ExitCode)
     if ($compileRes.ExitCode -eq 0) {
       $javaArgFile = Join-Path $probeDir 'java-args.txt'
-      $runCp = $probeOutDir + ';' + $classPath
-      $javaArgLines = @('-cp', ('"' + $runCp.Replace('\', '/') + '"'), 'B243c4MiniMotdProbe', ('"' + $mainConfPath.Replace('\', '/') + '"'), ('"' + $pluginSettingsPath.Replace('\', '/') + '"'))
-      Write-Utf8File $javaArgFile (($javaArgLines -join "`n") + "`n")
-      $runRes = Invoke-Native $javaExe @("@" + $javaArgFile)
+      $runCp = 'classes;' + $classPath
+      $javaArgLines = @('-cp', ('"' + $runCp.Replace('\', '/') + '"'), 'B243c4MiniMotdProbe', 'main.conf', 'plugin_settings.conf')
+      Write-JavaArgFile $javaArgFile (($javaArgLines -join "`n") + "`n")
+      $runRes = $null
+      Push-Location -LiteralPath $probeDir
+      try {
+        $runRes = Invoke-Native $javaExe @("@java-args.txt")
+      } finally {
+        Pop-Location
+      }
       Add-Result "MiniMOTD probe run (ConfigLoader load)" ($runRes.ExitCode -eq 0) ("exit=" + $runRes.ExitCode)
       foreach ($line in @($runRes.Text -split "`r`n|`n|`r")) {
         $m = [regex]::Match($line, '^([^=\s]+)=(.*)$')

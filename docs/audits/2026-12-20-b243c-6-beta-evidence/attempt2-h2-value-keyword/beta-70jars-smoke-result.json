@@ -1,0 +1,68 @@
+{
+    "timestamp":  "2026-12-20T04:52:57.5112153Z",
+    "betaTarget":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "betaCleanFiles":  173,
+    "betaPluginJarCount":  70,
+    "boot1":  {
+                  "boot":  1,
+                  "initializedPlugins":  70,
+                  "done":  true,
+                  "doneSeconds":  132.514,
+                  "exitCode":  0,
+                  "stoppedCleanly":  true,
+                  "enableErrorCount":  0,
+                  "fuguSevereCount":  0,
+                  "expectedSecretUnsetNotices":  3,
+                  "fuguCoreActive":  true,
+                  "ledgerFailClosed":  false,
+                  "ledgerBytes":  1306,
+                  "lpSeedApplyExit":  0,
+                  "planEndpointsWhileRunning":  [
+                                                    "127.0.0.1:8804"
+                                                ],
+                  "planLoopbackOnly":  true,
+                  "planHttpStatus":  302,
+                  "imageFrame8517Endpoints":  [
+
+                                              ],
+                  "vaultUpdaterRan":  false,
+                  "gsitUpdaterRan":  false,
+                  "logFile":  "docs/audits/2026-12-20-b243c-6-beta-evidence/beta-70jars-boot1-latest.log"
+              },
+    "boot2":  {
+                  "boot":  2,
+                  "initializedPlugins":  70,
+                  "done":  true,
+                  "doneSeconds":  51.139,
+                  "exitCode":  0,
+                  "stoppedCleanly":  true,
+                  "enableErrorCount":  0,
+                  "fuguSevereCount":  0,
+                  "expectedSecretUnsetNotices":  3,
+                  "fuguCoreActive":  true,
+                  "ledgerFailClosed":  false,
+                  "ledgerBytes":  2042,
+                  "lpSeedApplyExit":  null,
+                  "planEndpointsWhileRunning":  [
+                                                    "127.0.0.1:8804"
+                                                ],
+                  "planLoopbackOnly":  true,
+                  "planHttpStatus":  302,
+                  "imageFrame8517Endpoints":  [
+
+                                              ],
+                  "vaultUpdaterRan":  false,
+                  "gsitUpdaterRan":  false,
+                  "logFile":  "docs/audits/2026-12-20-b243c-6-beta-evidence/beta-70jars-boot2-latest.log"
+              },
+    "missingPluginsBoot1":  [
+
+                            ],
+    "missingPluginsBoot2":  [
+
+                            ],
+    "planClosedAfterStop":  true,
+    "lpPersistedDefaultPermCount":  0,
+    "ledgerGrew":  true,
+    "overallOk":  false
+}

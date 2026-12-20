@@ -1,0 +1,25 @@
+{
+    "timestamp":  "2026-12-20T04:39:04.0867828Z",
+    "betaTarget":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "totalFiles":  173,
+    "manifestEntries":  172,
+    "sha256Mismatches":  [
+
+                         ],
+    "pluginJarCount":  70,
+    "packeteventsJars":  [
+                             "packetevents-spigot-2.15.1.jar"
+                         ],
+    "oldUpgradeJarsPresent":  [
+
+                              ],
+    "fuguBlocksPresent":  [
+
+                          ],
+    "forbiddenFilesPresent":  [
+
+                              ],
+    "lpSeedCommandCount":  37,
+    "imageFramePermTxtInPluginDir":  false,
+    "ok":  true
+}
