@@ -1,0 +1,29 @@
+{
+  "scenario": "minion-overhaul-native-stop",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797733465025,
+  "finishedAtMs": 1797733482880,
+  "elapsedMs": 17855,
+  "metrics": {
+    "screenshotCount": 3,
+    "minionStand": "",
+    "slot15Before": "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+    "slot15AfterClick": "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)",
+    "slot15AfterReloadClick": "minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)"
+  },
+  "steps": [
+    { "name": "01_native_minion_gui", "status": "PASS", "detail": "Placed miner head (stand entity  near BlockPos{x=10001, y=150, z=10000}), native GUI opened via entity interact, slot 15 gold_ingot upgrade item captured: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)", "durationMs": 9406 },
+    { "name": "02_native_after_click", "status": "PASS", "detail": "Slot 15 clicked 3x, GUI closed/reopened; display identical to before: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)", "durationMs": 2395 },
+    { "name": "03_native_after_reload_click", "status": "PASS", "detail": "After /axminions reload + 3 more slot-15 clicks the display is still identical to the initial Lv1 capture: minecraft:gold_ingot x1 name=ミニオン強化 lore=[ - レベル: 1 → 2| - 範囲: 3.0 → 3.0| - 速度: 200.0 → 185.0||必要:| - お金: 0.0$| - 破壊したブロック: 0.0||(!) クリックでミニオンを強化] components={minecraft:custom_name=>literal{ミニオン強化}[style={color=#00CCFF,bold,!italic}], minecraft:lore=>ItemLore[lines=[empty[style={!italic}], literal{ }[style={!italic}, siblings=[literal{- }[style={color=gray}], literal{レベル: }[style={color=white}], l...(3841)", "durationMs": 5651 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "All 3 native GUI screenshots verified (>=10KB); slot 15 display unchanged before/after clicks and after reload+clicks", "durationMs": 403 }
+  ],
+  "screenshots": [
+    { "name": "01-native-minion-gui.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112356-slot-3-p10372-minion-overhaul-native-stop\\01-native-minion-gui.png", "bytes": 194702 },
+    { "name": "02-native-after-click.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112356-slot-3-p10372-minion-overhaul-native-stop\\02-native-after-click.png", "bytes": 197054 },
+    { "name": "03-native-after-reload-click.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-112356-slot-3-p10372-minion-overhaul-native-stop\\03-native-after-reload-click.png", "bytes": 196296 }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "capturedAt": "2026-12-20T02:26:32.917Z",
+  "slot": "slot-3",
+  "playerUuid": "cb6b4337-d129-3943-88eb-75710f561fa2",
+  "balanceMinorBefore": 79593084,
+  "balanceMinorAfter": 79593084,
+  "balanceUnchanged": true,
+  "operationsTotalAfter": 241,
+  "operationsTotalBefore": 241,
+  "operationsUnchanged": true,
+  "auditEntriesTotal": 8,
+  "auditGetBalanceEntries": 8,
+  "auditAllReturnedMinusOne": true,
+  "auditNote": "4 getBalance calls per boot (seq resets per FailClosedEconomy instance): run1 ~11:23:40-11:23:54, run2 ~11:24:40-11:25:00 JST",
+  "axMinionAfterRuns": {
+    "rowId": 19,
+    "type": "miner",
+    "level": 1,
+    "actions": 0,
+    "location": [
+      10001,
+      150,
+      10000
+    ],
+    "owner": "fugubot1"
+  }
+}
