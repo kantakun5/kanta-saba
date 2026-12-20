@@ -1,10 +1,10 @@
 # B-302 unit test evidence (final rerun, measured from JUnit XML)
 
-- Run time (local): 2026-12-20 11:27:30
-- Branch: feat/b302-minion-overhaul
-- Candidate commit SHA: adcbf9934f793f6deff03d0845adebba47d141ca
+- Run time (local): 2026-12-20 11:30:01
+- Branch: feat/b302-minion-overhaul (main merged d2157980)
+- Candidate commit SHA: d2157980215a13e5786189a8a721cc61365e3b5f
 - Command: gradlew.bat :fugu-core-api:test :fugu-core-paper:test :fugu-core-plugin:test :fugu-minion-bridge:test :fugu-life:test :fugu-command-hub:test :fugu-companion-fabric:compileClientBotJava --rerun-tasks --no-daemon
-- Run log: docs/audits/2026-12-20-B-302-unit-tests-final2.log
+- Run log: docs/audits/2026-12-20-B-302-unit-tests-merged.log
 - Build output root: C:\Users\12100f\AppData\Local\Temp\fugu-build\wt-b302-minion-overhaul-4b95d111
 - Environment: Microsoft Windows NT 10.0.26200.0 / PowerShell 5.1.26100.8875 / openjdk version "25.0.4" 2026-07-21 LTS
 - Gradle wrapper dist: gradle-9.5.1-bin
@@ -14,13 +14,13 @@
 
 | Module | suites | tests | passed | failures | errors | skipped |
 |---|---|---|---|---|---|---|
-| fugu-core-api | 44 | 339 | 339 | 0 | 0 | 0 |
+| fugu-core-api | 45 | 343 | 343 | 0 | 0 | 0 |
 | fugu-core-paper | 31 | 201 | 201 | 0 | 0 | 0 |
-| fugu-core-plugin | 62 | 386 | 385 | 0 | 0 | 1 |
+| fugu-core-plugin | 67 | 397 | 396 | 0 | 0 | 1 |
 | fugu-minion-bridge | 26 | 179 | 179 | 0 | 0 | 0 |
-| fugu-life | 61 | 520 | 519 | 0 | 0 | 1 |
-| fugu-command-hub | 14 | 85 | 85 | 0 | 0 | 0 |
-| **TOTAL** | **238** | **1710** | **1708** | **0** | **0** | **2** |
+| fugu-life | 62 | 521 | 520 | 0 | 0 | 1 |
+| fugu-command-hub | 15 | 88 | 88 | 0 | 0 | 0 |
+| **TOTAL** | **246** | **1729** | **1727** | **0** | **0** | **2** |
 
 ## Skipped (not executed; NOT counted as PASS)
 
@@ -157,6 +157,10 @@ fugu-core-api :: dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest#defaul
 fugu-core-api :: dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest#okFactoryCarriesBaselineFields() = PASS
 fugu-core-api :: dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest#errorFactoryIsFailClosedAndNormalizesOkCode() = PASS
 fugu-core-api :: dev.fugu.api.entitlement.RestoreLedgerBaselineResultTest#compactConstructorNormalizesCodeConsistency() = PASS
+fugu-core-api :: dev.fugu.api.guide.AdventureGuideApiTest#advancementKeyHelpers() = PASS
+fugu-core-api :: dev.fugu.api.guide.AdventureGuideApiTest#signalsDeliverToSinkAndSwallowSinkFailures() = PASS
+fugu-core-api :: dev.fugu.api.guide.AdventureGuideApiTest#signalsNeverThrowWithoutServerOrSink() = PASS
+fugu-core-api :: dev.fugu.api.guide.AdventureGuideApiTest#fixedStepAndChapterConstants() = PASS
 fugu-core-api :: dev.fugu.api.hub.HubPanelViewTest#hubPanelRequestNormalizesAndValidatesPlayerId() = PASS
 fugu-core-api :: dev.fugu.api.hub.HubPanelViewTest#clampsListsAndReturnsImmutableDefensiveCopies() = PASS
 fugu-core-api :: dev.fugu.api.hub.HubPanelViewTest#normalizesTonesStylesAndNullFields() = PASS
@@ -726,6 +730,9 @@ fugu-core-plugin :: dev.fugu.paper.hub.CoreHubPanelProviderTest#mailboxInspectAg
 fugu-core-plugin :: dev.fugu.paper.hub.CoreHubPanelProviderTest#opCoreEnforcesStrictAdminOrOpFailClosedOnInspectAndActAndTwoStepConfirmation() = PASS
 fugu-core-plugin :: dev.fugu.paper.hub.CoreHubPanelProviderTest#hudCoordsAndDifficultyPanelsReflectStateAndEnforcePermissions() = PASS
 fugu-core-plugin :: dev.fugu.paper.hub.CoreHubPanelProviderTest#mailboxInspectFormatsPendingEntriesWithoutAutoClaimingOrLeakingBase64() = PASS
+fugu-core-plugin :: dev.fugu.paper.menu.AchievementGuiTest#categoriesAppendGuideAfterExistingOrder() = PASS
+fugu-core-plugin :: dev.fugu.paper.menu.AchievementGuiTest#guideCategoryUsesCompassIcon() = PASS
+fugu-core-plugin :: dev.fugu.paper.menu.AdventureGuideHookSourceContractTest#achievementsHookStaysAfterInventoryOpen() = PASS
 fugu-core-plugin :: dev.fugu.paper.menu.CoordsGuiTest#allFourVisibilityButtonsAreInTheLayoutConsumedByOpen() = PASS
 fugu-core-plugin :: dev.fugu.paper.menu.CoordsGuiTest#buttonSlotsAreCollisionFreeAndModesOccupySlots11To15() = PASS
 fugu-core-plugin :: dev.fugu.paper.menu.CoordsGuiTest#visibilityButtonsCoverFourModes() = PASS
@@ -757,6 +764,7 @@ fugu-core-plugin :: dev.fugu.paper.protect.BossSoulbindGuardListenerTest#crafter
 fugu-core-plugin :: dev.fugu.paper.protect.BossSoulbindGuardListenerTest#itemStackWithBossLifePdcIsProtectedRegardlessOfKeyOrValueType() = PASS
 fugu-core-plugin :: dev.fugu.paper.protect.BossSoulbindGuardListenerTest#interactBlocksOnlyUnrefinedResidueAndRefinedStaysProtectedElsewhere() = PASS
 fugu-core-plugin :: dev.fugu.paper.protect.BossSoulbindGuardListenerTest#rawResidueCheckIsLimitedToResidueKeys() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardCommandTest#categoriesAppendGuideAfterExistingOrder() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#normalizesKeysCaseInsensitive() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#coverAllUsesCategoryDefaultsAndSkipsRecipes() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#displayNameUsesTailSegment() = PASS
@@ -764,10 +772,17 @@ fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#categoryOf
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#idempotencyKeyIsStablePerPlayerAndAdvancement() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#skipsZeroOrNegativeRewards() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardConfigTest#parsesAmountMinorAndTickets() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardGuideMappingTest#guideKeysFollowOtherDefaultRatherThanHardcodedValues() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardGuideMappingTest#realConfigExistingExplicitOverridesUnchanged() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardGuideMappingTest#realConfigGuideRootHasNoRewardAndAll28KeysResolveToOtherDefault() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardGuideMappingTest#realConfigExistingCategoryDefaultsUnchanged() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardServiceTest#partialReplayNotificationOmitsAlreadyGrantedCoinAmount() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardServiceTest#creativeAndSpectatorDoNotReceiveRewards() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardServiceTest#categoryLabelIncludesAdventureGuideAndKeepsExistingLabels() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardServiceTest#idempotencyConflictTreatedAsGrantedWithoutWarningSpamAndContinues() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.AchievementRewardServiceTest#repeatBackfillSkipsCachedKeysWithoutCallingCurrencyService() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AdventureGuideHookSourceContractTest#dailyChallengeHookStaysAfterPermissionGateAndGuiOpen() = PASS
+fugu-core-plugin :: dev.fugu.paper.reward.AdventureGuideHookSourceContractTest#loginRewardHookStaysAfterPermissionGateAndGuiOpen() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.DailyChallengeServiceTest#unflushedProgressSurvivesFlushFailureAndOtherSlotClaimWithoutRegressing() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.DailyChallengeServiceTest#forgetPreservesDayCacheWhenFlushFails() = PASS
 fugu-core-plugin :: dev.fugu.paper.reward.DailyChallengeServiceTest#listenerExcludesTeleportVehicleGlidingOver10mSelfDamageAndNonLiving() = PASS
@@ -1136,6 +1151,7 @@ fugu-minion-bridge :: dev.fugu.minion.UpgradeServiceTest#dbMismatchAtPreChargePr
 fugu-minion-bridge :: dev.fugu.minion.UpgradeServiceTest#readbackMismatchQuarantines() = PASS
 fugu-minion-bridge :: dev.fugu.minion.UpgradeServiceTest#precheckSessionFailureNeverCharges() = PASS
 fugu-minion-bridge :: dev.fugu.minion.UpgradeServiceTest#casZeroRowsQuarantines() = PASS
+fugu-life :: dev.fugu.life.activity.AdventureGuideHookSourceContractTest#lifeHookFiresOnlyOnAcceptedInBothEntryPoints() = PASS
 fugu-life :: dev.fugu.life.activity.LifeActivityServiceTest#lv100ReachedByXpGrantStoresZeroInLevelAndCarry() = PASS
 fugu-life :: dev.fugu.life.activity.LifeActivityServiceTest#unappliedQuestProgressStaysReservedUnfinished() = PASS
 fugu-life :: dev.fugu.life.activity.LifeActivityServiceTest#mixedAndBackfillPathAndCrossSourceDuplicate() = PASS
@@ -1656,7 +1672,9 @@ fugu-life :: dev.fugu.life.skill.WandGhostModelTest#planeFrameIsNineCellsAtConst
 fugu-life :: dev.fugu.life.skill.WandGhostModelTest#lineFrameHasRequestedLengthAlongUnitAxis() = PASS
 fugu-life :: dev.fugu.life.skill.WandGhostModelTest#lineRejectsBadLengthAndDirection() = PASS
 fugu-life :: dev.fugu.life.skill.WandGhostModelTest#replaceRequiresDistinctBoundedCells() = PASS
+fugu-command-hub :: dev.fugu.hub.AdventureGuideHookSourceContractTest#kasegiHookStaysAfterInventoryOpen() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#minionCardInMidTabMatchesB302Contract() = PASS
+fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#walkTabHasAdventureGuideCardInAnUnusedSlot() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#walkTabCardsCoverWalkBasicsFurnitureRecoveryAndReturnFlow() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#pluginYmlRegistersKasegiCommandWithoutForbiddenKeywords() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#lifeCardInMidTabMatchesB245cContractWithoutUnconfirmedNumbers() = PASS
@@ -1667,9 +1685,9 @@ fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#tabParserHandlesAliases
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#walkIsFirstTabWithConsecutiveNavSlotsOneThroughSix() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#guideReflectsLatestCasinoCraftBoardAuctionAndSignShopCommands() = PASS
 fugu-command-hub :: dev.fugu.hub.EarningGuideCatalogTest#guiTitleIsServerGeneralGuideWithWalkAndEarning() = PASS
+fugu-command-hub :: dev.fugu.hub.HubCatalogTest#adventureGuideEntryInSettingsMatchesB287Contract() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#coversEveryPlayerFacingCommand() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#newPlayerAndOpEntriesHaveUniqueIdsCorrectFlagsAndPermissions() = PASS
-fugu-command-hub :: dev.fugu.hub.HubCatalogTest#eightyEightEntriesAreCompleteAndCorrectlyCategorised() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#fuguMapAndPartyEntriesMatchB242cContract() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#cookingEntryInGearMatchesB240Contract() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#fuguTvEntryInSocialMatchesB234b2Contract() = PASS
@@ -1682,6 +1700,7 @@ fugu-command-hub :: dev.fugu.hub.HubCatalogTest#effectiveCommandMapsMinionsellTo
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#mainBranchEntriesKeepTheirContract() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#fishingEntryMatchesB255SixtySevenSpeciesContract() = PASS
 fugu-command-hub :: dev.fugu.hub.HubCatalogTest#mailboxAndHomeHighlightsMatchTheChestContract() = PASS
+fugu-command-hub :: dev.fugu.hub.HubCatalogTest#eightyNineEntriesAreCompleteAndCorrectlyCategorised() = PASS
 fugu-command-hub :: dev.fugu.hub.HubChannelHandlerSessionTest#compatibleClientVersionSetIsExact() = PASS
 fugu-command-hub :: dev.fugu.hub.HubChannelHandlerSessionTest#extractClientVersionValidation() = PASS
 fugu-command-hub :: dev.fugu.hub.HubChannelHandlerSessionTest#quitRevokesRecordedSession() = PASS
