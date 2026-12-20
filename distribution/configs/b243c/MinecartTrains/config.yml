@@ -1,0 +1,19 @@
+# This is the main configuration file
+config_version: 4
+trains:
+  run_over:
+    entities: false
+    min_velocity: 1.8
+    damage: 10000
+  coupling:
+    tool: IRON_CHAIN
+  can_get_hit_by_arrows: false
+  fuel:
+    consumption_per_tick: 1
+    refill_only_from_fuel_cart: true
+    cart_name: Coal Cart
+    do_hopper_logic: true
+tracks:
+  high_speed_tracks:
+    enable: true
+    bed_block: REDSTONE_BLOCK
