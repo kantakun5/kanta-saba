@@ -1,0 +1,66 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "startedAt": "2026-12-20T11:01:09.885Z",
+  "finishedAt": "2026-12-20T11:01:17.504Z",
+  "durationMs": 7619,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "verify-persist forceload + 4 blocks survive restart",
+      "pass": true,
+      "durationMs": 3896,
+      "detail": "all 4 high blocks persist after full restart"
+    },
+    {
+      "name": "verify-persist join bots + chat + map status",
+      "pass": true,
+      "durationMs": 2101,
+      "detail": "bot2=fugubot1: fugu-e4-trial-a-1797764474967 log=fugu-e4-trial-a-1797764474967 map=FuguMap: gateway=19735 established=false online=2 webViewers=0 pendingDirtyChunks=0"
+    },
+    {
+      "name": "verify-persist WorldGuard region survives restart",
+      "pass": true,
+      "durationMs": 709,
+      "detail": "regions.yml high_e4_rg+Y1200 OK, bot /rg info high_e4_rg+Y1200 OK: ----------------- Region Info ----------------- Region: high_e4_rg (type=cuboid, priority=0) Flags: (none) [Flags] Owners: (none) [Add] Members: (none) [Add] Bounds: (162, 1200, 162) -> (163, 1201, 163) [Center Teleport]"
+    },
+    {
+      "name": "verify-persist cleanup + log scan",
+      "pass": true,
+      "durationMs": 472,
+      "detail": "newErrorCount=1 loadFail=0 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[20:00:58] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19730",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6b11993878635d9a08402802f8a1b48cb0437380e296bc7a248f364854ecc2e5",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-a",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6b11993878635d9a08402802f8a1b48cb0437380e296bc7a248f364854ecc2e5"
+  }
+}

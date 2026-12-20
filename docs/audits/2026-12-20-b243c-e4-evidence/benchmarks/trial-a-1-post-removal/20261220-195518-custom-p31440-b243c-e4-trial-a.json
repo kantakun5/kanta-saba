@@ -1,0 +1,236 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "startedAt": "2026-12-20T10:55:49.334Z",
+  "finishedAt": "2026-12-20T10:56:21.629Z",
+  "durationMs": 32295,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "post-removal plugins (no-build-limit absent)",
+      "pass": true,
+      "durationMs": 224,
+      "detail": "no-build-limit absent"
+    },
+    {
+      "name": "post-removal fact checks (normal height + high blocks)",
+      "pass": true,
+      "durationMs": 30395,
+      "detail": "bedrockLow=true diamond500=false emerald1000=false gold2031=false"
+    },
+    {
+      "name": "post-removal full latest.log scan (from byte 0)",
+      "pass": true,
+      "durationMs": 4,
+      "detail": "relevant=116 warnErrorTotal=221"
+    },
+    {
+      "name": "post-removal join bots + chat (no crash)",
+      "pass": true,
+      "durationMs": 1246,
+      "detail": "bot2=fugubot1: fugu-e4-trial-a-1797764181106 log=fugu-e4-trial-a-1797764181106 | fugubot1 joined the game health=20 food=20 | fugubot2 joined the game health=20 food=20"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 35,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "java.lang.IllegalStateException: Failed to parse packetevents version!\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]\n\t... 3 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:37] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "[19:55:48] [Craft Scheduler Thread - 15 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [11, 9] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #2/ERROR]: Failed to parse light data for chunk [10, 9] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #1/ERROR]: Failed to parse light data for chunk [9, 9] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [10, 10] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [11, 10] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [9, 10] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #1/ERROR]: Failed to parse light data for chunk [9, 11] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [10, 11] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #1/ERROR]: Failed to parse light data for chunk [8, 8] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [11, 11] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [9, 8] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [8, 10] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #1/ERROR]: Failed to parse light data for chunk [10, 8] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #0/ERROR]: Failed to parse light data for chunk [8, 9] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:50) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #3/ERROR]: Failed to parse light data for chunk [11, 8] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:55:49] [Paper Common Worker #2/ERROR]: Failed to parse light data for chunk [8, 11] in world 'minecraft:overworld'"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.lang.ArrayIndexOutOfBoundsException: Index 35 out of bounds for length 26\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.loadStarlightLightData(SerializableChunkData.java:294) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.world.level.chunk.storage.SerializableChunkData.read(SerializableChunkData.java:422) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.ChunkLoadTask$ChunkDataLoadTask.runOffMain(ChunkLoadTask.java:355) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.moonrise.patches.chunk_system.scheduling.task.GenericDataLoadTask$ProcessOffMainTask.run(GenericDataLoadTask.java:311) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup$Queue.lambda$createTask$0(BalancedPrioritisedThreadPool.java:467) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.queue.PrioritisedTaskQueue$PrioritisedQueuedTask.execute(PrioritisedTaskQueue.java:345) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$OrderedStreamGroup.executeTask(BalancedPrioritisedThreadPool.java:344) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.thread.BalancedPrioritisedThreadPool$WorkerThread.pollTasks(BalancedPrioritisedThreadPool.java:630) ~[leafpile-1.0.0.jar:?]\n\tat ca.spottedleaf.concurrentutil.executor.QueueExecutorRunnable.mainLoop(QueueExecutorRunnable.java:74) "
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19556",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "360eb26f5c512717665d2f947b89cb007edc0f8e0c8eb3519238fb0c898019bd",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-a",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "360eb26f5c512717665d2f947b89cb007edc0f8e0c8eb3519238fb0c898019bd"
+  }
+}

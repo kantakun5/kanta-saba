@@ -1,0 +1,81 @@
+{
+  "scenario": "b243c-e4-trial-b",
+  "startedAt": "2026-12-20T11:04:04.769Z",
+  "finishedAt": "2026-12-20T11:04:52.220Z",
+  "durationMs": 47451,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "trial-b plugins present",
+      "pass": true,
+      "durationMs": 216,
+      "detail": "AdvancedReplay, ProtocolLib, packetevents, InteractiveChat, InteractiveChat-PacketEvents, FuguDiscordHub, FuguCore"
+    },
+    {
+      "name": "trial-b protocol version + full log protocol scan",
+      "pass": true,
+      "durationMs": 113,
+      "detail": "protocol version=ProtocolLib v5.5.0-SNAPSHOT Authors: dmulloy2 and Comphenix Issues: https://github.com/dmulloy2/ProtocolLib/issues relevant=35 errors=0"
+    },
+    {
+      "name": "trial-b join bots + op + before_recording metrics",
+      "pass": true,
+      "durationMs": 7845,
+      "detail": "fugubot1 joined the game health=20 food=20 | fugubot2 joined the game health=20 food=20 osPid=62556"
+    },
+    {
+      "name": "trial-b coexistence chat + [pos] + balance",
+      "pass": true,
+      "durationMs": 10720,
+      "detail": "chat=fugubot1: fugu-e4-trial-b-1797764653068 pos=fugubot1: [座標: Overworld 9 69 84] balance=fugubot1 の残高=0 fugu_coin"
+    },
+    {
+      "name": "/replay start -> ~20s recording -> stop + file/metrics",
+      "pass": true,
+      "durationMs": 28116,
+      "detail": "name=e4rec_66192 durationMs=21136 bytes=8083 kbPerMin=22.407895592827405 cpuDeltaSec=11.73399999999998 cpuCores=0.5551665404996206"
+    },
+    {
+      "name": "trial-b final log scan",
+      "pass": true,
+      "durationMs": 5,
+      "detail": "newErrorCount=1 loadFail=0 fuguVia=0 packetErrors=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "metrics[before_recording] tpsFirst=20.4 mspt5sAvg=20.7 heapUsedMb=1301.421 osWorkingSetMb=2940.211 osCpuSec=237",
+    "metrics[during_recording] tpsFirst=18.8 mspt5sAvg=3.7 heapUsedMb=1206.531 osWorkingSetMb=2964.168 osCpuSec=275.109",
+    "metrics[after_recording] tpsFirst=18.9 mspt5sAvg=3.8 heapUsedMb=1419.813 osWorkingSetMb=2964.078 osCpuSec=276.125"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[20:03:40] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19526",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "cbebacb1d5891bdb51e96c866b28413ce526a6506e4670966cd09fb246845a8e",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-b",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "cbebacb1d5891bdb51e96c866b28413ce526a6506e4670966cd09fb246845a8e"
+  }
+}
