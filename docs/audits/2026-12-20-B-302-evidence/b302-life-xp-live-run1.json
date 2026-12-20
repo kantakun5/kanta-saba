@@ -1,0 +1,76 @@
+{
+  "scenario": "b302-life-xp-live",
+  "startedAt": "2026-12-20T00:55:39.391Z",
+  "finishedAt": "2026-12-20T01:00:58.055Z",
+  "durationMs": 318664,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "precheck: FuguLife plugin loaded and life.db present with required tables",
+      "pass": true,
+      "durationMs": 115,
+      "detail": "life.db present; FuguLife loaded; 4 required tables present"
+    },
+    {
+      "name": "join fugubot1 and record runStartedMs",
+      "pass": true,
+      "durationMs": 1690,
+      "detail": "joined fugubot1; runStartedMs=1797728141313"
+    },
+    {
+      "name": "place oak_log ring around minion (never overwriting the minion block)",
+      "pass": true,
+      "durationMs": 1325,
+      "detail": "144 oak_logs placed around (10030,150,10000); center column untouched"
+    },
+    {
+      "name": "wait for new fugu_minions minion_action_lumber JOB_XP acceptance (max 11min)",
+      "pass": true,
+      "durationMs": 315200,
+      "detail": "XP accepted elapsedMs=316525 {\"elapsedMs\":316525,\"accepted_at_ms\":1797728443031,\"activity_seq\":1,\"count\":144,\"day_key\":\"2026-12-20\",\"reserved_gained_xp\":72,\"reserved_payout_minor\":0,\"result_id\":\"job_xp:minion:xp:v1:3:36/cb6b4337-d129-3943-88eb-75710f561fa2:4/17_0:32/6e203884fcf80e336dcc340ef4274e19\",\"claimed_at_ms\":1797728443031,\"parent_status\":\"ACTIVE\",\"job_id\":1,\"jobLevel\":1,\"jobTotalXp\":72,\"jobXpInLevel\":72,\"jobXpCarryRem\":0}"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "forceload recheck: No chunks were marked for force loading",
+    "runStartedMs=1797728141313 owner=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2",
+    "oak_log ring placed: 144 blocks (48 per layer x y=150..152, distance 1..3 ring); minion block (10030,150,10000) untouched; replies=Successfully filled 21 block(s) | Successfully filled 21 block(s) | Successfully filled 3 block(s) | Successfully filled 3 block(s) | Successfully filled 21 block(s) | Successfully filled 21 block(s) | Successfully filled 3 block(s) | Successfully filled 3 block(s) | Successfully filled 21 block(s) | Successfully filled 21 block(s) | Successfully filled 3 block(s) | Successfully filled 3 block(s)",
+    "waiting for life XP acceptance: elapsedMin=0 rowsSinceRun=0",
+    "waiting for life XP acceptance: elapsedMin=1 rowsSinceRun=0",
+    "waiting for life XP acceptance: elapsedMin=2 rowsSinceRun=0",
+    "waiting for life XP acceptance: elapsedMin=3 rowsSinceRun=0",
+    "waiting for life XP acceptance: elapsedMin=4 rowsSinceRun=0",
+    "waiting for life XP acceptance: elapsedMin=5 rowsSinceRun=0",
+    "accepted fugu_minions/minion_action_lumber row={\"canonical_parent_id\":\"minion:xp:v1:3:36/cb6b4337-d129-3943-88eb-75710f561fa2:4/17_0:32/6e203884fcf80e336dcc340ef4274e19\",\"source_id\":\"fugu_minions\",\"operation_id\":\"minion-xp-6e203884fcf80e336dcc340ef4274e19d295a67fd1e1b73b06cb5906cb68dcac\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"job_id\":1,\"action_key\":\"minion_action_lumber\",\"count\":144,\"day_key\":\"2026-12-20\",\"activity_seq\":1,\"accepted_at_ms\":1797728443031,\"parent_status\":\"ACTIVE\",\"lv_start\":1,\"reward_branch\":\"JOB_XP\",\"reserved_gained_xp\":72,\"reserved_payout_minor\":0,\"result_id\":\"job_xp:minion:xp:v1:3:36/cb6b4337-d129-3943-88eb-75710f561fa2:4/17_0:32/6e203884fcf80e336dcc340ef4274e19\",\"claimed_at_ms\":1797728443031} jobProgress={\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"job_id\":1,\"level\":1,\"xp_in_level\":72,\"total_xp\":72,\"xp_carry_rem\":0} elapsedMs=316525"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[09:55:36] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "lease-28c910584239",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b302-life-xp-live",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}
