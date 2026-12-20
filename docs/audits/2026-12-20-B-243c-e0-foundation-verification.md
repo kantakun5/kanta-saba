@@ -1,6 +1,7 @@
 # B-243c-e0 共通基盤（追加外部 Paper 29+2 JAR ＆ クライアント Fabric 8 Mod）検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（2026-12-20 共通基盤完了・後続 6 分割は別セッション実行待ち）
+- **main 統合**: `b43e5b41`（2026-12-20、`merge(B-243c-e0): 追加外部Paper 29+2 JAR＆クライアントFabric 8 Mod共通基盤・全39+1ピン固定・検証スクリプト5本を統合`）
 - **計画書**: [B-243c-extra / B-243d 総括・共通基盤](../batches/B-243C-EXTRA-OVERVIEW.md)（子計画: [B-243c-e1](../batches/B-243C-E1-LIFE-FARM-BUILD-LIGHT.md) / [B-243c-e2](../batches/B-243C-E2-GIMMICK-STORAGE-CARRY.md) / [B-243c-e3](../batches/B-243C-E3-FURNITURE-WORLD-OPTIMIZE.md) / [B-243c-e4](../batches/B-243C-E4-HIGHRISK-ISOLATED-TRIALS.md) / [B-243d-1](../batches/B-243D-1-CLIENT-FABRIC-CORE-AND-PAIRS.md) / [B-243d-2](../batches/B-243D-2-VOXY-LOD-AND-BETA-PACK.md)）
 - **ブランチ / worktree**: `feat/b243c-e0-foundation` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243c-e0-foundation`（起点 `main` `9efdad01`）
 - **レーン登録**: `ses_d6de690a0ffeo0aFEgqARigLTE`（`distribution,docs` / Batch `B-243c-e0`）
