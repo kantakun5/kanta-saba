@@ -124,6 +124,9 @@ public final class CombatModeService {
             return;
         }
         markCombat(player);
+        if (!store.ensureHealthy()) {
+            return;
+        }
         CombatPlayer data = store.getOrCreate(player);
         if (data.mode() != CombatMode.COMBAT) {
             data.mode(CombatMode.COMBAT);
@@ -145,6 +148,12 @@ public final class CombatModeService {
 
     public boolean setMode(Player player, CombatMode targetMode) {
         if (player == null || targetMode == null) {
+            return false;
+        }
+        if (!store.ensureHealthy()) {
+            String err = "現在戦闘データの保護モード中のためモードを変更できません";
+            ActionBarOutbox.show("FuguCombat", player, Component.text(err, NamedTextColor.RED));
+            player.sendMessage("§c" + err);
             return false;
         }
         CombatPlayer data = store.getOrCreate(player);

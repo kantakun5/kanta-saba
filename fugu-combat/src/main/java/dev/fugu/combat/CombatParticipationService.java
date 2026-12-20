@@ -250,6 +250,7 @@ public final class CombatParticipationService implements Listener {
             int bonusProofs,
             boolean grantCoins,
             boolean guaranteedSkill) {
+        boolean storeHealthy = store.ensureHealthy();
         CombatPlayer data = store.getOrCreate(playerId);
         int coins =
                 grantCoins
@@ -263,12 +264,19 @@ public final class CombatParticipationService implements Listener {
                     rewards.grantCoins(
                             playerId, coins, "combat:crazy:" + mobId + ":" + playerId + ":coins");
         }
-        if (bonusProofs > 0) {
+        // Degraded combat store: never mutate unsaved state and never report unsaved rewards.
+        // Coin rewards go through the Core currency ledger, so they still run as before.
+        int effectiveBonusProofs = storeHealthy ? bonusProofs : 0;
+        long effectiveCombatXp = storeHealthy ? combatXp : 0L;
+        if (storeHealthy && bonusProofs > 0) {
             data.addProofs(bonusProofs);
         }
-        int gainedSp = (combatXp > 0L && treeService != null) ? treeService.grantCombatXp(playerId, combatXp) : 0;
+        int gainedSp =
+                (storeHealthy && combatXp > 0L && treeService != null)
+                        ? treeService.grantCombatXp(playerId, combatXp)
+                        : 0;
         int gainedJobSp =
-                (combatXp > 0L && treeService != null && data.job() != null)
+                (storeHealthy && combatXp > 0L && treeService != null && data.job() != null)
                         ? treeService.grantJobXp(playerId, data.job(), combatXp)
                         : 0;
 
@@ -311,18 +319,29 @@ public final class CombatParticipationService implements Listener {
                             StatRoll.roll(rarity, rng));
             droppedRarity = rarity;
             droppedDefinition = definition;
-            placement =
-                    grantDroppedSkill(
-                            data,
-                            item,
-                            config.virtualStorageCap(),
-                            rolled -> deliverFallback(playerId, mobId, rolled),
-                            preservePityOnGuaranteed);
-        } else {
+            if (storeHealthy) {
+                placement =
+                        grantDroppedSkill(
+                                data,
+                                item,
+                                config.virtualStorageCap(),
+                                rolled -> deliverFallback(playerId, mobId, rolled),
+                                preservePityOnGuaranteed);
+            } else {
+                // Degraded store: skip virtual storage entirely and only try the durable
+                // mailbox/inventory fallback; pity is left untouched either way.
+                placement =
+                        deliverFallback(playerId, mobId, item)
+                                ? DropPlacement.FALLBACK_MAIL_OR_INVENTORY
+                                : DropPlacement.FAILED;
+            }
+        } else if (storeHealthy) {
             data.incrementPity();
         }
-        store.save(data);
-        store.flush();
+        if (storeHealthy) {
+            store.save(data);
+            store.flush();
+        }
 
         Player player = Bukkit.getServer() != null ? Bukkit.getPlayer(playerId) : null;
         if (player != null && player.isOnline()) {
@@ -330,13 +349,14 @@ public final class CombatParticipationService implements Listener {
                     buildRewardParts(
                             coins,
                             coinDispatched,
-                            combatXp,
+                            effectiveCombatXp,
                             gainedSp,
                             gainedJobSp,
-                            bonusProofs,
+                            effectiveBonusProofs,
                             placement,
                             droppedRarity,
-                            droppedDefinition);
+                            droppedDefinition,
+                            storeHealthy);
             if (!parts.isEmpty()) {
                 player.sendMessage("§6[Combat] 参加報酬: " + String.join(" / ", parts));
             }
@@ -353,6 +373,30 @@ public final class CombatParticipationService implements Listener {
             DropPlacement placement,
             Rarity droppedRarity,
             SkillDefinition droppedDefinition) {
+        return buildRewardParts(
+                coins,
+                coinDispatched,
+                combatXp,
+                gainedSp,
+                gainedJobSp,
+                bonusProofs,
+                placement,
+                droppedRarity,
+                droppedDefinition,
+                true);
+    }
+
+    static List<String> buildRewardParts(
+            int coins,
+            boolean coinDispatched,
+            long combatXp,
+            int gainedSp,
+            int gainedJobSp,
+            int bonusProofs,
+            DropPlacement placement,
+            Rarity droppedRarity,
+            SkillDefinition droppedDefinition,
+            boolean storeHealthy) {
         List<String> parts = new ArrayList<>();
         if (coinDispatched && coins > 0) {
             parts.add("コイン " + coins);
@@ -387,7 +431,11 @@ public final class CombatParticipationService implements Listener {
                             + ' '
                             + droppedDefinition.name());
         } else if (placement == DropPlacement.FAILED) {
-            parts.add("仮想倉庫満杯のためスキル付与に失敗（天井維持）");
+            if (!storeHealthy) {
+                parts.add("戦闘データ保護モード中かつ郵便退避に失敗したためスキル報酬を保留しました");
+            } else {
+                parts.add("仮想倉庫満杯のためスキル付与に失敗（天井維持）");
+            }
         }
         return parts;
     }

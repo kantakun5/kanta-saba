@@ -59,6 +59,8 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
 
     record PendingAction(PendingOp op, UUID targetPlayerId, String targetPlayerName, long amount) {}
 
+    record XpWriteResult(boolean ok, long currentXp) {}
+
     static final class OpState {
         UUID targetPlayerId;
         List<UUID> lastPlayerIds = List.of();
@@ -98,6 +100,22 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
         long grantXp(UUID targetId, long amount);
 
         long setXp(UUID targetId, long amount);
+
+        default boolean canGrantXp() {
+            return true;
+        }
+
+        default boolean canSetXp() {
+            return true;
+        }
+
+        default XpWriteResult tryGrantXp(UUID targetId, long amount) {
+            return new XpWriteResult(true, grantXp(targetId, amount));
+        }
+
+        default XpWriteResult trySetXp(UUID targetId, long amount) {
+            return new XpWriteResult(true, setXp(targetId, amount));
+        }
 
         String setHuntArenaHere(UUID actorId);
 
@@ -354,7 +372,11 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
                 }
                 Long amount = parsePositiveLong(request.input());
                 OnlinePlayerSummary target = resolveTargetSummary(state, players, actorId);
-                if (target == null) {
+                if (!runtime.canGrantXp()) {
+                    state.clearPending();
+                    notice = "現在RPGデータの保護モード中のため生涯XPを付与できません";
+                    noticeTone = HubPanelView.TONE_DANGER;
+                } else if (target == null) {
                     state.clearPending();
                     notice = "対象プレイヤーが見つかりません";
                     noticeTone = HubPanelView.TONE_WARN;
@@ -393,16 +415,23 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
                     notice = "対象プレイヤーがオフラインになりました: " + pending.targetPlayerName();
                     noticeTone = HubPanelView.TONE_WARN;
                 } else {
-                    long total = runtime.grantXp(pending.targetPlayerId(), pending.amount());
+                    XpWriteResult res =
+                            runtime.tryGrantXp(pending.targetPlayerId(), pending.amount());
                     players = runtime.onlinePlayers();
-                    notice =
-                            pending.targetPlayerName()
-                                    + " に生涯XPを +"
-                                    + pending.amount()
-                                    + " 付与しました（合計 "
-                                    + total
-                                    + " XP）";
-                    noticeTone = HubPanelView.TONE_OK;
+                    if (!res.ok()) {
+                        notice =
+                                "RPGデータの保存に失敗したため生涯XPの付与を中止しました（保護モードまたは書込エラー）";
+                        noticeTone = HubPanelView.TONE_DANGER;
+                    } else {
+                        notice =
+                                pending.targetPlayerName()
+                                        + " に生涯XPを +"
+                                        + pending.amount()
+                                        + " 付与しました（合計 "
+                                        + res.currentXp()
+                                        + " XP）";
+                        noticeTone = HubPanelView.TONE_OK;
+                    }
                 }
             } else if ("req_xp_set".equals(actionId)) {
                 if (!hasGrant) {
@@ -410,7 +439,11 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
                 }
                 Long amount = parseNonNegativeLong(request.input());
                 OnlinePlayerSummary target = resolveTargetSummary(state, players, actorId);
-                if (target == null) {
+                if (!runtime.canSetXp()) {
+                    state.clearPending();
+                    notice = "現在RPGデータの保護モード中のため生涯XPを設定できません";
+                    noticeTone = HubPanelView.TONE_DANGER;
+                } else if (target == null) {
                     state.clearPending();
                     notice = "対象プレイヤーが見つかりません";
                     noticeTone = HubPanelView.TONE_WARN;
@@ -449,10 +482,21 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
                     notice = "対象プレイヤーがオフラインになりました: " + pending.targetPlayerName();
                     noticeTone = HubPanelView.TONE_WARN;
                 } else {
-                    long total = runtime.setXp(pending.targetPlayerId(), pending.amount());
+                    XpWriteResult res =
+                            runtime.trySetXp(pending.targetPlayerId(), pending.amount());
                     players = runtime.onlinePlayers();
-                    notice = pending.targetPlayerName() + " の生涯XPを " + total + " XP に設定しました";
-                    noticeTone = HubPanelView.TONE_OK;
+                    if (!res.ok()) {
+                        notice =
+                                "RPGデータの保存に失敗したため生涯XPの設定を中止しました（保護モードまたは書込エラー）";
+                        noticeTone = HubPanelView.TONE_DANGER;
+                    } else {
+                        notice =
+                                pending.targetPlayerName()
+                                        + " の生涯XPを "
+                                        + res.currentXp()
+                                        + " XP に設定しました";
+                        noticeTone = HubPanelView.TONE_OK;
+                    }
                 }
             } else if ("req_hunt_arena".equals(actionId)) {
                 if (!hasHuntAdmin) {
@@ -1117,15 +1161,41 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
 
         @Override
         public long grantXp(UUID targetId, long amount) {
-            long total = xpStore.add(targetId, amount);
-            xpStore.save();
-            return total;
+            if (!xpStore.tryAddAndSave(targetId, amount)) {
+                return xpStore.get(targetId);
+            }
+            return xpStore.get(targetId);
         }
 
         @Override
         public long setXp(UUID targetId, long amount) {
-            catchUp.setProgress(targetId, amount);
+            catchUp.trySetProgress(targetId, amount);
             return xpStore.get(targetId);
+        }
+
+        @Override
+        public boolean canGrantXp() {
+            return xpStore != null && xpStore.ensureHealthy();
+        }
+
+        @Override
+        public boolean canSetXp() {
+            return xpStore != null
+                    && xpStore.ensureHealthy()
+                    && catchUp != null
+                    && catchUp.isHealthy();
+        }
+
+        @Override
+        public XpWriteResult tryGrantXp(UUID targetId, long amount) {
+            boolean ok = xpStore.tryAddAndSave(targetId, amount);
+            return new XpWriteResult(ok, xpStore.get(targetId));
+        }
+
+        @Override
+        public XpWriteResult trySetXp(UUID targetId, long amount) {
+            boolean ok = catchUp.trySetProgress(targetId, amount);
+            return new XpWriteResult(ok, xpStore.get(targetId));
         }
 
         @Override
@@ -1204,6 +1274,26 @@ public final class RpgHubPanelProvider implements HubPanelProvider, Listener {
         @Override
         public long setXp(UUID targetId, long amount) {
             return 0L;
+        }
+
+        @Override
+        public boolean canGrantXp() {
+            return false;
+        }
+
+        @Override
+        public boolean canSetXp() {
+            return false;
+        }
+
+        @Override
+        public XpWriteResult tryGrantXp(UUID targetId, long amount) {
+            return new XpWriteResult(false, 0L);
+        }
+
+        @Override
+        public XpWriteResult trySetXp(UUID targetId, long amount) {
+            return new XpWriteResult(false, 0L);
         }
 
         @Override

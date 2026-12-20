@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -39,8 +40,14 @@ public final class SkillItemFactory {
     private final NamespacedKey uniqueTierKey;
     private final NamespacedKey evolvedKey;
     private final NamespacedKey statPrefix;
+    private final Function<Material, ItemStack> stackFactory;
 
     public SkillItemFactory(JavaPlugin plugin) {
+        this(plugin, ItemStack::new);
+    }
+
+    SkillItemFactory(JavaPlugin plugin, Function<Material, ItemStack> stackFactory) {
+        this.stackFactory = stackFactory != null ? stackFactory : ItemStack::new;
         this.skillIdKey = key(plugin, "skill_id");
         this.skillLevelKey = key(plugin, "skill_level");
         this.rarityKey = key(plugin, "rarity");
@@ -64,7 +71,8 @@ public final class SkillItemFactory {
         if (definition.isEmpty()) {
             return null;
         }
-        ItemStack stack = new ItemStack(definition.get().ultimate() ? Material.NETHER_STAR : Material.PAPER);
+        ItemStack stack =
+                stackFactory.apply(definition.get().ultimate() ? Material.NETHER_STAR : Material.PAPER);
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
             return stack;
