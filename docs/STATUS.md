@@ -1,12 +1,12 @@
 # Fugu 実装ステータス（正本）
 
 更新: 2026-12-20
-対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー` / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
+対象ランタイム: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`（明記まで完全待機） / ベータ `C:\Users\12100f\Desktop\26.2 beta`（みんなでβテスト用・統合パックをタイミング反映） / 検証 3 スロット `slot-1`（`C:\Users\12100f\Desktop\26.2`）・`slot-2`・`slot-3`（Paper `26.2-87`）
 
 このファイルが **「いま何が終わっていて、次は何か」** の唯一の正本。  
 - コンテキスト圧縮後・作業開始時の引き継ぎ: [NEXT-CONTEXT.md](NEXT-CONTEXT.md) / 運用ルール・環境・コマンド: [AGENTS.md](../AGENTS.md)
 - 元ルートとの対応: [progress/ROUTE-VS-NOW.md](progress/ROUTE-VS-NOW.md) / S5〜S10 ゲート: [progress/S5-S10-IMPLEMENTATION.md](progress/S5-S10-IMPLEMENTATION.md)
-- 計画書一覧: [batches/README.md](batches/README.md) / 並列運用ガイド: [ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)
+- 環境3層・リリース運用正本: [ops/ENVIRONMENTS-AND-RELEASE-FLOW.md](ops/ENVIRONMENTS-AND-RELEASE-FLOW.md) / 計画書一覧: [batches/README.md](batches/README.md) / 並列運用ガイド: [ops/PARALLEL-SESSIONS.md](ops/PARALLEL-SESSIONS.md)
 - 2026-11-07 以前の完了ログ・S0〜S10 詳細・8/10 以降の積み上げ: **[progress/STATUS-ARCHIVE-2026-08-11.md](progress/STATUS-ARCHIVE-2026-08-11.md)**
 
 ---
@@ -41,6 +41,8 @@
 ---
 
 ## いまここ（2026-12-20）
+
+- **検証・ベータ・本番の3環境分離とベータ統合パック運用フロー明文化（`B-307` CLOSED PASS・`main` 統合 `11e3c86b`・作業ブランチ `feat/b307-env-beta-prod-separation`）**: 単一正本ガイド `docs/ops/ENVIRONMENTS-AND-RELEASE-FLOW.md` を新設し、`AGENTS.md`・`docs/ops/PARALLEL-SESSIONS.md`・`docs/batches/README.md` に ①検証（`slot-2`/`slot-3`/`slot-1`/`Temp\opencode` 一時隔離コピー）・②ベータ（`Desktop\26.2 beta`＆ベータ統合パック）・③本番（`Desktop\26.2 - コピー`）の3層分離と4段階一方通行フロー（Stage 1 検証で確認・問題解消 → Stage 2 ベータ統合パック作成＆`Temp\opencode` 一時コピー2連続起動スモーク〔`distribution/client-installer/` 全体・実ベータ未接触〕 → Stage 3 ユーザー指定タイミングで実ベータへ反映＆みんなでβテスト〔機械的クリーン判定ゲート・`%LOCALAPPDATA%\fugu-beta-backups\` 専用退避・β開始後のデータ保全差分反映・不具合は Stage 1 へ戻す〕 → Stage 4 本番は明記まで完全待機）、前方一致3パスの `-LiteralPath` 完全一致ルール、および2026-12-20合意のβ完成優先ロードマップ（稼働中 `B-243c-extra/d`・`B-304`・`B-306` 完了後：① 残 P0 `LP10` `B-308`＆村人ショップ購入再開 → ② UI 被り `B-297`＆導線 `B-236`/`B-237` → ③ 友達向けクライアント配布・βパック導入導線 `B-277`）を反映。独立パトロール 4 体（Ember×3＋SubQ Savant×1）＋再監査 **全 PASS（`P0=0 / P1=0`）**。詳細 [運用正本](ops/ENVIRONMENTS-AND-RELEASE-FLOW.md) / [計画](batches/B-307-ENVIRONMENTS-AND-BETA-RELEASE-FLOW.md) / [検証](audits/2026-12-20-B-307-environments-release-flow-verification.md)。
 
 - **じならし P0 原本保全 Wave 2A — CB05 ugu-combat ＆ CB101 ugu-rpg 厳格読込・保全コピー・原子保存・呼出元副作用ゲート（B-305 CLOSED PASS・main 統合 $mergeShort・作業ブランチ eat/b305-p0-combat-rpg）**: じならし監査 P0 Wave 2 のうち並行レーン重複ゼロの 2 件（CB05 ugu-combat PlayerCombatStore players.yml／CB101 ugu-rpg 3 正本 LifetimeXpStore lifetime-xp.yml・CatchUpLedger catch-up.yml・AttackTreeService ttack-tree.yml）について、厳格 YAML 読込 4 分類（真の未作成 !exists(NOFOLLOW) && !isSymbolicLink・正規空 {}/players: {}・完全正常・劣化 fail-closed loadedSuccessfully=false/loadGeneration=0）、既存通常ファイル失敗時の原本不変 .corrupt-<epochMillis> 非上書き保全コピー（CREATE_NEW＋orce(true)＋読戻し照合）、正規空出力による 0 バイト自己遮断防止、CREATE_NEW（	mpCreated ガード）一時ファイル＋orce(true)＋世代フェンス＋非フォールバック ATOMIC_MOVE＋読戻しバイト完全一致検証（不一致時は markDegraded で即 fail-closed 隔離）へ統一。あわせて呼出元副作用ゲート（RpgTreeBridge×CombatTreeService の RPG 劣化時 pgMigrated=true 恒久誤刻印および  L XP 上書き防止、CombatStatsService.migratePaperSkills と SkillForgeService 現物分解/強化/進化の単一 	rySaveAll() 成功後のみ現物変更＆失敗時証/loadout 完全ロールバック、RaidCombatRewardServiceImpl 封印書開封・脱出ボーナス 5 項目ロールバック、CombatParticipationService 劣化時仮想倉庫スキップ＆pity 維持、LifeRuneXpProvider seen 未消費、CatchUpBonus.trySetProgress 補償保存失敗時の lifetime.markDegraded 隔離、RpgHubPanelProvider/ProgressCommand/CombatCommand/CombatGui/CombatModeService/CombatCompanionBridge/ClassService の劣化時偽成功抑止）を実装（新規 TSV/SQLite ジャーナル追加なし、LP10 ugu-potions は次順 B-308）。検証: 対象 2 モジュール --rerun-tasks（UP-TO-DATE 0）**120 suites / 757 tests PASS（ugu-rpg 409＋ugu-combat 348・失敗 0・エラー 0・skip 0）**＋下流 :fugu-raid:test（714）・:fugu-core-plugin:test（397、既知 skip 1）--rerun-tasks PASS、S0 preflight **PASS**、隔離 slot-3 代表戦闘ライブ combat-reborn-p3 **2 回連続 PASS**（164935 / 165345・各 5/5・uguOrViaErrorCount=0・再起動跨ぎ 仮想倉庫:90 / 証:1 ＆ RPG 3 正本保存確認・130 エントリ SHA-256 完全復元・リース解放）、独立パトロール初回 P1×3 修正後の異種混成 4 体（Ember×3＋Savant×1）**全員 PASS（P0=0 / P1=0）**。未検証: 実機破損ファイル注入ライブ・人間実クライアント目視・本番配備。本番・slot-1・pins.json・秘密・人 OP 名未接触。詳細 [計画](batches/B-305-P0-DATA-PRESERVATION-WAVE2-COMBAT-RPG.md) / [設計](audits/2026-12-20-B-305-p0-combat-rpg-design.md) / [検証](audits/2026-12-20-B-305-verification.md) / [パトロール](audits/2026-12-20-B-305-patrol.md) / [証跡](audits/2026-12-20-B-305-evidence/)。
 
@@ -296,6 +298,7 @@
 
 | 候補 | 内容 | 状態 / 前提 |
 |---|---|---|
+| **みんなでβテスト向け統合パック優先仕上げ（2026-12-20 合意）** | 稼働中の `B-243c-extra/d`・`B-304`・`B-306` 完了後、まず友達と `Desktop\26.2 beta` で遊べる状態を完成させる優先路線：① **残 P0 原本保全（`LP10` `fugu-potions` / `B-308`）＆ 村人ショップ購入再開**（`B-271` `PURCHASES_DISABLED` 保留注文照合・新規購入再開） → ② **UI 被り改修 Wave 2（`B-297` HUD 自動回避）＆ 導線再編 Wave A/B（`B-236` / `B-237`）** → ③ **友達向けクライアント配布・βパック導入導線仕上げ（`B-277` 等・`distribution/client-installer/` 非接触）** | すべて **Stage 1（検証環境で確認・問題解消）→ Stage 2（ベータ統合パック作成＆一時コピー起動スモーク）→ Stage 3（ユーザー指定タイミングで `Desktop\26.2 beta` 反映＆みんなでβテスト）** の順で進行。本番は明記まで完全待機（[ops/ENVIRONMENTS-AND-RELEASE-FLOW.md](ops/ENVIRONMENTS-AND-RELEASE-FLOW.md)） |
 | **B-233**（Wave 1 完了） | **AI カスタムブロック生成スタジオ（Fugu Block Studio）**: Wave 1（[B-233a](batches/B-233a-BLOCKGEN-WORKER-AND-SPI.md)：共有契約・Pure Java SPI・新設第 46 モジュール `fugu-blockgen-worker`・`fugu-media-gateway` 鍵分離画像配信・PoC-1 モック/PoC-2 103 ホスト実測/PoC-3 AxMinions 判定）**CLOSED PASS・`main` 統合済み（`65451f66`）**。後続は `B-233b`（`fugu-blocks` Paper プラグイン・SQLite WAL・PDC・`BlockScriptVm`・権威トークン発行）→ `B-233c`（Companion 石造り 3D 編集＆動的描画）→ `B-233d`（全 9 商人・競り・取引・`MinionStackRules` 誤売却防止・`/menu` 統合） | Wave 1 `B-233a` 完了・`main` 統合済み（次は `B-233b` 計画書作成＆最終監査官提出。`127.0.0.1:28895/v1` 実推論・実機・本番配備は後続承認待ち） |
 | **B-234**（Wave 1 完了・Wave 2A 先行承認） | **Fugu TV（3D テレビ家具 × Fire TV 風ホーム UI × YouTube / ニコニコ同時視聴＆ローカルアカウント連携）**: Wave 1（[B-234a](batches/B-234a-FUGU-TV-CORE-AND-MODELS.md)：`fugu-tv-core` 第 45 モジュール・5 フレーム契約 `FTV1`/`FTQ1`/`FTH1`/`FTK1`/`FTC1`・3 サイズ 12 モデル/4 テクスチャ・B-219 隔離検証・オフライン制御動画実測基盤）**CLOSED PASS・`main` 統合済み（`e2789fb9`）**。**2026-12-14 先行例外承認（承認①＋②）**: `B-238` 統合待ち既定に対し、Wave 2A（`B-234b`）は一般販売・外部取得・公開履歴・`/menu` 公開・`FTC1` 購入配線・管理者発行・管理者無返却削除（`--no-return`）・自動返金・中断後郵便自動再送をすべて物理封止 OFF とした中核基盤のみ先行し（親計画 L29 の単体購入フォールバックは不採用、`B-238` 共通購入応答契約確定＆`FTC1` 購入配線・建築士トビ棚統合・`/menu` 公開・公開履歴・外部検索・配送不成立時単一返金/郵便再送の実運用/実測・一般販売は Wave 2B `B-234b-2` 以降の独立ゲートへ分離）、後続は `B-234b-2` → `B-234c` → `B-234d` | Wave 1 `B-234a` 完了・`main` 統合済み。**Wave 2A `B-234b` ゲート 1 着工承認済み（2026-12-14）**。ハーネス/実機/資金給付/`main` 統合/Wave 2B/実クライアント/外部視聴/本番配備は各後続独立承認待ち |
 | **B-236〜B-239**（計画確定） | **全プロジェクト導線再編 4 ウェーブ**: Wave A `/menu` 9 タブ整理・`/coinflip` 衝突解消・`H` メニュー＆右端キー再配置（[B-236](batches/B-236-NAVIGATION-WAVE-A-MENU-AND-KEYS.md)） → Wave B 全 Companion UI `← メニュー` 標準化＆金床/醸造台/かまど右横チップ（[B-237](batches/B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md)） → Wave C 初期スポーン街アンロック連動＆4 商人への全 3D 設備集約（[B-238](batches/B-238-NAVIGATION-WAVE-C-TRADER-3D-CATALOG-AND-UNLOCK.md)） → Wave D 距離別マルチ対人導線＆1 章完結オンボーディング（[B-239](batches/B-239-NAVIGATION-WAVE-D-INTERACTION-AND-ONBOARDING.md)） | `main` へ計画書 4 本統合済み（Wave D 着手時のみ入門報酬数値を最終確認） |
@@ -316,13 +319,14 @@
 
 ---
 
-## いまの本番ホームと検証 3 スロット
+## いまの本番・ベータ・検証 3 スロット
 
-### 環境・スロット構成
+### 環境・スロット構成（正本: [ops/ENVIRONMENTS-AND-RELEASE-FLOW.md](ops/ENVIRONMENTS-AND-RELEASE-FLOW.md)）
 
 | 区分 | パス / ポート | 役割・運用ルール |
 |---|---|---|
-| **本番ホーム** | `C:\Users\12100f\Desktop\26.2 - コピー`<br>Paper `25565` / playit `atoms-buy.tun.ply.gg` | 友達が接続する本番。**その会話でユーザーが明示 OK を出した時だけ触る**。プレイヤー DB/`playerdata`/`bags.yml` はコピー・上書き厳禁 |
+| **本番ホーム** | `C:\Users\12100f\Desktop\26.2 - コピー`<br>Paper `25565` / playit `atoms-buy.tun.ply.gg` | 正式運用本番。**その会話でユーザーが本番反映を明記するまで完全待機**（過去 OK やβ完了は本番 OK にならない）。プレイヤー DB/`playerdata`/`bags.yml` はコピー・上書き厳禁 |
+| **ベータ（βテスト専用）** | `C:\Users\12100f\Desktop\26.2 beta`<br>既定 `25565`（本番稼働中は重複不可・起動時調整） | **みんなでβテストをする環境**（`fugu-coord.ps1` 自動キュー対象外・AI 日常デバッグ禁止）。検証合格分を「ベータ統合パック」として一時コピー検証し、**ユーザー指定のタイミングでのみ反映**（β開始後はワールド/DB/外部台帳/設定・秘密を保全し空フォルダ初期化厳禁） |
 | **検証 `slot-1`** | `C:\Users\12100f\Desktop\26.2`<br>Paper `1123` / RCON `25575` / `FuguCore` 統合パック `8165` / Rpg `8166` / Soundboard `8167` | `priority=9`（ユーザー手動確認用に温存。`block -Owner user -Slot slot-1` 中は AI 使用禁止） |
 | **検証 `slot-2`** | `%LOCALAPPDATA%\fugu-verify\slot-2`<br>Paper `1124` / RCON `25576` / `FuguCore` 統合パック `8265` / Rpg `8266` / Soundboard `8267` | `priority=1`（AI 第 1 候補・自動並列テスト用） |
 | **検証 `slot-3`** | `%LOCALAPPDATA%\fugu-verify\slot-3`<br>Paper `1125` / RCON `25577` / `FuguCore` 統合パック `8365` / Rpg `8366` / Soundboard `8367` | `priority=2`（AI 第 2 候補・自動並列テスト用） |
