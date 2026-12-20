@@ -1,7 +1,7 @@
 # B-317 βテスト専用ワンクリッククライアントインストーラ 検証記録
 
 - **作成日**: 2026-12-21
-- **状態**: **Stage 1〜2 完了（全テスト 2 連続 PASS・独立パトロール 4 体全員 PASS）**
+- **状態**: **CLOSED PASS（Stage 1〜2 完了・`main` 統合 `eda1ec64`・統合後結合 59/59 PASS・独立パトロール 4 体全員 PASS）**
 - **計画書**: [../batches/B-317-BETA-CLIENT-ONECLICK-INSTALLER.md](../batches/B-317-BETA-CLIENT-ONECLICK-INSTALLER.md)
 - **作業ブランチ / worktree**: `feat/b317-beta-client-installer` / `wt-b317-beta-client-installer`
 - **基準コミット**: `main` `7a8ad6eb`（`B-237` CLOSED PASS 後）

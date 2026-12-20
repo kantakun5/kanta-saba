@@ -1,6 +1,6 @@
 # B-317 βテスト専用ワンクリッククライアントインストーラ（FuguBetaInstaller.zip）
 
-- **状態**: `IN_PROGRESS`（2026-12-21 着手）
+- **状態**: `CLOSED PASS`（2026-12-21・`main` 統合 `eda1ec64`・作業ブランチ `feat/b317-beta-client-installer` `342ec377`）
 - **ブランチ / worktree**: `feat/b317-beta-client-installer` / `wt-b317-beta-client-installer`
 - **レーン登録**: `ses_d7440dce5ffezgR7753Igm09mv` / modules=`distribution,docs` / Batch=`B-317`
 - **基準コミット**: `main` `7a8ad6eb`（`B-237` CLOSED PASS 後）
