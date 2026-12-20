@@ -78,6 +78,7 @@
 
 ## 6. 完了記録（2026-12-20）
 
+- **`main` 統合コミット**: `b17036c4`（作業ブランチ `14d027d3`）
 - **検証記録・独立パトロール 4 体結果**: [2026-12-20-B-313-beta-memory-distance-verification.md](../audits/2026-12-20-B-313-beta-memory-distance-verification.md)
 - **証跡**: `docs/audits/2026-12-20-B-313-evidence/`
 
