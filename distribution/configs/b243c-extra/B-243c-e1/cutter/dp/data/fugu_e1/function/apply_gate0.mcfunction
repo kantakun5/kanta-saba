@@ -1,0 +1,3 @@
+function sleep:config/save_config {dialog_amount_to_sleep:1,dialog_percentage_mode:1,dialog_percentage_to_sleep:50,dialog_time_control:1,dialog_time_until_skip:3,dialog_afk_players_sleep:1,dialog_tick_accelerate:1,dialog_dimension_sleep:1}
+function custom_breed_cooldown:config/update_config {dialog_mob_cooldown:60,dialog_villager_cooldown:300}
+gamerule locator_bar false

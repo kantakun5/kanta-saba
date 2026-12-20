@@ -1,0 +1,155 @@
+{
+  "startedAt": "2026-12-20T08:42:00.614Z",
+  "ok": false,
+  "checks": {
+    "datapackOverride": {
+      "ok": false,
+      "reply": "There are 10 data pack(s) enabled: [vanilla (built-in)], [file/bukkit (world)], [paper (built-in)], [bigger-stack-size/pack (plugin)], [custom-breed-cooldown/pack...There are no more data packs available"
+    },
+    "g0_1_sleep": {
+      "ok": false,
+      "storage": "Storage sleep:root has the following contents: {dialog_time_control: \"$(dialog_time_control)\", afk_players_sleep: 1, amount_mode_initial: 0, time_skip_initial: 0, tick_accelerate: ...",
+      "tickSprintStopProbe": "Running function sleep:app/tick_sprint_stop"
+    },
+    "g0_2_farmassist": {
+      "ok": true,
+      "ripeCropCount": 8,
+      "consoleInfoReply": "[FarmAssistReboot] FarmAssistReboot version: 1.5.2\n[FarmAssistReboot] Maintainers: [Friendly Baron, sarhatabaot]"
+    },
+    "g0_3_custom_breed_cooldown": {
+      "ok": false,
+      "storage": "Storage custom_breed_cooldown:root has the following contents: {dialog_villager_cooldown: \"$(dialog_villager_cooldown)\", dialog_mob_cooldown: \"$(dialog_mob_cooldown)\", villager_cooldown: 300, villager_breed_cooldown: 6000, mob_breed_cooldown..."
+    },
+    "g0_4_bigger_stack_size": {
+      "ok": false,
+      "items": {
+        "oak_sign_64": {
+          "slot": 9,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": false,
+          "raw": "fugubot2 has the following entity data: {Slot: 9b, id: \"minecraft:oak_sign\", count: 1, components: {\"minecraft:max_stack_size\": ..."
+        },
+        "ender_pearl_64": {
+          "slot": 10,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": false,
+          "raw": "fugubot2 has the following entity data: {Slot: 10b, id: \"minecraft:ender_pearl\", count: 1, components: {\"minecraft:max_stack_size\": ..."
+        },
+        "water_bucket_64": {
+          "slot": 11,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": false,
+          "raw": "fugubot2 has the following entity data: {Slot: 11b, id: \"minecraft:water_bucket\", count: 1, components: {\"minecraft:max_stack_size\": ..."
+        },
+        "vanilla_potion_16": {
+          "slot": 12,
+          "expectedMaxStack": 16,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": false,
+          "raw": "fugubot2 has the following entity data: {Slot: 12b, id: \"minecraft:potion\", count: 1, components: {\"minecraft:max_stack_size\": ..."
+        },
+        "fugu_pdc_elixir_1": {
+          "slot": 13,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "pdcPreserved": false,
+          "ok": false,
+          "raw": "fugubot2 has the following entity data: {Slot: 13b, id: \"minecraft:potion\", count: 1, components: {\"minecraft:potion_contents\": ..."
+        },
+        "totem_of_undying_1": {
+          "slot": 14,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": true,
+          "raw": "fugubot2 has the following entity data: {Slot: 14b, id: \"minecraft:totem_of_undying\", count: 1}"
+        },
+        "shulker_box_1": {
+          "slot": 15,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": true,
+          "raw": "fugubot2 has the following entity data: {Slot: 15b, id: \"minecraft:shulker_box\", count: 1}"
+        },
+        "enchanted_book_1": {
+          "slot": 16,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": true,
+          "raw": "fugubot2 has the following entity data: {Slot: 16b, id: \"minecraft:enchanted_book\", count: 1}"
+        },
+        "splash_potion_1": {
+          "slot": 17,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "pdcPreserved": null,
+          "ok": true,
+          "raw": "fugubot2 has the following entity data: {Slot: 17b, id: \"minecraft:splash_potion\", count: 1, components: {\"minecraft:potion_contents\": ..."
+        }
+      }
+    },
+    "g0_5_universal_cutter": {
+      "ok": true,
+      "recipes": {
+        "universal_cutter:stonecutter/uncraft/quartz": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:stairs/oak_stairs": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:stairs/waxed_weathered_cut_copper_stairs": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:slab/oak_slab": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:slab/quartz_slab": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        }
+      }
+    },
+    "g0_6_locator_and_tab": {
+      "ok": true,
+      "locatorBarGameruleReply": "Gamerule locator_bar is currently set to: false",
+      "tabCollisionFalseInConfig": true
+    },
+    "leash_and_fugu_coexistence": {
+      "ok": true,
+      "leashFencesObjectivePresent": true,
+      "checkedFuguModules": [
+        "FuguQoL",
+        "FuguJobsBridge",
+        "Jobs",
+        "FuguBags",
+        "FuguSignShop",
+        "FuguAuction",
+        "FuguTrade",
+        "FuguCrafting",
+        "FuguPotions",
+        "TAB"
+      ],
+      "missingModules": []
+    }
+  },
+  "errors": [
+    "datapack fugu_b243c_e1_overrides not enabled",
+    "G0-1 Sleep storage or tick_sprint_stop check failed",
+    "G0-3 Custom Breed Cooldown storage check failed",
+    "G0-4 Bigger Stack Size / Potion 16 / PDC exclusion check failed"
+  ],
+  "finishedAt": "2026-12-20T08:42:58.462Z"
+}

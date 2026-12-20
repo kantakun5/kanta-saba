@@ -1,0 +1,9 @@
+OK paper lib-5555ff lib-5555ff-v1.4.1-paper.jar size=314537
+OK paper sleep sleep-v4.5.1-paper.jar size=45770
+OK paper farmassist-reboot FarmAssistReboot-1.5.2.jar size=1355579
+OK paper cutter cutter-v3.2.0-paper.jar size=249859
+OK paper leash-fences leash-fences-v1.2.2-paper.jar size=30324
+OK paper custom-breed-cooldown custom-breed-cooldown-v2.7.2-paper.jar size=83884
+OK paper bigger-stack-size bigger-stack-size-v2.8.0-paper.jar size=292579
+OK paper nolocatorbar NoLocatorBar-v2.jar size=732191
+PASS paperArtifacts=8 runtimeSupport=0 fabricArtifacts=0 totalVerified=8 split=B-243c-e1 verifyOnly=True

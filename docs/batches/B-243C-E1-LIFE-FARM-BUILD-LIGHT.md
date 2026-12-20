@@ -1,6 +1,6 @@
 # Batch B-243c-e1: 追加外部 Paper 26.2 プラグイン 分割1 — 生活・農業・建築軽量7本＋TAB押し出し設定
 
-- **状態**: `計画`（`B-243c-e0` 完了後に着手・Gate 0 数値確認必須）
+- **状態**: `CLOSED PASS`（2026-12-20 Gate 0 全6項目ユーザー確認・ピン検証 8/8・静的検証・自己テスト 139/139・`slot-2` 2回連続ライブPASS＋深掘り機能検証PASS・SHA-256完全復元・独立パトロール4体 P0=0/P1=0 完了、監査記録: [2026-12-20-B-243c-e1-verification](../audits/2026-12-20-B-243c-e1-verification.md)）
 - **作成日**: 2026-12-20
 - **親計画**: [B-243C-EXTRA-OVERVIEW](./B-243C-EXTRA-OVERVIEW.md)
 - **対象 split ID**: **`B-243c-e1`**
@@ -37,14 +37,16 @@
 
 ---
 
-## 3. Gate 0: 着手時ユーザー確認必須項目（いまの値 / 推奨案 / 理由）
+## 3. Gate 0: 着手時ユーザー確認必須項目と確定結果（2026-12-20 ユーザー確認済み）
 
-- **G0-1 `Sleep` 必要人数・割合・tick加速**: 現在バニラ全員就寝 → 案: 50%または1人＋Time Warp有効＋かまど/作物tick加速ON、AFK除外ON / 理由: マルチ少人数快適化と `GSit` `lay-night-skip: false` との一貫性
-- **G0-2 `FarmAssistReboot` 発動範囲と `Jobs`/`FuguLife` 報酬整合**: 現在手動植え直し → 案: 右クリック/破壊再植ON・耕し自動種まきOFF既定［個人トグル可］ / 理由: 意図しない種消費防止と農業職二重XP防止
-- **G0-3 `Custom Breed Cooldown` 動物・村人CD秒数**: 現在バニラ動物300秒・成長20分 → 案: 動物60〜120秒等ユーザー指定値 / 理由: 牧場過密TPS悪化を防ぎつつ待ち時間短縮
-- **G0-4 `Bigger Stack Size` 許可対象とポーション上限**: 現在バニラ1/16 → 案: 看板・バケツ・雪玉・卵・エンパ・ベッド・ボート・トロッコ等の生活/建築品のみ64、バニラ通常ポーションは16または1を選択、**不死のトーテム・エンチャント本・シュルカーボックス・`FuguPotions` 霊薬やカスタムPDC品は絶対除外（1維持）** / 理由: `FuguCombat`/`TotemReplacer`/レイド戦闘バランス保護
-- **G0-5 `Universal Cutter` 逆変換（Uncraft）範囲**: 階段/ハーフ→元ブロック許可有無 — `FuguCrafting` カスタムレシピ非干渉確認
-- **G0-6 `TAB` プレイヤー押し出し**: 現在 `enable-collision: true` → 案 `false`。およびロケーターバー非表示の有効化可否
+| 項目 | いまの値 | ユーザー確定値（2026-12-20） | 理由・反映先 |
+|---|---|---|---|
+| **G0-1 `Sleep`** | バニラ全員就寝（JAR既定: 1人・即スキップ・待機5秒・tick加速/AFK除外/異次元除外OFF） | **地上非AFK 50%就寝（1〜2人時は実質1人）・待機3秒・Night Warp（Time Warp早送り）ON・かまど/作物tick加速ON（`function-permission-level=3`）・AFK除外ON・異次元除外ON** | 少人数〜複数人マルチの快適化、`GSit`（`lay-night-skip: false`）との一貫性、精錬/作物の自然な追従（`B-243c-e1/sleep/` シード＋優先データパック自動初期化） |
+| **G0-2 `FarmAssistReboot`** | バニラ手動植え直し（JAR既定: クワ耕し種まきON・一部未熟再植あり・NBT/改名種除外OFF） | **畑8作物（小麦/人参/馬鈴薯/ビートルート/ネザーウォート/カカオ/トーチフラワー/ウツボカズラ）の熟成破壊時のみ自動再植ON・サトウキビ/サボテンOFF・クワ耕し自動種まきOFF・PDC/改名種除外ON・初期ON＋`/farmassist toggle` 個人切替可** | 未熟破壊ループによる農業XP稼ぎ防止（`ReplantTask` はイベント非再発火のため `Jobs`/`FuguLife` 二重XPゼロ）、保護領域（`ignoreCancelled=true`）および `OreCrops`/料理カスタムPDC種の誤消費防止（`B-243c-e1/FarmAssistReboot/config.yml`） |
+| **G0-3 `Custom Breed Cooldown`** | バニラ動物300秒・村人300秒（JAR既定: 動物5秒・村人300秒） | **動物 `60秒`（1,200 ticks）・村人 `300秒`（6,000 ticks・バニラ維持）** | JAR既定5秒による牧場過密・TPS悪化を防ぎつつ待ち時間を1/5へ短縮し、村人取引経済（`fugu-villager-bridge`）バランスを維持（`B-243c-e1/custom-breed-cooldown/` シード＋優先データパック自動初期化） |
+| **G0-4 `Bigger Stack Size`** | バニラ1または16（JAR既定タグはトーテム/シュルカー/ポーションまで64化しPDC非区別） | **生活・建築・移動品のみ `64`（看板/吊り看板/旗/旗模様/ベッド/牛乳除くバケツ類/雪玉/卵/エンパ/ボート/チェストボート/コマンド除くトロッコ5種/鞍/ハーネス/馬鎧/オウムガイ鎧/レコード/角笛/防具立て/望遠鏡/ケーキ）＋バニラ通常ポーション（`minecraft:potion`・非PDC）のみ `16`、トーテム・エンチャ本・記述本・シュルカー全色・スプラッシュ/残留ポーション・牛乳・ハチミツ瓶・シチュー類・`FuguPotions` 霊薬および全カスタムPDC品（`PublicBukkitValues` 等）は絶対除外（`1` 維持）** | `FuguCombat`/`TotemReplacer`/レイド戦闘バランス・`FuguPotions` 霊薬・経済UI（`FuguBags`/`SignShop`/`Auction`/`Trade`）のPDC保持とスタック整合を保護（優先データパック `fugu_b243c_e1_overrides` で `#bigger_stack_size:stackable` `replace: true` 上書き・除外アイテム関連36レシピ復元・PDC/`custom_model_data`除外ガード・通常ポーション16化） |
+| **G0-5 `Universal Cutter`** | バニラ石・銅の一部のみ（JAR標準446レシピは階段/ハーフ→元ブロック未収録・`FuguCrafting` 衝突ゼロ） | **JAR標準レシピ全有効（木材/竹/ガラス/銅錆落とし/蜜蝋剥がし＋塊8種→素材4個・羊毛→糸4個）＋優先データパックで全64種の階段（石切台 `1→1`）および全67種のクラフト可能ハーフ（2×1横並びクラフト `2→1`、増殖防止＆バニラ縦1×2模様入りブロック非干渉）→元ブロック逆変換を追加** | 石切台の単一入力制約によるハーフ `1→1` 増殖を防ぎ、バニラ縦並び模様入りレシピや `FuguCrafting` カスタムレシピと一切衝突させずに階段/ハーフの元ブロック還元を実現 |
+| **G0-6 `TAB` 押し出し＆ロケーターバー** | `TAB` `enable-collision: true`、ロケーターバー `locator_bar: true` | **両方有効：`TAB` `scoreboard-teams.enable-collision: false`（`distribution/configs/tab/config.yml` 1行最小差分＋`B-243c-e1` 配下シード記録）＋ロケーターバー非表示ON（Paper 26.2 標準 `/gamerule locator_bar false` 優先確認し充足時は条件付き `NoLocatorBar-v2.jar` 非投入）** | 拠点・ハント・放置時の押し出し事故防止と位置バー非表示を余分な外部JAR・bStats通信なしで達成 |
 
 ---
 
@@ -70,10 +72,10 @@
 
 ### 完了条件
 
-- [ ] Gate 0（G0-1〜G0-6）のユーザー確認値どおり実運用設定が確定している
-- [ ] `-Split B-243c-e1` 必須7件＋条件付き予備 `NoLocatorBar` 1件＝計8/8 ピン検証（`-VerifyOnly`）PASS（ステージ投入は gamerule 充足時 7 JAR、不足時のみ 8 JAR）・静的検証 PASS（依存閉包・衝突検査含む）および自己テスト PASS
-- [ ] `slot-2`（競合時 `slot-3`）で2回連続 2-Bot ライブ PASS＆SHA-256 完全復元・リース解放
-- [ ] `FuguQoL`／`FuguLife`・`Jobs`／`FuguBags`・`FuguSignShop`・`FuguAuction`・`FuguTrade` との競合・二重XP・PDC保持の重点検証観点が合格している
-- [ ] 独立パトロール4体（Ember×3＋SubQ Savant×1）P0=0/P1=0
-- [ ] 監査記録・計画 `CLOSED PASS`・`main` 統合・片付け完了
+- [x] Gate 0（G0-1〜G0-6）のユーザー確認値どおり実運用設定が確定している
+- [x] `-Split B-243c-e1` 必須7件＋条件付き予備 `NoLocatorBar` 1件＝計8/8 ピン検証（`-VerifyOnly`）PASS（Paper 26.2 標準 `gamerule locator_bar false` 充足のため実ステージ 7 JAR、`NoLocatorBar-v2.jar` 非投入）・静的検証 PASS（依存閉包・衝突検査含む）および自己テスト 139/139 PASS
+- [x] `slot-2` で2回連続 2-Bot ライブ PASS（`lease-7e4a1dc0acc5`）＆Gate 0 全6項目深掘り機能検証 PASS（`lease-fd2f0bda4f2d`）＆SHA-256 完全復元・リース解放
+- [x] `FuguQoL`／`FuguLife`・`Jobs`／`FuguBags`・`FuguSignShop`・`FuguAuction`・`FuguTrade` との競合・二重XP・PDC保持の重点検証観点が合格している
+- [x] 独立パトロール4体（Ember×3＋SubQ Savant×1）P0=0/P1=0（[監査記録](../audits/2026-12-20-B-243c-e1-verification.md)）
+- [x] 監査記録・計画 `CLOSED PASS`・`main` 統合・片付け完了
 - **未検証明記**: 実クライアント画面上の見た目・手触りの最終確認（ユーザー担当）、本番配備は別ゲート・別会話の明示 OK 時まで未実施。

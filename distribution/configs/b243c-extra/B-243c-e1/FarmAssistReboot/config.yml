@@ -1,0 +1,58 @@
+# FarmAssistReboot 1.5.2 - Fugu B-243c-e1 Gate 0 G0-2 confirmed template
+use-permissions: true
+disable-latest-version: true
+
+ignore-seeds:
+  renamed: true
+  nbt: true
+
+no-seeds: false
+no-drops: false
+
+wheat:
+  enabled: true
+  replant-when-ripe: true
+  plant-on-till: false
+
+sugar_cane:
+  enabled: false
+
+nether_wart:
+  enabled: true
+  replant-when-ripe: true
+
+cocoa:
+  enabled: true
+  replant-when-ripe: true
+
+carrots:
+  enabled: true
+  replant-when-ripe: true
+
+potatoes:
+  enabled: true
+  replant-when-ripe: true
+
+beetroots:
+  enabled: true
+  replant-when-ripe: true
+
+cactus:
+  enabled: false
+
+pitcher_plant:
+  enabled: true
+  replant-when-ripe: true
+
+torch_flower:
+  enabled: true
+  replant-when-ripe: true
+
+worlds:
+  enable-per-world: false
+  enabled-worlds:
+    - world
+
+check-for-updates: false
+language: en
+debug: false
