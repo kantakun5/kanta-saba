@@ -29,9 +29,11 @@ export const ACTION_DEFINITIONS = [
 
 const DEFS_BY_ID = new Map(ACTION_DEFINITIONS.map((d) => [d.id, d]));
 const SLOT_DEFAULT_PORTS = {
+  'slot-1': { serverPort: 1123, rconPort: 25575 },
   'slot-2': { serverPort: 1124, rconPort: 25576 },
   'slot-3': { serverPort: 1125, rconPort: 25577 },
 };
+const RESTART_UNAVAILABLE_REASON = 'この対象環境ではコンソールからの自動再起動に対応していません（start.bat で手動再起動してください）';
 const CONFIRM_TTL_MS = 60000;
 const OUTPUT_MAX_CHARS = 8000;
 // start-all 子プロセス終了後、ポートが直後に開くケース (-NoWait) の猶予。
@@ -165,6 +167,8 @@ export function createActionEngine({
   const targetPathRaw = (typeof target === 'string' && target) ? target
     : (targetObj.path ?? targetObj.targetPath ?? targetObj.dir ?? targetObj.root ?? null);
   const targetPath = targetPathRaw ? String(targetPathRaw) : null;
+  const isCoordManaged = targetObj.coordManaged !== false && slot !== 'beta';
+  const isRestartSupported = targetObj.restartSupported !== false && slot !== 'slot-1' && slot !== 'beta';
   const injectedProbe = typeof waitPort === 'function' ? waitPort : (typeof portCheck === 'function' ? portCheck : null);
   const effectiveLockCheck = typeof lockCheck === 'function' ? lockCheck : isSessionLockHeld;
   const analyzeFn = coordFns?.analyzeSlot ?? defaultAnalyzeSlot;
@@ -443,6 +447,7 @@ export function createActionEngine({
 
   function syncUnavailableReason(def) {
     if (def.kind === 'refresh') return null;
+    if (def.id === 'server-restart' && !isRestartSupported) return RESTART_UNAVAILABLE_REASON;
     if (def.change && !coordOwner) return '変更系アクションには coord-owner が必要です（OWNER_REQUIRED）';
     const rconReason = rconPropsReason();
     if (rconReason) return rconReason;
@@ -457,7 +462,7 @@ export function createActionEngine({
       // 最終判定は precheck の非同期 checkLockHeld()＋ポート LISTEN で行う。
       if (!injectedProbe && sessionLockHeldSyncForDisplay() === false) return 'サーバーが起動していません（session.lock が解放済みです）';
     }
-    if (def.change && effectiveCoordCache && typeof effectiveCoordCache.peek === 'function') {
+    if (def.change && isCoordManaged && effectiveCoordCache && typeof effectiveCoordCache.peek === 'function') {
       try {
         const cached = effectiveCoordCache.peek();
         if (cached) {
@@ -471,6 +476,9 @@ export function createActionEngine({
 
   async function precheck(def) {
     if (def.kind === 'refresh') return;
+    if (def.id === 'server-restart' && !isRestartSupported) {
+      throw actError('ACTION_UNAVAILABLE', RESTART_UNAVAILABLE_REASON);
+    }
     if (def.change && !coordOwner) {
       throw actError('OWNER_REQUIRED', '変更系アクションには coord-owner が必要です');
     }
@@ -818,7 +826,7 @@ export function createActionEngine({
     }
     try {
       await precheck(def);
-      if (def.change) await checkCoordNotBusy(def);
+      if (def.change && isCoordManaged) await checkCoordNotBusy(def);
     } catch (e) {
       const err = normalizeCodedError(e, 'ACTION_UNAVAILABLE', e?.message || '実行できません');
       await writeAudit({ phase: 'deny', actionId: def.id, ok: false, durationMs: Math.max(0, now() - startedAtMs), summaryJa: err.messageJa, errorCode: err.code, params: {} });
@@ -878,7 +886,7 @@ export function createActionEngine({
       await precheck(def);
       validateAndConsumeToken(def, confirmToken);
 
-      if (def.change) {
+      if (def.change && isCoordManaged) {
         const status = await getCoordStatusForce();
         const analysis = analyzeFn(status, slot, coordOwner, now());
         if (!analysis || analysis.busy) {
@@ -944,7 +952,7 @@ export function createActionEngine({
     } catch (e) {
       thrown = e && e.code ? e : normalizeCodedError(e, 'INTERNAL', e?.message || '内部エラーが発生しました');
     } finally {
-      if (leaseAcquired && leaseId) {
+      if (isCoordManaged && leaseAcquired && leaseId) {
         try {
           await releaseFn({ leaseId, env, timeoutMs: 15000, ...(coordScriptPath ? { coordScriptPath } : {}) });
           leaseReleased = true;

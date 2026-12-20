@@ -298,3 +298,35 @@ test('チップ/ソース/ID の語中改行を避ける CSS とソース title 
   assert.ok(!kv.includes('break-all'), '.kv-value に break-all が残っています');
   assert.ok(source.includes('sourceNode.title = String(rec.source)'), '省略表示用の title 属性がありません');
 });
+
+test('B-315: ベータ時の「対象外（ベータ環境）」文言があり HTML ID 58 件・禁止 API 0 件を維持する', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const html = fs.readFileSync(indexHtmlPath, 'utf8');
+
+  assert.ok(source.includes('対象外（ベータ環境）'), '「対象外（ベータ環境）」の表示文言がありません');
+  assert.ok(source.includes('予約台帳'), '「予約台帳」の行ラベルがありません');
+  assert.ok(source.includes('coordManaged'), 'meta.target.coordManaged による判定がありません');
+
+  const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(htmlIds).size, htmlIds.length, 'index.html に重複 ID があります');
+  assert.equal(htmlIds.length, 58, `index.html の ID は 58 件のはずです: ${htmlIds.length}`);
+  assert.equal(EXPECTED_HTML_IDS.length, 58);
+
+  const forbidden = [
+    'innerHTML',
+    'outerHTML',
+    'insertAdjacentHTML',
+    'document.write',
+    'eval(',
+    'new Function',
+    '.style',
+  ];
+  for (const needle of forbidden) {
+    const count = source.split(needle).length - 1;
+    assert.equal(count, 0, `app.js に禁止 API ${needle} が ${count} 件あります`);
+  }
+  assert.ok(
+    !/setAttribute\s*\(\s*['"]style['"]/.test(source),
+    "app.js に setAttribute('style', ...) があります",
+  );
+});

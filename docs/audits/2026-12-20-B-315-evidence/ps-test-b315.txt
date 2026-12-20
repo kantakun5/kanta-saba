@@ -1,0 +1,7 @@
+[PASS] T01 -- start-server-console.ps1 badBytes=0 parseErrors=0; start-server-console-detached.ps1 badBytes=0 parseErrors=0; configure-console-target.ps1 badBytes=0 parseErrors=0; stage-beta-26.2.ps1 badBytes=0 parseErrors=0; test-b315-console-autostart.ps1 badBytes=0 parseErrors=0
+[PASS] T02 -- prodExit=2 evilExit=2 winExit=2 failures=0
+[PASS] T03 -- run1Exit=0 run2Exit=0 failures=0
+[PASS] T04 -- rcon1Exit=0 rcon2Exit=0 checkExit=0 pwLen=64 failures=0
+[PASS] T05 -- d1Exit=0 d2Exit=0 openExit=0 skipDirExit=0 skipEnvExit=0 port=56156 pid=56736 failures=0
+B315 self-test total=5 passed=5 failed=0
+PASS: 5/5
