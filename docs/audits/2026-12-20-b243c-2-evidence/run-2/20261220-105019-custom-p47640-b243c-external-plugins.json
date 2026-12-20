@@ -1,0 +1,100 @@
+{
+  "scenario": "b243c-external-plugins",
+  "startedAt": "2026-12-20T01:50:40.207Z",
+  "finishedAt": "2026-12-20T01:50:54.097Z",
+  "durationMs": 13890,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "load external plugin manifest",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "split=B-243c-2 external=6 baseline=7"
+    },
+    {
+      "name": "plugins list contains selected external + fugu baseline",
+      "pass": true,
+      "durationMs": 107,
+      "detail": "split=B-243c-2 externalSelected=6 present fuguBaseline=7 present"
+    },
+    {
+      "name": "join fugubot1",
+      "pass": true,
+      "durationMs": 700,
+      "detail": "fugubot1 joined the game health=20 food=16"
+    },
+    {
+      "name": "join fugubot2",
+      "pass": true,
+      "durationMs": 408,
+      "detail": "fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "chat between bots",
+      "pass": true,
+      "durationMs": 203,
+      "detail": "bot2=fugu-b243c-1797731441539 log=fugu-b243c-1797731441539"
+    },
+    {
+      "name": "op fugubot1 + fugu balance",
+      "pass": true,
+      "durationMs": 116,
+      "detail": "fugubot1 の残高=761694.67 fugu_coin"
+    },
+    {
+      "name": "fugu beds list",
+      "pass": true,
+      "durationMs": 11818,
+      "detail": "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+    },
+    {
+      "name": "external read-only probe commands",
+      "pass": true,
+      "durationMs": 108,
+      "detail": "papi version: ok PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Comm"
+    },
+    {
+      "name": "startup log errors (external load failures)",
+      "pass": true,
+      "durationMs": 4,
+      "detail": "newErrorCount=1 loadFail=0 externalMentions=0 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "split=B-243c-2 selectedExternal=6",
+    "plugins reply sample: ℹ Server Plugins (49): Paper Plugins (4): - FuguSoundboard, magnetic, Veinminer, Veinminer_Enchantment Bukkit Plugins (45): - AxMinions, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking, FuguCore FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge, FuguMap FuguMarket, FuguMediaB",
+    "split=B-243c-2 probes=[papi version]",
+    "probe papi version ok=true unknown=false: PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[10:50:33] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-external-plugins",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+  }
+}

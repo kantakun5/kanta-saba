@@ -1,0 +1,24 @@
+# B-243c-2 ImageFrame: LuckPerms default group permissions seed
+# General players (LuckPerms default group): 15 permissions below.
+# OP-only permissions are NOT granted to default; keep them OP-only:
+#   imageframe.create.others / imageframe.marker.unlimited / imageframe.list.others
+#   imageframe.purge / imageframe.purge.all / imageframe.adminbypass
+#   imageframe.adminsetcreator / imageframe.admindelete / imageframe.adminmigrate
+#   imageframe.preference.others / imageframe.giveinvisibleframe / imageframe.reload
+#   imageframe.resync / imageframe.storagemigrate / imageframe.update
+#   imageframe.createlimit.unlimited
+lp group default permission set imageframe.create true
+lp group default permission set imageframe.create.animated true
+lp group default permission set imageframe.select true
+lp group default permission set imageframe.overlay true
+lp group default permission set imageframe.clone true
+lp group default permission set imageframe.playback true
+lp group default permission set imageframe.marker true
+lp group default permission set imageframe.refresh true
+lp group default permission set imageframe.rename true
+lp group default permission set imageframe.delete true
+lp group default permission set imageframe.get true
+lp group default permission set imageframe.setaccess true
+lp group default permission set imageframe.info true
+lp group default permission set imageframe.list true
+lp group default permission set imageframe.preference true

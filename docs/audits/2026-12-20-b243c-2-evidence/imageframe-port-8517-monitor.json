@@ -1,0 +1,9 @@
+{
+    "port":  8517,
+    "observedOpen":  false,
+    "firstEndpoint":  null,
+    "firstSeenUtc":  null,
+    "pollCount":  392,
+    "startedAt":  "2026-12-20T01:49:18.8195759Z",
+    "stoppedAt":  "2026-12-20T01:51:05.5932049Z"
+}

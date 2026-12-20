@@ -1,0 +1,7 @@
+OK imageframe ImageFrame-2026.1.6.0.jar size=4780882
+OK interactionvisualizer InteractionVisualizer-2026.1.5.0.jar size=5827814
+OK veinminer veinminer-paper-2.14.1.jar size=1320121
+OK veinminer-enchantment veinminer-enchant-2.14.1.jar size=21584
+OK treerecovery treerecovery-3.3.jar size=1877955
+OK magnetic magnetic-3.17.0-26.1+paper.jar size=375249
+PASS artifacts=6 split=B-243c-2 pinDir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-2-visual-mining\distribution\artifacts\b243c verifyOnly=True
