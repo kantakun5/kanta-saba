@@ -254,6 +254,39 @@ class CoreSpiBridgeTest {
         }
     }
 
+    static final class FakeWorldGuardProbe implements WorldGuardProbe {
+        boolean healthy = true;
+        final Map<String, WorldGuardProbe.CellResult> cells = new HashMap<>();
+        final Set<UUID> useRegionsFalseWorlds = new HashSet<>();
+        WorldGuardProbe.CellResult defaultResult = WorldGuardProbe.CellResult.unowned();
+        int healthyCalls;
+        int queryCalls;
+
+        @Override
+        public boolean isHealthy(Plugin wg) {
+            healthyCalls++;
+            return wg != null && wg.isEnabled() && healthy;
+        }
+
+        @Override
+        public WorldGuardProbe.CellResult queryCell(Plugin wg, UUID worldId, int x, int y, int z) {
+            queryCalls++;
+            if (worldId != null && useRegionsFalseWorlds.contains(worldId)) {
+                // Mirrors the reflective probe for regions.enable: false boss worlds.
+                return WorldGuardProbe.CellResult.unowned();
+            }
+            return cells.getOrDefault(key(worldId, x, y, z), defaultResult);
+        }
+
+        void put(UUID worldId, int x, int y, int z, WorldGuardProbe.CellResult result) {
+            cells.put(key(worldId, x, y, z), result);
+        }
+
+        static String key(UUID worldId, int x, int y, int z) {
+            return worldId + ":" + x + ":" + y + ":" + z;
+        }
+    }
+
     static final class Fixture {
         final Map<String, Plugin> plugins = new HashMap<>();
         final FakeRegistrations registrations = new FakeRegistrations();
@@ -268,6 +301,10 @@ class CoreSpiBridgeTest {
         DragonCorePort dragon = DragonCorePort.failClosed();
 
         Fixture(Path pluginsDir, boolean argsKnown, DragonCorePort dragonPort) {
+            this(pluginsDir, argsKnown, dragonPort, WorldGuardProbe.reflective());
+        }
+
+        Fixture(Path pluginsDir, boolean argsKnown, DragonCorePort dragonPort, WorldGuardProbe probe) {
             DeployedPluginInventory inventory =
                     DeployedPluginInventory.scan(pluginsDir, List.of(), argsKnown);
             this.ownSpi = new QolOwnProtectionSpi(
@@ -284,12 +321,17 @@ class CoreSpiBridgeTest {
                     (world, entity) -> entityCell,
                     () -> inventory,
                     ownSpi,
-                    () -> dragonRef);
+                    () -> dragonRef,
+                    probe);
             bridge.sync();
         }
 
         Plugin addPlugin(String displayName) {
-            Plugin plugin = stubPlugin(displayName, true);
+            return addPlugin(displayName, true);
+        }
+
+        Plugin addPlugin(String displayName, boolean enabled) {
+            Plugin plugin = stubPlugin(displayName, enabled);
             plugins.put(displayName, plugin);
             return plugin;
         }
@@ -307,6 +349,14 @@ class CoreSpiBridgeTest {
 
     private Fixture newFixture() throws Exception {
         return new Fixture(newPluginsDir(), true, null);
+    }
+
+    private Fixture newFixture(WorldGuardProbe probe) throws Exception {
+        return new Fixture(newPluginsDir(), true, null, probe);
+    }
+
+    private Fixture newFixture(Path pluginsDir, WorldGuardProbe probe) throws Exception {
+        return new Fixture(pluginsDir, true, null, probe);
     }
 
     private static Path writePluginJar(Path dir, String fileName, String pluginName) throws Exception {
@@ -543,6 +593,207 @@ class CoreSpiBridgeTest {
         assertEquals(
                 ActionGuardDecision.UNKNOWN,
                 fixture.bridge.evaluateAction(UUID.randomUUID(), ActionKind.GENERIC_QOL, fixture.worldId));
+    }
+
+    // ---- B-243c-1 Q4-3: WorldEdit/WorldGuard reflective integration ----
+
+    @Test
+    void healthyWorldEditAndWorldGuardIntegrateAndAnswerCells() throws Exception {
+        var probe = new FakeWorldGuardProbe();
+        Fixture fixture = newFixture(probe);
+        fixture.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        fixture.addPlugin("WorldEdit");
+        fixture.addPlugin("WorldGuard");
+
+        // Healthy loaded WE/WG must not trip Layer 6: the ready Fugu provider resolves.
+        assertEquals(
+                "REGISTERED_READY",
+                matrixStatus(fixture.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+        assertFalse(fixture.bridge.isUnintegratedPresent());
+
+        // Free cell: Fugu SPI proven-unowned + WG UNOWNED.
+        assertEquals(
+                OwnershipKind.PROVEN_UNOWNED,
+                fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0).kind());
+
+        // WG-protected cell: OWNED("WorldGuard", regionId).
+        probe.put(fixture.worldId, 0, 64, 0, WorldGuardProbe.CellResult.owned("spawn"));
+        BlockOwnershipQueryResult owned = fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0);
+        assertEquals(OwnershipKind.OWNED, owned.kind());
+        assertEquals("WorldGuard", owned.ownerPlugin());
+        assertEquals("spawn", owned.reason());
+
+        // useRegions == false world (fugu_raid/fugu_hunt_arena shape): PROVEN_UNOWNED.
+        UUID bossWorld = UUID.randomUUID();
+        probe.useRegionsFalseWorlds.add(bossWorld);
+        probe.put(bossWorld, 0, 64, 0, WorldGuardProbe.CellResult.owned("should-not-win"));
+        assertEquals(
+                OwnershipKind.PROVEN_UNOWNED,
+                fixture.bridge.queryBlock(bossWorld, 0, 64, 0).kind());
+
+        // WG probe UNKNOWN: fail-closed UNKNOWN.
+        probe.put(fixture.worldId, 5, 64, 5, WorldGuardProbe.CellResult.unknown("boom"));
+        assertEquals(
+                OwnershipKind.UNKNOWN,
+                fixture.bridge.queryBlock(fixture.worldId, 5, 64, 5).kind());
+
+        // Entity path resolves the entity cell through the same WG query.
+        probe.put(fixture.worldId, 0, 64, 0, WorldGuardProbe.CellResult.owned("town"));
+        BlockOwnershipQueryResult entity =
+                fixture.bridge.queryEntity(fixture.worldId, fixture.entityId);
+        assertEquals(OwnershipKind.OWNED, entity.kind());
+        assertEquals("WorldGuard", entity.ownerPlugin());
+        assertTrue(probe.queryCalls > 0);
+    }
+
+    @Test
+    void healthyWorldGuardFoundByNormalizedNameAlsoIntegrates() throws Exception {
+        var probe = new FakeWorldGuardProbe();
+        Fixture fixture = newFixture(probe);
+        fixture.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        // Registered under the normalized names: the bridge must try both spellings.
+        fixture.plugins.put("worldedit", stubPlugin("worldedit", true));
+        fixture.plugins.put("worldguard", stubPlugin("worldguard", true));
+
+        assertEquals(
+                "REGISTERED_READY",
+                matrixStatus(fixture.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+        assertEquals(
+                OwnershipKind.PROVEN_UNOWNED,
+                fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0).kind());
+    }
+
+    @Test
+    void deployedOnlyWorldEditWorldGuardJarFailsClosed() throws Exception {
+        Path dir = newPluginsDir();
+        writePluginJar(dir, "WorldEdit.jar", "WorldEdit");
+        writePluginJar(dir, "WorldGuard.jar", "WorldGuard");
+        // Even a healthy probe cannot integrate a merely-deployed (not loaded) plugin.
+        Fixture fixture = newFixture(dir, new FakeWorldGuardProbe());
+        fixture.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+
+        assertEquals(
+                "UNKNOWN_UNINTEGRATED_PRESENT",
+                matrixStatus(fixture.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+        assertEquals(
+                OwnershipKind.UNKNOWN,
+                fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0).kind());
+        assertEquals(
+                ActionGuardDecision.UNKNOWN,
+                fixture.bridge.evaluateAction(UUID.randomUUID(), ActionKind.GENERIC_QOL, fixture.worldId));
+    }
+
+    @Test
+    void unhealthyOrDisabledWorldGuardStillFailsClosed() throws Exception {
+        // Probe-unhealthy loaded WorldGuard (e.g. platform not initialised): UNKNOWN.
+        var unhealthy = new FakeWorldGuardProbe();
+        unhealthy.healthy = false;
+        Fixture fixture = newFixture(unhealthy);
+        fixture.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        fixture.addPlugin("WorldGuard");
+        assertEquals(
+                "UNKNOWN_UNINTEGRATED_PRESENT",
+                matrixStatus(fixture.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+        assertEquals(
+                OwnershipKind.UNKNOWN,
+                fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0).kind());
+
+        // Disabled loaded WorldEdit: UNKNOWN.
+        Fixture disabledWe = newFixture(new FakeWorldGuardProbe());
+        disabledWe.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        disabledWe.addPlugin("WorldEdit", false);
+        assertEquals(
+                "UNKNOWN_UNINTEGRATED_PRESENT",
+                matrixStatus(disabledWe.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+
+        // Other unintegrated plugins still block unconditionally.
+        Fixture fawe = newFixture(new FakeWorldGuardProbe());
+        fawe.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        fawe.addPlugin("FastAsyncWorldEdit");
+        fawe.addPlugin("WorldEdit");
+        fawe.addPlugin("WorldGuard");
+        assertEquals(
+                "UNKNOWN_UNINTEGRATED_PRESENT",
+                matrixStatus(fawe.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+    }
+
+    @Test
+    void enabledWorldEditAloneIntegratesWithoutWorldGuardQuery() throws Exception {
+        var probe = new FakeWorldGuardProbe();
+        Fixture fixture = newFixture(probe);
+        fixture.addProvider(new FakeBlockSpi("FuguCombat"), "FuguCombat");
+        fixture.addPlugin("WorldEdit");
+
+        assertEquals(
+                "REGISTERED_READY",
+                matrixStatus(fixture.bridge.spiMatrixEntries(), "ProtectedBlockQuerySpi", "FuguCombat"));
+        assertEquals(
+                OwnershipKind.PROVEN_UNOWNED,
+                fixture.bridge.queryBlock(fixture.worldId, 0, 64, 0).kind());
+        assertEquals(0, probe.queryCalls, "no WorldGuard deployed/loaded: no cell query runs");
+    }
+
+    @Test
+    void realWorldGuardJarSignaturesWhenPresent() throws Exception {
+        Path wgJar = findArtifactJar("worldguard-bukkit-7.0.19.jar");
+        Path weJar = findArtifactJar("worldedit-bukkit-7.4.6.jar");
+        if (wgJar == null || weJar == null) {
+            // Additive check only: the fake-probe tests above always run regardless.
+            return;
+        }
+        try (java.net.URLClassLoader loader = new java.net.URLClassLoader(
+                new java.net.URL[] {wgJar.toUri().toURL(), weJar.toUri().toURL()},
+                getClass().getClassLoader())) {
+            Class<?> wg = Class.forName("com.sk89q.worldguard.WorldGuard", false, loader);
+            assertNotNull(wg.getMethod("getInstance"));
+            assertNotNull(wg.getMethod("getPlatform"));
+            Class<?> platform =
+                    Class.forName("com.sk89q.worldguard.internal.platform.WorldGuardPlatform", false, loader);
+            assertNotNull(platform.getMethod("getGlobalStateManager"));
+            assertNotNull(platform.getMethod("getRegionContainer"));
+            Class<?> flags = Class.forName("com.sk89q.worldguard.protection.flags.Flags", false, loader);
+            for (String field : List.of("PASSTHROUGH", "BUILD", "BLOCK_BREAK", "BLOCK_PLACE")) {
+                assertNotNull(flags.getField(field), field);
+            }
+            Class<?> flag = Class.forName("com.sk89q.worldguard.protection.flags.Flag", false, loader);
+            assertNotNull(flag);
+            Class<?> state = Class.forName(
+                    "com.sk89q.worldguard.protection.flags.StateFlag$State", false, loader);
+            assertNotNull(state.getField("ALLOW"));
+            assertNotNull(state.getField("DENY"));
+            Class<?> world = Class.forName("com.sk89q.worldedit.world.World", false, loader);
+            Class<?> cfgManager =
+                    Class.forName("com.sk89q.worldguard.config.ConfigurationManager", false, loader);
+            assertNotNull(cfgManager.getMethod("get", world));
+            Class<?> worldCfg =
+                    Class.forName("com.sk89q.worldguard.config.WorldConfiguration", false, loader);
+            assertEquals(boolean.class, worldCfg.getField("useRegions").getType());
+            Class<?> regionContainer =
+                    Class.forName("com.sk89q.worldguard.protection.regions.RegionContainer", false, loader);
+            assertNotNull(regionContainer.getMethod("get", world));
+            Class<?> bv3 = Class.forName("com.sk89q.worldedit.math.BlockVector3", false, loader);
+            assertNotNull(bv3.getMethod("at", int.class, int.class, int.class));
+            Class<?> adapter =
+                    Class.forName("com.sk89q.worldedit.bukkit.BukkitAdapter", false, loader);
+            assertNotNull(adapter.getMethod("adapt", org.bukkit.World.class));
+            Class<?> regionManager = Class.forName(
+                    "com.sk89q.worldguard.protection.managers.RegionManager", false, loader);
+            assertNotNull(regionManager.getMethod("getRegion", String.class));
+            assertNotNull(regionManager.getMethod("getApplicableRegions", bv3));
+        }
+    }
+
+    private static Path findArtifactJar(String fileName) {
+        Path dir = Path.of(System.getProperty("user.dir")).toAbsolutePath();
+        for (int i = 0; i < 5 && dir != null; i++) {
+            Path candidate =
+                    dir.resolve("distribution").resolve("artifacts").resolve("b243c").resolve(fileName);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+            dir = dir.getParent();
+        }
+        return null;
     }
 
     // ---- layer 5: chunk pre-check ----

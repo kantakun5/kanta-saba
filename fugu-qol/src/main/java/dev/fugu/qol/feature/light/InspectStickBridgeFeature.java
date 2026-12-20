@@ -3,8 +3,15 @@ package dev.fugu.qol.feature.light;
 import dev.fugu.qol.QolConfig;
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -80,6 +87,179 @@ public final class InspectStickBridgeFeature implements Listener {
         }
         collectLookupLines(result, out, maxLines);
         return out;
+    }
+
+    private static final DateTimeFormatter LOOKUP_TIMESTAMP_FORMAT =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+
+    /**
+     * CoreProtect 25.0 aware renderer: when {@code api} exposes {@code parseResult(String[])},
+     * each {@code String[]} row is parsed reflectively and rendered as
+     * {@code "<yyyy-MM-dd HH:mm:ss> | <player> | <action> | <type>"} (rolled-back rows gain a
+     * trailing {@code " [RB]"}). Any reflective failure, a missing parsed getter value, or a
+     * non-{@code String[]} element falls back to the legacy {@link #summarizeLookupResult(Object,
+     * int)} flattening for that element. Capped at {@code maxLines}.
+     */
+    static List<String> summarizeLookupResult(Object api, Object result, int maxLines) {
+        List<String> out = new ArrayList<>();
+        if (result == null || maxLines <= 0) {
+            return out;
+        }
+        Method parseResult = null;
+        if (api != null) {
+            try {
+                parseResult = api.getClass().getMethod("parseResult", String[].class);
+            } catch (Throwable ex) {
+                parseResult = null;
+            }
+        }
+        if (parseResult == null) {
+            return summarizeLookupResult(result, maxLines);
+        }
+        collectParsedLookupLines(api, parseResult, result, out, maxLines);
+        return out;
+    }
+
+    private static void collectParsedLookupLines(
+            Object api, Method parseResult, Object value, List<String> out, int maxLines) {
+        if (value == null || out.size() >= maxLines) {
+            return;
+        }
+        if (value instanceof String[] row) {
+            String formatted = formatParsedLookupRow(api, parseResult, row);
+            if (formatted != null) {
+                out.add(formatted);
+            } else {
+                // Fallback for this row only: legacy scalar flattening joins with " | ".
+                collectLookupLines(row, out, maxLines);
+            }
+            return;
+        }
+        if (value instanceof Iterable<?> iterable) {
+            for (Object element : iterable) {
+                collectParsedLookupLines(api, parseResult, element, out, maxLines);
+                if (out.size() >= maxLines) {
+                    return;
+                }
+            }
+            return;
+        }
+        Class<?> type = value.getClass();
+        if (type.isArray()) {
+            int length = Array.getLength(value);
+            for (int i = 0; i < length; i++) {
+                collectParsedLookupLines(api, parseResult, Array.get(value, i), out, maxLines);
+                if (out.size() >= maxLines) {
+                    return;
+                }
+            }
+            return;
+        }
+        collectLookupLines(value, out, maxLines);
+    }
+
+    private static String formatParsedLookupRow(Object api, Method parseResult, String[] row) {
+        try {
+            Object parsed = parseResult.invoke(api, new Object[] {row});
+            if (parsed == null) {
+                return null;
+            }
+            if (parsed instanceof String text) {
+                return text;
+            }
+            if (parsed instanceof String[] parts) {
+                return String.join(" | ", Arrays.copyOf(parts, parts.length));
+            }
+            Object timestamp = invokeParsedGetter(parsed, "getTimestamp");
+            if (timestamp == null && !hasParsedGetter(parsed, "getTimestamp")) {
+                timestamp = invokeParsedGetter(parsed, "getTime");
+            }
+            String player = stringOrEmpty(invokeParsedGetter(parsed, "getPlayer"));
+            String action = stringOrEmpty(invokeParsedGetter(parsed, "getActionString"));
+            String type = stringOrEmpty(invokeParsedGetter(parsed, "getType"));
+            boolean rolledBack = Boolean.TRUE.equals(invokeParsedGetter(parsed, "isRolledBack"));
+            StringBuilder sb = new StringBuilder();
+            sb.append(formatLookupTimestamp(timestamp));
+            sb.append(" | ").append(player);
+            sb.append(" | ").append(action);
+            sb.append(" | ").append(type);
+            if (rolledBack) {
+                sb.append(" [RB]");
+            }
+            return sb.toString();
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    private static boolean hasParsedGetter(Object parsed, String name) {
+        try {
+            parsed.getClass().getMethod(name);
+            return true;
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    private static Object invokeParsedGetter(Object parsed, String name) {
+        try {
+            Method method = parsed.getClass().getMethod(name);
+            return method.invoke(parsed);
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    private static String stringOrEmpty(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String formatLookupTimestamp(Object timestamp) {
+        if (timestamp == null) {
+            return "";
+        }
+        if (timestamp instanceof String text) {
+            String trimmed = text.strip();
+            if (trimmed.isEmpty()) {
+                return "";
+            }
+            try {
+                long numeric = Long.parseLong(trimmed);
+                return formatLookupTimestamp(numeric);
+            } catch (NumberFormatException ex) {
+                return trimmed;
+            }
+        }
+        if (timestamp instanceof Number number) {
+            long value = number.longValue();
+            // CoreProtect ParseResult#getTimestamp() is epoch-millis; getTime()/raw rows are
+            // epoch-seconds. Values below 1e11 are seconds (millis for current dates are ~1e12).
+            long millis = Math.abs(value) < 100_000_000_000L ? value * 1000L : value;
+            try {
+                LocalDateTime dateTime =
+                        LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), ZoneId.systemDefault());
+                return LOOKUP_TIMESTAMP_FORMAT.format(dateTime);
+            } catch (Throwable ex) {
+                return String.valueOf(timestamp);
+            }
+        }
+        if (timestamp instanceof Date date) {
+            try {
+                LocalDateTime dateTime =
+                        LocalDateTime.ofInstant(date.toInstant(), ZoneId.systemDefault());
+                return LOOKUP_TIMESTAMP_FORMAT.format(dateTime);
+            } catch (Throwable ex) {
+                return String.valueOf(timestamp);
+            }
+        }
+        if (timestamp instanceof java.time.temporal.TemporalAccessor temporal) {
+            try {
+                return LOOKUP_TIMESTAMP_FORMAT.format(temporal);
+            } catch (Throwable ex) {
+                return String.valueOf(timestamp);
+            }
+        }
+        return String.valueOf(timestamp);
     }
 
     private static void collectLookupLines(Object value, List<String> out, int maxLines) {
@@ -178,15 +358,45 @@ public final class InspectStickBridgeFeature implements Listener {
     }
 
     private boolean apiReachable(Plugin coreProtect) {
-        Object api = coreProtectApi(coreProtect);
+        return probeApiObject(coreProtectApi(coreProtect));
+    }
+
+    /**
+     * CoreProtect 25.0 probe: {@code boolean isEnabled()} is preferred. Only when it is absent
+     * is {@code testAPI()} considered, and only when it returns {@code boolean}/{@code Boolean}
+     * (CoreProtect 25.0's {@code void testAPI()} must never be invoked - it only prints to the
+     * console - so a void-only API fails closed to {@code false}).
+     */
+    static boolean probeApiObject(Object api) {
         if (api == null) {
             return false;
         }
         try {
-            Method testApi = api.getClass().getMethod("testAPI");
-            Object result = testApi.invoke(api);
-            return Boolean.TRUE.equals(result);
-        } catch (LinkageError | ReflectiveOperationException | RuntimeException ex) {
+            Method isEnabled;
+            try {
+                isEnabled = api.getClass().getMethod("isEnabled");
+            } catch (NoSuchMethodException ex) {
+                isEnabled = null;
+            }
+            if (isEnabled != null) {
+                Class<?> returnType = isEnabled.getReturnType();
+                if (returnType == boolean.class || returnType == Boolean.class) {
+                    return Boolean.TRUE.equals(isEnabled.invoke(api));
+                }
+                return false;
+            }
+            Method testApi;
+            try {
+                testApi = api.getClass().getMethod("testAPI");
+            } catch (NoSuchMethodException ex) {
+                return false;
+            }
+            Class<?> returnType = testApi.getReturnType();
+            if (returnType == boolean.class || returnType == Boolean.class) {
+                return Boolean.TRUE.equals(testApi.invoke(api));
+            }
+            return false;
+        } catch (Throwable ex) {
             return false;
         }
     }
@@ -258,31 +468,74 @@ public final class InspectStickBridgeFeature implements Listener {
         } catch (LinkageError | ReflectiveOperationException | RuntimeException ex) {
             return null;
         }
-        return summarizeLookupResult(result, MAX_LOOKUP_LINES);
+        return summarizeLookupResult(api, result, MAX_LOOKUP_LINES);
     }
 
-    private static Method findBlockLookupMethod(Class<?> apiClass) {
-        Method fallback = null;
+    /**
+     * CoreProtect 25.0 has both {@code blockLookup(Block, LookupOptions)} and
+     * {@code blockLookup(Block, int)}; {@link Class#getMethods()} order must never let the
+     * {@code LookupOptions} overload win (its args cannot be built here and would silently
+     * null the lookup). The {@code (Block, int)} overload is therefore tried explicitly first.
+     * Otherwise only overloads whose parameter types {@link #buildLookupArgs} supports are
+     * considered, in {@code Block}-first/2-arg, {@code Block}-first, {@code Location}-first
+     * priority.
+     */
+    static Method findBlockLookupMethod(Class<?> apiClass) {
+        if (apiClass == null) {
+            return null;
+        }
+        try {
+            return apiClass.getMethod("blockLookup", Block.class, int.class);
+        } catch (Throwable ex) {
+            // Fall through to the prioritized scan below.
+        }
+        Method blockTwoArgs = null;
+        Method blockFirst = null;
+        Method locationFirst = null;
         for (Method method : apiClass.getMethods()) {
             if (!"blockLookup".equals(method.getName()) || method.getParameterCount() == 0) {
                 continue;
             }
+            if (!supportsLookupArgs(method.getParameterTypes())) {
+                continue;
+            }
             Class<?> first = method.getParameterTypes()[0];
             if (first == Block.class) {
-                if (method.getParameterCount() == 2) {
-                    return method; // canonical (Block, time) shape preferred
+                if (method.getParameterCount() == 2 && blockTwoArgs == null) {
+                    blockTwoArgs = method;
+                } else if (blockFirst == null) {
+                    blockFirst = method;
                 }
-                if (fallback == null) {
-                    fallback = method;
-                }
-            } else if (fallback == null && first == org.bukkit.Location.class) {
-                fallback = method;
+            } else if (first == org.bukkit.Location.class && locationFirst == null) {
+                locationFirst = method;
             }
         }
-        return fallback;
+        if (blockTwoArgs != null) {
+            return blockTwoArgs;
+        }
+        if (blockFirst != null) {
+            return blockFirst;
+        }
+        return locationFirst;
     }
 
-    private static Object[] buildLookupArgs(Class<?>[] parameterTypes, Block block) {
+    private static boolean supportsLookupArgs(Class<?>[] parameterTypes) {
+        for (Class<?> type : parameterTypes) {
+            if (type != Block.class
+                    && type != org.bukkit.Location.class
+                    && type != int.class
+                    && type != Integer.class
+                    && type != long.class
+                    && type != Long.class
+                    && type != boolean.class
+                    && type != Boolean.class) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static Object[] buildLookupArgs(Class<?>[] parameterTypes, Block block) {
         Object[] args = new Object[parameterTypes.length];
         for (int i = 0; i < parameterTypes.length; i++) {
             Class<?> type = parameterTypes[i];
