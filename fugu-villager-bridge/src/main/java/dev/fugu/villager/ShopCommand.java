@@ -26,7 +26,9 @@ public final class ShopCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         boolean companion =
-                plugin.shopBridge() != null && plugin.shopBridge().isCompanionCapable(player);
+                plugin != null
+                        && plugin.shopBridge() != null
+                        && plugin.shopBridge().isCompanionCapable(player);
         if (args.length == 0) {
             if (companion) {
                 plugin.shopBridge().openHub(player);
@@ -97,6 +99,18 @@ public final class ShopCommand implements CommandExecutor, TabCompleter {
                                                     }));
             return true;
         }
+        if ("claim".equals(action) && args.length == 1) {
+            // B-309: 本人の保留受取（保管商品／確定済み返却材料）。メインスレッド専用の
+            // claimPendingForPlayer が空き枠検証→全量付与→saveData→ジャーナル確定までを行う。
+            if (plugin == null || plugin.purchaseService() == null) {
+                player.sendMessage("現在購入台帳が利用できないため受け取れません");
+                return true;
+            }
+            VillagerPurchaseService.ClaimSummary summary =
+                    plugin.purchaseService().claimPendingForPlayer(player);
+            player.sendMessage(summary.message());
+            return true;
+        }
         if ("search".equals(action)) {
             String query = join(args, 1);
             if (query.isBlank()) {
@@ -110,7 +124,7 @@ public final class ShopCommand implements CommandExecutor, TabCompleter {
             }
             return true;
         }
-        player.sendMessage("使い方: /shop [search <語>|sell|classic]");
+        player.sendMessage("使い方: /shop [search <語>|sell|classic|claim]");
         return true;
     }
 
@@ -119,7 +133,7 @@ public final class ShopCommand implements CommandExecutor, TabCompleter {
             CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
             String p = args[0].toLowerCase(Locale.ROOT);
-            return List.of("search", "sell", "classic").stream()
+            return List.of("search", "sell", "classic", "claim").stream()
                     .filter(s -> s.startsWith(p))
                     .toList();
         }

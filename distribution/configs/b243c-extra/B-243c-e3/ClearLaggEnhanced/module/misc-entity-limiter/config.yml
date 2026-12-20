@@ -1,0 +1,24 @@
+limits-per-chunk:
+  ARMOR_STAND: -1
+  ITEM_FRAME: -1
+  GLOW_ITEM_FRAME: -1
+  LEASH_HITCH: -1
+  MINECART: -1
+  BOAT: 24
+  CHEST_BOAT: 24
+  PAINTING: 32
+
+protect:
+  named: true
+  citizens: true
+  tags: ["CLE_PROTECTED", "fugu_crazy_mob", "fugu_rainbow_mob", "fugu_hunt_boss", "fugu_hunt_add", "fugu_hunt_encounter", "boss", "trader", "npc"]
+
+sweep:
+  interval-ticks: 0
+  max-chunks-per-tick: 20
+
+notify:
+  admins-permission: "CLE.admin"
+  throttle-seconds: 60
+
+worlds: ["world", "world_nether", "world_the_end"]

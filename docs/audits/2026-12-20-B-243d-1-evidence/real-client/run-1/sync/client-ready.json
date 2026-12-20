@@ -1,0 +1,10 @@
+{
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "loadedMods": {"fabricloader": "0.19.5", "fugu-companion": "0.1.6-S9", "sodium": "0.9.4+mc26.2", "yet_another_config_lib_v3": "3.9.12+26.2-fabric", "fabric-language-kotlin": "1.14.4+kotlin.2.5.0", "swinginglanterns": "26.2-2.1.3", "bbm": "3.2.0-26.1+fabric", "legacyfreecam": "2.0.0", "not_enough_glints": "1.5.5"},
+  "freecamModLoaded": false,
+  "freecamPolicy": "maxDistance=64.0 maxSpeed=2.0 TRIPOD=true PLAYER_CONTROL=false DISABLE_ON_DAMAGE=true NOCLIP=false INTERACTION=false FULL_BRIGHT=false HIDE_SUBMERSION_FOG=false UNLOADED_CHUNKS=false",
+  "bbmRemoteConfig": "stepHeight=0.6 allowJumpKeybind=true keybindJumpHeightMultiplier=1.2 onlyKeybindJumpOnGroundOrWater=true",
+  "packAccepted": true
+}

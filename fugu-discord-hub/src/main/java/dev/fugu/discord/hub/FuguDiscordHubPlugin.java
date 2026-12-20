@@ -446,7 +446,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         linkedMcUuid ->
                                 chatSound.notifyOthers(
                                         linkedMcUuid, this, this::sendCompanionChatSound),
-                        () -> emojiSync != null && emojiSync.isEmojiGuildPinned());
+                        () -> emojiSync != null && emojiSync.isEmojiGuildPinned(),
+                        () -> getConfig().getString("player-chat-webhook-approved-guild-id", ""),
+                        () -> getConfig().getString("player-chat-webhook-approved-channel-id", ""));
         emojiBridge.setMapChatNotifier(
                 event -> {
                     DiscordHubMapChatBridge bridge = mapChatBridge;

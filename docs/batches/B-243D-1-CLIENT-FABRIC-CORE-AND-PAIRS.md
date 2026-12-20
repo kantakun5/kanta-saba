@@ -1,13 +1,13 @@
 # Batch B-243d-1: クライアント Fabric 26.2 基盤（Sodium/YACL/Kotlin）＋ サーバー連携4ペア実機検証
 
-- **状態**: `計画`（`B-243c-e0` 完了後に着手・Gate 0 仕様確認必須）。着手時は対象 split の Gate 0 項目をユーザー確認してから実装に入る。
+- **状態**: `CLOSED PASS（2026-12-20 検証完了・独立パトロール4体＋Visual QA合格・main統合 a28f8c6c）`
 - **作成日**: 2026-12-20
 - **対象 split ID**: `B-243d-1`
 - **親計画 / 関連分割**:
   - 親計画: [B-243C-EXTRA-OVERVIEW](./B-243C-EXTRA-OVERVIEW.md)
   - β統合の先例: [B-243c-6](./B-243C-6-BETA-UNIFICATION-AND-CLOSEOUT.md)
   - 前提分割: `B-243c-e0`（完了後に着手）。後続: `B-243d-2`（Voxy は本 split の `Sodium 0.9.4` 互換合格後に着手）
-- **作業ブランチ / worktree**: 着手時に専用 worktree・ブランチへ隔離する（他稼働レーンの編集ファイルには触れない）。
+- **作業ブランチ / worktree**: `feat/b243d-1-client-fabric-core-and-pairs` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243d-1-client-fabric-core`（レーン登録 `distribution,docs` / Batch `B-243d-1`。他稼働レーン `B-304` が `fugu-companion-fabric` を担当中のため、`fugu-companion-fabric` ソース・`build.gradle.kts`・常設 `run-bot` は一切変更せず一時 argfile＋`-Dfabric.addMods` で隔離検証を実施）
 - **担当モジュール**: `distribution`（クライアント Mod ピンマニフェスト・β配備への Paper 4 JAR 統合準備）／`fugu-companion-fabric`（隔離実クライアント互換検証のみ。本番配布設定は変更しない）／`docs`（本計画書・監査記録のみ。作業枝では `STATUS.md` / `NEXT-CONTEXT.md` を編集しない）
 - **保護境界**: 本番 `Desktop\26.2 - コピー`・検証 `slot-1`・**本番配布 `distribution/client-installer/pins.json`**・`distribution/artifacts.lock.json`・`distribution/scripts/stage-prod-26.2.ps1`・先行確定済み `distribution/manifests/b243c-external-plugins.json` 未接触・秘密情報（`secrets/`・API キー・webhook URL・`ai-worker/` 実秘密）・人OP名5名には一切未接触・非出力とする。ボットは `fugubot1`〜`fugubot3` のみ使用し、人OP名5名はテストに使わない。作業ブランチ上では `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を編集しない（`main` 統合時にのみ更新する）。
 
@@ -77,6 +77,14 @@
 | G0-3 | `NotEnoughGlints` リソースパック配信方針、および虹色グリント合成コストの経済妥当性 | 未定（Paper 側 RP 配信はプラグイン既定に従う状態） | 全員 Fabric Mod 同梱前提なら Paper 側独自シェーダRP配信は OFF にし、`B-219` の `FuguUnifiedPack.zip` と競合ゼロにする。合成コストは既定のネザースターを基準に経済妥当性を確認する | Paper 側 RP を併用すると `FuguUnifiedPack.zip` とシェーダが競合し描画事故源になるため。ネザースター消費は既存経済（拡張耐久・2048LV）へ影響するため確認する |
 | G0-4 | クライアント配布区分（`FuguClientInstaller` 標準同梱にするかオプション枠にするか） | 未定（**本番 `pins.json` 更新自体は `B-092` 別承認まで非実施**） | `B-243d-1` 対象の `Sodium`＋機能 4 Mod（5本目の `Voxy` は `B-243d-2` Gate 0 で別途判定）を `FuguClientInstaller` 全員標準同梱候補とし、本 split では隔離検証のみ実施。標準同梱/オプション枠の最終区分は G0-4 合意後に固定する | 配布区分は友達に見える仕様変更であり、本番 `pins.json` 反映は別ゲートのため。検証結果（FPS改善幅・互換性）を見てから区分を決めるのが安全なため |
 
+### 3.1 Gate 0 合意確定値（2026-12-20 ユーザー確認済み）
+
+- **G0-1**: `LegacyFreecam/policy.properties` — 実JAR既定値: プラグイン既定値を合意確定値で上書きシードする。合意確定値: 「半径64m・三脚カメラ許可」。設定ファイルと補足: `max-distance=64.0`、`max-speed=2.0`、`tripod=true`（建築定点撮影許可）、`player-control=false`、`disable-on-damage=true`、壁貫通・透視・操作系（`noclip` / `interaction` / `full-bright` / `hide-submersion-fog` / `ignore-transparent` / `ignore-openable` / `ignore-custom` / `unloaded-chunks`）すべて `false`。戦闘中は被弾即解除＋64m制限＋本体移動禁止で保護する（ワールド完全禁止が必要になった場合は LP コンテキストまたは別バッチ扱い）。
+- **G0-2**: `BetterBoatMovement/better-boat-movement.json` — 実JAR既定値: Konfig v6 等の旧形式ではなく v7 ラッパー形式が必須。合意確定値: 「控えめ案: 段差0.6＋ジャンプON」。設定ファイルと補足: Konfig v7 形式、`stepHeight=0.6`（ハーフ段差のみ自動越え・1ブロックは手動ジャンプ）、`allowJumpKeybind=true`（倍率 `1.2`・接地/水面のみ `true`）。※実 JAR `PaperEntrypoint.onLoad()` は `plugins/better-boat-movement/better-boat-movement.json`（ハイフン小文字ディレクトリ）を参照するため、ステージ標準パス `B-243d-1/BetterBoatMovement/better-boat-movement.json` を正本としつつ、実クライアント検証時および後続 `B-243d-2` β統合時は `plugins/better-boat-movement/better-boat-movement.json` へ配置する。
+- **G0-3**: `NotEnoughGlints/config.yml`＋`not_enough_glints_datapack-custom.zip` — 実JAR既定値: Paper 側 RP 自動配信 ON・ネザースター虹色合成レシピ有効。合意確定値: 「既存の精錬上位ボス残滓（灰燼/虚核）＋今封鎖」。設定ファイルと補足: `auto-select-packs: false`、`skip-if-fabric-mod: true`、`required: false` で独自RP競合ゼロ＆非Mod 2-Bot切断ゼロとし、`not_enough_glints_datapack-custom.zip` は Modrinth 公式 `NotEnoughGlintsData-1.5.5-mc26.1-26.2.zip`（`sha512=cb3a360ac64f2f835c0c59a42cab466b50ad427f2ca266a613c9917abf13f472ae35b2703bb6780b46f4fbe8846942e3fc80f0d4d7c16957be88e23655ec3519`）から `electric_*.json` 160件と `trim_materials.json` の `minecraft:nether_star` を除外し、16色染料＋ガラス板解除のみ開放してバニラ虹色合成を封鎖する。虹色グリント合成素材は既存の最上位精錬ボス残滓（`精錬・灰燼の残滓` `ashvald_refined` ／ `精錬・虚核の残滓` `void_sovereign_refined`）と確定し、他稼働レーン（`B-304` / `B-305`）統合後の後続 Java バッチで `BossSoulbindGuardListener` 鍛冶台特例＋`PrepareSmithingEvent` PDC 照合を実装する（本 split では封鎖確認および `electric_*` 虹色描画互換のみ検証）。
+- **G0-4**: クライアント配布区分 — 実JAR既定値: なし（配布区分は Fugu 側ポリシー）。合意確定値: `B-243d-1` の 7 Mod を `FuguClientInstaller` 全員標準同梱候補とする（本番 `pins.json` 更新は `B-092` 別承認まで非実施）。設定ファイルと補足: `e0` 静的検証注記の `fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar`（`fabricloader>=0.19.5` 宣言、現行 `fugu-companion-fabric/build.gradle.kts` は `0.19.3`）は、本 split ではソース非変更の一時 argfile クラスパス差し替え（`fabric-loader-0.19.5.jar`）＋`-Dfabric.addMods` で実機互換を確認し、`B-092` 標準同梱時の Loader `>=0.19.5` 更新要件として記録する。
+- **SwingingLanterns 既定シード**: `SwingingLanterns/config.yml` — `lanterns: true`、`ring: true`、`pass-through: true`、`debug: false`（マルチ同期・通り抜け ON、デバッグログ OFF で固定）。
+
 ---
 
 ## 4. 隔離実クライアント検証設計（`pins.json` 非接触）
@@ -104,12 +112,12 @@
 
 ## 5. 完了条件
 
-- [ ] Gate 0（G0-1〜G0-4）の合意値を本計画書へ記録済み
-- [ ] 11 JAR（Fabric 7＋Paper 4）ピン検証 PASS（サイズ・SHA-256・SHA-512 全件一致、`B-243c-e0` 完了済みピンへの `-VerifyOnly` のみ・マニフェスト未編集）
-- [ ] Paper 側静的検証 PASS
-- [ ] `slot-2`＋`gui-client` 実クライアント2回連続 PASS（OpenGL スクリーンショット証跡＋`fuguErrors=0`＋スロット SHA-256 完全復元・リース解放）
-- [ ] Sodium × FuguCompanion 重点互換チェック4項目（Mixin/認証・描画回帰・PDC非破壊・4ペア機能）全 PASS
-- [ ] Visual QA（`gemini-4-neon`）PASS
-- [ ] 独立パトロール4体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1（Read-Only・新規セッション））`P0=0 / P1=0` 合格
-- [ ] 監査記録作成・本計画書 `CLOSED PASS` 化・`main` 統合（統合時のみ `STATUS.md` / `NEXT-CONTEXT.md` へ反映）
+- [x] Gate 0（G0-1〜G0-4）の合意値を本計画書へ記録済み
+- [x] 11 JAR（Fabric 7＋Paper 4）ピン検証 PASS（サイズ・SHA-256・SHA-512 全件一致、`B-243c-e0` 完了済みピンへの `-VerifyOnly` のみ・マニフェスト未編集）
+- [x] Paper 側静的検証 PASS（および Paper 4 JAR 2-Bot ライブ検証 2 回連続 PASS）
+- [x] `slot-2`＋`gui-client` 実クライアント2回連続 PASS（OpenGL スクリーンショット証跡 9枚×2走＝18枚＋`fuguErrors=0`＋スロット SHA-256 完全復元・リース解放 `lease-133f6ca177d9`）
+- [x] Sodium × FuguCompanion 重点互換チェック4項目（Mixin/認証＋Loader `0.19.5` 整合・描画回帰・2048LV PDC非破壊・4ペア機能）全 PASS
+- [x] Visual QA（`gemini-4-neon`）PASS（12/12 PASS、`P0=0 / P1=0 / P2=0`）
+- [x] 独立パトロール4体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1（Read-Only・新規セッション））`P0=0 / P1=0` 合格
+- [x] 監査記録作成（[2026-12-20-B-243d-1-verification.md](../audits/2026-12-20-B-243d-1-verification.md)・証跡 [2026-12-20-B-243d-1-evidence](../audits/2026-12-20-B-243d-1-evidence/)）・本計画書 `CLOSED PASS` 化・`main` 統合（統合時のみ `STATUS.md` / `NEXT-CONTEXT.md` へ反映）
 - **未検証明記**: 実クライアントでの最終目視確認・手触り確認（ユーザー担当）、本番配布 `distribution/client-installer/pins.json` への反映（`B-092` 別承認，本 split では未実施）、本番サーバー（`Desktop\26.2 - コピー`）への配備

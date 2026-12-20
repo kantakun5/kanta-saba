@@ -1,0 +1,134 @@
+# Defense in depth only: entity-clearing module itself is disabled in the root config.
+# Schema aligned with ClearLaggEnhanced 26.12.0 bundled module config.
+interval: 900
+adaptive-interval: { enabled: false, metric: "ENTITY_COUNT", tiers: [{ threshold: 0, interval: 900 }, { threshold: 5000, interval: 750 }, { threshold: 7000, interval: 600 }] }
+performance-gate: { enabled: false, mspt-threshold: 45.0, sustained-seconds: 300 }
+
+protect-named-entities: true
+protect-persistent-named-only: false
+protect-tamed-entities: true
+protect-armored-entities: true
+protect-stacked-entities: true
+whitelist-all-mobs: false
+protect-passive-mobs: true
+
+extra-protections:
+  mobs-in-boats: true
+  mobs-in-minecarts: true
+  leashed-mobs: true
+  saddled-mobs: true
+  ridden-mobs: true
+  bucket-mobs: true
+  mobs-from-breeding: true
+  modern-showcase: true
+  player-heads: true
+  pets-module: true
+  citizens-support: true
+  mythic-mobs: true
+  infernal-mobs: true
+  grief-prevention-3d: false
+  oraxen: false
+  nexo: false
+  items-adder: false
+  protected-entity-tags:
+    - CLE_PROTECTED
+    - fugu_crazy_mob
+    - fugu_rainbow_mob
+    - fugu_hunt_boss
+    - fugu_hunt_add
+    - fugu_hunt_encounter
+    - boss
+    - mythic_mob
+    - MythicMob
+    - trader
+    - npc
+
+worlds: ["world", "world_nether", "world_the_end"]
+
+whitelist:
+  - VILLAGER
+  - WANDERING_TRADER
+  - ZOMBIE_VILLAGER
+  - IRON_GOLEM
+  - SNOW_GOLEM
+  - COPPER_GOLEM
+  - ALLAY
+  - ARMOR_STAND
+  - INTERACTION
+  - TEXT_DISPLAY
+  - ITEM_DISPLAY
+  - BLOCK_DISPLAY
+  - ITEM_FRAME
+  - GLOW_ITEM_FRAME
+  - PAINTING
+  - LEASH_HITCH
+  - LEASH_KNOT
+  - MINECART
+  - CHEST_MINECART
+  - HOPPER_MINECART
+  - FURNACE_MINECART
+  - WITHER
+  - ENDER_DRAGON
+  - WARDEN
+  - ELDER_GUARDIAN
+
+item-whitelist:
+  - NETHERITE_SWORD
+  - NETHERITE_PICKAXE
+  - NETHERITE_AXE
+  - NETHERITE_SHOVEL
+  - NETHERITE_HOE
+  - NETHERITE_HELMET
+  - NETHERITE_CHESTPLATE
+  - NETHERITE_LEGGINGS
+  - NETHERITE_BOOTS
+  - NETHERITE_INGOT
+  - DIAMOND_SWORD
+  - DIAMOND_PICKAXE
+  - DIAMOND_AXE
+  - DIAMOND_SHOVEL
+  - DIAMOND_HOE
+  - DIAMOND_HELMET
+  - DIAMOND_CHESTPLATE
+  - DIAMOND_LEGGINGS
+  - DIAMOND_BOOTS
+  - DIAMOND
+  - DIAMOND_BLOCK
+  - EMERALD_BLOCK
+  - TOTEM_OF_UNDYING
+  - ELYTRA
+  - BEACON
+  - NETHER_STAR
+  - DRAGON_EGG
+  - ENCHANTED_GOLDEN_APPLE
+  - TRIDENT
+  - MACE
+  - HEAVY_CORE
+  - ENCHANTED_BOOK
+  - SHULKER_BOX
+  - WHITE_SHULKER_BOX
+  - ORANGE_SHULKER_BOX
+  - MAGENTA_SHULKER_BOX
+  - LIGHT_BLUE_SHULKER_BOX
+  - YELLOW_SHULKER_BOX
+  - LIME_SHULKER_BOX
+  - PINK_SHULKER_BOX
+  - GRAY_SHULKER_BOX
+  - LIGHT_GRAY_SHULKER_BOX
+  - CYAN_SHULKER_BOX
+  - PURPLE_SHULKER_BOX
+  - BLUE_SHULKER_BOX
+  - BROWN_SHULKER_BOX
+  - GREEN_SHULKER_BOX
+  - RED_SHULKER_BOX
+  - BLACK_SHULKER_BOX
+
+notifications:
+  broadcast-times: [60, 30, 10, 5]
+  types: ["ACTION_BAR"]
+  console-notifications: false
+  sound: { enabled: false, name: "BLOCK_NOTE_BLOCK_PLING", volume: 1.0, pitch: 1.2 }
+  clear-complete:
+    types: ["ACTION_BAR"]
+    console-notifications: false
+    sound: { enabled: false, name: "ENTITY_PLAYER_LEVELUP", volume: 1.0, pitch: 1.0 }

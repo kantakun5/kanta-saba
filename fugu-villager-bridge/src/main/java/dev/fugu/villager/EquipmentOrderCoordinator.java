@@ -36,6 +36,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -112,12 +113,16 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
     private final InventorySpaceChecker inventorySpaceChecker;
     private final Supplier<ControlContext> controlContextSupplier;
     private final boolean allowAbsentTraderServiceCompat;
-    private final boolean enforcePurchaseAcceptanceGate;
+    private final BooleanSupplier purchaseAcceptanceStopSupplier;
     private final Logger logger;
     private final long ownerEpoch;
     private final ExecutorService worker;
 
-    /** Production constructor: the purchase-acceptance gate is always enforced. */
+    /**
+     * Production constructor with default reopened acceptance ({@code () -> false}): new quotes
+     * and purchases proceed, subject to every other Core/registry/eligibility check. Callers that
+     * need the {@code purchases-enabled} emergency stop use the 15-argument constructor below.
+     */
     public EquipmentOrderCoordinator(
             EquipmentOrderStore store,
             TraderEquipmentRegistry registry,
@@ -148,12 +153,60 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
                 controlContextSupplier,
                 allowAbsentTraderServiceCompat,
                 logger,
-                true);
+                () -> false);
     }
 
-    // Test-only seam: existing Phase A-E tests pass {@code false} so the internal logic stays
-    // exercisable while the acceptance gate is permanently stopped. Production code never
-    // constructs an instance with {@code false}.
+    /**
+     * Production constructor wired to the village-shop emergency stop: {@code
+     * purchaseAcceptanceStopSupplier} returning {@code true} refuses new quotes/purchases with
+     * {@code PURCHASES_DISABLED} before any store/registry/Core access. A {@code null} supplier
+     * or a throwing supplier fails closed ({@code true}). Startup recovery of existing orders is
+     * deliberately not gated by this supplier.
+     */
+    public EquipmentOrderCoordinator(
+            EquipmentOrderStore store,
+            TraderEquipmentRegistry registry,
+            String currencyId,
+            Supplier<PrincipalHandle> principalSupplier,
+            Supplier<TraderStateService> stateSupplier,
+            Supplier<OperationAuthorizationService> authorizationSupplier,
+            Supplier<OperationService> operationSupplier,
+            Supplier<MailboxItemPayloadVerifier> verifierSupplier,
+            Supplier<TrainingDummyLedgerService> dummyLedgerSupplier,
+            DummyOriginInventoryScanner inventoryScanner,
+            InventorySpaceChecker inventorySpaceChecker,
+            Supplier<ControlContext> controlContextSupplier,
+            boolean allowAbsentTraderServiceCompat,
+            Logger logger,
+            BooleanSupplier purchaseAcceptanceStopSupplier) {
+        this.store = Objects.requireNonNull(store, "store");
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.currencyId = currencyId == null || currencyId.isBlank() ? "fugu_coin" : currencyId;
+        this.principalSupplier = principalSupplier;
+        this.stateSupplier = stateSupplier;
+        this.authorizationSupplier = authorizationSupplier;
+        this.operationSupplier = operationSupplier;
+        this.verifierSupplier = verifierSupplier;
+        this.dummyLedgerSupplier = dummyLedgerSupplier;
+        this.inventoryScanner = inventoryScanner;
+        this.inventorySpaceChecker = inventorySpaceChecker;
+        this.controlContextSupplier = controlContextSupplier;
+        this.allowAbsentTraderServiceCompat = allowAbsentTraderServiceCompat;
+        this.purchaseAcceptanceStopSupplier = purchaseAcceptanceStopSupplier;
+        this.logger = logger == null ? Logger.getLogger(EquipmentOrderCoordinator.class.getName()) : logger;
+        long epoch = new java.util.Random().nextLong() & Long.MAX_VALUE;
+        this.ownerEpoch = epoch == 0L ? 1L : epoch;
+        ThreadFactory factory =
+                runnable -> {
+                    Thread thread = new Thread(runnable, "equipment-order-worker");
+                    thread.setDaemon(true);
+                    return thread;
+                };
+        this.worker = Executors.newSingleThreadExecutor(factory);
+    }
+
+    // Test-only seam kept for the existing Phase A-E harness: {@code enforceGateForTest} maps to
+    // a constant stop supplier ({@code true} = gate enforced, {@code false} = gate off).
     EquipmentOrderCoordinator(
             EquipmentOrderStore store,
             TraderEquipmentRegistry registry,
@@ -169,31 +222,40 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
             Supplier<ControlContext> controlContextSupplier,
             boolean allowAbsentTraderServiceCompat,
             Logger logger,
-            boolean enforcePurchaseAcceptanceGate) {
-        this.store = Objects.requireNonNull(store, "store");
-        this.registry = Objects.requireNonNull(registry, "registry");
-        this.currencyId = currencyId == null || currencyId.isBlank() ? "fugu_coin" : currencyId;
-        this.principalSupplier = principalSupplier;
-        this.stateSupplier = stateSupplier;
-        this.authorizationSupplier = authorizationSupplier;
-        this.operationSupplier = operationSupplier;
-        this.verifierSupplier = verifierSupplier;
-        this.dummyLedgerSupplier = dummyLedgerSupplier;
-        this.inventoryScanner = inventoryScanner;
-        this.inventorySpaceChecker = inventorySpaceChecker;
-        this.controlContextSupplier = controlContextSupplier;
-        this.allowAbsentTraderServiceCompat = allowAbsentTraderServiceCompat;
-        this.enforcePurchaseAcceptanceGate = enforcePurchaseAcceptanceGate;
-        this.logger = logger == null ? Logger.getLogger(EquipmentOrderCoordinator.class.getName()) : logger;
-        long epoch = new java.util.Random().nextLong() & Long.MAX_VALUE;
-        this.ownerEpoch = epoch == 0L ? 1L : epoch;
-        ThreadFactory factory =
-                runnable -> {
-                    Thread thread = new Thread(runnable, "equipment-order-worker");
-                    thread.setDaemon(true);
-                    return thread;
-                };
-        this.worker = Executors.newSingleThreadExecutor(factory);
+            boolean enforceGateForTest) {
+        this(
+                store,
+                registry,
+                currencyId,
+                principalSupplier,
+                stateSupplier,
+                authorizationSupplier,
+                operationSupplier,
+                verifierSupplier,
+                dummyLedgerSupplier,
+                inventoryScanner,
+                inventorySpaceChecker,
+                controlContextSupplier,
+                allowAbsentTraderServiceCompat,
+                logger,
+                () -> enforceGateForTest);
+    }
+
+    /**
+     * New-quote/new-purchase acceptance gate (B-309): a {@code null} or throwing supplier fails
+     * closed. Existing-order startup recovery ({@link #recoverPendingOnStartupAsync()}) never
+     * consults this gate.
+     */
+    private boolean isPurchaseAcceptanceStopped() {
+        BooleanSupplier supplier = purchaseAcceptanceStopSupplier;
+        if (supplier == null) {
+            return true;
+        }
+        try {
+            return supplier.getAsBoolean();
+        } catch (RuntimeException ex) {
+            return true;
+        }
     }
 
     @Override
@@ -248,10 +310,10 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
     @Override
     public CompletableFuture<EquipmentQuoteResult> createEquipmentQuoteAsync(EquipmentQuoteRequest req) {
         Objects.requireNonNull(req, "req");
-        // 受付ba5b2cabc: refuse new quotes before worker/store/registry/Core access. Existing-order
-        // recovery ({@link #recoverPendingOnStartupAsync}) is deliberately not gated.
-        if (enforcePurchaseAcceptanceGate
-                && VillagerPurchaseService.isPurchaseAcceptanceStopped()) {
+        // B-309: refuse new quotes before worker/store/registry/Core access while purchase
+        // acceptance is stopped. Existing-order recovery ({@link #recoverPendingOnStartupAsync})
+        // is deliberately not gated.
+        if (isPurchaseAcceptanceStopped()) {
             return CompletableFuture.completedFuture(
                     EquipmentQuoteResult.rejected(
                             EquipmentRejectReason.PURCHASES_DISABLED, 0L, 0L, 0L, req.viewEpoch()));
@@ -262,10 +324,9 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
     @Override
     public CompletableFuture<EquipmentPurchaseResult> commitEquipmentPurchaseAsync(EquipmentPurchaseRequest req) {
         Objects.requireNonNull(req, "req");
-        // 受付ba5b2cabc: refuse new purchases before worker/store/quote-consumption/charge/delivery.
+        // B-309: refuse new purchases before worker/store/quote-consumption/charge/delivery.
         // No existing quote or order row is read or modified here.
-        if (enforcePurchaseAcceptanceGate
-                && VillagerPurchaseService.isPurchaseAcceptanceStopped()) {
+        if (isPurchaseAcceptanceStopped()) {
             return CompletableFuture.completedFuture(
                     EquipmentPurchaseResult.rejected(
                             EquipmentRejectReason.PURCHASES_DISABLED, "PURCHASES_DISABLED"));

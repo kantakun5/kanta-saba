@@ -1,0 +1,29 @@
+{
+    "batch":  "B-243c-e1",
+    "kind":  "functional-deep-verify",
+    "startedAt":  "2026-12-20T08:48:27.1138834Z",
+    "finishedAt":  "2026-12-20T08:52:07.8286960Z",
+    "leaseId":  "lease-878a9c51d5e5",
+    "slotPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "liveTestExitCode":  0,
+    "probeJsonOk":  false,
+    "restoreVerifyOk":  true,
+    "hashesExactMatch":  true,
+    "releaseOk":  true,
+    "preHashes":  {
+                      "serverProperties":  "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+                      "opsJson":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                      "levelDat":  "6c08d3cf74ee0673b374852c2d0234c59504fbcdc8d36bb5aa3a2305109b164a",
+                      "externalLedger":  "0cd85d1059bfcaba634c6d2690f0e0dd3b5782759d64828955757f5c92c30d6a",
+                      "pluginsFileCount":  421
+                  },
+    "postHashes":  {
+                       "serverProperties":  "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+                       "opsJson":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                       "levelDat":  "6c08d3cf74ee0673b374852c2d0234c59504fbcdc8d36bb5aa3a2305109b164a",
+                       "externalLedger":  "0cd85d1059bfcaba634c6d2690f0e0dd3b5782759d64828955757f5c92c30d6a",
+                       "pluginsFileCount":  421,
+                       "overrideDatapackRemoved":  true
+                   },
+    "overallOk":  false
+}

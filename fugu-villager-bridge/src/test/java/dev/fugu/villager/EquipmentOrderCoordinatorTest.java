@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -306,13 +307,37 @@ class EquipmentOrderCoordinatorTest {
             Set<String>[] scannerOrigins,
             boolean[] space) {}
 
+    private enum GateMode {
+        TEST_SEAM_OFF,
+        PUBLIC_DEFAULT_OPEN,
+        SUPPLIER
+    }
+
     private Harness newHarness(List<FakeProvider> providers) {
         // Existing Phase A-E tests run behind the test-only gate-off seam so the internal
         // logic stays exercisable while purchase acceptance is permanently stopped.
-        return newHarness(providers, false);
+        return newHarnessInternal(providers, GateMode.TEST_SEAM_OFF, null);
     }
 
     private Harness newHarness(List<FakeProvider> providers, boolean gateEnforced) {
+        // B-309: gated tests verify the production public 15-arg BooleanSupplier constructor
+        // (() -> true = purchases-enabled emergency stop), not the old always-enforced 14-arg.
+        return gateEnforced
+                ? newHarnessInternal(providers, GateMode.SUPPLIER, () -> true)
+                : newHarnessInternal(providers, GateMode.TEST_SEAM_OFF, null);
+    }
+
+    private Harness newHarnessWithStopSupplier(
+            List<FakeProvider> providers, BooleanSupplier stopSupplier) {
+        return newHarnessInternal(providers, GateMode.SUPPLIER, stopSupplier);
+    }
+
+    private Harness newHarnessPublicDefault(List<FakeProvider> providers) {
+        return newHarnessInternal(providers, GateMode.PUBLIC_DEFAULT_OPEN, null);
+    }
+
+    private Harness newHarnessInternal(
+            List<FakeProvider> providers, GateMode gateMode, BooleanSupplier stopSupplier) {
         EquipmentOrderStore store =
                 new EquipmentOrderStore(tempDir.resolve("equipment-orders.db"));
         TraderEquipmentRegistry registry = new TraderEquipmentRegistry();
@@ -348,10 +373,9 @@ class EquipmentOrderCoordinatorTest {
         EquipmentOrderCoordinator.InventorySpaceChecker inventorySpaceChecker = uuid -> space[0];
         Supplier<ControlContext> controlContextSupplier = () -> CTX;
         EquipmentOrderCoordinator coordinator;
-        if (gateEnforced) {
-            // Production path (patrol P2-1): the public 14-arg constructor always enforces
-            // the purchase-acceptance gate, so gated tests verify the gate via production
-            // construction rather than the test-only seam.
+        if (gateMode == GateMode.PUBLIC_DEFAULT_OPEN) {
+            // Production default (B-309 reopen): the public 14-arg constructor leaves purchase
+            // acceptance open (() -> false).
             coordinator =
                     new EquipmentOrderCoordinator(
                             store,
@@ -368,9 +392,28 @@ class EquipmentOrderCoordinatorTest {
                             controlContextSupplier,
                             false,
                             null);
+        } else if (gateMode == GateMode.SUPPLIER) {
+            // Production emergency-stop wiring: the public 15-arg BooleanSupplier constructor.
+            coordinator =
+                    new EquipmentOrderCoordinator(
+                            store,
+                            registry,
+                            "fugu_coin",
+                            principalSupplier,
+                            stateSupplier,
+                            authorizationSupplier,
+                            operationSupplier,
+                            verifierSupplier,
+                            dummyLedgerSupplier,
+                            inventoryScanner,
+                            inventorySpaceChecker,
+                            controlContextSupplier,
+                            false,
+                            null,
+                            stopSupplier);
         } else {
-            // Test-only seam: the package-private 15-arg constructor with the gate explicitly
-            // off, so existing Phase A-E internal logic stays exercisable.
+            // Test-only seam: the package-private 15-arg boolean constructor with the gate
+            // explicitly off, so existing Phase A-E internal logic stays exercisable.
             coordinator =
                     new EquipmentOrderCoordinator(
                             store,
@@ -854,8 +897,9 @@ class EquipmentOrderCoordinatorTest {
     @Test
     void gatedQuoteIsRejectedBeforeAnySideEffect() throws Exception {
         FakeProvider combat = combatProvider();
-        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
-        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        // gateEnforced=true -> production public 15-arg BooleanSupplier constructor
+        // (() -> true, purchases-enabled emergency stop): verifies the gate on the
+        // production path, not the test-only boolean seam.
         Harness h = newHarness(List.of(combat), true);
         var coordinator = h.coordinator();
         try (coordinator) {
@@ -882,8 +926,9 @@ class EquipmentOrderCoordinatorTest {
 
     @Test
     void gatedCommitIsRejectedAndPreservesQuoteAndExistingOrder() throws Exception {
-        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
-        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        // gateEnforced=true -> production public 15-arg BooleanSupplier constructor
+        // (() -> true, purchases-enabled emergency stop): verifies the gate on the
+        // production path, not the test-only boolean seam.
         Harness h = newHarness(List.of(loungeProvider()), true);
         var coordinator = h.coordinator();
         try (coordinator) {
@@ -981,8 +1026,9 @@ class EquipmentOrderCoordinatorTest {
 
     @Test
     void gatedRecoveryStillCompletesAndNeverTouchesManualReview() {
-        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
-        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        // gateEnforced=true -> production public 15-arg BooleanSupplier constructor
+        // (() -> true, purchases-enabled emergency stop): verifies the gate on the
+        // production path, not the test-only boolean seam.
         Harness h = newHarness(List.of(loungeProvider()), true);
         var coordinator = h.coordinator();
         try (coordinator) {
@@ -1019,6 +1065,65 @@ class EquipmentOrderCoordinatorTest {
             assertEquals("COMPLETED", recovered.state());
             assertEquals("op-9", recovered.coreOperationIdOrNull());
             assertEquals(manualBefore, h.store().findOrderById(order2).orElseThrow());
+        }
+    }
+
+    @Test
+    void public14ConstructorDefaultsToReopenAndCompletesQuoteAndPurchase() {
+        // B-309: the public 14-arg constructor defaults to reopened acceptance (() -> false),
+        // so a quote and its commit complete on the production path.
+        Harness h = newHarnessPublicDefault(List.of(loungeProvider()));
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            var quote = quote(h.coordinator(), player, "fugu-lounge", "EQ:fugu-lounge:billiards");
+            assertTrue(
+                    quote.ok(),
+                    () -> "public 14-arg quote must reopen: " + quote.rejectReasonOrNull());
+            var result = commit(h.coordinator(), player, quote, "op-public-default-1");
+            assertTrue(
+                    result.ok(),
+                    () -> "public 14-arg commit must reopen: " + result.rejectReasonOrNull());
+            assertEquals("COMPLETED", result.outcomeCode());
+        }
+    }
+
+    @Test
+    void throwingStopSupplierFailsClosedWithoutSideEffects() throws Exception {
+        // B-309: a throwing purchaseAcceptanceStopSupplier fails closed (PURCHASES_DISABLED)
+        // before any quote row, item build, token issuance, or Core execution.
+        Harness h =
+                newHarnessWithStopSupplier(
+                        List.of(loungeProvider()),
+                        () -> {
+                            throw new IllegalStateException("stop supplier failure");
+                        });
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            long quotesBefore = countTableRows(h.store(), "equipment_quotes");
+            long ordersBefore = countTableRows(h.store(), "equipment_orders");
+            var quote = quote(h.coordinator(), player, "fugu-lounge", "EQ:fugu-lounge:billiards");
+            assertFalse(quote.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, quote.rejectReasonOrNull());
+            assertEquals(quotesBefore, countTableRows(h.store(), "equipment_quotes"));
+            assertEquals(ordersBefore, countTableRows(h.store(), "equipment_orders"));
+            assertNull(h.auth().lastIssued);
+            assertEquals(0, h.ops().execCalls);
+        }
+    }
+
+    @Test
+    void nullStopSupplierFailsClosed() {
+        // B-309: a null purchaseAcceptanceStopSupplier fails closed on the public 15-arg path.
+        Harness h = newHarnessWithStopSupplier(List.of(loungeProvider()), null);
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            var quote = quote(h.coordinator(), player, "fugu-lounge", "EQ:fugu-lounge:billiards");
+            assertFalse(quote.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, quote.rejectReasonOrNull());
+            assertEquals(0, h.ops().execCalls);
         }
     }
 

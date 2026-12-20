@@ -1,0 +1,4 @@
+Swinging Lanterns: Lantern pass-through on, Swinging Bells ring on and pass-through on, Swinging Chains pass-through on.
+1 player(s) online with the mod:
+ - fugubot1 (fabric): lanterns bells chains bell-ring
+

@@ -1,0 +1,142 @@
+B243C-EXTRA self-test work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c-extra-tests\20261220-181339-p62680
+[PASS] pure-ASCII + no-BOM (5 scripts) -- all 5 scripts pure ASCII, no BOM
+[PASS] parser syntax: pin script -- C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light\distribution\scripts\pin-b243c-extra.ps1
+[PASS] parser syntax: verify-static script -- C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light\distribution\scripts\verify-b243c-extra-static.ps1
+[PASS] parser syntax: stage script -- C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light\distribution\scripts\b243c-extra-stage.ps1
+[PASS] parser syntax: verify wrapper script -- C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light\distribution\scripts\verify-b243c-extra.ps1
+[PASS] parser syntax: self-test script -- C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light\distribution\scripts\test-b243c-extra.ps1
+[PASS] scenario node --check -- exit=0
+[PASS] scenario static shape -- budgetMs/bots/manifest/env/sidecar markers present=True
+[PASS] workroot delete guard accepts test area -- guard accepted a path under the test area
+[PASS] workroot delete guard refuses external path -- refused=True sentinelKept=True (external fixture cleaned up by this test)
+[PASS] manifest paper artifacts=31 -- artifacts=31
+[PASS] manifest jenkins ProtocolLib=1 (Modrinth 30) -- jenkins=1 protocolLibJar=1 modrinth=30
+[PASS] manifest conditional NoLocatorBar=1 -- conditional=1 match=True
+[PASS] manifest stageDisabled Slumber=1 -- stageDisabled=1 match=True
+[PASS] manifest requiresIsolatedCopy e4=3 -- isolated=3 allE4=True
+[PASS] manifest runtimeSupport ExecutableItems=1 -- count=1 plugin=ExecutableItems file=ExecutableItems-7.26.12.8.jar
+[PASS] manifest split counts e1=8 e2=7 e3=8 e4=3 d1=4 d2=1 -- B-243c-e1=8/8 B-243c-e2=7/7 B-243c-e3=8/8 B-243c-e4=3/3 B-243d-1=4/4 B-243d-2=1/1
+[PASS] manifest crossManifestDepends packetevents+WorldEdit -- WorldEditDisplayPacketevents=True BetterStructuresWorldEdit=True
+[PASS] manifest fabric artifacts=8 splits 7+1 -- artifacts=8 d1=7 d2=1
+[PASS] pinned JARs present 31+1+8 -- all 40 files present
+[PASS] pin verify (all) -- exit=0
+[PASS] pin verify B-243c-e0 -- exit=0
+[PASS] pin verify B-243c-extra-base -- exit=0
+[PASS] pin verify B-243c-e1 -- exit=0
+[PASS] pin verify B-243c-e2 -- exit=0
+[PASS] pin verify B-243c-e3 -- exit=0
+[PASS] pin verify B-243c-e4 -- exit=0
+[PASS] pin verify B-243d-1 -- exit=0
+[PASS] pin verify B-243d-2 -- exit=0
+[PASS] pin verify unknown split refusal -- exit=1
+[PASS] static verify B-243c-e0 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243c-e1 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243c-e2 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243c-e3 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243c-e4 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243d-1 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify B-243d-2 -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static verify full -- exit=0 ok=True failures=0 baseline=readonly slot-2 plugins
+[PASS] static JSON names lib-5555ff + bigger-stack-size -- checked in B-243c-e1 result
+[PASS] static full names lib-5555ff + bigger-stack-size -- checked in full result
+[PASS] static Slumber stageDisabled recorded -- checked in B-243c-e3 result
+[PASS] static full Slumber stageDisabled recorded -- checked in full result
+[PASS] static ExecutableItems verified B-243c-e3 -- checked in B-243c-e3 result
+[PASS] static fabricMods populated B-243d-1 -- fabricMods=7
+[PASS] static fabricMods populated B-243d-2 -- fabricMods=1
+[PASS] static verify unknown split refusal -- exit=1
+[PASS] refuse slot-1 alias -- exit=1
+[PASS] refuse Desktop 26.2 (slot-1) -- exit=1
+[PASS] refuse production copy folder -- exit=1
+[PASS] refuse Desktop 26.2 beta -- exit=1
+[PASS] simulated slot-2 e4 high-risk refusal -- exit=1
+[PASS] simulated slot-2 e4 leaves dummy unchanged -- inventory compared
+[PASS] manifest-missing refusal -- exit=1
+[PASS] manifest-missing leaves dummy unchanged -- inventory compared
+[PASS] tampered-JAR refusal -- exit=1 artifact=lib-5555ff-v1.4.1-paper.jar
+[PASS] tampered-JAR leaves dummy unchanged -- inventory compared
+[PASS] stage unknown split refusal -- exit=1
+[PASS] stage unknown split leaves dummy unchanged -- inventory compared
+[PASS] stage round-trip B-243c-e0 jarCount=0 -- exit=0 jarCount=0 split=B-243c-e0
+[PASS] e0 staged inventory unchanged (0 JARs) -- inventory compared
+[PASS] verify(staged) B-243c-e0 -- exit=0 state=restored expected=restored
+[PASS] restore B-243c-e0 -- exit=0
+[PASS] verify(restored) B-243c-e0 -- exit=0 state=restored
+[PASS] inventory exact B-243c-e0 -- inventory compared
+[PASS] stage round-trip B-243c-e1 jarCount=7 -- exit=0 jarCount=7 split=B-243c-e1
+[PASS] e1 staged JARs present (7) -- all 7 staged JARs present
+[PASS] e1 NoLocatorBar-v2.jar absent -- conditional excluded by default
+[PASS] verify(staged) B-243c-e1 -- exit=0 state=staged expected=staged
+[PASS] restore B-243c-e1 -- exit=0
+[PASS] verify(restored) B-243c-e1 -- exit=0 state=restored
+[PASS] inventory exact B-243c-e1 -- inventory compared
+[PASS] stage round-trip B-243c-e1-cond jarCount=8 -- exit=0 jarCount=8 split=B-243c-e1
+[PASS] e1-cond staged JARs present (8) -- all 8 staged JARs present
+[PASS] e1-cond NoLocatorBar-v2.jar present -- conditional included
+[PASS] verify(staged) B-243c-e1-cond -- exit=0 state=staged expected=staged
+[PASS] restore B-243c-e1-cond -- exit=0
+[PASS] verify(restored) B-243c-e1-cond -- exit=0 state=restored
+[PASS] inventory exact B-243c-e1-cond -- inventory compared
+[PASS] stage round-trip B-243c-e2 jarCount=7 -- exit=0 jarCount=7 split=B-243c-e2
+[PASS] e2 staged JARs present (7) -- all 7 staged JARs present
+[PASS] e2 packetevents runtime fallback present -- crossManifestDepends fallback staged
+[PASS] verify(staged) B-243c-e2 -- exit=0 state=staged expected=staged
+[PASS] restore B-243c-e2 -- exit=0
+[PASS] verify(restored) B-243c-e2 -- exit=0 state=restored
+[PASS] inventory exact B-243c-e2 -- inventory compared
+[PASS] stage round-trip B-243c-e3 jarCount=7 -- exit=0 jarCount=7 split=B-243c-e3
+[PASS] e3 staged JARs present (7) -- all 7 staged JARs present
+[PASS] e3 Slumber NOT staged -- file=Slumber-2.0.0.jar
+[PASS] e3 ExecutableItems staged -- runtimeSupportArtifacts staged
+[PASS] e3 WorldEdit staged -- crossManifestDepends WorldEdit staged
+[PASS] verify(staged) B-243c-e3 -- exit=0 state=staged expected=staged
+[PASS] restore B-243c-e3 -- exit=0
+[PASS] verify(restored) B-243c-e3 -- exit=0 state=restored
+[PASS] inventory exact B-243c-e3 -- inventory compared
+[PASS] stage round-trip B-243c-e4-iso jarCount=3 -- exit=0 jarCount=3 split=B-243c-e4
+[PASS] e4 staged JARs present (3) -- all 3 staged JARs present
+[PASS] verify(staged) B-243c-e4-iso -- exit=0 state=staged expected=staged
+[PASS] restore B-243c-e4-iso -- exit=0
+[PASS] verify(restored) B-243c-e4-iso -- exit=0 state=restored
+[PASS] inventory exact B-243c-e4-iso -- inventory compared
+[PASS] stage round-trip B-243d-1 jarCount=4 -- exit=0 jarCount=4 split=B-243d-1
+[PASS] d1 staged JARs present (4) -- all 4 staged JARs present
+[PASS] verify(staged) B-243d-1 -- exit=0 state=staged expected=staged
+[PASS] restore B-243d-1 -- exit=0
+[PASS] verify(restored) B-243d-1 -- exit=0 state=restored
+[PASS] inventory exact B-243d-1 -- inventory compared
+[PASS] stage round-trip B-243d-2 jarCount=1 -- exit=0 jarCount=1 split=B-243d-2
+[PASS] d2 staged JARs present (1) -- all 1 staged JARs present
+[PASS] verify(staged) B-243d-2 -- exit=0 state=staged expected=staged
+[PASS] restore B-243d-2 -- exit=0
+[PASS] verify(restored) B-243d-2 -- exit=0 state=restored
+[PASS] inventory exact B-243d-2 -- inventory compared
+[PASS] config template B-243c-e1 sleep placement -- exit=0
+[PASS] config template B-243c-e1 BigDoors not placed -- unselected split template must not be placed
+[PASS] config e1 restore removes placed files -- exit=0
+[PASS] config template BigDoors placement -- exit=0
+[PASS] config template BigDoors-run sleep not placed -- unselected split template must not be placed
+[PASS] config BigDoors restore removes placed files -- exit=0
+[PASS] config overwrite refusal -- exit=1
+[PASS] config overwrite leaves dummy unchanged -- inventory compared
+[PASS] external ledger stage backup (existed) -- exit=0
+[PASS] external ledger restore byte-exact (existed) -- exit=0
+[PASS] external ledger case-a plugins inventory exact -- inventory compared
+[PASS] external ledger verify(restored) (existed) -- exit=0 state=restored
+[PASS] isolated relative ledger stage backup -- exit=0
+[PASS] isolated relative ledger restore byte-exact -- exit=0
+[PASS] isolated relative ledger plugins inventory exact -- inventory compared
+[PASS] external ledger disallowed path refusal -- exit=1 dummy unchanged
+[PASS] external ledger no-config-key no-op -- stageExit=0 restoreExit=0
+[PASS] wrapper contract: UseIsolatedCopy marker -- isolated-copy switch marker
+[PASS] wrapper contract: EvidenceDir non-empty refusal -- non-empty EvidenceDir REFUSAL marker
+[PASS] wrapper contract: EvidenceDir refused defaults true -- fail-closed init marker
+[PASS] wrapper contract: baselineAvailable required -- static baselineAvailable fail-closed marker
+[PASS] wrapper contract: FUGU_B243C_EXTRA_SPLIT set -- split env marker
+[PASS] wrapper contract: finally restore/release -- finally marker
+[PASS] wrapper non-empty EvidenceDir refusal exit2 no-new-files -- exit=2 filesBefore=1 filesAfter=1
+[PASS] wrapper e4 without UseIsolatedCopy refusal -- exit=2
+[PASS] wrapper slot-1 refusal -- exit=2
+[PASS] wrapper production EvidenceDir refusal -- exit=2 existedBefore=False existedAfter=False
+B243C-EXTRA self-test cleaned work root: C:\Users\12100f\AppData\Local\Temp\opencode\b243c-extra-tests\20261220-181339-p62680
+{"total":139,"passed":139,"failed":0,"overallOk":true}

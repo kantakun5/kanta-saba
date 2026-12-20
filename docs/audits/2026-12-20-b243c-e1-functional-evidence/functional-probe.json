@@ -1,0 +1,299 @@
+{
+  "startedAt": "2026-12-20T08:54:25.213Z",
+  "ok": true,
+  "checks": {
+    "datapackOverride": {
+      "ok": true,
+      "enabledCount": 10,
+      "datapackListPreview": "There are 10 data pack(s) enabled: [vanilla (built-in)], [file/bukkit (world)], [paper (built-in)], [bigger-stack-size/pack (plugin)], [custom-breed-cooldown/pack...There are no more data packs available",
+      "applyGate0FunctionProbe": "Running function fugu_e1:apply_gate0"
+    },
+    "g0_1_sleep": {
+      "ok": true,
+      "storageValues": {
+        "percentage_mode_initial": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        },
+        "amount_mode_initial": {
+          "expected": 0,
+          "observed": 0,
+          "reply": "Storage sleep:root has the following contents: 0"
+        },
+        "percentage_to_sleep": {
+          "expected": 50,
+          "observed": 50,
+          "reply": "Storage sleep:root has the following contents: 50"
+        },
+        "amount_to_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        },
+        "time_warp_initial": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        },
+        "time_skip_initial": {
+          "expected": 0,
+          "observed": 0,
+          "reply": "Storage sleep:root has the following contents: 0"
+        },
+        "time_until_skip": {
+          "expected": 3,
+          "observed": 3,
+          "reply": "Storage sleep:root has the following contents: 3"
+        },
+        "time_until_skip_ticks": {
+          "expected": 60,
+          "observed": 60,
+          "reply": "Storage sleep:root has the following contents: 60"
+        },
+        "tick_accelerate": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        },
+        "afk_players_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        },
+        "dimension_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "Storage sleep:root has the following contents: 1"
+        }
+      },
+      "scoreboardValues": {
+        "&percentage_mode": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&percentage_mode has 1 [sleep.config]"
+        },
+        "&percentage_to_sleep": {
+          "expected": 50,
+          "observed": 50,
+          "reply": "&percentage_to_sleep has 50 [sleep.config]"
+        },
+        "&amount_to_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&amount_to_sleep has 1 [sleep.config]"
+        },
+        "&time_control": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&time_control has 1 [sleep.config]"
+        },
+        "&time_until_skip": {
+          "expected": 3,
+          "observed": 3,
+          "reply": "&time_until_skip has 3 [sleep.config]"
+        },
+        "&time_until_skip_ticks": {
+          "expected": 60,
+          "observed": 60,
+          "reply": "&time_until_skip_ticks has 60 [sleep.config]"
+        },
+        "&tick_accelerate": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&tick_accelerate has 1 [sleep.config]"
+        },
+        "&afk_players_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&afk_players_sleep has 1 [sleep.config]"
+        },
+        "&dimension_sleep": {
+          "expected": 1,
+          "observed": 1,
+          "reply": "&dimension_sleep has 1 [sleep.config]"
+        }
+      },
+      "playersSleepingPercentageGamerule": {
+        "expected": 101,
+        "observed": 101,
+        "reply": "Gamerule players_sleeping_percentage is currently set to: 101"
+      },
+      "tickSprintStopProbe": "Running function sleep:app/tick_sprint_stop"
+    },
+    "g0_2_farmassist": {
+      "ok": true,
+      "ripeCropCount": 8,
+      "consoleInfoReply": "[FarmAssistReboot] FarmAssistReboot version: 1.5.2\n[FarmAssistReboot] Maintainers: [Friendly Baron, sarhatabaot]"
+    },
+    "g0_3_custom_breed_cooldown": {
+      "ok": true,
+      "values": {
+        "mob_cooldown": {
+          "expected": 60,
+          "observed": 60,
+          "reply": "Storage custom_breed_cooldown:root has the following contents: 60"
+        },
+        "mob_breed_cooldown": {
+          "expected": 1200,
+          "observed": 1200,
+          "reply": "Storage custom_breed_cooldown:root has the following contents: 1200"
+        },
+        "villager_cooldown": {
+          "expected": 300,
+          "observed": 300,
+          "reply": "Storage custom_breed_cooldown:root has the following contents: 300"
+        },
+        "villager_breed_cooldown": {
+          "expected": 6000,
+          "observed": 6000,
+          "reply": "Storage custom_breed_cooldown:root has the following contents: 6000"
+        }
+      }
+    },
+    "g0_4_bigger_stack_size": {
+      "ok": true,
+      "items": {
+        "oak_sign_64": {
+          "slot": 9,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 64,
+          "maxStackComponentReply": "fugubot2 has the following entity data: 64",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "ender_pearl_64": {
+          "slot": 10,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 64,
+          "maxStackComponentReply": "fugubot2 has the following entity data: 64",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "water_bucket_64": {
+          "slot": 11,
+          "expectedMaxStack": 64,
+          "observedMaxStack": 64,
+          "maxStackComponentReply": "fugubot2 has the following entity data: 64",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "vanilla_potion_16": {
+          "slot": 12,
+          "expectedMaxStack": 16,
+          "observedMaxStack": 16,
+          "maxStackComponentReply": "fugubot2 has the following entity data: 16",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "fugu_pdc_elixir_1": {
+          "slot": 13,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:13b}].components.\"minecraft:max_stack_size\"",
+          "pdcPreserved": true,
+          "pdcLeafReply": "fugubot2 has the following entity data: \"elixir_guard_test\"",
+          "ok": true
+        },
+        "totem_of_undying_1": {
+          "slot": 14,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:14b}].components",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "shulker_box_1": {
+          "slot": 15,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:15b}].components",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "enchanted_book_1": {
+          "slot": 16,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:16b}].components",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "splash_potion_1": {
+          "slot": 17,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:17b}].components.\"minecraft:max_stack_size\"",
+          "pdcPreserved": null,
+          "pdcLeafReply": null,
+          "ok": true
+        },
+        "fugu_pdc_bucket_1": {
+          "slot": 18,
+          "expectedMaxStack": 1,
+          "observedMaxStack": 1,
+          "maxStackComponentReply": "Found no elements matching Inventory[{Slot:18b}].components.\"minecraft:max_stack_size\"",
+          "pdcPreserved": true,
+          "pdcLeafReply": "fugubot2 has the following entity data: \"bucket_pdc_guard_test\"",
+          "ok": true
+        }
+      }
+    },
+    "g0_5_universal_cutter": {
+      "ok": true,
+      "recipes": {
+        "universal_cutter:stonecutter/uncraft/quartz": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:stairs/oak_stairs": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:stairs/waxed_weathered_cut_copper_stairs": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:slab/oak_slab": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        },
+        "fugu_e1:slab/quartz_slab": {
+          "ok": true,
+          "reply": "Unlocked 1 recipe(s) for fugubot2"
+        }
+      }
+    },
+    "g0_6_locator_and_tab": {
+      "ok": true,
+      "locatorBarGameruleReply": "Gamerule locator_bar is currently set to: false",
+      "tabCollisionFalseInConfig": true
+    },
+    "leash_and_fugu_coexistence": {
+      "ok": true,
+      "leashFencesObjectivePresent": true,
+      "checkedFuguModules": [
+        "FuguQoL",
+        "FuguJobsBridge",
+        "Jobs",
+        "FuguBags",
+        "FuguSignShop",
+        "FuguAuction",
+        "FuguTrade",
+        "FuguCrafting",
+        "FuguPotions",
+        "TAB"
+      ],
+      "missingModules": []
+    }
+  },
+  "errors": [],
+  "finishedAt": "2026-12-20T08:55:26.671Z"
+}

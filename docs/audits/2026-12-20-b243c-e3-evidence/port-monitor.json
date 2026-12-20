@@ -1,0 +1,20 @@
+{
+    "mode":  "slot-2",
+    "pollCount":  1131,
+    "startedAt":  "2026-12-20T08:36:01.9102852Z",
+    "stoppedAt":  "2026-12-20T08:41:31.9782474Z",
+    "allWildcardBinds":  [
+                             "0.0.0.0:8265"
+                         ],
+    "unexpectedWildcardBindCount":  0,
+    "unexpectedWildcardBinds":  [
+
+                                ],
+    "loopbackBinds":  [
+                          "127.0.0.1:1124",
+                          "127.0.0.1:25576",
+                          "127.0.0.1:62575",
+                          "127.0.0.1:63813",
+                          "127.0.0.1:8890"
+                      ]
+}

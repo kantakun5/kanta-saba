@@ -1,0 +1,14 @@
+auto-select-packs: false
+
+resource-pack:
+  url: "https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsResource-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone"
+  sha1: "9f7776d9f6c5b9f53b515fcbb00725244c7e836b"
+  sha512: "67795be79d0e129781b02a1f434fc1a78ad24d7ed64ef5692de5393e5844f8c1ee22b5d347cb49429b507ae27f21a5f47a1b6254d9e02c1cb8a4be104e73ce31"
+  uuid: "9a68230a-f180-45cd-9c91-1ddec6392829"
+  required: false
+  skip-if-fabric-mod: true
+  prompt: "This server uses the NotEnoughGlints resource pack."
+
+datapack:
+  url: "https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsData-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone"
+  id: "not_enough_glints"

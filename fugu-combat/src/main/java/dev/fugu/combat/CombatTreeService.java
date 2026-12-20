@@ -32,6 +32,7 @@ public final class CombatTreeService {
     private static final double ATK07_MIN_ANGLE_DEG = 3.0d;
     private static final double ATK07_MAX_ANGLE_DEG = 18.0d;
     private static final long DIRECTIONAL_DEBOUNCE_MS = 250L;
+    static final String STORE_PROTECTED_MESSAGE = "戦闘データの読み込み異常により保護中のため操作できません";
 
     public record ActionResult(boolean ok, String message) {
         public static ActionResult success(String message) {
@@ -57,6 +58,11 @@ public final class CombatTreeService {
         this.store = store;
         this.passives = passives;
         this.rpgBridge = rpgBridge;
+    }
+
+    /** Whether the backing combat store loaded successfully (lazily loads once). */
+    public boolean isStoreHealthy() {
+        return store != null && store.ensureHealthy();
     }
 
     public void setSoulService(SoulService souls) {
@@ -90,13 +96,13 @@ public final class CombatTreeService {
     }
 
     public void syncAndMigrate(UUID playerId) {
-        if (playerId == null) {
+        if (playerId == null || !store.ensureHealthy()) {
             return;
         }
         CombatPlayer data = store.getOrCreate(playerId);
         boolean changed = false;
 
-        if (!data.rpgMigrated() && rpgBridge != null && rpgBridge.isAvailable()) {
+        if (!data.rpgMigrated() && rpgBridge != null && rpgBridge.isAttackTreeReady()) {
             Set<String> legacy = rpgBridge.legacyAttackUnlocks(playerId);
             for (String nodeId : legacy) {
                 var node = CombatPassiveTree.byId(nodeId);
@@ -111,7 +117,10 @@ public final class CombatTreeService {
             changed = true;
         }
 
-        long liveXp = rpgBridge == null ? 0L : rpgBridge.liveLifetimeXp(playerId);
+        long liveXp =
+                (rpgBridge != null && rpgBridge.isLifetimeXpReady())
+                        ? rpgBridge.liveLifetimeXp(playerId)
+                        : 0L;
         long mergedLifetime = Math.max(data.migratedLifetimeXp(), liveXp);
         if (mergedLifetime != data.migratedLifetimeXp()) {
             data.migratedLifetimeXp(mergedLifetime);
@@ -145,10 +154,14 @@ public final class CombatTreeService {
         if (playerId == null) {
             return 0;
         }
+        boolean storeHealthy = store.ensureHealthy();
         CombatPlayer data = store.getOrCreate(playerId);
-        long liveXp = rpgBridge == null ? 0L : rpgBridge.liveLifetimeXp(playerId);
+        long liveXp =
+                (rpgBridge != null && rpgBridge.isLifetimeXpReady())
+                        ? rpgBridge.liveLifetimeXp(playerId)
+                        : 0L;
         long lifetime = Math.max(data.migratedLifetimeXp(), liveXp);
-        if (lifetime != data.migratedLifetimeXp()) {
+        if (storeHealthy && lifetime != data.migratedLifetimeXp()) {
             data.migratedLifetimeXp(lifetime);
             store.save(data);
         }
@@ -174,9 +187,10 @@ public final class CombatTreeService {
         if (playerId == null) {
             return 0;
         }
+        boolean storeHealthy = store.ensureHealthy();
         CombatPlayer data = store.getOrCreate(playerId);
         int avail = Math.max(0, totalSp(playerId) - spentSp(playerId));
-        if (data.passivePoints() != avail) {
+        if (storeHealthy && data.passivePoints() != avail) {
             data.passivePoints(avail);
             store.save(data);
         }
@@ -197,6 +211,9 @@ public final class CombatTreeService {
     public ActionResult unlock(UUID playerId, String nodeId) {
         if (playerId == null) {
             return ActionResult.fail("プレイヤー不在");
+        }
+        if (!store.ensureHealthy()) {
+            return ActionResult.fail(STORE_PROTECTED_MESSAGE);
         }
         syncAndMigrate(playerId);
         CombatPlayer data = store.getOrCreate(playerId);
@@ -235,6 +252,9 @@ public final class CombatTreeService {
     public ActionResult respec(UUID playerId, boolean inCombat) {
         if (playerId == null) {
             return ActionResult.fail("プレイヤー不在");
+        }
+        if (!store.ensureHealthy()) {
+            return ActionResult.fail(STORE_PROTECTED_MESSAGE);
         }
         if (inCombat) {
             return ActionResult.fail("戦闘中はリスペックできません");
@@ -379,6 +399,9 @@ public final class CombatTreeService {
         if (playerId == null || xp <= 0L) {
             return 0;
         }
+        if (!store.ensureHealthy()) {
+            return 0;
+        }
         CombatPlayer data = store.getOrCreate(playerId);
         int beforeTotal = totalSp(playerId);
         data.addCombatXp(xp);
@@ -512,10 +535,14 @@ public final class CombatTreeService {
         if (playerId == null) {
             return 0;
         }
+        boolean storeHealthy = store.ensureHealthy();
         CombatPlayer data = store.getOrCreate(playerId);
-        long liveXp = rpgBridge == null ? 0L : rpgBridge.liveLifetimeXp(playerId);
+        long liveXp =
+                (rpgBridge != null && rpgBridge.isLifetimeXpReady())
+                        ? rpgBridge.liveLifetimeXp(playerId)
+                        : 0L;
         long merged = Math.max(data.lifeXp(), liveXp);
-        if (merged != data.lifeXp()) {
+        if (storeHealthy && merged != data.lifeXp()) {
             data.lifeXp(merged);
             store.save(data);
         }
@@ -571,6 +598,9 @@ public final class CombatTreeService {
         if (playerId == null || amount <= 0L) {
             return 0;
         }
+        if (!store.ensureHealthy()) {
+            return 0;
+        }
         int beforeTotal = lifePoolTotalSp(playerId);
         CombatPlayer data = store.getOrCreate(playerId);
         data.addLifeXp(amount);
@@ -592,6 +622,9 @@ public final class CombatTreeService {
 
     public int grantJobXp(UUID playerId, CombatJob job, long amount) {
         if (playerId == null || job == null || amount <= 0L) {
+            return 0;
+        }
+        if (!store.ensureHealthy()) {
             return 0;
         }
         int beforeTotal = jobPoolTotalSp(playerId, job);
@@ -621,6 +654,9 @@ public final class CombatTreeService {
     public ActionResult unlockRune(UUID playerId, String nodeId) {
         if (playerId == null) {
             return ActionResult.fail("プレイヤー不在");
+        }
+        if (!store.ensureHealthy()) {
+            return ActionResult.fail(STORE_PROTECTED_MESSAGE);
         }
         syncAndMigrate(playerId);
         RuneTreeRegistry.RuneNode node = RuneTreeRegistry.byId(nodeId).orElse(null);
@@ -689,6 +725,9 @@ public final class CombatTreeService {
         if (playerId == null) {
             return ActionResult.fail("プレイヤー不在");
         }
+        if (!store.ensureHealthy()) {
+            return ActionResult.fail(STORE_PROTECTED_MESSAGE);
+        }
         if (inCombat) {
             return ActionResult.fail("戦闘中はルーンの装備切替ができません");
         }
@@ -743,6 +782,9 @@ public final class CombatTreeService {
             UUID playerId, RuneTreeRegistry.Pool pool, CombatJob job, boolean inCombat) {
         if (playerId == null) {
             return ActionResult.fail("プレイヤー不在");
+        }
+        if (!store.ensureHealthy()) {
+            return ActionResult.fail(STORE_PROTECTED_MESSAGE);
         }
         if (inCombat) {
             return ActionResult.fail("戦闘中はリスペックできません");

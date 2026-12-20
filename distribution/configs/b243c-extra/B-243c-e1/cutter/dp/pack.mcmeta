@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "min_format": [
+      88,
+      0
+    ],
+    "max_format": [
+      129,
+      0
+    ],
+    "description": "Fugu B-243c-e1 Gate 0 Overrides (BiggerStackSize/Cutter/Sleep/Breed/Gamerule)"
+  }
+}

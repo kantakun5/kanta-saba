@@ -1,11 +1,16 @@
 package dev.fugu.rpg;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -84,6 +89,38 @@ public final class AttackTreeService {
         return loadGeneration;
     }
 
+    public synchronized boolean isDegraded() {
+        return loadAttempted && !loadedSuccessfully;
+    }
+
+    /**
+     * Fail-closed transition to protection mode: subsequent mutations/saves are suppressed until
+     * an explicit successful {@code load()}.
+     */
+    public synchronized void markDegraded(String reason) {
+        loadedSuccessfully = false;
+        loadGeneration = 0L;
+        loadAttempted = true;
+        if (logger != null) {
+            logger.severe("attack-tree.yml marked degraded (protection mode): " + reason);
+        }
+    }
+
+    static boolean isAbsentNoFollow(Path path) {
+        return path != null
+                && !Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isSymbolicLink(path);
+    }
+
+    static boolean isRegularFileNoFollow(Path path) {
+        return path != null && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    public synchronized boolean ensureHealthy() {
+        ensureLoaded();
+        return loadedSuccessfully;
+    }
+
     /** One-time lazy load for entry points used before an explicit {@code load()}. */
     private void ensureLoaded() {
         if (!loadAttempted) {
@@ -95,11 +132,15 @@ public final class AttackTreeService {
         loadAttempted = true;
         Map<UUID, Set<String>> staging = new LinkedHashMap<>();
         try {
-            if (!Files.isRegularFile(file)) {
+            if (isAbsentNoFollow(file)) {
                 unlocked = staging;
                 loadedSuccessfully = true;
                 loadGeneration++;
                 return;
+            }
+            if (!isRegularFileNoFollow(file)) {
+                throw new IllegalArgumentException(
+                        "attack-tree.yml is not a regular file (directory/symlink rejected)");
             }
             String raw = Files.readString(file, StandardCharsets.UTF_8);
             if (raw.isEmpty() || raw.isBlank()) {
@@ -174,6 +215,7 @@ public final class AttackTreeService {
                         "attack-tree.yml strict load failed (store degraded, writes suppressed): "
                                 + ex.getMessage());
             }
+            preserveCorruptCopy();
             return;
         }
         unlocked = staging;
@@ -193,39 +235,132 @@ public final class AttackTreeService {
     }
 
     /**
+     * B-305 non-overwriting preservation copy of an existing regular file. The original is never
+     * moved or modified, and no copy is made for a directory/symlink/other non-regular path.
+     */
+    private void preserveCorruptCopy() {
+        preserveCorruptCopy(System.currentTimeMillis());
+    }
+
+    void preserveCorruptCopy(long epochMillis) {
+        try {
+            if (file == null || !isRegularFileNoFollow(file)) {
+                return;
+            }
+            byte[] original = Files.readAllBytes(file);
+            String baseName = file.getFileName().toString() + ".corrupt-" + epochMillis;
+            Path candidate = file.resolveSibling(baseName);
+            int suffix = 0;
+            while (true) {
+                try (FileChannel channel =
+                        FileChannel.open(
+                                candidate,
+                                StandardOpenOption.CREATE_NEW,
+                                StandardOpenOption.WRITE)) {
+                    ByteBuffer buffer = ByteBuffer.wrap(original);
+                    while (buffer.hasRemaining()) {
+                        channel.write(buffer);
+                    }
+                    channel.force(true);
+                } catch (FileAlreadyExistsException exists) {
+                    suffix++;
+                    candidate = file.resolveSibling(baseName + "-" + suffix);
+                    continue;
+                }
+                break;
+            }
+            byte[] readBack = Files.readAllBytes(candidate);
+            if (!Arrays.equals(original, readBack)) {
+                if (logger != null) {
+                    logger.warning(
+                            "attack-tree.yml preservation copy verification mismatch: " + candidate);
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            if (logger != null) {
+                logger.log(
+                        Level.WARNING,
+                        "attack-tree.yml preservation copy failed (store remains degraded): "
+                                + ex.getMessage());
+            }
+        }
+    }
+
+    /**
      * Persists atomically via {@code .tmp}. Returns {@code false} (with a warning log) when the
      * store is degraded or the IO fails; callers that mutate first must roll back on {@code
      * false} instead of pretending the change was saved.
      */
     public synchronized boolean save() {
         ensureLoaded();
-        if (!loadedSuccessfully) {
+        if (!loadedSuccessfully || loadGeneration <= 0L) {
             if (logger != null) {
                 logger.warning("attack-tree.yml save suppressed: store degraded (strict load failed)");
             }
             return false;
         }
-        YamlConfiguration yaml = new YamlConfiguration();
+        long expectedGen = loadGeneration;
+        byte[] bytes;
         if (unlocked.isEmpty()) {
-            yaml.set("players", new LinkedHashMap<>());
+            bytes = "players: {}\n".getBytes(StandardCharsets.UTF_8);
+        } else {
+            YamlConfiguration yaml = new YamlConfiguration();
+            for (Map.Entry<UUID, Set<String>> e : unlocked.entrySet()) {
+                yaml.set("players." + e.getKey(), List.copyOf(e.getValue()));
+            }
+            String text = yaml.saveToString();
+            if (text == null || text.isBlank()) {
+                if (logger != null) {
+                    logger.warning("attack-tree.yml save failed: serialized output is empty");
+                }
+                return false;
+            }
+            bytes = text.getBytes(StandardCharsets.UTF_8);
         }
-        for (Map.Entry<UUID, Set<String>> e : unlocked.entrySet()) {
-            yaml.set("players." + e.getKey(), List.copyOf(e.getValue()));
+        if (bytes.length == 0) {
+            if (logger != null) {
+                logger.warning("attack-tree.yml save failed: serialized output is empty");
+            }
+            return false;
         }
+        Path tmp = null;
+        boolean tmpCreated = false;
         try {
             if (file.getParent() != null) {
                 Files.createDirectories(file.getParent());
             }
-            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
-            yaml.save(temp.toFile());
-            try {
-                Files.move(
-                        temp,
-                        file,
-                        StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            String tmpName =
+                    file.getFileName().toString()
+                            + "."
+                            + UUID.randomUUID().toString().substring(0, 8)
+                            + ".tmp";
+            tmp = file.resolveSibling(tmpName);
+            try (FileChannel channel =
+                    FileChannel.open(
+                            tmp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                tmpCreated = true;
+                ByteBuffer buffer = ByteBuffer.wrap(bytes);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
+            }
+            if (!loadedSuccessfully || loadGeneration != expectedGen) {
+                if (logger != null) {
+                    logger.warning(
+                            "attack-tree.yml save aborted: load generation changed during save");
+                }
+                return false;
+            }
+            Files.move(
+                    tmp,
+                    file,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+            byte[] readBack = Files.readAllBytes(file);
+            if (!Arrays.equals(readBack, bytes)) {
+                markDegraded("attack-tree.yml save failed: read-back verification mismatch");
+                return false;
             }
             return true;
         } catch (IOException ex) {
@@ -233,6 +368,14 @@ public final class AttackTreeService {
                 logger.log(Level.WARNING, "attack tree save failed", ex);
             }
             return false;
+        } finally {
+            if (tmpCreated) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // best-effort cleanup
+                }
+            }
         }
     }
 
@@ -325,6 +468,9 @@ public final class AttackTreeService {
         ensureLoaded();
         if (!loadedSuccessfully) {
             return "ストア破損縮退中のため解放できません";
+        }
+        if (sp != null && (sp.isBackingStoreDegraded() || !sp.ensureBackingStoreHealthy())) {
+            return "生涯XPストア破損縮退中のため解放できません";
         }
         Node node =
                 NODES.stream().filter(n -> n.id().equalsIgnoreCase(nodeId)).findFirst().orElse(null);

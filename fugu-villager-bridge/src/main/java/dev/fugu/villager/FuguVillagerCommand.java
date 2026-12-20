@@ -30,7 +30,7 @@ import org.bukkit.util.RayTraceResult;
 
 public final class FuguVillagerCommand implements CommandExecutor, TabCompleter {
     private static final String USAGE =
-            "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|registry|hagglereset|spawn-smoke>";
+            "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|registry|hagglereset|orders|spawn-smoke>";
 
     private final FuguVillagerBridgePlugin plugin;
     private final VillagerPricing pricing;
@@ -62,6 +62,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             case "unlock" -> unlock(sender, args);
             case "registry" -> registry(sender, args);
             case "hagglereset" -> haggleReset(sender, args);
+            case "orders" -> orders(sender, args);
             case "spawn-smoke" -> spawnSmoke(sender);
             default -> sender.sendMessage(USAGE);
         }
@@ -603,6 +604,9 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     }
 
     private void status(CommandSender sender) {
+        VillagerPurchaseService service = plugin.purchaseService();
+        VillagerPurchaseJournal journal =
+                service != null ? safePurchaseJournal(service) : plugin.purchaseJournal();
         sender.sendMessage(
                 "FuguVillagerBridge enabled="
                         + plugin.getConfig().getBoolean("enabled", true)
@@ -610,7 +614,338 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                         + plugin.getConfig().getLong("emerald-fallback-minor", 100)
                         + " traders="
                         + plugin.traders().all().size()
+                        + " purchases="
+                        + purchaseGateState(service, journal)
+                        + " pendingOrders="
+                        + pendingOrderCount(service, journal)
                         + " (右クリック / /shop でふぐコイン取引)");
+    }
+
+    /**
+     * Purchase-acceptance gate state for {@code /fuguvillager status} (B-309): {@code OPEN}
+     * (accepting), {@code STOPPED_BY_CONFIG} ({@code purchases-enabled: false} or equivalent
+     * stop), or {@code FAIL_CLOSED_NO_JOURNAL} (no usable durable journal — everything stops).
+     */
+    static String purchaseGateState(
+            VillagerPurchaseService service, VillagerPurchaseJournal journal) {
+        if (service == null) {
+            return "FAIL_CLOSED_NO_JOURNAL";
+        }
+        try {
+            if (service.isJournalUnavailable() || journal == null) {
+                return "FAIL_CLOSED_NO_JOURNAL";
+            }
+        } catch (RuntimeException ex) {
+            return "FAIL_CLOSED_NO_JOURNAL";
+        }
+        try {
+            return service.isAcceptanceStopped() ? "STOPPED_BY_CONFIG" : "OPEN";
+        } catch (RuntimeException ex) {
+            return "FAIL_CLOSED_NO_JOURNAL";
+        }
+    }
+
+    /** Durable pending count: live service snapshot first, journal listing as fallback. */
+    static int pendingOrderCount(
+            VillagerPurchaseService service, VillagerPurchaseJournal journal) {
+        try {
+            if (service != null) {
+                return service.pendingPurchaseOrders().size();
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to the durable journal listing.
+        }
+        try {
+            if (journal != null) {
+                return journal.listPending().size();
+            }
+        } catch (RuntimeException ignored) {
+            // Unknown while fail-closed; the gate state already reports it.
+        }
+        return 0;
+    }
+
+    private static VillagerPurchaseJournal safePurchaseJournal(VillagerPurchaseService service) {
+        try {
+            return service.purchaseJournal();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Maps the {@code orders resolve} action token to the operator action (null = unknown). */
+    static VillagerPurchaseService.OperatorResolveAction operatorResolveActionFor(String token) {
+        if (token == null) {
+            return null;
+        }
+        String normalized = token.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        return switch (normalized) {
+            case "complete-delivered" -> VillagerPurchaseService.OperatorResolveAction.COMPLETE_DELIVERED;
+            case "reject-no-loss" -> VillagerPurchaseService.OperatorResolveAction.REJECT_NO_LOSS;
+            case "enable-material-claim" ->
+                    VillagerPurchaseService.OperatorResolveAction.ENABLE_MATERIAL_CLAIM;
+            case "mark-material-returned" ->
+                    VillagerPurchaseService.OperatorResolveAction.MARK_MATERIAL_RETURNED;
+            default -> null;
+        };
+    }
+
+    private static final String ORDERS_USAGE =
+            "使い方: /fuguvillager orders <list [player|--all]|reconcile [orderId|player]|resolve <orderId> <complete-delivered|reject-no-loss|enable-material-claim|mark-material-returned> <reason...>>";
+
+    private void orders(CommandSender sender, String[] args) {
+        if (!adminStrict(sender)) {
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage(ORDERS_USAGE);
+            return;
+        }
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "list" -> ordersList(sender, args);
+            case "reconcile" -> ordersReconcile(sender, args);
+            case "resolve" -> ordersResolve(sender, args);
+            default -> sender.sendMessage(ORDERS_USAGE);
+        }
+    }
+
+    private void ordersList(CommandSender sender, String[] args) {
+        VillagerPurchaseService service = plugin.purchaseService();
+        VillagerPurchaseJournal journal =
+                service != null ? safePurchaseJournal(service) : plugin.purchaseJournal();
+        boolean all = args.length >= 3 && "--all".equalsIgnoreCase(args[2]);
+        List<VillagerPurchaseJournal.OrderRecord> rows;
+        String heading;
+        if (all) {
+            if (journal == null) {
+                sender.sendMessage("購入台帳が利用できません（FAIL_CLOSED_NO_JOURNAL）");
+                return;
+            }
+            try {
+                List<VillagerPurchaseJournal.OrderRecord> allRows = journal.listAll();
+                rows =
+                        allRows.size() > 30
+                                ? allRows.subList(allRows.size() - 30, allRows.size())
+                                : allRows;
+            } catch (RuntimeException ex) {
+                sender.sendMessage("購入台帳が利用できません（FAIL_CLOSED_NO_JOURNAL）");
+                return;
+            }
+            heading = "全注文（末尾30件） " + rows.size() + "件";
+        } else {
+            rows = pendingRows(service, journal);
+            if (rows == null) {
+                sender.sendMessage("購入台帳が利用できません（FAIL_CLOSED_NO_JOURNAL）");
+                return;
+            }
+            if (args.length >= 3) {
+                String playerUuid = resolvePlayerUuid(args[2]);
+                if (playerUuid == null) {
+                    sender.sendMessage("プレイヤーがいません: " + args[2]);
+                    return;
+                }
+                String filter = playerUuid;
+                rows =
+                        rows.stream()
+                                .filter(
+                                        row ->
+                                                row != null
+                                                        && filter.equalsIgnoreCase(row.playerUuid()))
+                                .toList();
+            }
+            heading = "保留注文 " + rows.size() + "件";
+        }
+        sender.sendMessage(heading);
+        for (VillagerPurchaseJournal.OrderRecord row : rows) {
+            sender.sendMessage("  " + orderLine(row));
+        }
+    }
+
+    private static List<VillagerPurchaseJournal.OrderRecord> pendingRows(
+            VillagerPurchaseService service, VillagerPurchaseJournal journal) {
+        try {
+            if (service != null) {
+                return service.pendingPurchaseOrders();
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to the durable journal listing.
+        }
+        try {
+            if (journal != null) {
+                return journal.listPending();
+            }
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static String orderLine(VillagerPurchaseJournal.OrderRecord row) {
+        if (row == null) {
+            return "(null)";
+        }
+        return row.orderId()
+                + " player="
+                + row.playerUuid()
+                + " kind="
+                + row.kind()
+                + " state="
+                + row.state()
+                + " reason="
+                + row.reason()
+                + " priceMinor="
+                + row.priceMinor();
+    }
+
+    private void ordersReconcile(CommandSender sender, String[] args) {
+        VillagerPurchaseService service = plugin.purchaseService();
+        if (service == null) {
+            sender.sendMessage("購入台帳が利用できません（FAIL_CLOSED_NO_JOURNAL）");
+            return;
+        }
+        String filter = args.length >= 3 ? resolveOrderFilter(args[2]) : null;
+        var future = service.reconcilePendingOrdersAsync(filter);
+        if (future == null) {
+            sender.sendMessage("購入注文の照合を開始できませんでした");
+            return;
+        }
+        future.whenComplete(
+                (summary, error) -> {
+                    Runnable send =
+                            () -> {
+                                if (error != null || summary == null) {
+                                    String detail =
+                                            error == null || error.getMessage() == null
+                                                    ? ""
+                                                    : " (" + error.getMessage() + ")";
+                                    sender.sendMessage("購入注文の照合に失敗しました" + detail);
+                                    return;
+                                }
+                                String line =
+                                        "購入注文照合 inspected="
+                                                + summary.inspected()
+                                                + " resolved="
+                                                + summary.resolved()
+                                                + " awaitingClaim="
+                                                + summary.awaitingClaim()
+                                                + " manualReview="
+                                                + summary.manualReview()
+                                                + " errors="
+                                                + summary.errors();
+                                auditOrdersLog(line);
+                                sender.sendMessage(line);
+                                if (summary.details() != null) {
+                                    int shown = 0;
+                                    for (String detail : summary.details()) {
+                                        if (shown++ >= 30) {
+                                            break;
+                                        }
+                                        sender.sendMessage("  " + detail);
+                                    }
+                                }
+                            };
+                    try {
+                        Bukkit.getScheduler().runTask(plugin, send);
+                    } catch (RuntimeException | LinkageError ex) {
+                        // プラグイン無効化等でメインスレッドへ投げられない場合は、非メイン
+                        // スレッドから sender.sendMessage を直接呼ばずログのみに残す。
+                        if (error != null || summary == null) {
+                            plugin.getLogger()
+                                    .warning(
+                                            "[B-309 orders reconcile] completion not sent (scheduler"
+                                                    + " unavailable): "
+                                                    + (error == null
+                                                            ? "summary unavailable"
+                                                            : error.getMessage()));
+                        } else {
+                            plugin.getLogger()
+                                    .info(
+                                            "[B-309 orders reconcile] completion not sent (scheduler"
+                                                    + " unavailable) inspected="
+                                                    + summary.inspected()
+                                                    + " resolved="
+                                                    + summary.resolved()
+                                                    + " awaitingClaim="
+                                                    + summary.awaitingClaim()
+                                                    + " manualReview="
+                                                    + summary.manualReview()
+                                                    + " errors="
+                                                    + summary.errors());
+                        }
+                    }
+                });
+    }
+
+    private void ordersResolve(CommandSender sender, String[] args) {
+        if (args.length < 5) {
+            sender.sendMessage(ORDERS_USAGE);
+            return;
+        }
+        String orderId = args[2];
+        String actionToken = args[3];
+        VillagerPurchaseService.OperatorResolveAction action =
+                operatorResolveActionFor(actionToken);
+        if (action == null) {
+            sender.sendMessage(ORDERS_USAGE);
+            return;
+        }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 4, args.length));
+        VillagerPurchaseService service = plugin.purchaseService();
+        if (service == null) {
+            sender.sendMessage("購入台帳が利用できません（FAIL_CLOSED_NO_JOURNAL）");
+            return;
+        }
+        VillagerPurchaseService.OperatorResolveResult result =
+                service.resolveOrderByOperator(orderId, action, sender.getName(), reason);
+        auditOrdersLog(
+                "[B-309 orders resolve] operator="
+                        + sender.getName()
+                        + " orderId="
+                        + orderId
+                        + " action="
+                        + actionToken
+                        + " reason="
+                        + reason
+                        + " ok="
+                        + (result != null && result.ok())
+                        + " message="
+                        + (result == null ? "" : result.message()));
+        sender.sendMessage(result == null ? "注文を解決できませんでした" : result.message());
+    }
+
+    private void auditOrdersLog(String line) {
+        try {
+            plugin.getLogger().info(line);
+        } catch (RuntimeException ignored) {
+            // Audit logging never blocks the operator result message.
+        }
+    }
+
+    /** Resolves a player name or UUID string to the canonical UUID string (null = unknown). */
+    private static String resolvePlayerUuid(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(raw.trim()).toString();
+        } catch (IllegalArgumentException ignored) {
+            // Fall through to name lookup.
+        }
+        Player online = Bukkit.getPlayer(raw);
+        if (online != null) {
+            return online.getUniqueId().toString();
+        }
+        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(raw);
+        return cached == null ? null : cached.getUniqueId().toString();
+    }
+
+    /**
+     * Reconcile filter: a UUID or resolvable player name becomes the player UUID string;
+     * anything else is passed through as an order id (the service matches orderId exactly).
+     */
+    private static String resolveOrderFilter(String raw) {
+        String playerUuid = resolvePlayerUuid(raw);
+        return playerUuid != null ? playerUuid : raw;
     }
 
     private void quote(CommandSender sender, String[] args) {
@@ -968,6 +1303,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                             "unlock",
                             "registry",
                             "hagglereset",
+                            "orders",
                             "spawn-smoke")
                     .stream()
                     .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT)))
@@ -1002,6 +1338,42 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             return plugin.traders().all().stream()
                     .map(TraderDefinition::id)
                     .filter(s -> s.startsWith(args[2].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("orders")) {
+            return List.of("list", "reconcile", "resolve").stream()
+                    .filter(s -> s.startsWith(args[1].toLowerCase(Locale.ROOT)))
+                    .toList();
+        }
+        if (args.length == 3 && args[0].equalsIgnoreCase("orders")) {
+            String sub = args[1].toLowerCase(Locale.ROOT);
+            String prefix = args[2].toLowerCase(Locale.ROOT);
+            if ("list".equals(sub)) {
+                List<String> candidates = new ArrayList<>();
+                candidates.add("--all");
+                Bukkit.getOnlinePlayers().forEach(p -> candidates.add(p.getName()));
+                return candidates.stream()
+                        .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix))
+                        .toList();
+            }
+            if ("reconcile".equals(sub)) {
+                return Bukkit.getOnlinePlayers().stream()
+                        .map(Player::getName)
+                        .filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix))
+                        .toList();
+            }
+            return List.of();
+        }
+        if (args.length == 4
+                && args[0].equalsIgnoreCase("orders")
+                && args[1].equalsIgnoreCase("resolve")) {
+            return List.of(
+                            "complete-delivered",
+                            "reject-no-loss",
+                            "enable-material-claim",
+                            "mark-material-returned")
+                    .stream()
+                    .filter(s -> s.startsWith(args[3].toLowerCase(Locale.ROOT)))
                     .toList();
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("unlock")) {

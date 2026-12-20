@@ -1,7 +1,7 @@
 # 複数セッション並列運用ガイド
 
-更新: 2026-12-10  
-関連仕様: [T-PARALLEL-COORD](../batches/T-PARALLEL-COORD.md) / 正本ルール: [AGENTS.md](../../AGENTS.md)
+更新: 2026-12-20  
+関連仕様: [T-PARALLEL-COORD](../batches/T-PARALLEL-COORD.md) / 正本ルール: [AGENTS.md](../../AGENTS.md) / 環境3層・リリース運用: [ENVIRONMENTS-AND-RELEASE-FLOW.md](ENVIRONMENTS-AND-RELEASE-FLOW.md)
 
 複数の AI セッションを同時に走らせても、Gradle ビルド出力・2-Bot 検証サーバー・実クライアントテスト・`main` マージがぶつからないようにする運用ガイドです。
 
@@ -37,7 +37,7 @@
 > `8165 / 8265 / 8365` は `B-219`（[B-219-UNIFIED-RESOURCEPACK-HOST.md](../batches/B-219-UNIFIED-RESOURCEPACK-HOST.md)）の `FuguCore` 統合リソースパック単一ホスト（`FuguUnifiedPack.zip`、静的 3 パック `fugu-gacha` / `fugu-lounge` / `fugu-potions` を統合配信、`http-port: 0` でスロット別自動解決）が担当します（統合ホスト非稼働時のみ `FuguGacha` 等が単独フォールバック）。動的 2 パック（`FuguRpg` `8166/8266/8366`、`FuguSoundboard` `8167/8267/8367`）は分離維持です。
 
 > [!IMPORTANT]
-> 本番 `C:\Users\12100f\Desktop\26.2 - コピー` は予約キューの対象外であり、従来通りスクリプト・ルール双方で絶対保護されます。
+> 本番 `C:\Users\12100f\Desktop\26.2 - コピー`（明記まで完全待機）は予約キューの対象外であり、従来通りスクリプト・ルール双方で絶対保護されます。ベータ `C:\Users\12100f\Desktop\26.2 beta`（みんなでβテスト用）も `fugu-coord.ps1` の AI 検証予約キュー対象外です。日常の確認・問題解消は必ず検証スロット（`slot-2`/`slot-3`）または `%LOCALAPPDATA%\Temp\opencode\` 一時隔離コピーで行い、検証合格分は「ベータ統合パック」を作って一時コピーで確認したうえで、ユーザー指定のタイミングでのみ実ベータへ反映します（詳細: [ENVIRONMENTS-AND-RELEASE-FLOW.md](ENVIRONMENTS-AND-RELEASE-FLOW.md)）。
 
 ### 状況確認コマンド
 

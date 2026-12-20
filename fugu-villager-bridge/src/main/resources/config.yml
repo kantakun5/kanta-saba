@@ -1,5 +1,7 @@
 currency-id: fugu_coin
 currency-scale: 2
+# B-309: 購入受付の緊急停止スイッチ（既定 true=再開。false のときだけ B-271 固定文言で停止）
+purchases-enabled: true
 # Used when vanilla villager result item has no Price Oracle quote: emeraldCount * this
 emerald-fallback-minor: 100
 # Shift+click sell amount in the fixed-trader sell tab.

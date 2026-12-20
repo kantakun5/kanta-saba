@@ -1,0 +1,3 @@
+# B-243c-e3 G0-3 confirmed Paper 26.2 server.properties seed (replaces Slumber stageDisabled:true)
+# Freezes server ticks (including FuelChunkLoader) after 60s with 0 players online; resumes immediately on join.
+pause-when-empty-seconds=60

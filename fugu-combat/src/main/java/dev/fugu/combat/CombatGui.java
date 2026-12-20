@@ -592,6 +592,17 @@ public final class CombatGui {
         player.openInventory(inventory);
     }
 
+    private boolean rejectIfStoreDegraded(Player player) {
+        if (player == null) {
+            return true;
+        }
+        if (!store.ensureHealthy()) {
+            player.sendMessage("§c現在戦闘データの保護モード中のため変更できません。管理者に連絡してください。");
+            return true;
+        }
+        return false;
+    }
+
     public void handleClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof CombatGuiHolder)) {
             return;
@@ -616,10 +627,16 @@ public final class CombatGui {
             case "hub:macro" -> openMacro(player);
             case "hub:elite" -> openElite(player);
             case "hub:mode" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 modeService.toggleMode(player);
                 openHub(player);
             }
             case "hub:migrate" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 int migrated = statsService.migratePaperSkills(player);
                 passives.apply(player);
                 player.sendMessage(
@@ -629,12 +646,18 @@ public final class CombatGui {
                 openHub(player);
             }
             case "hub:autoequip" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 int equipped = statsService.autoEquipBest(player);
                 passives.apply(player);
                 player.sendMessage("§a最適スキル " + equipped + "枠を自動装備しました");
                 openHub(player);
             }
             case "loadout:autoequip" -> {
+                if (rejectIfStoreDegraded(player)) {
+                    return;
+                }
                 int equipped = statsService.autoEquipBest(player);
                 passives.apply(player);
                 player.sendMessage("§a最適スキル " + equipped + "枠を自動装備しました");
@@ -674,21 +697,36 @@ public final class CombatGui {
                     classService.unlock(player, action.substring("passive:".length()));
                     openPassives(player);
                 } else if (action.startsWith("loadout:assign-uid:")) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     assignUid(player, action.substring("loadout:assign-uid:".length()));
                     openLoadout(player);
                 } else if (action.startsWith("loadout:assign:")) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     assign(player, action.substring("loadout:assign:".length()));
                     openLoadout(player);
                 } else if (action.startsWith("loadout:clear:")) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     clearSlot(player, action.substring("loadout:clear:".length()));
                     openLoadout(player);
                 } else if ("macro:clear".equals(action)) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     CombatPlayer data = store.getOrCreate(player);
                     data.macro(List.of());
                     store.save(data);
                     player.sendMessage("§eマクロ設定をクリアしました（実行時はデフォルト [3, 1, 2]）");
                     openMacro(player);
                 } else if ("macro:default".equals(action)) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     CombatPlayer data = store.getOrCreate(player);
                     data.macro(ComboMacroService.DEFAULT_SEQUENCE);
                     store.save(data);
@@ -700,9 +738,15 @@ public final class CombatGui {
                         macroService.trigger(player);
                     }
                 } else if (action.startsWith("macro:add:")) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     appendMacroSlot(player, action.substring("macro:add:".length()));
                     openMacro(player);
                 } else if (action.startsWith("macro:remove:")) {
+                    if (rejectIfStoreDegraded(player)) {
+                        return;
+                    }
                     removeMacroIndex(player, action.substring("macro:remove:".length()));
                     openMacro(player);
                 }
@@ -711,6 +755,9 @@ public final class CombatGui {
     }
 
     private void appendMacroSlot(Player player, String rawSlot) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         try {
             int slot = Integer.parseInt(rawSlot);
             if (slot < 0 || slot > 5) {
@@ -731,6 +778,9 @@ public final class CombatGui {
     }
 
     private void removeMacroIndex(Player player, String rawIndex) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         try {
             int index = Integer.parseInt(rawIndex);
             CombatPlayer data = store.getOrCreate(player);
@@ -773,6 +823,9 @@ public final class CombatGui {
     }
 
     private void assignUid(Player player, String uid) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         CombatPlayer data = store.getOrCreate(player);
         StoredSkill stored = data.findSkill(uid);
         if (stored == null) {
@@ -797,6 +850,9 @@ public final class CombatGui {
     }
 
     private void assign(Player player, String skillId) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         if (skillId == null || skillId.isBlank()) {
             return;
         }
@@ -825,6 +881,9 @@ public final class CombatGui {
     /** Explicit slot binding for commands and live tests. */
     public boolean setLoadoutSlot(Player player, int slot, String skillId) {
         if (player == null || slot < 0 || slot >= 6) {
+            return false;
+        }
+        if (rejectIfStoreDegraded(player)) {
             return false;
         }
         String value = skillId == null ? "" : skillId.trim();
@@ -907,6 +966,9 @@ public final class CombatGui {
     }
 
     private void clearSlot(Player player, String rawSlot) {
+        if (rejectIfStoreDegraded(player)) {
+            return;
+        }
         try {
             int slot = Integer.parseInt(rawSlot);
             CombatPlayer data = store.getOrCreate(player);

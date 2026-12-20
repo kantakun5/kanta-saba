@@ -1,0 +1,139 @@
+{
+  "scenario": "b243c-extra-plugins",
+  "split": "B-243c-e3",
+  "includeConditional": false,
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\fbc582\\wt-b243c-e3-furniture-world-optimize\\distribution\\manifests\\b243c-extra-plugins.json",
+  "startedAt": "2026-12-20T08:41:02.220Z",
+  "externalPluginNames": [
+    "SCore",
+    "MyFurniture",
+    "BetterStructures",
+    "AntiRedstoneClock-Remastered",
+    "StackMob",
+    "UltraChunkCollector",
+    "ClearLaggEnhanced"
+  ],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (52):\nPaper Plugins (2):\n - AntiRedstoneClock-Remastered, FuguSoundboard\nBukkit Plugins (50):\n - AxMinions, BetterStructures, ClearLaggEnhanced, CMILib, DiscordSRV, ExecutableItems, FuguAuction, FuguBags, FuguChatAi, FuguCombat\n FuguCommandHub, FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge\n FuguJukebox, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge\n FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, Jobs, LevelledMobs, LuckPerms\n MyFurniture, PlaceholderAPI, SCore, StackMob, TAB, UltraChunkCollector, Vault, ViaBackwards, ViaVersion, WorldEdit\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "runtimeSupportPluginNames": [
+    "ExecutableItems",
+    "WorldEdit"
+  ],
+  "missingRuntimeSupport": [],
+  "stageDisabledSkipped": [
+    {
+      "pluginName": "Slumber",
+      "filename": "Slumber-2.0.0.jar",
+      "split": "B-243c-e3"
+    }
+  ],
+  "conditionalSkipped": [],
+  "probes": {
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 3,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": [
+      {
+        "plugin": "MyFurniture",
+        "text": "[17:40:58] [Server thread/INFO]: MyFurniture ERROR, Couldn't load the ExecutableItemID, because it's empty (Furniture: test_crate)"
+      },
+      {
+        "plugin": "MyFurniture",
+        "text": "[17:40:58] [Server thread/INFO]: MyFurniture ERROR, Couldn't load the Activator of stop_animation from config, (Furniture: test_crate) >> Because it requires the premium version to have more than 1 activator !"
+      }
+    ]
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 8,
+  "activeArtifactCount": 7,
+  "runtimeSupportArtifactCount": 1,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "52",
+    ":",
+    "Paper Plugins",
+    "2",
+    "- AntiRedstoneClock-Remastered",
+    "FuguSoundboard",
+    "Bukkit Plugins",
+    "50",
+    "- AxMinions",
+    "BetterStructures",
+    "ClearLaggEnhanced",
+    "CMILib",
+    "DiscordSRV",
+    "ExecutableItems",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "MyFurniture",
+    "PlaceholderAPI",
+    "SCore",
+    "StackMob",
+    "TAB",
+    "UltraChunkCollector",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion",
+    "WorldEdit",
+    "Usage: /paper",
+    "debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins"
+  ],
+  "probeCommands": [
+    "papi version"
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "scenario": "villager-integrity",
+  "startedAt": "2026-12-20T10:18:44.823Z",
+  "finishedAt": "2026-12-20T10:19:43.023Z",
+  "durationMs": 58200,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join and fund",
+      "pass": true,
+      "durationMs": 1501,
+      "detail": "職業収入 1000 コインを fugubot1 に通します\n balance=82227884"
+    },
+    {
+      "name": "build villager platform",
+      "pass": true,
+      "durationMs": 1393,
+      "detail": "Successfully filled 35 block(s) spot=30000 200 30000"
+    },
+    {
+      "name": "spawn smoke villager",
+      "pass": true,
+      "durationMs": 11116,
+      "detail": "spawn-smoke OK uuid=b5f91722-3b46-4c8d-9644-b842cdd24636 — emerald買い + ぶつぶつ(COAL→DIAMOND)\nspawn-smoke OK uuid=b5f91722-3b46-4c8d-9644-b842cdd24636 — emerald買い + ぶつぶつ(COAL→DIAMOND)\nぶつぶつ用: /give @s coal 64\n  expect minecraft:diamond = 375.00  diamond=37500 barterCoal=64 barterCoins=24700"
+    },
+    {
+      "name": "coin buy diamond",
+      "pass": true,
+      "durationMs": 20516,
+      "detail": "購入完了 DIAMOND ×1 uses 1/4 balance 82227884->82190384"
+    },
+    {
+      "name": "barter coal for diamond",
+      "pass": true,
+      "durationMs": 22010,
+      "detail": "交換完了 DIAMOND ×1 uses 1/4 coal 0->0 balance 82165684"
+    },
+    {
+      "name": "cleanup",
+      "pass": true,
+      "durationMs": 464,
+      "detail": "villager, items, platform removed"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:18:42] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "villager-integrity",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}

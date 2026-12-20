@@ -1,0 +1,12 @@
+{
+  "batch": "B-243c-e1",
+  "pluginName": "custom-breed-cooldown",
+  "version": "v2.7.2+plugin",
+  "mechanism": "jodek-dpshim-command-storage",
+  "settings": {
+    "mob_cooldown_seconds": 60,
+    "mob_breed_cooldown_ticks": 1200,
+    "villager_cooldown_seconds": 300,
+    "villager_breed_cooldown_ticks": 6000
+  }
+}

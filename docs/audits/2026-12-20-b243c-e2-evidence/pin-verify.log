@@ -1,0 +1,9 @@
+OK paper bigdoors BigDoors.jar size=1593418
+OK paper worldeditdisplay WorldEditDisplay-2.8.1-paper.jar size=986083
+OK paper signmanager SignManager-1.0.1.jar size=17572
+OK paper simplecarryon SimpleCarryOn-1.0.2.jar size=114515
+OK paper chestsorter ChestSorter-2.1.0-MC26.2.jar size=75181
+OK paper enderchest Enderchest-1.0.0.jar size=4794027
+OK paper openinv Open-inv-1.5.1.jar size=19031010
+OK prior-readonly packetevents packetevents-spigot-2.15.1.jar size=5982960
+PASS paperArtifacts=7 runtimeSupport=0 fabricArtifacts=0 totalVerified=7 split=B-243c-e2 verifyOnly=True

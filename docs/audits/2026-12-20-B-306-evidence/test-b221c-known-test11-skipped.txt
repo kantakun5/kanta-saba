@@ -1,0 +1,15 @@
+﻿PASS [1]: 1. static: legacy gacha pack call abolished, isolation params present
+PASS [2]: 2. unified pack: -OutDir isolated build emits buildId + sha256 matching the zip
+PASS [3]: 3. unified pack: duplicate asset fails closed and removes stale artifacts
+PASS [4]: 4. installer isolated new version: full isolation, type-wise hashes, jar sweep
+PASS [5]: 5. installer isolated without -SkipSiteCopy still writes only site-preview
+PASS [6]: 6. installer -PinsPath override is honoured in isolation
+PASS [7]: 7. same-version foreign artifact refused before packaging (VERSION_ARTIFACT_MISMATCH)
+PASS [8]: 8. releases entry without baseline manifest refused (BASELINE_MANIFEST_MISSING)
+PASS [9]: 9. -SkipDownload baseline SHA mismatch and missing file fail closed
+PASS [10]: 10. fixture four trees unchanged after isolated generation (real-repo primary evidence is external G2A)
+PASS [11]: 11. harness/start gates present, slot-1 defaults removed (static)
+PASS [12]: 12. PowerShell parse check for all owned scripts
+PASS [13]: 13. apply-discordsrv-chat-formats: maintenance re-entry + production separation
+PASS [14]: 14. OutputBaseDir bidirectional refusal (real-path) + same-version entry via manifest/latest
+PASS [15]: 15. harness functional gates on synthetic fixtures (smoke/start-all/live/real/mapgw/phase-a)

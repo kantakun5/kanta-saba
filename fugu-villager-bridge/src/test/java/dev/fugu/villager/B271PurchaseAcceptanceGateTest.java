@@ -187,8 +187,13 @@ final class B271PurchaseAcceptanceGateTest {
     }
 
     @Test
-    void acceptanceGateIsPermanentlyStoppedAndNoPendingUsesFixedStoppedNotice() {
-        assertTrue(VillagerPurchaseService.isPurchaseAcceptanceStopped(), "gate is always closed");
+    void acceptanceGateDefaultsToReopenedAndNoPendingUsesFixedStoppedNotice() {
+        // B-309: the static default gate is reopened; the fixed B-271 notices below remain the
+        // wording used only while an individual service is stopped (purchases-enabled: false
+        // equivalent, exercised through the test-only constructor in the tests below).
+        assertFalse(
+                VillagerPurchaseService.isPurchaseAcceptanceStopped(),
+                "B-309 static default gate is reopened (false)");
         UUID player = UUID.randomUUID();
         String message =
                 VillagerPurchaseService.purchaseAcceptanceStoppedMessage(player, List.of());
@@ -217,6 +222,21 @@ final class B271PurchaseAcceptanceGateTest {
         assertEquals(
                 VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE,
                 VillagerPurchaseService.purchaseAcceptanceStoppedMessage(null, List.of(others)));
+    }
+
+    @Test
+    void instanceGateDefaultsOpenAndTestOnlyStoppedInstanceStaysClosed() throws Exception {
+        Path db = dbPath();
+        VillagerPurchaseJournal journal = initializeAt(db);
+        // purchases-enabled default (true) equivalent: acceptance is open.
+        assertFalse(
+                new VillagerPurchaseService(journal, false).isAcceptanceStopped(),
+                "B-309 default instance gate is reopened");
+        // purchases-enabled: false equivalent: the test-only stopped instance stays closed.
+        assertTrue(
+                new VillagerPurchaseService(journal, true).isAcceptanceStopped(),
+                "test-only stopped instance remains stoppable (emergency-stop equivalent)");
+        journal.close();
     }
 
     @Test

@@ -1,0 +1,763 @@
+{
+  "batch": "B-243c-e1",
+  "gate": "G0-5",
+  "feature": "Universal Cutter",
+  "source_vanilla_jar_readonly": "%LOCALAPPDATA%/fugu-verify/slot-2/versions/26.2/paper-26.2.jar",
+  "datapack_path": "distribution/configs/b243c-extra/B-243c-e1/cutter/dp",
+  "base_jar_standard_recipe_count": 446,
+  "base_jar_recipes_preserved": true,
+  "fugu_crafting_non_interference": true,
+  "non_interference_note": "Added recipes are namespaced under fugu_e1 only (stairs stonecutting and slab shaped); no FuguCrafting recipes, plugin files or existing vanilla recipes are modified by this datapack except the Gate 0 recipe overrides recorded in the bigger-stack-size spec.",
+  "stairs": {
+    "count": 64,
+    "type": "minecraft:stonecutting",
+    "input_count": 1,
+    "output_count": 1,
+    "recipe_path_pattern": "data/fugu_e1/recipe/stairs/<stair_name_without_namespace>.json",
+    "items": [
+      {
+        "name": "acacia_stairs",
+        "input": "minecraft:acacia_stairs",
+        "output": "minecraft:acacia_planks"
+      },
+      {
+        "name": "andesite_stairs",
+        "input": "minecraft:andesite_stairs",
+        "output": "minecraft:andesite"
+      },
+      {
+        "name": "bamboo_mosaic_stairs",
+        "input": "minecraft:bamboo_mosaic_stairs",
+        "output": "minecraft:bamboo_mosaic"
+      },
+      {
+        "name": "bamboo_stairs",
+        "input": "minecraft:bamboo_stairs",
+        "output": "minecraft:bamboo_planks"
+      },
+      {
+        "name": "birch_stairs",
+        "input": "minecraft:birch_stairs",
+        "output": "minecraft:birch_planks"
+      },
+      {
+        "name": "blackstone_stairs",
+        "input": "minecraft:blackstone_stairs",
+        "output": "minecraft:blackstone"
+      },
+      {
+        "name": "brick_stairs",
+        "input": "minecraft:brick_stairs",
+        "output": "minecraft:bricks"
+      },
+      {
+        "name": "cherry_stairs",
+        "input": "minecraft:cherry_stairs",
+        "output": "minecraft:cherry_planks"
+      },
+      {
+        "name": "cinnabar_brick_stairs",
+        "input": "minecraft:cinnabar_brick_stairs",
+        "output": "minecraft:cinnabar_bricks"
+      },
+      {
+        "name": "cinnabar_stairs",
+        "input": "minecraft:cinnabar_stairs",
+        "output": "minecraft:cinnabar"
+      },
+      {
+        "name": "cobbled_deepslate_stairs",
+        "input": "minecraft:cobbled_deepslate_stairs",
+        "output": "minecraft:cobbled_deepslate"
+      },
+      {
+        "name": "cobblestone_stairs",
+        "input": "minecraft:cobblestone_stairs",
+        "output": "minecraft:cobblestone"
+      },
+      {
+        "name": "crimson_stairs",
+        "input": "minecraft:crimson_stairs",
+        "output": "minecraft:crimson_planks"
+      },
+      {
+        "name": "cut_copper_stairs",
+        "input": "minecraft:cut_copper_stairs",
+        "output": "minecraft:cut_copper"
+      },
+      {
+        "name": "dark_oak_stairs",
+        "input": "minecraft:dark_oak_stairs",
+        "output": "minecraft:dark_oak_planks"
+      },
+      {
+        "name": "dark_prismarine_stairs",
+        "input": "minecraft:dark_prismarine_stairs",
+        "output": "minecraft:dark_prismarine"
+      },
+      {
+        "name": "deepslate_brick_stairs",
+        "input": "minecraft:deepslate_brick_stairs",
+        "output": "minecraft:deepslate_bricks"
+      },
+      {
+        "name": "deepslate_tile_stairs",
+        "input": "minecraft:deepslate_tile_stairs",
+        "output": "minecraft:deepslate_tiles"
+      },
+      {
+        "name": "diorite_stairs",
+        "input": "minecraft:diorite_stairs",
+        "output": "minecraft:diorite"
+      },
+      {
+        "name": "end_stone_brick_stairs",
+        "input": "minecraft:end_stone_brick_stairs",
+        "output": "minecraft:end_stone_bricks"
+      },
+      {
+        "name": "exposed_cut_copper_stairs",
+        "input": "minecraft:exposed_cut_copper_stairs",
+        "output": "minecraft:exposed_cut_copper"
+      },
+      {
+        "name": "granite_stairs",
+        "input": "minecraft:granite_stairs",
+        "output": "minecraft:granite"
+      },
+      {
+        "name": "jungle_stairs",
+        "input": "minecraft:jungle_stairs",
+        "output": "minecraft:jungle_planks"
+      },
+      {
+        "name": "mangrove_stairs",
+        "input": "minecraft:mangrove_stairs",
+        "output": "minecraft:mangrove_planks"
+      },
+      {
+        "name": "mossy_cobblestone_stairs",
+        "input": "minecraft:mossy_cobblestone_stairs",
+        "output": "minecraft:mossy_cobblestone"
+      },
+      {
+        "name": "mossy_stone_brick_stairs",
+        "input": "minecraft:mossy_stone_brick_stairs",
+        "output": "minecraft:mossy_stone_bricks"
+      },
+      {
+        "name": "mud_brick_stairs",
+        "input": "minecraft:mud_brick_stairs",
+        "output": "minecraft:mud_bricks"
+      },
+      {
+        "name": "nether_brick_stairs",
+        "input": "minecraft:nether_brick_stairs",
+        "output": "minecraft:nether_bricks"
+      },
+      {
+        "name": "oak_stairs",
+        "input": "minecraft:oak_stairs",
+        "output": "minecraft:oak_planks"
+      },
+      {
+        "name": "oxidized_cut_copper_stairs",
+        "input": "minecraft:oxidized_cut_copper_stairs",
+        "output": "minecraft:oxidized_cut_copper"
+      },
+      {
+        "name": "pale_oak_stairs",
+        "input": "minecraft:pale_oak_stairs",
+        "output": "minecraft:pale_oak_planks"
+      },
+      {
+        "name": "polished_andesite_stairs",
+        "input": "minecraft:polished_andesite_stairs",
+        "output": "minecraft:polished_andesite"
+      },
+      {
+        "name": "polished_blackstone_brick_stairs",
+        "input": "minecraft:polished_blackstone_brick_stairs",
+        "output": "minecraft:polished_blackstone_bricks"
+      },
+      {
+        "name": "polished_blackstone_stairs",
+        "input": "minecraft:polished_blackstone_stairs",
+        "output": "minecraft:polished_blackstone"
+      },
+      {
+        "name": "polished_cinnabar_stairs",
+        "input": "minecraft:polished_cinnabar_stairs",
+        "output": "minecraft:polished_cinnabar"
+      },
+      {
+        "name": "polished_deepslate_stairs",
+        "input": "minecraft:polished_deepslate_stairs",
+        "output": "minecraft:polished_deepslate"
+      },
+      {
+        "name": "polished_diorite_stairs",
+        "input": "minecraft:polished_diorite_stairs",
+        "output": "minecraft:polished_diorite"
+      },
+      {
+        "name": "polished_granite_stairs",
+        "input": "minecraft:polished_granite_stairs",
+        "output": "minecraft:polished_granite"
+      },
+      {
+        "name": "polished_sulfur_stairs",
+        "input": "minecraft:polished_sulfur_stairs",
+        "output": "minecraft:polished_sulfur"
+      },
+      {
+        "name": "polished_tuff_stairs",
+        "input": "minecraft:polished_tuff_stairs",
+        "output": "minecraft:polished_tuff"
+      },
+      {
+        "name": "prismarine_brick_stairs",
+        "input": "minecraft:prismarine_brick_stairs",
+        "output": "minecraft:prismarine_bricks"
+      },
+      {
+        "name": "prismarine_stairs",
+        "input": "minecraft:prismarine_stairs",
+        "output": "minecraft:prismarine"
+      },
+      {
+        "name": "purpur_stairs",
+        "input": "minecraft:purpur_stairs",
+        "output": "minecraft:purpur_block"
+      },
+      {
+        "name": "quartz_stairs",
+        "input": "minecraft:quartz_stairs",
+        "output": "minecraft:quartz_block"
+      },
+      {
+        "name": "red_nether_brick_stairs",
+        "input": "minecraft:red_nether_brick_stairs",
+        "output": "minecraft:red_nether_bricks"
+      },
+      {
+        "name": "red_sandstone_stairs",
+        "input": "minecraft:red_sandstone_stairs",
+        "output": "minecraft:red_sandstone"
+      },
+      {
+        "name": "resin_brick_stairs",
+        "input": "minecraft:resin_brick_stairs",
+        "output": "minecraft:resin_bricks"
+      },
+      {
+        "name": "sandstone_stairs",
+        "input": "minecraft:sandstone_stairs",
+        "output": "minecraft:sandstone"
+      },
+      {
+        "name": "smooth_quartz_stairs",
+        "input": "minecraft:smooth_quartz_stairs",
+        "output": "minecraft:smooth_quartz"
+      },
+      {
+        "name": "smooth_red_sandstone_stairs",
+        "input": "minecraft:smooth_red_sandstone_stairs",
+        "output": "minecraft:smooth_red_sandstone"
+      },
+      {
+        "name": "smooth_sandstone_stairs",
+        "input": "minecraft:smooth_sandstone_stairs",
+        "output": "minecraft:smooth_sandstone"
+      },
+      {
+        "name": "spruce_stairs",
+        "input": "minecraft:spruce_stairs",
+        "output": "minecraft:spruce_planks"
+      },
+      {
+        "name": "stone_brick_stairs",
+        "input": "minecraft:stone_brick_stairs",
+        "output": "minecraft:stone_bricks"
+      },
+      {
+        "name": "stone_stairs",
+        "input": "minecraft:stone_stairs",
+        "output": "minecraft:stone"
+      },
+      {
+        "name": "sulfur_brick_stairs",
+        "input": "minecraft:sulfur_brick_stairs",
+        "output": "minecraft:sulfur_bricks"
+      },
+      {
+        "name": "sulfur_stairs",
+        "input": "minecraft:sulfur_stairs",
+        "output": "minecraft:sulfur"
+      },
+      {
+        "name": "tuff_brick_stairs",
+        "input": "minecraft:tuff_brick_stairs",
+        "output": "minecraft:tuff_bricks"
+      },
+      {
+        "name": "tuff_stairs",
+        "input": "minecraft:tuff_stairs",
+        "output": "minecraft:tuff"
+      },
+      {
+        "name": "warped_stairs",
+        "input": "minecraft:warped_stairs",
+        "output": "minecraft:warped_planks"
+      },
+      {
+        "name": "waxed_cut_copper_stairs",
+        "input": "minecraft:waxed_cut_copper_stairs",
+        "output": "minecraft:waxed_cut_copper"
+      },
+      {
+        "name": "waxed_exposed_cut_copper_stairs",
+        "input": "minecraft:waxed_exposed_cut_copper_stairs",
+        "output": "minecraft:waxed_exposed_cut_copper"
+      },
+      {
+        "name": "waxed_oxidized_cut_copper_stairs",
+        "input": "minecraft:waxed_oxidized_cut_copper_stairs",
+        "output": "minecraft:waxed_oxidized_cut_copper"
+      },
+      {
+        "name": "waxed_weathered_cut_copper_stairs",
+        "input": "minecraft:waxed_weathered_cut_copper_stairs",
+        "output": "minecraft:waxed_weathered_cut_copper"
+      },
+      {
+        "name": "weathered_cut_copper_stairs",
+        "input": "minecraft:weathered_cut_copper_stairs",
+        "output": "minecraft:weathered_cut_copper"
+      }
+    ]
+  },
+  "slab": {
+    "count": 67,
+    "type": "minecraft:crafting_shaped",
+    "category": "building",
+    "group": "fugu_e1_uncraft_slab",
+    "pattern": [
+      "##"
+    ],
+    "input_count": 2,
+    "output_count": 1,
+    "recipe_path_pattern": "data/fugu_e1/recipe/slab/<slab_name_without_namespace>.json",
+    "items": [
+      {
+        "name": "acacia_slab",
+        "input": "minecraft:acacia_slab",
+        "output": "minecraft:acacia_planks"
+      },
+      {
+        "name": "andesite_slab",
+        "input": "minecraft:andesite_slab",
+        "output": "minecraft:andesite"
+      },
+      {
+        "name": "bamboo_mosaic_slab",
+        "input": "minecraft:bamboo_mosaic_slab",
+        "output": "minecraft:bamboo_mosaic"
+      },
+      {
+        "name": "bamboo_slab",
+        "input": "minecraft:bamboo_slab",
+        "output": "minecraft:bamboo_planks"
+      },
+      {
+        "name": "birch_slab",
+        "input": "minecraft:birch_slab",
+        "output": "minecraft:birch_planks"
+      },
+      {
+        "name": "blackstone_slab",
+        "input": "minecraft:blackstone_slab",
+        "output": "minecraft:blackstone"
+      },
+      {
+        "name": "brick_slab",
+        "input": "minecraft:brick_slab",
+        "output": "minecraft:bricks"
+      },
+      {
+        "name": "cherry_slab",
+        "input": "minecraft:cherry_slab",
+        "output": "minecraft:cherry_planks"
+      },
+      {
+        "name": "cinnabar_brick_slab",
+        "input": "minecraft:cinnabar_brick_slab",
+        "output": "minecraft:cinnabar_bricks"
+      },
+      {
+        "name": "cinnabar_slab",
+        "input": "minecraft:cinnabar_slab",
+        "output": "minecraft:cinnabar"
+      },
+      {
+        "name": "cobbled_deepslate_slab",
+        "input": "minecraft:cobbled_deepslate_slab",
+        "output": "minecraft:cobbled_deepslate"
+      },
+      {
+        "name": "cobblestone_slab",
+        "input": "minecraft:cobblestone_slab",
+        "output": "minecraft:cobblestone"
+      },
+      {
+        "name": "crimson_slab",
+        "input": "minecraft:crimson_slab",
+        "output": "minecraft:crimson_planks"
+      },
+      {
+        "name": "cut_copper_slab",
+        "input": "minecraft:cut_copper_slab",
+        "output": "minecraft:cut_copper"
+      },
+      {
+        "name": "cut_red_sandstone_slab",
+        "input": "minecraft:cut_red_sandstone_slab",
+        "output": "minecraft:cut_red_sandstone"
+      },
+      {
+        "name": "cut_sandstone_slab",
+        "input": "minecraft:cut_sandstone_slab",
+        "output": "minecraft:cut_sandstone"
+      },
+      {
+        "name": "dark_oak_slab",
+        "input": "minecraft:dark_oak_slab",
+        "output": "minecraft:dark_oak_planks"
+      },
+      {
+        "name": "dark_prismarine_slab",
+        "input": "minecraft:dark_prismarine_slab",
+        "output": "minecraft:dark_prismarine"
+      },
+      {
+        "name": "deepslate_brick_slab",
+        "input": "minecraft:deepslate_brick_slab",
+        "output": "minecraft:deepslate_bricks"
+      },
+      {
+        "name": "deepslate_tile_slab",
+        "input": "minecraft:deepslate_tile_slab",
+        "output": "minecraft:deepslate_tiles"
+      },
+      {
+        "name": "diorite_slab",
+        "input": "minecraft:diorite_slab",
+        "output": "minecraft:diorite"
+      },
+      {
+        "name": "end_stone_brick_slab",
+        "input": "minecraft:end_stone_brick_slab",
+        "output": "minecraft:end_stone_bricks"
+      },
+      {
+        "name": "exposed_cut_copper_slab",
+        "input": "minecraft:exposed_cut_copper_slab",
+        "output": "minecraft:exposed_cut_copper"
+      },
+      {
+        "name": "granite_slab",
+        "input": "minecraft:granite_slab",
+        "output": "minecraft:granite"
+      },
+      {
+        "name": "jungle_slab",
+        "input": "minecraft:jungle_slab",
+        "output": "minecraft:jungle_planks"
+      },
+      {
+        "name": "mangrove_slab",
+        "input": "minecraft:mangrove_slab",
+        "output": "minecraft:mangrove_planks"
+      },
+      {
+        "name": "mossy_cobblestone_slab",
+        "input": "minecraft:mossy_cobblestone_slab",
+        "output": "minecraft:mossy_cobblestone"
+      },
+      {
+        "name": "mossy_stone_brick_slab",
+        "input": "minecraft:mossy_stone_brick_slab",
+        "output": "minecraft:mossy_stone_bricks"
+      },
+      {
+        "name": "mud_brick_slab",
+        "input": "minecraft:mud_brick_slab",
+        "output": "minecraft:mud_bricks"
+      },
+      {
+        "name": "nether_brick_slab",
+        "input": "minecraft:nether_brick_slab",
+        "output": "minecraft:nether_bricks"
+      },
+      {
+        "name": "oak_slab",
+        "input": "minecraft:oak_slab",
+        "output": "minecraft:oak_planks"
+      },
+      {
+        "name": "oxidized_cut_copper_slab",
+        "input": "minecraft:oxidized_cut_copper_slab",
+        "output": "minecraft:oxidized_cut_copper"
+      },
+      {
+        "name": "pale_oak_slab",
+        "input": "minecraft:pale_oak_slab",
+        "output": "minecraft:pale_oak_planks"
+      },
+      {
+        "name": "polished_andesite_slab",
+        "input": "minecraft:polished_andesite_slab",
+        "output": "minecraft:polished_andesite"
+      },
+      {
+        "name": "polished_blackstone_brick_slab",
+        "input": "minecraft:polished_blackstone_brick_slab",
+        "output": "minecraft:polished_blackstone_bricks"
+      },
+      {
+        "name": "polished_blackstone_slab",
+        "input": "minecraft:polished_blackstone_slab",
+        "output": "minecraft:polished_blackstone"
+      },
+      {
+        "name": "polished_cinnabar_slab",
+        "input": "minecraft:polished_cinnabar_slab",
+        "output": "minecraft:polished_cinnabar"
+      },
+      {
+        "name": "polished_deepslate_slab",
+        "input": "minecraft:polished_deepslate_slab",
+        "output": "minecraft:polished_deepslate"
+      },
+      {
+        "name": "polished_diorite_slab",
+        "input": "minecraft:polished_diorite_slab",
+        "output": "minecraft:polished_diorite"
+      },
+      {
+        "name": "polished_granite_slab",
+        "input": "minecraft:polished_granite_slab",
+        "output": "minecraft:polished_granite"
+      },
+      {
+        "name": "polished_sulfur_slab",
+        "input": "minecraft:polished_sulfur_slab",
+        "output": "minecraft:polished_sulfur"
+      },
+      {
+        "name": "polished_tuff_slab",
+        "input": "minecraft:polished_tuff_slab",
+        "output": "minecraft:polished_tuff"
+      },
+      {
+        "name": "prismarine_brick_slab",
+        "input": "minecraft:prismarine_brick_slab",
+        "output": "minecraft:prismarine_bricks"
+      },
+      {
+        "name": "prismarine_slab",
+        "input": "minecraft:prismarine_slab",
+        "output": "minecraft:prismarine"
+      },
+      {
+        "name": "purpur_slab",
+        "input": "minecraft:purpur_slab",
+        "output": "minecraft:purpur_block"
+      },
+      {
+        "name": "quartz_slab",
+        "input": "minecraft:quartz_slab",
+        "output": "minecraft:quartz_block"
+      },
+      {
+        "name": "red_nether_brick_slab",
+        "input": "minecraft:red_nether_brick_slab",
+        "output": "minecraft:red_nether_bricks"
+      },
+      {
+        "name": "red_sandstone_slab",
+        "input": "minecraft:red_sandstone_slab",
+        "output": "minecraft:red_sandstone"
+      },
+      {
+        "name": "resin_brick_slab",
+        "input": "minecraft:resin_brick_slab",
+        "output": "minecraft:resin_bricks"
+      },
+      {
+        "name": "sandstone_slab",
+        "input": "minecraft:sandstone_slab",
+        "output": "minecraft:sandstone"
+      },
+      {
+        "name": "smooth_quartz_slab",
+        "input": "minecraft:smooth_quartz_slab",
+        "output": "minecraft:smooth_quartz"
+      },
+      {
+        "name": "smooth_red_sandstone_slab",
+        "input": "minecraft:smooth_red_sandstone_slab",
+        "output": "minecraft:smooth_red_sandstone"
+      },
+      {
+        "name": "smooth_sandstone_slab",
+        "input": "minecraft:smooth_sandstone_slab",
+        "output": "minecraft:smooth_sandstone"
+      },
+      {
+        "name": "smooth_stone_slab",
+        "input": "minecraft:smooth_stone_slab",
+        "output": "minecraft:smooth_stone"
+      },
+      {
+        "name": "spruce_slab",
+        "input": "minecraft:spruce_slab",
+        "output": "minecraft:spruce_planks"
+      },
+      {
+        "name": "stone_brick_slab",
+        "input": "minecraft:stone_brick_slab",
+        "output": "minecraft:stone_bricks"
+      },
+      {
+        "name": "stone_slab",
+        "input": "minecraft:stone_slab",
+        "output": "minecraft:stone"
+      },
+      {
+        "name": "sulfur_brick_slab",
+        "input": "minecraft:sulfur_brick_slab",
+        "output": "minecraft:sulfur_bricks"
+      },
+      {
+        "name": "sulfur_slab",
+        "input": "minecraft:sulfur_slab",
+        "output": "minecraft:sulfur"
+      },
+      {
+        "name": "tuff_brick_slab",
+        "input": "minecraft:tuff_brick_slab",
+        "output": "minecraft:tuff_bricks"
+      },
+      {
+        "name": "tuff_slab",
+        "input": "minecraft:tuff_slab",
+        "output": "minecraft:tuff"
+      },
+      {
+        "name": "warped_slab",
+        "input": "minecraft:warped_slab",
+        "output": "minecraft:warped_planks"
+      },
+      {
+        "name": "waxed_cut_copper_slab",
+        "input": "minecraft:waxed_cut_copper_slab",
+        "output": "minecraft:waxed_cut_copper"
+      },
+      {
+        "name": "waxed_exposed_cut_copper_slab",
+        "input": "minecraft:waxed_exposed_cut_copper_slab",
+        "output": "minecraft:waxed_exposed_cut_copper"
+      },
+      {
+        "name": "waxed_oxidized_cut_copper_slab",
+        "input": "minecraft:waxed_oxidized_cut_copper_slab",
+        "output": "minecraft:waxed_oxidized_cut_copper"
+      },
+      {
+        "name": "waxed_weathered_cut_copper_slab",
+        "input": "minecraft:waxed_weathered_cut_copper_slab",
+        "output": "minecraft:waxed_weathered_cut_copper"
+      },
+      {
+        "name": "weathered_cut_copper_slab",
+        "input": "minecraft:weathered_cut_copper_slab",
+        "output": "minecraft:weathered_cut_copper"
+      }
+    ]
+  },
+  "array_ingredient_cases": {
+    "count": 8,
+    "note": "Vanilla key[#] is an array for these 8 recipes; chosen_base is the canonical base block for the reverse conversion.",
+    "cases": [
+      {
+        "name": "purpur_slab",
+        "ingredient_options": [
+          "minecraft:purpur_block",
+          "minecraft:purpur_pillar"
+        ],
+        "chosen_base": "minecraft:purpur_block"
+      },
+      {
+        "name": "purpur_stairs",
+        "ingredient_options": [
+          "minecraft:purpur_block",
+          "minecraft:purpur_pillar"
+        ],
+        "chosen_base": "minecraft:purpur_block"
+      },
+      {
+        "name": "quartz_slab",
+        "ingredient_options": [
+          "minecraft:chiseled_quartz_block",
+          "minecraft:quartz_block",
+          "minecraft:quartz_pillar"
+        ],
+        "chosen_base": "minecraft:quartz_block"
+      },
+      {
+        "name": "quartz_stairs",
+        "ingredient_options": [
+          "minecraft:chiseled_quartz_block",
+          "minecraft:quartz_block",
+          "minecraft:quartz_pillar"
+        ],
+        "chosen_base": "minecraft:quartz_block"
+      },
+      {
+        "name": "red_sandstone_slab",
+        "ingredient_options": [
+          "minecraft:red_sandstone",
+          "minecraft:chiseled_red_sandstone"
+        ],
+        "chosen_base": "minecraft:red_sandstone"
+      },
+      {
+        "name": "red_sandstone_stairs",
+        "ingredient_options": [
+          "minecraft:red_sandstone",
+          "minecraft:chiseled_red_sandstone",
+          "minecraft:cut_red_sandstone"
+        ],
+        "chosen_base": "minecraft:red_sandstone"
+      },
+      {
+        "name": "sandstone_slab",
+        "ingredient_options": [
+          "minecraft:sandstone",
+          "minecraft:chiseled_sandstone"
+        ],
+        "chosen_base": "minecraft:sandstone"
+      },
+      {
+        "name": "sandstone_stairs",
+        "ingredient_options": [
+          "minecraft:sandstone",
+          "minecraft:chiseled_sandstone",
+          "minecraft:cut_sandstone"
+        ],
+        "chosen_base": "minecraft:sandstone"
+      }
+    ]
+  }
+}

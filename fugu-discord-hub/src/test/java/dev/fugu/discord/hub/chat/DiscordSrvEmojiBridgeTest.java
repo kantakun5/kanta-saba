@@ -448,6 +448,86 @@ class DiscordSrvEmojiBridgeTest {
                         "msg-human-2", "same body", false, "alice", "dc-9", "chat-1"));
     }
 
+    @Test
+    void webhookModeNeutralizesMentionsWithoutD068Prefix() {
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of());
+
+        String webhook =
+                bridge.transformOutbound(
+                        null,
+                        "Steve",
+                        "B306-WEBHOOK-TEST-1 @everyone <@123456789012345678> @here <@&456>",
+                        true);
+        assertTrue(webhook.contains("@\u200beveryone"), webhook);
+        assertTrue(webhook.contains("<@\u200b123456789012345678>"), webhook);
+        assertTrue(webhook.contains("@\u200bhere"), webhook);
+        assertTrue(webhook.contains("<@\u200b&456>"), webhook);
+        assertFalse(webhook.contains("@everyone"), webhook);
+        assertFalse(webhook.contains("<@123456789012345678>"), webhook);
+        assertFalse(webhook.startsWith("Steve:"), webhook);
+
+        // Custom emoji tags survive webhook mention neutralization.
+        String withEmoji =
+                bridge.transformOutbound(
+                        null, "Steve", "hi <:blob:" + BLOB_ID + "> @everyone", true);
+        assertTrue(withEmoji.contains("@\u200beveryone"), withEmoji);
+        assertFalse(withEmoji.startsWith("Steve:"), withEmoji);
+    }
+
+    @Test
+    void nonWebhookModeLeavesMentionsRawAndKeepsD068Prefix() {
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of());
+
+        String normal =
+                bridge.transformOutbound(
+                        null, "Steve", "hi @everyone <@123456789012345678>", false);
+        assertTrue(normal.startsWith("Steve: "), normal);
+        assertTrue(normal.contains("@everyone"), normal);
+        assertTrue(normal.contains("<@123456789012345678>"), normal);
+        assertFalse(normal.contains("@\u200beveryone"), normal);
+        assertFalse(normal.contains("<@\u200b123456789012345678>"), normal);
+    }
+
+    @Test
+    void approvedSupplierConstructorKeepsWebhookTransformBehavior() {
+        // New gate-aware constructor: suppliers are consulted only by the MONITOR gate,
+        // while outbound transform behavior matches the legacy constructors.
+        DiscordSrvEmojiBridge bridge =
+                new DiscordSrvEmojiBridge(
+                        Logger.getLogger("test"),
+                        new EmojiCatalog(),
+                        new BidirectionalChatBridge(8),
+                        PublicChatSink.NONE,
+                        Set.of(),
+                        () -> true,
+                        new DiscordUsernameResolver(Logger.getLogger("test")),
+                        dc -> Optional.empty(),
+                        uuid -> Set.of(),
+                        uuid -> false,
+                        uuid -> {},
+                        () -> false,
+                        () -> "111111111111111111",
+                        () -> "222222222222222222");
+
+        String webhook = bridge.transformOutbound(null, "Steve", "hi @here", true);
+        assertTrue(webhook.contains("@\u200bhere"), webhook);
+        String normal = bridge.transformOutbound(null, "Steve", "hi @here", false);
+        assertTrue(normal.contains("@here"), normal);
+        assertFalse(normal.contains("@\u200bhere"), normal);
+    }
+
     private static TextComponent findByInsertion(Component root, String insertion) {
         if (root instanceof TextComponent text && insertion.equals(text.insertion())) {
             return text;

@@ -1,0 +1,1492 @@
+Starting org.bukkit.craftbukkit.Main
+[17:36:24 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[17:36:24 INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[17:36:24 INFO]: [PluginInitializerManager] Initializing plugins...
+[17:36:24 WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[17:36:25 INFO]: [PluginInitializerManager] Initialized 52 plugins
+[17:36:25 INFO]: [PluginInitializerManager] Paper plugins (2):
+ - AntiRedstoneClock-Remastered (2.10.1), FuguSoundboard (0.1.0-SOUNDBOARD)
+[17:36:25 INFO]: [PluginInitializerManager] Bukkit plugins (50):
+ - AxMinions (1.0.19), BetterStructures (2.7.17), CMILib (1.5.9.6), ClearLaggEnhanced (26.12.0), DiscordSRV (1.30.5), ExecutableItems (7.26.12.8), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguChatAi (0.1.0-CHATAI), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguQoL (0.1.0-B243A), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), Jobs (5.2.6.6), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.65), MyFurniture (1.26.12.8), PlaceholderAPI (2.12.3), SCore (5.26.12.8), StackMob (5.10.9), TAB (6.1.0), UltraChunkCollector (3.0.0), Vault (2.20.2), ViaBackwards (5.12.1), ViaVersion (5.12.1), WorldEdit (7.4.6+7648-00664b0)
+[17:36:27 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[17:36:27 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[17:36:27 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 220.4ms
+[17:36:27 WARN]: Missing data pack bigger-stack-size/pack
+[17:36:27 WARN]: Missing data pack custom-breed-cooldown/pack
+[17:36:27 WARN]: Missing data pack cutter/pack
+[17:36:27 WARN]: Missing data pack leash-fences/pack
+[17:36:27 WARN]: Missing data pack lib-5555ff/pack
+[17:36:27 WARN]: Missing data pack sleep/pack
+[17:36:28 INFO]: Loaded 1585 recipes
+[17:36:28 INFO]: Loaded 1688 advancements
+[17:36:28 INFO]: Starting minecraft server version 26.2
+[17:36:28 INFO]: Loading properties
+[17:36:28 INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[17:36:28 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[17:36:28 INFO]: Using 4 threads for Netty based IO
+[17:36:28 INFO]: Server Ping Player Sample Count: 12
+[17:36:28 INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[17:36:28 INFO]: Default game type: SURVIVAL
+[17:36:28 INFO]: Generating keypair
+[17:36:28 INFO]: Starting Minecraft server on 127.0.0.1:1124
+[17:36:28 INFO]: Paper: Using Java compression from Velocity.
+[17:36:28 INFO]: Paper: Using Java cipher from Velocity.
+[17:36:29 INFO]: [SpigotLibraryLoader] [SCore] Loading 4 libraries... please wait
+[17:36:29 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-all/4.1.118.Final/netty-all-4.1.118.Final.pom
+[17:36:29 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-buffer/4.1.118.Final/netty-buffer-4.1.118.Final.pom
+[17:36:29 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-parent/4.1.118.Final/netty-parent-4.1.118.Final.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/sonatype/oss/oss-parent/9/oss-parent-9.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec/4.1.118.Final/netty-codec-4.1.118.Final.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-dns/4.1.118.Final/netty-codec-dns-4.1.118.Final.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-haproxy/4.1.118.Final/netty-codec-haproxy-4.1.118.Final.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-http/4.1.118.Final/netty-codec-http-4.1.118.Final.pom
+[17:36:30 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-http2/4.1.118.Final/netty-codec-http2-4.1.118.Final.pom
+[17:36:31 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-memcache/4.1.118.Final/netty-codec-memcache-4.1.118.Final.pom
+[17:36:31 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-mqtt/4.1.118.Final/netty-codec-mqtt-4.1.118.Final.pom
+[17:36:31 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-redis/4.1.118.Final/netty-codec-redis-4.1.118.Final.pom
+[17:36:31 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-smtp/4.1.118.Final/netty-codec-smtp-4.1.118.Final.pom
+[17:36:31 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-socks/4.1.118.Final/netty-codec-socks-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-stomp/4.1.118.Final/netty-codec-stomp-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-xml/4.1.118.Final/netty-codec-xml-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-common/4.1.118.Final/netty-common-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler/4.1.118.Final/netty-handler-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-unix-common/4.1.118.Final/netty-transport-native-unix-common-4.1.118.Final.pom
+[17:36:32 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler-proxy/4.1.118.Final/netty-handler-proxy-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler-ssl-ocsp/4.1.118.Final/netty-handler-ssl-ocsp-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver/4.1.118.Final/netty-resolver-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns/4.1.118.Final/netty-resolver-dns-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport/4.1.118.Final/netty-transport-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-rxtx/4.1.118.Final/netty-transport-rxtx-4.1.118.Final.pom
+[17:36:33 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-sctp/4.1.118.Final/netty-transport-sctp-4.1.118.Final.pom
+[17:36:34 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-udt/4.1.118.Final/netty-transport-udt-4.1.118.Final.pom
+[17:36:34 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-classes-epoll/4.1.118.Final/netty-transport-classes-epoll-4.1.118.Final.pom
+[17:36:34 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-classes-kqueue/4.1.118.Final/netty-transport-classes-kqueue-4.1.118.Final.pom
+[17:36:34 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns-classes-macos/4.1.118.Final/netty-resolver-dns-classes-macos-4.1.118.Final.pom
+[17:36:34 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-epoll/4.1.118.Final/netty-transport-native-epoll-4.1.118.Final.pom
+[17:36:35 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-kqueue/4.1.118.Final/netty-transport-native-kqueue-4.1.118.Final.pom
+[17:36:35 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns-native-macos/4.1.118.Final/netty-resolver-dns-native-macos-4.1.118.Final.pom
+[17:36:35 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.pom
+[17:36:35 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-bom/4.17.0/adventure-bom-4.17.0.pom
+[17:36:35 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/examination-api/1.3.0/examination-api-1.3.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/22.0.0/annotations-22.0.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/examination-string/1.3.0/examination-string-1.3.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/24.1.0/annotations-24.1.0.pom
+[17:36:36 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.pom
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-all/4.1.118.Final/netty-all-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-haproxy/4.1.118.Final/netty-codec-haproxy-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec/4.1.118.Final/netty-codec-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-http/4.1.118.Final/netty-codec-http-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-buffer/4.1.118.Final/netty-buffer-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-dns/4.1.118.Final/netty-codec-dns-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-http2/4.1.118.Final/netty-codec-http2-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-memcache/4.1.118.Final/netty-codec-memcache-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-redis/4.1.118.Final/netty-codec-redis-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-smtp/4.1.118.Final/netty-codec-smtp-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-mqtt/4.1.118.Final/netty-codec-mqtt-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-xml/4.1.118.Final/netty-codec-xml-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-socks/4.1.118.Final/netty-codec-socks-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-codec-stomp/4.1.118.Final/netty-codec-stomp-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-common/4.1.118.Final/netty-common-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler/4.1.118.Final/netty-handler-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler-proxy/4.1.118.Final/netty-handler-proxy-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-handler-ssl-ocsp/4.1.118.Final/netty-handler-ssl-ocsp-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver/4.1.118.Final/netty-resolver-4.1.118.Final.jar
+[17:36:37 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-unix-common/4.1.118.Final/netty-transport-native-unix-common-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns/4.1.118.Final/netty-resolver-dns-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-rxtx/4.1.118.Final/netty-transport-rxtx-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-sctp/4.1.118.Final/netty-transport-sctp-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-udt/4.1.118.Final/netty-transport-udt-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-classes-epoll/4.1.118.Final/netty-transport-classes-epoll-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-classes-kqueue/4.1.118.Final/netty-transport-classes-kqueue-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport/4.1.118.Final/netty-transport-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns-classes-macos/4.1.118.Final/netty-resolver-dns-classes-macos-4.1.118.Final.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-epoll/4.1.118.Final/netty-transport-native-epoll-4.1.118.Final-linux-x86_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-epoll/4.1.118.Final/netty-transport-native-epoll-4.1.118.Final-linux-riscv64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-kqueue/4.1.118.Final/netty-transport-native-kqueue-4.1.118.Final-osx-x86_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-epoll/4.1.118.Final/netty-transport-native-epoll-4.1.118.Final-linux-aarch_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-transport-native-kqueue/4.1.118.Final/netty-transport-native-kqueue-4.1.118.Final-osx-aarch_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns-native-macos/4.1.118.Final/netty-resolver-dns-native-macos-4.1.118.Final-osx-aarch_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/io/netty/netty-resolver-dns-native-macos/4.1.118.Final/netty-resolver-dns-native-macos-4.1.118.Final-osx-x86_64.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/4.17.0/adventure-text-minimessage-4.17.0.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/4.17.0/adventure-api-4.17.0.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/examination-api/1.3.0/examination-api-1.3.0.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/4.17.0/adventure-key-4.17.0.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/examination-string/1.3.0/examination-string-1.3.0.jar
+[17:36:38 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/24.1.0/annotations-24.1.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-serializer-legacy/4.17.0/adventure-text-serializer-legacy-4.17.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-all\4.1.118.Final\netty-all-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-buffer\4.1.118.Final\netty-buffer-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec\4.1.118.Final\netty-codec-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-dns\4.1.118.Final\netty-codec-dns-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-haproxy\4.1.118.Final\netty-codec-haproxy-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-http\4.1.118.Final\netty-codec-http-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-http2\4.1.118.Final\netty-codec-http2-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-memcache\4.1.118.Final\netty-codec-memcache-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-mqtt\4.1.118.Final\netty-codec-mqtt-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-redis\4.1.118.Final\netty-codec-redis-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-smtp\4.1.118.Final\netty-codec-smtp-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-socks\4.1.118.Final\netty-codec-socks-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-stomp\4.1.118.Final\netty-codec-stomp-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-codec-xml\4.1.118.Final\netty-codec-xml-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-common\4.1.118.Final\netty-common-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-handler\4.1.118.Final\netty-handler-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-unix-common\4.1.118.Final\netty-transport-native-unix-common-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-handler-proxy\4.1.118.Final\netty-handler-proxy-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-handler-ssl-ocsp\4.1.118.Final\netty-handler-ssl-ocsp-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-resolver\4.1.118.Final\netty-resolver-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-resolver-dns\4.1.118.Final\netty-resolver-dns-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport\4.1.118.Final\netty-transport-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-rxtx\4.1.118.Final\netty-transport-rxtx-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-sctp\4.1.118.Final\netty-transport-sctp-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-udt\4.1.118.Final\netty-transport-udt-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-classes-epoll\4.1.118.Final\netty-transport-classes-epoll-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-classes-kqueue\4.1.118.Final\netty-transport-classes-kqueue-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-resolver-dns-classes-macos\4.1.118.Final\netty-resolver-dns-classes-macos-4.1.118.Final.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-x86_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-aarch_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-epoll\4.1.118.Final\netty-transport-native-epoll-4.1.118.Final-linux-riscv64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-kqueue\4.1.118.Final\netty-transport-native-kqueue-4.1.118.Final-osx-x86_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-transport-native-kqueue\4.1.118.Final\netty-transport-native-kqueue-4.1.118.Final-osx-aarch_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-resolver-dns-native-macos\4.1.118.Final\netty-resolver-dns-native-macos-4.1.118.Final-osx-x86_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\io\netty\netty-resolver-dns-native-macos\4.1.118.Final\netty-resolver-dns-native-macos-4.1.118.Final-osx-aarch_64.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-text-minimessage\4.17.0\adventure-text-minimessage-4.17.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-api\4.17.0\adventure-api-4.17.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-key\4.17.0\adventure-key-4.17.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\examination-api\1.3.0\examination-api-1.3.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\examination-string\1.3.0\examination-string-1.3.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\org\jetbrains\annotations\24.1.0\annotations-24.1.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [SCore] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-text-serializer-legacy\4.17.0\adventure-text-serializer-legacy-4.17.0.jar
+[17:36:39 INFO]: [SpigotLibraryLoader] [MyFurniture] Loading 2 libraries... please wait
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-databind/2.13.4.2/jackson-databind-2.13.4.2.pom
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-base/2.13.4/jackson-base-2.13.4.pom
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-bom/2.13.4/jackson-bom-2.13.4.pom
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/jackson-parent/2.13/jackson-parent-2.13.pom
+[17:36:39 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/oss-parent/43/oss-parent-43.pom
+[17:36:40 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-annotations/2.13.4/jackson-annotations-2.13.4.pom
+[17:36:40 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-core/2.13.4/jackson-core-2.13.4.pom
+[17:36:40 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/java3d/j3d-core/1.3.1/j3d-core-1.3.1.pom
+[17:36:40 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/java3d/vecmath/1.3.1/vecmath-1.3.1.pom
+[17:36:41 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-databind/2.13.4.2/jackson-databind-2.13.4.2.jar
+[17:36:41 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-annotations/2.13.4/jackson-annotations-2.13.4.jar
+[17:36:41 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/fasterxml/jackson/core/jackson-core/2.13.4/jackson-core-2.13.4.jar
+[17:36:41 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/java3d/vecmath/1.3.1/vecmath-1.3.1.jar
+[17:36:41 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/java3d/j3d-core/1.3.1/j3d-core-1.3.1.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\fasterxml\jackson\core\jackson-databind\2.13.4.2\jackson-databind-2.13.4.2.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\fasterxml\jackson\core\jackson-annotations\2.13.4\jackson-annotations-2.13.4.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\fasterxml\jackson\core\jackson-core\2.13.4\jackson-core-2.13.4.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\java3d\j3d-core\1.3.1\j3d-core-1.3.1.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [MyFurniture] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\java3d\vecmath\1.3.1\vecmath-1.3.1.jar
+[17:36:42 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loading 4 libraries... please wait
+[17:36:42 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-parent/2.0.17/slf4j-parent-2.0.17.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-bom/2.0.17/slf4j-bom-2.0.17.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/xerial/sqlite-jdbc/3.55.0.0/sqlite-jdbc-3.55.0.0.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/junit/junit-bom/5.12.2/junit-bom-5.12.2.pom
+[17:36:43 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/mysql/mysql-connector-j/9.6.0/mysql-connector-j-9.6.0.pom
+[17:36:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/4.31.1/protobuf-java-4.31.1.pom
+[17:36:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-parent/4.31.1/protobuf-parent-4.31.1.pom
+[17:36:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-bom/4.31.1/protobuf-bom-4.31.1.pom
+[17:36:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/4.25.0/adventure-text-minimessage-4.25.0.pom
+[17:36:44 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-bom/4.25.0/adventure-bom-4.25.0.pom
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/4.25.0/adventure-api-4.25.0.pom
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/4.25.0/adventure-key-4.25.0.pom
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.0.2-1/annotations-26.0.2-1.pom
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/google/protobuf/protobuf-java/4.31.1/protobuf-java-4.31.1.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/xerial/sqlite-jdbc/3.55.0.0/sqlite-jdbc-3.55.0.0.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-text-minimessage/4.25.0/adventure-text-minimessage-4.25.0.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/com/mysql/mysql-connector-j/9.6.0/mysql-connector-j-9.6.0.jar
+[17:36:45 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-key/4.25.0/adventure-key-4.25.0.jar
+[17:36:46 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/annotations/26.0.2-1/annotations-26.0.2-1.jar
+[17:36:46 INFO]: [SpigotLibraryLoader] Downloading https://maven-central.storage-download.googleapis.com/maven2/net/kyori/adventure-api/4.25.0/adventure-api-4.25.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\zaxxer\HikariCP\7.1.0\HikariCP-7.1.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\org\slf4j\slf4j-api\2.0.17\slf4j-api-2.0.17.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\org\xerial\sqlite-jdbc\3.55.0.0\sqlite-jdbc-3.55.0.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\mysql\mysql-connector-j\9.6.0\mysql-connector-j-9.6.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\com\google\protobuf\protobuf-java\4.31.1\protobuf-java-4.31.1.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-text-minimessage\4.25.0\adventure-text-minimessage-4.25.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-api\4.25.0\adventure-api-4.25.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\adventure-key\4.25.0\adventure-key-4.25.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\examination-api\1.3.0\examination-api-1.3.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\net\kyori\examination-string\1.3.0\examination-string-1.3.0.jar
+[17:36:47 INFO]: [SpigotLibraryLoader] [ClearLaggEnhanced] Loaded library C:\Users\12100f\AppData\Local\fugu-verify\slot-2\libraries\org\jetbrains\annotations\26.0.2-1\annotations-26.0.2-1.jar
+[17:36:47 INFO]: [ViaVersion] Loading server plugin ViaVersion v5.12.1
+[17:36:47 INFO]: [ViaVersion] ViaVersion 5.12.1 is now loaded. Registering protocol transformers and injecting...
+[17:36:48 INFO]: [ViaBackwards] Loading translations...
+[17:36:48 INFO]: [ViaBackwards] Registering protocols...
+[17:36:48 INFO]: [PlaceholderAPI] Loading server plugin PlaceholderAPI v2.12.3
+[17:37:27 ERROR]: [PlaceholderAPI] Failed to download anti malware hash check list from https://check.placeholderapi.com
+java.io.IOException: Server returned HTTP response code: 522 for URL: https://check.placeholderapi.com
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]
+	at java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]
+	at PlaceholderAPI-2.12.3.jar//me.clip.placeholderapi.util.ExpansionSafetyCheck.runChecks(ExpansionSafetyCheck.java:57) ~[?:?]
+	at PlaceholderAPI-2.12.3.jar//me.clip.placeholderapi.PlaceholderAPIPlugin.onLoad(PlaceholderAPIPlugin.java:149) ~[?:?]
+	at io.papermc.paper.plugin.storage.ServerPluginProviderStorage.processProvided(ServerPluginProviderStorage.java:59) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.storage.ServerPluginProviderStorage.processProvided(ServerPluginProviderStorage.java:18) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.storage.SimpleProviderStorage.enter(SimpleProviderStorage.java:39) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.entrypoint.LaunchEntryPointHandler.enter(LaunchEntryPointHandler.java:39) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.loadPlugins(CraftServer.java:549) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:297) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[17:37:27 INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.65
+[17:37:27 INFO]: [LuckPerms] Loading configuration...
+[17:37:27 INFO]: [Vault] Loading server plugin Vault v2.20.2
+[17:37:27 INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[17:37:27 INFO]: [DiscordSRV] Loading server plugin DiscordSRV v1.30.5
+[17:37:27 INFO]: [FuguGacha] Loading server plugin FuguGacha v0.1.0-S7
+[17:37:27 INFO]: [WorldEdit] Loading server plugin WorldEdit v7.4.6+7648-00664b0
+[17:37:27 INFO]: Got request to register class com.sk89q.worldedit.bukkit.BukkitServerInterface with WorldEdit [com.sk89q.worldedit.extension.platform.PlatformManager@741aef27]
+[17:37:27 INFO]: [WorldEdit] Default configuration file written: config.yml
+[17:37:28 INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[17:37:28 INFO]: [FuguEnchantBridge] Loading server plugin FuguEnchantBridge v0.1.0-S10
+[17:37:28 INFO]: [LevelledMobs] Loading server plugin LevelledMobs v4.5.3.2 b159
+[17:37:28 INFO]: [CMILib] Loading server plugin CMILib v1.5.9.6
+[17:37:28 INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[17:37:28 INFO]: [Jobs] Loading server plugin Jobs v5.2.6.6
+[17:37:28 INFO]: [FuguBags] Loading server plugin FuguBags v0.1.0-BAG
+[17:37:28 INFO]: [FuguCooking] Loading server plugin FuguCooking v0.1.0-COOKING
+[17:37:28 INFO]: [FuguRpg] Loading server plugin FuguRpg v0.1.0-S8
+[17:37:28 INFO]: [TAB] Loading server plugin TAB v6.1.0
+[17:37:28 INFO]: [FuguMediaBridge] Loading server plugin FuguMediaBridge v0.1.0-S9
+[17:37:28 INFO]: [FuguPlayerUx] Loading server plugin FuguPlayerUx v0.1.0-UX
+[17:37:28 INFO]: [FuguVillagerBridge] Loading server plugin FuguVillagerBridge v0.1.0-VILLAGER
+[17:37:28 INFO]: [FuguAuction] Loading server plugin FuguAuction v0.1.0-AUCTION
+[17:37:28 INFO]: [FuguCrafting] Loading server plugin FuguCrafting v0.1.0-CRAFTING
+[17:37:28 INFO]: [FuguCombat] Loading server plugin FuguCombat v0.1.0-COMBAT
+[17:37:28 INFO]: [AxMinions] Loading server plugin AxMinions v1.0.19
+[17:37:28 INFO]: [FuguFishing] Loading server plugin FuguFishing v0.1.0-FISHING
+[17:37:28 INFO]: [FuguDiscordHub] Loading server plugin FuguDiscordHub v0.1.0-S0
+[17:37:28 INFO]: [FuguJukebox] Loading server plugin FuguJukebox v0.1.0-JUKEBOX
+[17:37:28 INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[17:37:28 INFO]: [SCore] Loading server plugin SCore v5.26.12.8
+[17:37:28 INFO]: [FuguHoldings] Loading server plugin FuguHoldings v0.1.0-HOLDINGS
+[17:37:28 INFO]: [FuguTrade] Loading server plugin FuguTrade v0.1.0-TRADE
+[17:37:28 INFO]: [FuguJobsBridge] Loading server plugin FuguJobsBridge v0.1.0-S0
+[17:37:28 INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[17:37:28 INFO]: [FuguMarket] Loading server plugin FuguMarket v0.1.0-MARKET
+[17:37:28 INFO]: [FuguSignShop] Loading server plugin FuguSignShop v0.1.0-S6F
+[17:37:28 INFO]: [FuguProposalBridge] Loading server plugin FuguProposalBridge v0.1.0-S11
+[17:37:28 INFO]: [FuguMap] Loading server plugin FuguMap v0.1.0-MAP
+[17:37:28 INFO]: [FuguSoundboard] Loading server plugin FuguSoundboard v0.1.0-SOUNDBOARD
+[17:37:28 INFO]: [ExecutableItems] Loading server plugin ExecutableItems v7.26.12.8
+[17:37:28 INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[17:37:28 INFO]: [FuguCommandHub] Loading server plugin FuguCommandHub v0.1.0-HUB
+[17:37:28 INFO]: [ViaBackwards] Loading server plugin ViaBackwards v5.12.1
+[17:37:28 INFO]: [UltraChunkCollector] Loading server plugin UltraChunkCollector v3.0.0
+[17:37:28 INFO]: [StackMob] Loading server plugin StackMob v5.10.9
+[17:37:28 INFO]: [MyFurniture] Loading server plugin MyFurniture v1.26.12.8
+[17:37:29 INFO]: [MyFurniture] PacketEvents not found; loading it dynamically (2.13.0)...
+[17:37:29 INFO]: [MyFurniture] Loading library packetevents-spigot
+[17:37:31 INFO]: [MyFurniture] Downloaded library https://repo.codemc.io/repository/maven-releases/com/github/retrooper/packetevents-spigot/2.13.0/packetevents-spigot-2.13.0.jar
+[17:37:34 INFO]: [MyFurniture] Downloaded library https://repo.alessiodp.com/releases/com/alessiodp/libby/maven/resolver/libby-maven-resolver/1.0.1/libby-maven-resolver-1.0.1.jar
+[17:39:00 INFO]: [MyFurniture] Loading library adventure-api
+[17:39:00 INFO]: [MyFurniture] Loading library annotations
+[17:39:00 INFO]: [MyFurniture] Loading library adventure-nbt
+[17:39:00 INFO]: [MyFurniture] Loading library adventure-key
+[17:39:00 INFO]: [MyFurniture] Loading library examination-api
+[17:39:00 INFO]: [MyFurniture] Loading library examination-string
+[17:39:00 INFO]: [MyFurniture] Loading library packetevents-api
+[17:39:00 INFO]: [MyFurniture] Loading library packetevents-netty-common
+[17:39:00 INFO]: [MyFurniture] Loading library netty-all
+[17:39:00 INFO]: [MyFurniture] Loading library netty-buffer
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-dns
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-haproxy
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-http
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-http2
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-memcache
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-mqtt
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-redis
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-smtp
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-socks
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-stomp
+[17:39:00 INFO]: [MyFurniture] Loading library netty-codec-xml
+[17:39:00 INFO]: [MyFurniture] Loading library netty-common
+[17:39:00 INFO]: [MyFurniture] Loading library netty-handler
+[17:39:00 INFO]: [MyFurniture] Loading library netty-tcnative-classes
+[17:39:00 INFO]: [MyFurniture] Loading library netty-handler-proxy
+[17:39:00 INFO]: [MyFurniture] Loading library netty-resolver
+[17:39:00 INFO]: [MyFurniture] Loading library netty-resolver-dns
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-rxtx
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-sctp
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-udt
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-classes-epoll
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-native-unix-common
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-classes-kqueue
+[17:39:00 INFO]: [MyFurniture] Loading library netty-resolver-dns-classes-macos
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-native-epoll
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-native-epoll
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-native-kqueue
+[17:39:00 INFO]: [MyFurniture] Loading library netty-transport-native-kqueue
+[17:39:00 INFO]: [MyFurniture] Loading library netty-resolver-dns-native-macos
+[17:39:00 INFO]: [MyFurniture] Loading library netty-resolver-dns-native-macos
+[17:39:02 INFO]: [38;5;14m[packetevents] [0mLoading packetevents...
+[17:39:02 INFO]: [38;5;14m[packetevents] [0mLoaded packetevents v2.13.0 for MyFurniture
+[17:39:02 INFO]: [FuguTv] Loading server plugin FuguTv v0.1.0-TV
+[17:39:02 INFO]: [FuguQoL] Loading server plugin FuguQoL v0.1.0-B243A
+[17:39:02 INFO]: [FuguQoL] [FUGU-BOOT-IDENTITY] plugin=FuguQoL boot_id=a6df0948-5f4b-4fcf-a458-ebda154021bd boot_gen=27 pid=57896 start_ms=1797755783595
+[17:39:02 INFO]: [FuguQoL] FuguQoL Stage A äÆóπ: heads=0 committed=0 review_required=0 loaders_review_required=0 claims_review_required=0 payouts_unknown=0 static_verification_skipped=false elapsed_ms=2
+[17:39:02 INFO]: [FuguChatAi] Loading server plugin FuguChatAi v0.1.0-CHATAI
+[17:39:02 INFO]: [ClearLaggEnhanced] Loading server plugin ClearLaggEnhanced v26.12.0
+[17:39:02 INFO]: [BetterStructures] Loading server plugin BetterStructures v2.7.17
+[17:39:02 INFO]: [BetterStructures] MagmaCore v1.29-SNAPSHOT initialized!
+[17:39:02 INFO]: [BetterStructures] Registered /logify command
+[17:39:02 INFO]: [BetterStructures] Registered /nightbreaklogin command
+[17:39:02 INFO]: [BetterStructures] Registered /nightbreaklogout command
+[17:39:02 INFO]: [BetterStructures] Registered /nightbreak command
+[17:39:02 INFO]: [BetterStructures] No account token found. Run /nightbreaklogin to link this server to a Nightbreak account.
+[17:39:02 INFO]: [BetterStructures] WorldGuard is not enabled! WorldGuard is recommended when using the EliteMobs integration.
+[17:39:02 INFO]: [AntiRedstoneClock-Remastered] Loading server plugin AntiRedstoneClock-Remastered v2.10.1
+[17:39:02 INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.RegionServiceFactory] Using BukkitRegionService
+[17:39:02 INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.SchedulerServiceFactory] Using BukkitSchedulerService
+[17:39:02 INFO]: [net.onelitefeather.antiredstoneclockremastered.injection.TranslationModule] Using modern translation service
+[17:39:02 INFO]: [net.onelitefeather.antiredstoneclockremastered.service.factory.DecisionServiceFactory] Using BukkitDecisionService as DecisionService implementation.
+[17:39:02 INFO]: [LuckPerms] Enabling LuckPerms v5.5.65
+[17:39:03 INFO]: [38;5;14m       [38;5;6m __    [0m
+[17:39:03 INFO]: [38;5;14m  |    [38;5;6m|__)   [38;5;2mLuckPerms[0m [38;5;14mv5.5.65[0m
+[17:39:03 INFO]: [38;5;14m  |___ [38;5;6m|      [38;5;8mRunning on Bukkit - Paper[0m
+[17:39:03 INFO]: 
+[17:39:03 INFO]: [LuckPerms] Loading storage provider... [H2]
+[17:39:03 INFO]: [LuckPerms] Loading internal permission managers...
+[17:39:03 INFO]: [LuckPerms] Performing initial data load...
+[17:39:03 INFO]: [LuckPerms] Successfully enabled. (took 681ms)
+[17:39:03 INFO]: [Vault] Enabling Vault v2.20.2
+[17:39:03 INFO]: [Vault] Enabled Version 2.20.2
+[17:39:03 INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[17:39:03 INFO]: [WorldEdit] Enabling WorldEdit v7.4.6+7648-00664b0
+[17:39:03 INFO]: Registering commands with com.sk89q.worldedit.bukkit.BukkitServerInterface
+[17:39:03 INFO]: WEPIF: Vault detected! Using Vault for permissions
+[17:39:04 INFO]: Using com.sk89q.worldedit.bukkit.adapter.impl.v26_2.PaperweightAdapter as the Bukkit adapter
+[17:39:04 INFO]: [FuguQoL] Enabling FuguQoL v0.1.0-B243A
+[17:39:04 INFO]: [FuguQoL] FuguQoL ã@î\ÇÃåãê¸Ç™äÆóπÇµÇ‹ÇµÇΩ (ëSÉXÉgÉAÅEëSÉTÅ[ÉrÉXÅEëSÉäÉXÉiÅ[ÅEé¸ä˙É^ÉXÉN)
+[17:39:04 INFO]: [FuguQoL] FuguQoL standalone îªíË: safe=false (deployed inventory unknown (unreadable JARs or unknown --add-plugin args): fail-closed)
+[17:39:04 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[17:39:04 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[17:39:04 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[17:39:04 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[17:39:04 INFO]: Preparing level "world"
+[17:39:04 INFO]: Loading 150 persistent chunks for level 'minecraft:overworld'...
+[17:39:04 INFO]: Preparing spawn area: 6%
+[17:39:05 INFO]: Prepared spawn area in 709 ms
+[17:39:05 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[17:39:05 INFO]: Prepared spawn area in 0 ms
+[17:39:05 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[17:39:05 INFO]: Prepared spawn area in 1 ms
+[17:39:05 INFO]: Done preparing level "world" (1.148s)
+[17:39:05 INFO]: [ViaVersion] Enabling ViaVersion v5.12.1
+[17:39:05 INFO]: [ViaVersion] ViaVersion detected server version: 26.2 (776)
+[17:39:05 INFO]: [PlaceholderAPI] Enabling PlaceholderAPI v2.12.3
+[17:39:05 INFO]: [PlaceholderAPI] Fetching available expansion information...
+[17:39:05 INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
+[17:39:05 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[17:39:05 INFO]: [FuguCore] unified resource pack hosted on port 8265 url=http://10.69.161.88:8265/FuguUnifiedPack.zip sha1=318b0872e79b1ed88322337be9bc7859b9994191
+[17:39:05 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[17:39:05 INFO]: [FuguCore] Companion configuration gate: required=false timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[17:39:05 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[17:39:05 INFO]: [FuguCore] Registered ActionBarService (priority=Highest)
+[17:39:05 INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[17:39:05 INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[17:39:05 INFO]: [FuguCore] Registered AnonymousAggregateService
+[17:39:05 INFO]: [FuguCore] Registered CashTopService
+[17:39:05 INFO]: [FuguCore] Registered PriceOracleService
+[17:39:05 INFO]: [FuguCore] Registered ItemTradeLogService
+[17:39:05 INFO]: [FuguCore] Registered ItemHoldingsService
+[17:39:05 INFO]: [FuguCore] Registered JobsDailyIncomeService
+[17:39:05 INFO]: [FuguCore] Registered TraderStateService
+[17:39:05 INFO]: [FuguCore] Registered EntitlementService (priority=Highest) for mailbox access
+[17:39:05 INFO]: [FuguCore] Registered DailyChallengeProgressService
+[17:39:05 INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[17:39:05 INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[17:39:05 INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[17:39:05 INFO]: [FuguCore] TAB coordinates visible worlds=[] (all hidden)
+[17:39:05 INFO]: [FuguCore] TAB snapshot started intervalTicks=20 ttlMs=5000
+[17:39:05 INFO]: [FuguCore] TAB vanish entity hiding started intervalTicks=20 seePermission=fugu.tab.see-vanished
+[17:39:05 INFO]: [FuguCore] TAB Core services registered providers=3 cashPublicByDefault=true hideVanished=true
+[17:39:05 INFO]: [FuguCore] TAB Companion channel registered c2s=fugu:tab_c2s s2c=fugu:tab_s2c
+[17:39:05 INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[17:39:05 INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[17:39:05 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugucoords [1.0.0]
+[17:39:05 INFO]: [FuguCore] PlaceholderAPI expansion fugucoords registered=true
+[17:39:05 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugu [1.0.0]
+[17:39:05 INFO]: [FuguCore] PlaceholderAPI expansion fugu (server_day) registered=true
+[17:39:05 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugutab [1.0.0]
+[17:39:05 INFO]: [FuguCore] PlaceholderAPI expansion fugutab registered=true
+[17:39:05 INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523 epoch=26 companionRequired=false currencyScale=2
+[17:39:05 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:05 INFO]: [FuguQoL] FuguQoL SPI åãê¸äÆóπ: spiDirectoryVersion=2 core_db=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\fugu-core.db own_registered=true
+[17:39:05 INFO]: [FuguQoL] FuguQoL Stage B SPI ìØä˙äÆóπ (PluginEnableEvent)
+[17:39:05 INFO]: [DiscordSRV] Enabling DiscordSRV v1.30.5
+[17:39:06 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:06 INFO]: [FuguGacha] Enabling FuguGacha v0.1.0-S7
+[17:39:06 INFO]: [FuguGacha] gacha ledger startup: StartupResult[step=STEP2_EXISTING, initMode=CLEAN_FIRST_INIT, transitionEpoch=1]
+[17:39:06 INFO]: [FuguGacha] gacha recovery: pending-charge lookup phase LookupPhaseReport[scanned=0, confirmed=0, rejected=0, contradiction=0, unknownFrozen=0, lookedUp=0, deadlineExceeded=0]
+[17:39:06 INFO]: [FuguGacha] gacha ledger startup recovery (3a-3d): RecoveryReport[ticketConsumptionsFrozen=0, deliveryEntitlementsFrozen=0, paymentAttemptsFrozen=0, wagerHoldsFrozen=0, slotLegsFrozen=0, companionRequestsReconciled=0, statsRedriven=0, statsConflictFrozen=0, statsPending=0, jackpotReconciled=0, jackpotUnknownFrozen=0]
+[17:39:06 INFO]: [FuguGacha] Loaded ja_jp translations entries=8270
+[17:39:06 INFO]: [FuguGacha] gacha prize pool items=1434 enchants=43 sessions=0 gokujoWin%=1.0E-4
+[17:39:06 INFO]: [FuguGacha] gacha resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[17:39:06 INFO]: [FuguGacha] gacha recovery: refulfill phase candidates=0 succeeded=0 returnedFalse=0 skippedCompleted=0 skippedEvidence=0 failed=0
+[17:39:06 INFO]: [FuguGacha] B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)=true slotListener(gachaBusy)=true
+[17:39:06 INFO]: [FuguGacha] FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack=true + slot=true gsit=false)
+[17:39:06 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:06 INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[17:39:06 INFO]: [FuguPotions] potions resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[17:39:06 INFO]: [FuguPotions] FuguPotions enabled mixes=13 kinds=23
+[17:39:06 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:06 INFO]: [FuguEnchantBridge] Enabling FuguEnchantBridge v0.1.0-S10
+[17:39:06 INFO]: [FuguEnchantBridge] [FUGU-BOOT-IDENTITY] plugin=FuguEnchantBridge boot_id=9eaa1aed-a42e-4a1f-8654-b98f78a1eedd boot_gen=27 pid=57896 start_ms=1797755783595
+[17:39:06 INFO]: [DiscordSRV] [JDA] Login Successful!
+[17:39:06 INFO]: [FuguEnchantBridge] FuguEnchantBridge enabled (flat-prot+stat-lore=true; dropRecovery=true; ranged+trident+mace; flatCap=1048576.0)
+[17:39:06 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:06 INFO]: [LevelledMobs] Enabling LevelledMobs v4.5.3.2 b159
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m Building reflection cache, use simple names: true[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading files...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14msettings.yml[38;5;7m'...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mmessages.yml[38;5;7m'...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mexternalplugins.yml[38;5;7m'...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mrules.yml[38;5;7m'...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m Current rules hash: a6c83d6d3d71ef551ae2bc7e8b7e4e2efe2c5b6b7e620ea29a42600bbcd62372[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mcustomdrops.yml[38;5;7m'...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mListeners: [38;5;7mRegistering event listeners...[0m
+[17:39:06 INFO]: [PlaceholderAPI] Successfully registered internal expansion: LevelledMobs [4.5.3.2 b159]
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m Running misc procedures[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mStarting async nametag auto update task...[0m
+[17:39:06 INFO]: [38;5;14m[LevelledMobs][38;5;7m Start-up complete (took 78ms)[0m
+[17:39:06 INFO]: [DiscordSRV] DiscordSRV is up-to-date. (da9e027f7acd76e0f91d53a11e5b53832ac36e92)
+[17:39:06 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:06 INFO]: [CMILib] Enabling CMILib v1.5.9.6
+[17:39:06 INFO]: [DiscordSRV] [JDA] Connected to WebSocket
+[17:39:06 INFO]: [38;5;11mServer version detection by new method: [38;5;3mv26_2_0 [38;5;11mLegacy: [38;5;3mfalse [38;5;11mMojang Mappings: [38;5;3mtrue[0m
+[17:39:06 INFO]: [38;5;11mServer version: v26_2_0 - 26.2.0 - paper  26.2-87-a95ae8d (MC: 26.2)[0m
+[17:39:07 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[17:39:07 INFO]: [PlaceholderAPI] Successfully registered internal expansion: cmil [1.5.9.6]
+[17:39:07 INFO]: PlaceholderAPI hooked.
+[17:39:07 INFO]: Updated (EN) language file. Took [38;5;3m22ms[0m
+[17:39:07 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:07 INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[17:39:07 INFO]: [FuguMobBridge] crazy pack spawn enabled minPlayers=2 cooldown=600s size=4-7
+[17:39:07 INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[17:39:07 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:07 INFO]: [Jobs] Enabling Jobs v5.2.6.6
+[17:39:07 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[17:39:07 INFO]: [PlaceholderAPI] Successfully registered internal expansion: jobsr [5.2.6.6]
+[17:39:07 INFO]: [38;5;3mPlaceholderAPI [38;5;11mhooked.[0m
+[17:39:07 INFO]: [38;5;11mConnected to database ([38;5;3mSqLite[38;5;11m)[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m8 [38;5;11mtitles[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mrestricted areas![0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m53 [38;5;11mprotected blocks timers[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1661 [38;5;11mcustom item names[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m92 [38;5;11mcustom entity names[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mcustom MythicMobs names[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m43 [38;5;11mcustom enchant names[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m46 [38;5;11mcustom enchant names[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m16 [38;5;11mcustom color names[0m
+[17:39:07 INFO]: [38;5;5mUpdate shops items icon section and use 'ItemStack' instead[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m4 [38;5;11mshop items[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3måöízém[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mè¯ë¢ét[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mïêäÌêEêl[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3míTåüâ∆[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mçzïv[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mêEêl[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mî_â∆[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mãôét[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mî≠å@é“[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mÉnÉìÉ^Å[[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mÉGÉìÉ`ÉÉÉìÉ^Å[[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mñÿÇ±ÇË[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m12 [38;5;11mjobs[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m0 [38;5;11mboosted items[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m2 furnace [38;5;11mfor reassigning.[0m
+[17:39:07 INFO]: [38;5;11mLoaded [38;5;3m1 brewing [38;5;11mfor reassigning.[0m
+[17:39:07 INFO]: [38;5;11mStarted database save task.[0m
+[17:39:07 INFO]: [38;5;11mStarted buffered payment thread.[0m
+[17:39:07 INFO]: [38;5;9mDuplicate in database for ([38;5;15mkantatest[38;5;9m) -> ([38;5;15m71e6229c-13ac-3b5c-93ba-0612608e0536[38;5;9m) <-> ([38;5;15m9091e7a4-c1ca-44df-b9eb-88a4fff28da7[38;5;9m)[0m
+[17:39:07 INFO]: [38;5;11mPreloaded [38;5;3m11 [38;5;11mplayers data in [38;5;3m0.0[0m
+[17:39:07 INFO]: [38;5;11mStackMob [38;5;7mdetected.[0m
+[17:39:07 INFO]: [38;5;11mRegistering listeners...[0m
+[17:39:07 INFO]: [38;5;11mListeners registered successfully[0m
+[17:39:07 INFO]: [38;5;11mPlugin has been enabled successfully.[0m
+[17:39:07 INFO]: [38;5;3m------------------------------------[0m
+[17:39:07 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:07 INFO]: [FuguBags] Enabling FuguBags v0.1.0-BAG
+[17:39:07 INFO]: [FuguBags] FuguBags enabled (D-036) rarities=5 stored=31
+[17:39:07 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:07 INFO]: [FuguCooking] Enabling FuguCooking v0.1.0-COOKING
+[17:39:07 INFO]: [FuguCooking] cooking resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[17:39:07 INFO]: [FuguCooking] FuguCooking enabled: dishes=40 pack=true:8265 ai=true:sarashina3-nano
+[17:39:07 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:07 INFO]: [FuguRpg] Enabling FuguRpg v0.1.0-S8
+[17:39:07 INFO]: [FuguRpg] TAB data provider registered (jobsRefresh=20t jobsStale=5000ms afk=300s papiCheck=10s/10cycle)
+[17:39:07 INFO]: [FuguRpg] hunt pack skipped: BetterModel is not enabled
+[17:39:08 INFO]: [FuguRpg] FuguRpg enabled (ATK + job skills daily-work + hunt minPlayers=1; Jobs=true)
+[17:39:08 INFO]: [FuguRpg] catch-up on max=25% perDay=500 grace=3 mobCut=on
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [TAB] Enabling TAB v6.1.0
+[17:39:08 INFO]: [TAB] [38;5;7mFound NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider[0m
+[17:39:08 INFO]: [TAB] [38;5;10mEnabled in 64ms[0m
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
+[17:39:08 WARN]: [FuguMediaBridge] shared secret is the built-in dev default; it is not a production secret
+[17:39:08 WARN]: [FuguMediaBridge] public-gateway-url Ç™ãÛÇ≈Ç∑ (effective=http://127.0.0.1:8787) ? loopback/LAN ÇÃÇΩÇﬂäOïîÉvÉåÉCÉÑÅ[Ç…âÊëú/âπê∫Ç™ìÕÇ´Ç‹ÇπÇÒÅBåˆäJ URL Çê›íËÇµÇƒÇ≠ÇæÇ≥Ç¢ÅB
+[17:39:08 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 1 )
+[17:39:08 INFO]: [FuguMediaBridge] Discord image listen attached (click-to-load, no auto display)
+[17:39:08 INFO]: [FuguMediaBridge] FuguMediaBridge enabled (B-074 click-to-load) gateway=http://127.0.0.1:8787 channel=fugu:media_offer voice-channel=fugu:voice_offer config-channel=fugu:media_config
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
+[17:39:08 INFO]: [FuguPlayerUx] B-239 onboarding/quick-action enabled (digest >= 6h)
+[17:39:08 INFO]: [FuguPlayerUx] FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguVillagerBridge] Enabling FuguVillagerBridge v0.1.0-VILLAGER
+[17:39:08 INFO]: [FuguVillagerBridge] Loaded 9 fixed traders
+[17:39:08 INFO]: [FuguVillagerBridge] FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + 9 fixed traders + /shop hub)
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguAuction] Enabling FuguAuction v0.1.0-AUCTION
+[17:39:08 INFO]: [FuguAuction] FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=120 bidSec=120
+[17:39:08 INFO]: [FuguAuction] FuguAuctionHouse enabled maxPerPlayer=5 maxActive=200 tax=5% wire=FAH1/FAA1
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguCrafting] Enabling FuguCrafting v0.1.0-CRAFTING
+[17:39:08 INFO]: [FuguCrafting] FuguCrafting enabled
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
+[17:39:08 INFO]: [DiscordSRV] [JDA] Finished Loading!
+[17:39:08 INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
+[17:39:08 INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; é©ëRóNÇ´ÇÃÉCÉJÇÍÉÇÉuÇëSïîã≠âª: HP+50% / ó^É_ÉÅ+20% / à⁄ìÆ+10%)
+[17:39:08 INFO]: [DiscordSRV] ÉRÉìÉ\Å[ÉãÉ`ÉÉÉlÉãIDÇÕñ≥å¯Ç≈Ç†ÇÈÇΩÇﬂÅAÉRÉìÉ\Å[Éãì]ëóÇÕçsÇÌÇÍÇ‹ÇπÇÒ
+[17:39:08 INFO]: [DiscordSRV] 3É~ÉäïbÇ≈ÉäÉìÉNÇ≥ÇÍÇΩÉAÉJÉEÉìÉgÇï€ë∂ÇµÇ‹ÇµÇΩ
+[17:39:08 INFO]: [DiscordSRV] LuckPerms ÇÃê⁄ë±ÇóLå¯Ç…ÇµÇ‹ÇµÇΩ
+[17:39:08 INFO]: [DiscordSRV] PlaceholderAPI ÇÃê⁄ë±ÇóLå¯Ç…ÇµÇ‹ÇµÇΩ
+[17:39:08 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:08 INFO]: [AxMinions] Enabling AxMinions v1.0.19
+[17:39:09 INFO]: [38;5;10m[AxMinions] [38;5;196mShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one![0m
+[17:39:09 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[17:39:09 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[17:39:09 INFO]: [PlaceholderAPI] Successfully registered internal expansion: axminions [1.0.19]
+[17:39:09 INFO]: [38;5;10m[AxMinions] Hooked into PlaceholderAPI![0m
+[17:39:09 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Starting...
+[17:39:09 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.pool.HikariPool] HikariPool-1 - Added connection conn0: url=jdbc:h2:async:./plugins\AxMinions/data user=
+[17:39:09 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Start completed.
+[17:39:09 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:09 INFO]: [FuguFishing] Enabling FuguFishing v0.1.0-FISHING
+[17:39:09 INFO]: [FuguFishing] FuguFishing enabled (species=67, displays=0, lifeSpi=false)
+[17:39:09 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:09 INFO]: [FuguDiscordHub] Enabling FuguDiscordHub v0.1.0-S0
+[17:39:09 INFO]: [FuguDiscordHub] TAB presence provider=discord voice=on hidden=0
+[17:39:09 INFO]: [FuguDiscordHub] Identity registry open revision=3
+[17:39:09 INFO]: [FuguDiscordHub] chat summary off (kimi key file missing or empty)
+[17:39:09 INFO]: [FuguDiscordHub] Chat relay left to DiscordSRV (no Bukkit HandlerList hook). Hub records MC chat + /fugudiscord inject only.
+[17:39:09 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugudiscord [0.1.0-S0]
+[17:39:09 INFO]: [FuguDiscordHub] PlaceholderAPI expansion fugudiscord registered=true
+[17:39:09 INFO]: [FuguDiscordHub] Link enforcement=off
+[17:39:09 INFO]: [FuguDiscordHub] FuguDiscordHub enabled linkRequired=false graceSeconds=120 identityRevision=3 catchup=true emojiGuildPinned=true eventLogEnabled=true
+[17:39:09 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:09 INFO]: [FuguJukebox] Enabling FuguJukebox v0.1.0-JUKEBOX
+[17:39:09 INFO]: [FuguJukebox] egressProxy bound host=127.0.0.1 port=63813
+[17:39:09 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugujukebox [0.1.0-JUKEBOX]
+[17:39:09 INFO]: [FuguJukebox] PlaceholderAPI expansion fugujukebox registered=true
+[17:39:09 INFO]: [FuguJukebox] FuguJukebox enabled mode=GATEWAY mediaRoot=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguJukebox\media deployment=deploy-s3-paper-26.2-87
+[17:39:09 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:09 INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[17:39:09 INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[17:39:09 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:09 INFO]: [SCore] Enabling SCore v5.26.12.8
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mThe library part of SCore is initializing ... (by [38;5;11mSCore[38;5;7m)[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mExecutableItems hooked !  [38;5;3m(7.26.12.8) [3m[38;5;8mLoad After[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mPlaceholderAPI hooked !  [38;5;3m(2.12.3)  [3m[38;5;8mLoad Before[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mVault hooked !  [38;5;3m(2.20.2)  [3m[38;5;8mLoad Before[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mTAB hooked !  [38;5;3m(6.1.0)  [3m[38;5;8mLoad Before[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mMyFurniture hooked !  [38;5;3m(1.26.12.8) [3m[38;5;8mLoad After[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mWorldEdit hooked !  [38;5;3m(7.4.6+7648-00664b0)  [3m[38;5;8mLoad Before[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mLocale setup: [38;5;3mEN[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mLanguage of the editor setup on [38;5;3mEN[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating the file: [38;5;11mlanguage_en.yml [38;5;7mfrom the plugin jar (url: [38;5;11mjar:file:/C:/Users/12100f/AppData/Local/fugu-verify/slot-2/plugins/SCore-5.26.12.8.jar!/language_en.yml[38;5;7m)[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mwill connect to the database hosted: [38;5;3mIn Local[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mConnection to the db...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mwill connect to the database hosted: [38;5;3mIn Local[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mSecurityOP [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mCommands [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mCooldowns[38;5;7m if not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mCommands Player [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mCommands Entity [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mCommands Block [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mUsePerDay [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mAbsorptionQuery [38;5;7mif not exists...[0m
+[17:39:09 INFO]: [38;5;11mSCore [38;5;7mCreating table [38;5;3mATemporaryAttributesQuery [38;5;7mif not exists...[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mSCore loaded [38;5;3m0 [38;5;7mdelayed commands saved[0m
+[17:39:10 INFO]: [38;5;7m================ [38;5;11mSCore [38;5;7m================[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mis running on [38;5;11mFolia[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mis running on [38;5;11mPaper or fork[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mVersion of the server [38;5;3m26.2-87-a95ae8d (MC: 26.2) [38;5;7m![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mLanguage for in-game messages setup on [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mactionbarMessage [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mactionbarEnd [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3msetActionbarOn [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3msetActionbarOff [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mhaveActionbarOn [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mhaveActionbarOff [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mtimeLeft [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3merrorMoneyMsg [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnewBalanceMsg [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnewBalancePositiveMsg [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnoPlayerHit [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnoEntityHit [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mdamageCommandKill [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mvariableValueSet [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mvariableDefaultValueSet [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mshapeExecuted [38;5;7min your for the plugin > [38;5;3mSCore [38;5;7min language: [38;5;3mEN[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;9mCANT LOAD YOUR [38;5;3mPROJECTILES[38;5;9m, FOLDER 'projectiles' not found ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mIt will generate [38;5;11m56[38;5;7m default projectiles from jar :[38;5;11m /com/ssomar/score/configs/projectiles/[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/lingering1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/egg1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/type.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/witherskull1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/fireball1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/enderpearl1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/tridentCustom1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/trident1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/shulkerbullet1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/snowball1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/arrow1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MHA_MINA_ASHIDO_ACID_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MADOKA_HOMURA_AKEMI_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_CASTER_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_RIDER_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/HUNTERXHUNTER_KURAPIKA_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/PACK_2_06.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_CASTER_2.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/JERRY-CHIME_GUN_PROJECTILE_FILE.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_001_2_FIRE_GUN.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/DEFAULT_INVISIBLE_ARROW_NO_GRAVITY.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/OPM_SPEED_O_SONIC_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/DEFAULT_INVISIBLE_ARROW_NO_GRAVITY_SPEED.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_GILGAMESH_3.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/proj_pumpkin.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/proj_tornado_blade.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_002_1_FREEZE_BEAM.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_002_2_FREEZE_BOMB.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_ARCHER_2.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FAIRYTAIL_GRAY_FULLBUSTER_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_005_3_FIREBALL.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/proj_rainbow_projectile.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_003_2_LIGHTNING_STRIKE.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_004_1_BLACK_HOLE.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_005_2_FLAME_WALL.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MADOKA_MADOKA_KANAME_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MHA_DENKI_KAMINARI_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FIRE_WAND_PROJECTILE.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_GILGAMESH_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MHA_MINA_ASHIDO_ACID_2.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MHA_IZUKU_MIDORIYA_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/HUNTERXHUNTER_GON_FREECSS_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_CASTER_3.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_003_1_TELEPORT.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/BLACK_HOLE_PROJECTILE.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_005_1_FLIGHT.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/PACK_2_12.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MADOKA_MAMI_TOMOE_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_001_1_FIRE_FIST.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/MHA_SHOTO_TODOROKI_2.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_GILGAMESH_2.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/ONEPIECE_001_3_FIREFLY.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/OPM_GENOS_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FAIRYTAIL_NATSU_DRAGNEEL_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/FATE_ARCHER_1.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/projectiles_not_editable/DEFAULT_INVISIBLE_ARROW.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mDEFAULT [38;5;3mPROJECTILES[38;5;7m CREATED ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;9mCANT LOAD YOUR [38;5;3mHARDNESSES[38;5;9m, FOLDER 'hardnesses' not found ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mIt will generate [38;5;11m1[38;5;7m default hardnesses from jar :[38;5;11m /com/ssomar/score/configs/hardnesses/[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/example.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mDEFAULT [38;5;3mHARDNESSES[38;5;7m CREATED ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;9mCANT LOAD YOUR [38;5;3mVARIABLES[38;5;9m, FOLDER 'variables' not found ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mIt will generate [38;5;11m1[38;5;7m default variables from jar :[38;5;11m /com/ssomar/score/configs/variables/[0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;3m/Default/example.yml [38;5;7mwas created ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mDEFAULT [38;5;3mVARIABLES[38;5;7m CREATED ![0m
+[17:39:10 INFO]: [38;5;11mSCore [38;5;7mSCore loaded [38;5;3m1 [38;5;7mvariables from local files ![0m
+[17:39:10 INFO]: [38;5;10m[SCore] CustomListsManager: Loaded 0 entity lists and 0 block lists[0m
+[17:39:10 INFO]: [PlaceholderAPI] Successfully registered internal expansion: SCore [1.0.0]
+[17:39:10 INFO]: [38;5;7m================ [38;5;11mSCore [38;5;7m================[0m
+[17:39:10 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:10 INFO]: [FuguHoldings] Enabling FuguHoldings v0.1.0-HOLDINGS
+[17:39:10 INFO]: [FuguHoldings] FuguHoldings enabled
+[17:39:10 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:10 INFO]: [FuguTrade] Enabling FuguTrade v0.1.0-TRADE
+[17:39:11 INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
+[17:39:11 INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
+[17:39:11 INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEYÅ®0 remainder)
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[17:39:11 INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=10 capCoins=0
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguSignShop] Enabling FuguSignShop v0.1.0-S6F
+[17:39:11 INFO]: [FuguSignShop] Loaded ja_jp translations entries=8270
+[17:39:11 INFO]: [FuguSignShop] Loaded 11 sign shops
+[17:39:11 INFO]: [FuguSignShop] FuguSignShop enabled currency=fugu_coin tax=2% shops=11 oracle=true
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11
+[17:39:11 ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.
+[17:39:11 INFO]: [FuguProposalBridge] oracle schedule started delayTicks=600 pollTicks=1200 safetyTicks=1728000 (24h safety net)
+[17:39:11 INFO]: [FuguProposalBridge] FuguProposalBridge enabled autoApply=false schedule=true bootstrap=false dualApprove=true worker=http://127.0.0.1:8798
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguMap] Enabling FuguMap v0.1.0-MAP
+[17:39:11 INFO]: [dev.fugu.map.gateway.InternalGatewayServer] InternalGatewayServer listening on 127.0.0.1:8890
+[17:39:11 INFO]: [FuguMap] FuguMap enabled (gateway=true)
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [FuguSoundboard] Enabling FuguSoundboard v0.1.0-SOUNDBOARD
+[17:39:11 INFO]: [FuguSoundboard] FuguSoundboard enabled (24 sounds)
+[17:39:11 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:11 INFO]: [ExecutableItems] Enabling ExecutableItems v7.26.12.8
+[17:39:11 INFO]: [38;5;7m================ [38;5;14mExecutableItems [38;5;7m================[0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;9mCANT LOAD YOUR [38;5;3mITEMS[38;5;9m, FOLDER 'items' not found ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;7mIt will generate [38;5;11m264[38;5;7m default items from jar :[38;5;11m /com/ssomar/executableitems/configs/items/[0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fun/Free_Spit_v1_12.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Projectiles/Free_Epic_Snowball_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Projectiles/Free_Epic_Pearl_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Projectiles/Free_Homing_Arrow_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Potions/Free_Epic_Potion_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Potions/Free_Heal_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Tools/Free_Wifi_Crafting_Table.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Tools/Free_Wifi_Enderchest.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Tools/Free_Bucket5.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Tools/Free_Drain_Sponge.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Crates/Free_Lotery_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Crates/Free_Custom_Crate_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Misc/Free_Epic_Anvil_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Misc/Free_Fly_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Misc/Free_Money_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_crimson_lance_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_emerald_greatcleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_dragon_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_lycanbane_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_piercer_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/Config/Free_crescent_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_halberd_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_wooden_tonfa_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_moonlight_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_calamityblade_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_heavenly_partisan_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_phantomguard_partisan_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_viridian_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_opaline_lance_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_flamberge_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_oculus_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_uchigatana_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_amethyst_greatblade_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_sickle_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_zenith_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_crystal_frostscythe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_berserkers_cleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_valhakyra_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_gloomsteel_katana_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_calamityblade_thin.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_bloodyvengeance_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_azure_shortsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_azure_greatsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_revenants_gravescepter_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_black_iron_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_winterthorn_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_invisible_shield_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_sai_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_vesper_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_cleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_waraxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_azure_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_crystal_frostblade_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_emerald_sacrificial_cleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_grand_claymore_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_black_iron_greatsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_crimsoncleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_demonic_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_void_oculus_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_mace_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_spider_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_polearm_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_windreaper_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_gloomsteel_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_gloomsteel_knife_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_demonslayers_greatsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_vindicator_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_solstice_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_battleaxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_greataxe_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_runic_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_dagger_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_nature_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_phantomguard_greatsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_revenants_darkscepter_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_woodbludgeon_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_iron_broadsword_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_demons_blood_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_ethereal_frostblade_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_revenants_gravecleaver_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Fanstasy_Pack/No_Config/Free_FLAT_claymore_v1_21_4.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Pvp/Free_Stun_Ball_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;3m/Pvp/Free_Drop_Ball_v1_8.yml [38;5;7mwas created ![0m
+[17:39:11 INFO]: [38;5;14mExecutableItems [38;5;7mDEFAULT [38;5;3mITEMS[38;5;7m CREATED ![0m
+[17:39:12 INFO]: [38;5;14mExecutableItems [38;5;7mAmount of Executable Items configurations loaded: [38;5;11m83[0m
+[17:39:12 INFO]: [38;5;14mExecutableItems [38;5;11mWARNING [38;5;7m1 item(s) lose the vanilla damage / armor of their material (no attributes of their own): [38;5;11mFree_Spit_v1_12[0m
+[17:39:12 INFO]: [38;5;14mExecutableItems [38;5;7mTo keep them, add [38;5;11mkeepDefaultAttributes: true [38;5;7mand [38;5;11mignoreKeepDefaultAttributesFeature: false [38;5;7mto these items (for all items at once: [38;5;11m/ei util-set-keepdefaultattributes-all-ei true[38;5;7m). Ignore this if it is wanted.[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mreceiveItem [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mfullInventory [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mtimeLeft [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequirePermission [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mgiveMessage [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3muse [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnoHit [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnoEntityHit [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mcancelCraft [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mpickupLimitMessage [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mdisableWorld [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredEIFirstPart [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredEIQuantity [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredEISeparator [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredItemsFirstPart [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredItemsQuantity [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredItemsSeparator [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrequiredLevel [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mwaitProjectile [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3minvalidOwner [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3merrorUPDItem [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3merrorUPDActivator [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mcustomCommandDamageKillMessage [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnoOwner [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mrefreshValid [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mdisableRegion [38;5;7min your for the plugin > [38;5;3mExecutableItems [38;5;7min language: [38;5;3mEN[0m
+[17:39:12 INFO]: [38;5;14mExecutableItems [38;5;7mItems with display conditions : [38;5;11m [0m
+[17:39:12 INFO]: [38;5;7m================ [38;5;14mExecutableItems [38;5;7m================[0m
+[17:39:12 INFO]: [PlaceholderAPI] Successfully registered internal expansion: ExecutableItems [1.0.0]
+[17:39:12 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:12 INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[17:39:12 INFO]: [FuguLounge] lounge resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[17:39:12 INFO]: [FuguLounge] Loaded 0 FuguLounge installations.
+[17:39:12 INFO]: [FuguLounge] Lounge legacy purchase gate: scanned=0 deliveredArchived=0 refundedArchived=0 intentTombstoned=0 quarantined=0 gateOpen=true
+[17:39:12 INFO]: [FuguLounge] FuguLounge enabled.
+[17:39:13 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:13 INFO]: [FuguCommandHub] Enabling FuguCommandHub v0.1.0-HUB
+[17:39:13 INFO]: [FuguCommandHub] FuguCommandHub enabled ? /menu (9 categories + home) /kasegi /bukka
+[17:39:13 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:13 INFO]: [ViaBackwards] Enabling ViaBackwards v5.12.1
+[17:39:13 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:13 INFO]: [UltraChunkCollector] Enabling UltraChunkCollector v3.0.0
+[17:39:13 INFO]: [UltraChunkCollector] Added this version's settings to config.yml. Your settings were kept; the previous file was saved as config-backup.yml.
+[17:39:13 INFO]: [UltraChunkCollector]   New settings added: pickupSound.enabled, pickupSound.sound, pickupSound.volume, pickupSound.pitch, pickupEffect.enabled, pickupEffect.particle, pickupEffect.count, pickupEffect.offsetX, pickupEffect.offsetY, pickupEffect.offsetZ, pickupEffect.extraData, activateSound.enabled, activateSound.sound, activateSound.volume, activateSound.pitch, activateEffect.enabled, activateEffect.particle, activateEffect.count, activateEffect.offsetX, activateEffect.offsetY, activateEffect.offsetZ, activateEffect.extraData, deactivateSound.enabled, deactivateSound.sound, deactivateSound.volume, deactivateSound.pitch, deactivateEffect.enabled, deactivateEffect.particle, deactivateEffect.count, deactivateEffect.offsetX, deactivateEffect.offsetY, deactivateEffect.offsetZ, deactivateEffect.extraData, filterGUI.title, filterGUI.fillerItem, filterGUI.modeToggleSlot, filterGUI.whitelistItem.material, filterGUI.whitelistItem.name, filterGUI.whitelistItem.lore, filterGUI.blacklistItem.material, filterGUI.blacklistItem.name, filterGUI.blacklistItem.lore
+[17:39:13 WARN]: [UltraChunkCollector]   Settings no longer used (still in the backup): pickupSound, pickupEffect, activateSound, activateEffect, deactivateSound, deactivateEffect, filterGUI.whitelistItem, filterGUI.blacklistItem
+[17:39:13 INFO]: [UltraChunkCollector] Loaded 0 chunk collector(s).
+[17:39:13 INFO]: [UltraChunkCollector] UltraChunkCollector v3.0.0 (Free) enabled with 0 collector(s).
+[17:39:13 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:13 INFO]: [StackMob] Enabling StackMob v5.10.9
+[17:39:13 INFO]: [StackMob] StackMob v5.10.9 by antiPerson and contributors.
+[17:39:13 INFO]: [StackMob] GitHub: https://github.com/Nathat23/StackMob-5 Discord: https://discord.gg/fz9xzuB
+[17:39:13 INFO]: [StackMob] Loading config files...
+[17:39:13 INFO]: [StackMob] Config file config.yml has been updated with new values.
+[17:39:13 WARN]: [StackMob] This means that comments have been removed.
+[17:39:13 INFO]: [StackMob] If you need comments, you access a version with them at https://github.com/Nathat23/StackMob-5/tree/master/src/main/resources
+[17:39:13 INFO]: [StackMob] Registering hooks and trait checks...
+[17:39:13 INFO]: [StackMob] Registering events, commands and tasks...
+[17:39:13 INFO]: [StackMob] Detected server version MC26_2
+[17:39:13 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:13 INFO]: [MyFurniture] Enabling MyFurniture v1.26.12.8
+[17:39:13 INFO]: [38;5;14m[packetevents] [0mChecking for updates, please wait...
+[17:39:13 INFO]: [38;5;7m================ [38;5;5mMyFurniture [38;5;7m================[0m
+[17:39:13 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mnotWhitelistedWorld [38;5;7min your for the plugin > [38;5;3mMyFurniture [38;5;7min language: [38;5;3mEN[0m
+[17:39:13 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mpermissionMessage [38;5;7min your for the plugin > [38;5;3mMyFurniture [38;5;7min language: [38;5;3mEN[0m
+[17:39:13 INFO]: [38;5;11mSCore [38;5;7mUpdate of [38;5;3mplayerLimit [38;5;7min your for the plugin > [38;5;3mMyFurniture [38;5;7min language: [38;5;3mEN[0m
+[17:39:13 INFO]: [MyFurniture] MyFurniture is enabled only in the worlds: 
+[17:39:13 INFO]: [MyFurniture] world
+[17:39:13 INFO]: [MyFurniture] world_nether
+[17:39:13 INFO]: [MyFurniture] world_the_end
+[17:39:13 INFO]: [38;5;14m[packetevents] [38;5;11mThere is an update available! Your version: 2.13.0 | Latest release: 2.15.1[0m
+[17:39:13 INFO]: [StackMob] No update is currently available.
+[17:39:14 INFO]: [38;5;5mMyFurniture [38;5;7mDownload of the default pack succeeded (from Github) ![0m
+[17:39:14 INFO]: [38;5;5mMyFurniture [38;5;7mPack SHA-1: [38;5;11m5da8193066004b6c2505a3b3e28769291bb7280f[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;9mCANT LOAD YOUR [38;5;3mFURNITURE[38;5;9m, FOLDER 'furniture' not found ![0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mIt will generate [38;5;11m1[38;5;7m default furniture from jar :[38;5;11m /com/ssomar/myfurniture/configs/furniture/[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mDEFAULT [38;5;3mFURNITURE[38;5;7m CREATED ![0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mAmount of Furniture configurations loaded: [38;5;11m0[0m
+[17:39:16 INFO]: Loading the model files of the namespace: myfurniture
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_cyan(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_pink(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_blue(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_blue(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_yellow(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_yellow(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpurple_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:16 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_planter(Path: myfurniture\item\planters\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mred_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_gray(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_planter(Path: myfurniture\item\planters\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_pink(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpurple_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblack_toilet(Path: myfurniture\item\toilets\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11myellow_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwhite_toilet(Path: myfurniture\item\toilets\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_light_gray(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcyan_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_light_gray(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdiamond_sink(Path: myfurniture\item\sinks\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlblue_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_light_gray(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11morange_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_desk(Path: myfurniture\item\desks\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_brown(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblack_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:17 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgray_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_desk(Path: myfurniture\item\desks\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mred_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_blue(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mred_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwhite_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbrown_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_light_blue(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_white(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_orange(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_planter(Path: myfurniture\item\planters\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_brown(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mtv_med_off(Path: myfurniture\item\tv_screens\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgreen_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblack_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_orange(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_planter(Path: myfurniture\item\planters\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:18 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_desk(Path: myfurniture\item\desks\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpurple_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_desk(Path: myfurniture\item\desks\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlgray_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_white(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_purple(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpink_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_blue(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_pink(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_light_blue(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_purple(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_blue(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_white(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_planter(Path: myfurniture\item\planters\)[0m
+[17:39:19 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_light_gray(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_brown(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11myellow_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_lime(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_purple(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_cyan(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_green(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_yellow(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_black(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpink_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_lime(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_yellow(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_magenta(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgolden_toilet(Path: myfurniture\item\toilets\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_cyan(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:20 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_purple(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlblue_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_light_blue(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgray_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgray_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_planter(Path: myfurniture\item\planters\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_purple(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwhite_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_magenta(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_planter(Path: myfurniture\item\planters\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlgray_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:21 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_lime(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgreen_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_red(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbrown_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcyan_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_white(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdiamond_toilet(Path: myfurniture\item\toilets\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_red(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmagenta_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblack_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_gray(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:22 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_red(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmagenta_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_pink(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_gray(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblack_monitor(Path: myfurniture\item\computers\monitors\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_orange(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_blue(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_magenta(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_purple(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_black(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_desk(Path: myfurniture\item\desks\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_light_blue(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_lime(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:23 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlime_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_red(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_white(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11morange_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_desk(Path: myfurniture\item\desks\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcyan_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwhite_monitor(Path: myfurniture\item\computers\monitors\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_light_gray(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlgray_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_magenta(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblue_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11myellow_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblue_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:24 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgolden_sink(Path: myfurniture\item\sinks\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_pink(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_magenta(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_brown(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mtv_big_off(Path: myfurniture\item\tv_screens\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_orange(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgolden_stove(Path: myfurniture\item\stoves\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_yellow(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:25 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_gray(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_brown(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_cyan(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_brown(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_cyan(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlime_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_planter(Path: myfurniture\item\planters\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_cyan(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_lime(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_planter(Path: myfurniture\item\planters\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwhite_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_gray(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:26 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_green(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmagenta_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_light_gray(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbrown_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_desk(Path: myfurniture\item\desks\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_black(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_desk(Path: myfurniture\item\desks\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_orange(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_black(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_gray(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_standing_mirror(Path: myfurniture\item\standing_mirrors\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_orange(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:27 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_lime(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_pink(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcherry_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_planter(Path: myfurniture\item\planters\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11morange_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_green(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11msinglesofa_white(Path: myfurniture\item\sofas\singlesofas\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11macacia_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:28 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_planter(Path: myfurniture\item\planters\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_green(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_green(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mwarped_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_desk(Path: myfurniture\item\desks\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_red(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmiddlesofa_black(Path: myfurniture\item\sofas\middlesofas\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mblue_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_desk(Path: myfurniture\item\desks\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mrightsofa_red(Path: myfurniture\item\sofas\rightsofas\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mpink_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:29 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_light_blue(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlblue_computer(Path: myfurniture\item\computers\desktops\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_coffin(Path: myfurniture\item\beds\coffins\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mgreen_laptop(Path: myfurniture\item\computers\laptops\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_black(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11moak_desk(Path: myfurniture\item\desks\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdiamond_stove(Path: myfurniture\item\stoves\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_sink(Path: myfurniture\item\sinks\wood_sinks\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbenchsofa_light_blue(Path: myfurniture\item\sofas\benchsofas\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mjungle_dresser(Path: myfurniture\item\dressers\)[0m
+[17:39:30 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mspruce_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mmangrove_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_magenta(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mlime_stove(Path: myfurniture\item\stoves\colored_stoves\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbirch_bed(Path: myfurniture\item\beds\bedframes\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mleftsofa_yellow(Path: myfurniture\item\sofas\leftsofas\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_dbed(Path: myfurniture\item\beds\double_bedframes\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mbamboo_mirror(Path: myfurniture\item\wall_mirrors\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcornersofa_green(Path: myfurniture\item\sofas\cornersofas\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mdark_oak_toilet(Path: myfurniture\item\toilets\wood_toilets\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mRegistering model: [38;5;11mcrimson_nightstand(Path: myfurniture\item\nightstands\)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;7mEnd of the definition file: [38;5;11mmyfurniture [38;5;7m>> [38;5;11m277 textures loaded[0m
+[17:39:31 INFO]: [38;5;11mLoading 1 animation model(s)...[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Textures: [crate], Bones: 2[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Bone: crate_body (1 elements, scale=1.000)[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Bone: crate_lid (1 elements, scale=1.000)[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Full model: 2 elements, scale=1.000[0m
+[17:39:31 INFO]: [38;5;11mAuto-generated pack assets for: test_crate[0m
+[17:39:31 INFO]: [38;5;11mCreated animated furniture: [38;5;10mtest_crate[0m
+[17:39:31 INFO]: [38;5;11mThe textures have been loaded into MyFurniture successfully![0m
+[17:39:31 INFO]: [38;5;11mGUI textures injected into resource pack (new files)[0m
+[17:39:31 INFO]: [38;5;11mLoading 1 animation model(s)...[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Textures: [crate], Bones: 2[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Bone: crate_body (1 elements, scale=1.000)[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Bone: crate_lid (1 elements, scale=1.000)[0m
+[17:39:31 INFO]: [38;5;7m[AnimGen] Full model: 2 elements, scale=1.000[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;9mERROR, Couldn't load the ExecutableItemID, because it's empty [3m[38;5;7m(Furniture: test_crate)[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;3mAuto-fix, MyFurniture generated the ExecutableItem: [38;5;11mtest_crate [38;5;3mautomatically.[0m
+[17:39:31 INFO]: [38;5;5mMyFurniture [38;5;9mERROR, Couldn't load the Activator of stop_animation from config, [3m[38;5;7m(Furniture: test_crate) [0m[38;5;3m>> Because it requires the premium version to have more than 1 activator ![0m
+[17:39:34 INFO]: [38;5;5mMyFurniture [38;5;7mAmount of Furniture configurations loaded: [38;5;11m278[0m
+[17:39:34 INFO]: [PlaceholderAPI] Successfully registered internal expansion: MyFurniture [1.0.0]
+[17:39:34 INFO]: [38;5;7m================ [38;5;5mMyFurniture [38;5;7m================[0m
+[17:39:34 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:34 INFO]: [FuguTv] Enabling FuguTv v0.1.0-TV
+[17:39:34 INFO]: [FuguTv] FuguTv boot channel=wave2a-general verifyCompiled=false dbMode=rw_normal reason=standalone
+[17:39:34 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:34 INFO]: [FuguChatAi] Enabling FuguChatAi v0.1.0-CHATAI
+[17:39:34 INFO]: [FuguChatAi] FuguChatAi ÇóLå¯âªÇµÇ‹ÇµÇΩÅiAIëóêM: ñ≥å¯ÅjÅB
+[17:39:34 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:34 INFO]: [ClearLaggEnhanced] Enabling ClearLaggEnhanced v26.12.0
+[17:39:34 INFO]: [ClearLaggEnhanced] Updated config.yml: added 4 new key(s): database.enabled, database.file, database.mysql, database.pool
+[17:39:34 INFO]: [ClearLaggEnhanced] Applying database migration V1__baseline.
+[17:39:34 INFO]: [ClearLaggEnhanced] Database: SQLite connected (clearlagg.db)
+[17:39:34 INFO]: [ClearLaggEnhanced] Updated module/entity-clearing/config.yml: added 22 new key(s): adaptive-interval, performance-gate, whitelist-all-mobs, extra-protections.mobs-in-boats, extra-protections.mobs-in-minecarts, extra-protections.leashed-mobs, extra-protections.saddled-mobs, extra-protections.ridden-mobs, ... (+14 more)
+[17:39:34 INFO]: [ClearLaggEnhanced] Modules: 4 enabled, 8 disabled.
+[17:39:34 INFO]: [PlaceholderAPI] Successfully registered internal expansion: clearlaggenhanced [26.12.0]
+[17:39:34 INFO]: [ClearLaggEnhanced] ======================================================
+[17:39:34 INFO]: [ClearLaggEnhanced] Heads up: ClearLaggEnhanced is moving to its own built-in
+[17:39:34 INFO]: [ClearLaggEnhanced] entity stacking feature. The RoseStacker and WildStacker
+[17:39:34 INFO]: [ClearLaggEnhanced] integrations will be removed in a future update.
+[17:39:34 INFO]: [ClearLaggEnhanced] ======================================================
+[17:39:34 INFO]: [ClearLaggEnhanced] ClearLaggEnhanced is ready!
+[17:39:34 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:34 INFO]: [BetterStructures] Enabling BetterStructures v2.7.17
+[17:39:34 INFO]:     ____       __  __            _____ __                  __                      
+[17:39:34 INFO]:    / __ )___  / /_/ /____  _____/ ___// /________  _______/ /___  __________  _____
+[17:39:34 INFO]:   / __  / _ \/ __/ __/ _ \/ ___/\__ \/ __/ ___/ / / / ___/ __/ / / / ___/ _ \/ ___/
+[17:39:34 INFO]:  / /_/ /  __/ /_/ /_/  __/ /   ___/ / /_/ /  / /_/ / /__/ /_/ /_/ / /  /  __(__  ) 
+[17:39:34 INFO]: /_____/\___/\__/\__/\___/_/   /____/\__/_/   \__,_/\___/\__/\__,_/_/   \___/____/
+[17:39:34 INFO]: [BetterStructures] Initialized version 2.7.17!
+[17:39:34 INFO]: [BetterStructures] Exported nightbreak_rsp_defaults to plugins\BetterStructures\resource_pack for plugin BetterStructures.
+[17:39:34 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:34 INFO]: [AntiRedstoneClock-Remastered] Enabling AntiRedstoneClock-Remastered v2.10.1
+[17:39:34 INFO]: [AntiRedstoneClock-Remastered] [38;5;9m[[38;5;203mA[38;5;203mn[38;5;203mt[38;5;210mi[38;5;210mR[38;5;210me[38;5;210md[38;5;217ms[38;5;217mt[38;5;217mo[38;5;217mn[38;5;224me[38;5;224mC[38;5;224ml[38;5;224mo[38;5;255mc[38;5;15mk[38;5;15m][0m [38;5;3mìÆìIÉ`ÉFÉbÉNÉÇÅ[ÉhÇ™óLå¯Ç≈Ç∑ÅBCPU ïââ◊ÇÕè„Ç™ÇËÇ‹Ç∑Ç™ÅAåüímê∏ìxÇÕÇ©Ç»ÇËçÇÇ≠Ç»ÇËÇ‹Ç∑ÅB[0m
+[17:39:34 INFO]: [AntiRedstoneClock-Remastered] [38;5;10mÇ±ÇÃÉvÉçÉWÉFÉNÉgÇÕäFÇ≥Ç‹ÇÃÇ≤éxâáÇ≈ê¨ÇËóßÇ¡ÇƒÇ¢Ç‹Ç∑: https://opencollective.com/onelitefeather/projects/antiredstoneclock-remastered[0m
+[17:39:35 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:36 INFO]: [spark] Starting background profiler...
+[17:39:36 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[17:39:36 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:36 INFO]: [FuguQoL] FuguQoL SPI åãê¸äÆóπ: spiDirectoryVersion=126 core_db=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\fugu-core.db own_registered=true
+[17:39:36 INFO]: [FuguQoL] FuguQoL Stage B SPI ìØä˙äÆóπ (ServerLoadEvent)
+[17:39:36 INFO]: [FuguQoL] FuguQoL Stage B äÆóπ: éÛïtÇäJénÇµÇ‹ÇµÇΩ (boot_gen=27)
+[17:39:36 INFO]: [FuguQoL] FuguQoL Stage B: Q-12 world_provenance_epoch ÉvÉäÉçÅ[ÉhëŒè€ 3 åè
+[17:39:36 INFO]: [FuguQoL] FuguQoL Stage B: ï€éùÉtÉâÉOçƒìKóp 0 åè
+[17:39:36 INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
+[17:39:36 INFO]: Starting remote control listener
+[17:39:36 INFO]: Thread RCON Listener started
+[17:39:36 INFO]: RCON running on 127.0.0.1:25576
+[17:39:36 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[17:39:36 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[17:39:36 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[17:39:36 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[17:39:36 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[17:39:36 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[17:39:36 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[17:39:36 INFO]: Running delayed init tasks
+[17:39:36 INFO]: [ViaVersion] Finished mapping loading, shutting down loader executor.
+[17:39:36 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (FuguCore)[0m
+[17:39:36 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (LuckPerms)[0m
+[17:39:36 INFO]: [FuguLounge] Lounge startup recovery: players=0 released=0 quarantined=0 resumed=0 pending=0 financialGateOpened=true
+[17:39:36 INFO]: [PlaceholderAPI] Successfully registered internal expansion: discordsrv [1.30.5]
+[17:39:36 INFO]: [BetterStructures] Deleting unused config values.
+[17:39:36 INFO]: [38;5;2mNew version of CMILib was detected. Please update it (1.5.9.6 -> 1.6.1.6)[0m
+[17:39:36 WARN]: [ViaVersion] There is a newer plugin version available: 5.13.2, you're on: 5.12.1
+[17:39:36 INFO]: Done (192.530s)! For help, type "help"
+[17:39:36 INFO]: [MyFurniture] Seats left by older versions removed: 0 (text displays loaded: 1)
+[17:39:36 INFO]: [38;5;3m0 placeholder hook(s) registered![0m
+[17:39:36 INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 27 ms to scan 1 urls, producing 1 keys and 11 values
+[17:39:36 INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 9 ms to scan 1 urls, producing 1 keys and 29 values
+[17:39:36 INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 3 ms to scan 1 urls, producing 1 keys and 1 values
+[17:39:36 INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 10 ms to scan 105 urls, producing 0 keys and 0 values
+[17:39:36 INFO]: [com.magmaguy.betterstructures.magmacore.shaded.reflections.Reflections] Reflections took 2 ms to scan 1 urls, producing 1 keys and 14 values
+[17:39:36 INFO]: [DiscordSRV] Cleared all pre-existing slash commands in 3/3 guilds (0 cancelled)
+[17:39:36 INFO]: [BetterStructures] Supported server version detected: v26
+[17:39:36 WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[17:39:36 WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[17:39:36 INFO]: [BetterStructures] BetterStructures fully initialized!
+[17:39:36 INFO]: Thread RCON Client /127.0.0.1 started
+[17:39:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[17:39:37 INFO]: [FuguDiscordHub] Attached DiscordSRV AccountLinkManager
+[17:39:37 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.link.DiscordAccountLinkedHook Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 2 )
+[17:39:37 INFO]: [FuguDiscordHub] whitelist-auto-add seeded observed=1 (no whitelist writes)
+[17:39:37 INFO]: [FuguDiscordHub] Whitelist auto-add hook subscribed baseline=true seeded=true observed=1
+[17:39:37 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 1 )
+[17:39:37 INFO]: [FuguDiscordHub] Identity unlink hook subscribed
+[17:39:37 INFO]: [FuguDiscordHub] Identity JDA guild-leave hook attached
+[17:39:38 INFO]: Thread RCON Client /127.0.0.1 started
+[17:39:38 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 1 )
+[17:39:38 INFO]: [FuguDiscordHub] summary vc listens on DiscordGuildMessageReceivedEvent for 0 channel ids. Voice chats DiscordSRV does not emit as text-channel messages are skipped.
+[17:39:38 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 2 )
+[17:39:38 INFO]: [FuguDiscordHub] emoji hook subscribed
+[17:39:38 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener Ç™çwì«ÇäJénÇµÇ‹ÇµÇΩ (ÉÅÉ\ÉbÉhêî: 3 )
+[17:39:38 INFO]: [FuguDiscordHub] eventlog hook subscribed
+[17:39:38 INFO]: [FuguDiscordHub] emoji catalog count=71
+[17:39:38 INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[17:39:38 INFO]: [HorriblePlayerLoginEventHack] You have plugins listening to the PlayerLoginEvent, this will cause re-configuration APIs to be unavailable: [LuckPerms, DiscordSRV]
+[17:39:38 INFO]: [FuguCore] CONFIGURE bypass companion-required=false profile=cb6b4337-d129-3943-88eb-75710f561fa2
+[17:39:39 INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-20 pending=3
+[17:39:39 INFO]: [38;5;11mfugubot1 joined the game[0m
+[17:39:39 INFO]: fugubot1[/127.0.0.1:49382] logged in with entity id 144 at ([minecraft:overworld]10000.5, 150.0, 10000.5)
+[17:39:39 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[17:39:39 INFO]: UUID of player fugubot2 is 027d603b-0e5e-397e-8a16-c3ecc151901b
+[17:39:39 INFO]: [FuguCore] CONFIGURE bypass companion-required=false profile=027d603b-0e5e-397e-8a16-c3ecc151901b
+[17:39:39 INFO]: [FuguCore] login-reward hint player=027d603b-0e5e-397e-8a16-c3ecc151901b period=2026-12-20 pending=3
+[17:39:39 INFO]: [38;5;11mfugubot2 joined the game[0m
+[17:39:39 INFO]: fugubot2[/127.0.0.1:49384] logged in with entity id 173 at ([minecraft:overworld]20006.5, 71.0, 20033.5)
+[17:39:39 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=http://127.0.0.1:8787
+[17:39:39 INFO]: [Not Secure] [38;5;15mfugubot1: [0m[38;5;15mfugu-b243c-extra-1797755979659[0m
+[17:39:39 INFO]: fugubot1 issued server command: /fugu balance
+[17:39:40 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[17:39:41 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=http://127.0.0.1:8787
+[17:39:43 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[17:39:44 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=http://127.0.0.1:8787
+[17:39:45 WARN]: [FuguRpg] Jobs/TAB: jobsr names disagree for fugubot1 (api=3 papi=3). TAB shows undetermined until they agree.
+[17:39:45 WARN]: [FuguRpg] Jobs/TAB: jobsr names disagree for fugubot2 (api=3 papi=3). TAB shows undetermined until they agree.
+[17:39:46 INFO]: [FuguVillagerBridge] BetterModel not installed; fixed traders use vanilla skins
+[17:39:48 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[17:39:49 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=http://127.0.0.1:8787
+[17:39:50 INFO]: fugubot1 issued server command: /beds list
+[17:39:51 INFO]: [3m[38;5;7m[Rcon: Made fugubot1 no longer a server operator][0m
+[17:39:52 INFO]: fugubot1 lost connection: Disconnected
+[17:39:52 INFO]: [38;5;11mfugubot1 left the game[0m
+[17:39:52 INFO]: fugubot2 lost connection: Disconnected
+[17:39:52 INFO]: [38;5;11mfugubot2 left the game[0m
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 started
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 started
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 started
+[17:39:52 INFO]: [3m[38;5;7m[Rcon: Stopping the server][0m
+[17:39:52 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[17:39:52 INFO]: Stopping server
+[17:39:52 INFO]: [AntiRedstoneClock-Remastered] Disabling AntiRedstoneClock-Remastered v2.10.1
+[17:39:52 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:52 INFO]: [BetterStructures] Disabling BetterStructures v2.7.17
+[17:39:52 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:52 INFO]: [BetterStructures] Shutdown!
+[17:39:52 INFO]: [ClearLaggEnhanced] Disabling ClearLaggEnhanced v26.12.0
+[17:39:52 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:53 INFO]: [ClearLaggEnhanced] ClearLaggEnhanced has been disabled!
+[17:39:53 INFO]: [FuguChatAi] Disabling FuguChatAi v0.1.0-CHATAI
+[17:39:53 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:53 INFO]: [FuguQoL] Disabling FuguQoL v0.1.0-B243A
+[17:39:53 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[17:39:53 INFO]: [FuguQoL] FuguQoL í‚é~éû Q-10 ï€éùÉhÉçÉbÉvâã÷: 0 åè
+[17:39:53 INFO]: [FuguQoL] FuguQoL í‚é~é˚ë©: paused_shutdown=0 out_of_fuel=0 rolled_back=0 returns_voided=0 returns_restored=0 creeper_skipped=0
+[17:39:53 INFO]: [FuguTv] Disabling FuguTv v0.1.0-TV
+[17:39:53 INFO]: [MyFurniture] Disabling MyFurniture v1.26.12.8
+[17:39:53 INFO]: [StackMob] Disabling StackMob v5.10.9
+[17:39:53 INFO]: [UltraChunkCollector] Disabling UltraChunkCollector v3.0.0
+[17:39:53 INFO]: [ViaBackwards] Disabling ViaBackwards v5.12.1
+[17:39:53 INFO]: [FuguCommandHub] Disabling FuguCommandHub v0.1.0-HUB
+[17:39:53 INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[17:39:53 INFO]: [FuguLounge] FuguLounge disabled.
+[17:39:53 INFO]: [ExecutableItems] Disabling ExecutableItems v7.26.12.8
+[17:39:53 INFO]: [FuguSoundboard] Disabling FuguSoundboard v0.1.0-SOUNDBOARD
+[17:39:53 INFO]: [FuguMap] Disabling FuguMap v0.1.0-MAP
+[17:39:53 INFO]: [FuguProposalBridge] Disabling FuguProposalBridge v0.1.0-S11
+[17:39:53 INFO]: [FuguSignShop] Disabling FuguSignShop v0.1.0-S6F
+[17:39:53 INFO]: [FuguMarket] Disabling FuguMarket v0.1.0-MARKET
+[17:39:53 INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[17:39:53 INFO]: [FuguJobsBridge] Disabling FuguJobsBridge v0.1.0-S0
+[17:39:53 INFO]: [FuguTrade] Disabling FuguTrade v0.1.0-TRADE
+[17:39:53 INFO]: [FuguHoldings] Disabling FuguHoldings v0.1.0-HOLDINGS
+[17:39:53 INFO]: [SCore] Disabling SCore v5.26.12.8
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave UsagePerDay....[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave UsagePerDay done ![0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave Commands...[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave Commands done ![0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave Cooldowns...[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7m0 cooldowns saved[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mSave Cooldowns done ![0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mRun delayed saving tasks...[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mRun delayed saving tasks done ![0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mClear scheduled tasks...[0m
+[17:39:53 INFO]: [38;5;11mSCore [38;5;7mClear scheduled tasks done ![0m
+[17:39:53 INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[17:39:53 INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
+[17:39:53 INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=63813
+[17:39:53 INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.link.DiscordAccountLinkedHook Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
+[17:39:54 INFO]: [AxMinions] Disabling AxMinions v1.0.19
+[17:39:54 INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
+[17:39:54 INFO]: [FuguCombat] Unregistered TabDataSource (combat)
+[17:39:54 INFO]: [FuguCrafting] Disabling FuguCrafting v0.1.0-CRAFTING
+[17:39:54 INFO]: [FuguAuction] Disabling FuguAuction v0.1.0-AUCTION
+[17:39:54 INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
+[17:39:54 INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
+[17:39:54 INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
+[17:39:54 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener Ç™çwì«ÇèIóπÇµÇ‹ÇµÇΩ
+[17:39:54 INFO]: [TAB] Disabling TAB v6.1.0
+[17:39:54 INFO]: [TAB] [38;5;10mDisabled in 0ms[0m
+[17:39:54 INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
+[17:39:54 INFO]: [FuguCooking] Disabling FuguCooking v0.1.0-COOKING
+[17:39:54 INFO]: [FuguBags] Disabling FuguBags v0.1.0-BAG
+[17:39:54 INFO]: [Jobs] Disabling Jobs v5.2.6.6
+[17:39:54 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[17:39:54 INFO]: [38;5;11mCleared boss bar cache[0m
+[17:39:54 INFO]: [38;5;11mDatabase save task shutdown![0m
+[17:39:54 INFO]: [38;5;11mBuffered payment thread shutdown.[0m
+[17:39:54 INFO]: [38;5;11mSaved player data[0m
+[17:39:54 INFO]: [38;5;11mClosed database connection[0m
+[17:39:54 INFO]: [38;5;3m------------------------------------[0m
+[17:39:54 INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[17:39:54 INFO]: [CMILib] Disabling CMILib v1.5.9.6
+[17:39:54 INFO]: [LevelledMobs] Disabling LevelledMobs v4.5.3.2 b159
+[17:39:54 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mShutting down other async tasks...[0m
+[17:39:54 INFO]: [38;5;14m[LevelledMobs][38;5;7m Shut-down complete (took 0ms)[0m
+[17:39:54 INFO]: [38;5;14m[LevelledMobs][38;5;7m Mob processing queue Manager has exited[0m
+[17:39:54 INFO]: [FuguEnchantBridge] Disabling FuguEnchantBridge v0.1.0-S10
+[17:39:54 INFO]: [38;5;14m[LevelledMobs][38;5;7m Nametag update queue Manager has exited[0m
+[17:39:54 INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[17:39:54 INFO]: [WorldEdit] Disabling WorldEdit v7.4.6+7648-00664b0
+[17:39:54 INFO]: Unregistering com.sk89q.worldedit.bukkit.BukkitServerInterface from WorldEdit
+[17:39:54 INFO]: [FuguGacha] Disabling FuguGacha v0.1.0-S7
+[17:39:54 WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[17:39:54 INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[17:39:54 INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
+[17:39:55 INFO]: [DiscordSRV] 178É~ÉäïbÇ≈ÉVÉÉÉbÉgÉ_ÉEÉìÇµÇ‹ÇµÇΩ
+[17:39:55 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[17:39:55 INFO]: [FuguCore] Unregistered ActionBarService
+[17:39:55 INFO]: [FuguCore] Unregistered ServerDayQuery
+[17:39:55 INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[17:39:55 INFO]: [FuguCore] Unregistered ControlPlaneService
+[17:39:55 INFO]: [FuguCore] Unregistered OperationService
+[17:39:55 INFO]: [FuguCore] Unregistered EntitlementService
+[17:39:55 INFO]: [FuguCore] Unregistered PriceOracleService
+[17:39:55 INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[17:39:55 INFO]: [FuguCore] Unregistered TraderStateService
+[17:39:55 INFO]: [FuguCore] Unregistered ItemHoldingsService
+[17:39:55 INFO]: [FuguCore] Unregistered ItemTradeLogService
+[17:39:55 INFO]: [FuguCore] Unregistered CashTopService
+[17:39:55 INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[17:39:55 INFO]: [FuguCore] Unregistered CurrencyService
+[17:39:55 INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[17:39:55 INFO]: [Vault] Disabling Vault v2.20.2
+[17:39:55 INFO]: [LuckPerms] Disabling LuckPerms v5.5.65
+[17:39:55 INFO]: [LuckPerms] Starting shutdown process...
+[17:39:55 INFO]: [LuckPerms] Closing storage...
+[17:39:55 INFO]: [LuckPerms] Goodbye!
+[17:39:55 INFO]: [PlaceholderAPI] Disabling PlaceholderAPI v2.12.3
+[17:39:55 INFO]: [ViaVersion] Disabling ViaVersion v5.12.1
+[17:39:55 INFO]: [ViaVersion] ViaVersion has been disabled; uninjected the platform and shut down the scheduler.
+[17:39:55 INFO]: Saving players
+[17:39:55 INFO]: Saving worlds
+[17:39:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[17:39:55 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[17:39:55 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[17:39:55 INFO]: [ChunkHolderManager] Saved 1233 block chunks, 1273 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.38s
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[17:39:55 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[17:39:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[17:39:55 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[17:39:55 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[17:39:55 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[17:39:55 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[17:39:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[17:39:55 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[17:39:55 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[17:39:55 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[17:39:55 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[17:39:55 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[17:39:55 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[17:39:55 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[17:39:55 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[17:39:55 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[17:39:55 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[17:39:55 INFO]: All RegionFile I/O tasks to complete
+[17:39:55 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[17:39:55 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

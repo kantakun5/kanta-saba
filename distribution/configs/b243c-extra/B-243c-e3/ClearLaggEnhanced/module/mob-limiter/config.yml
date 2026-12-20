@@ -1,0 +1,4 @@
+max-mobs-per-chunk: 80
+ignore-spawners: true
+count-kept-mobs: false
+per-type-limits: { enabled: false, limits: {} }

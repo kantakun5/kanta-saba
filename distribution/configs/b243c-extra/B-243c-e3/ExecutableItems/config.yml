@@ -1,0 +1,16 @@
+config_12_04_2024: true
+checkVersionMsg: false
+disableTestItems: true
+whitelistedWorlds:
+  - world
+  - world_nether
+  - world_the_end
+disabledWorlds: []
+giveLimit: 100
+pickupLimit: -1
+silentGive: false
+premiumEnableCooldownForOp: true
+enableTexturesPack: false
+selfHostPack: false
+texturesPackUrl: ""
+texturesPackRequired: false

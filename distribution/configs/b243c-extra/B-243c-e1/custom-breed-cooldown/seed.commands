@@ -1,0 +1,2 @@
+# B-243c-e1 Gate 0 G0-3 Custom Breed Cooldown (v2.7.2+plugin): animal 60s (1200t), villager 300s (6000t)
+function custom_breed_cooldown:config/update_config {dialog_mob_cooldown:60,dialog_villager_cooldown:300}
