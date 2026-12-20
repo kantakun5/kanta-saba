@@ -2,10 +2,13 @@ package dev.fugu.discord.hub.summary;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
@@ -34,7 +37,7 @@ class KimiSummaryClientTest {
                 new KimiSummaryClient(
                         key,
                         "https://api.moonshot.ai/v1/",
-                        "kimi-k2.7-code",
+                        "kimi-k2.6",
                         Duration.ofSeconds(120),
                         logger,
                         (url, bearer, body, timeout) -> {
@@ -111,7 +114,7 @@ class KimiSummaryClientTest {
 
     @Test
     void jsonRoundTripDoesNotKeepRawBreaks() {
-        String body = SummaryJson.request("kimi-k2.7-code", "sys", "a\"b\nc");
+        String body = SummaryJson.request("kimi-k2.6", "sys", "a\"b\nc");
         assertFalse(body.contains("\n"));
         assertTrue(body.contains("\\n"));
         assertEquals("森で\"会う\"", SummaryJson.messageContent("{\"choices\":[{\"message\":{\"content\":\"森で\\\"会う\\\"\"}}]}"));
@@ -131,7 +134,7 @@ class KimiSummaryClientTest {
                 new KimiSummaryClient(
                         "unit-test-key",
                         "https://api.moonshot.ai/v1",
-                        "kimi-k2.7-code",
+                        "kimi-k2.6",
                         Duration.ofSeconds(120),
                         logger(logs),
                         (url, bearer, body, timeout) -> {
@@ -149,11 +152,43 @@ class KimiSummaryClientTest {
         }
     }
 
+    @Test
+    void nullAndBlankModelFallBackToKimiK26() throws Exception {
+        for (String model : new String[] {null, "   "}) {
+            List<String> bodies = new ArrayList<>();
+            KimiSummaryClient client =
+                    new KimiSummaryClient(
+                            "unit-test-key",
+                            "https://api.moonshot.ai/v1",
+                            model,
+                            Duration.ofSeconds(120),
+                            logger(new ArrayList<>()),
+                            (url, bearer, body, timeout) -> {
+                                bodies.add(body);
+                                return new KimiSummaryClient.Result(
+                                        200, "{\"choices\":[{\"message\":{\"content\":\"ok\"}}]}");
+                            });
+            assertEquals("ok", client.complete("s", "u"));
+            assertEquals(1, bodies.size());
+            assertTrue(bodies.get(0).contains("\"model\":\"kimi-k2.6\""));
+        }
+    }
+
+    @Test
+    void bundledConfigDefaultsToKimiK26() throws Exception {
+        try (InputStream in = getClass().getResourceAsStream("/config.yml")) {
+            assertNotNull(in);
+            String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(text.contains("kimi-model: kimi-k2.6"));
+            assertFalse(text.contains("kimi-k2.7-code"));
+        }
+    }
+
     private static KimiSummaryClient client(List<String> logs, KimiSummaryClient.Transport transport) {
         return new KimiSummaryClient(
                 "unit-test-key",
                 "https://api.moonshot.ai/v1",
-                "kimi-k2.7-code",
+                "kimi-k2.6",
                 Duration.ofSeconds(120),
                 logger(logs),
                 transport);

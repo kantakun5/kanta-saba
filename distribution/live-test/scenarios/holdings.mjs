@@ -309,7 +309,7 @@ export async function run(ctx) {
           try {
             const res = await fetch("http://127.0.0.1:8791/health");
             last = await res.text();
-            if (res.ok && last.includes('"mode":"jev"') && last.includes("jev-1.13.0")) return last;
+            if (res.ok && last.includes('"mode":"jev"') && last.includes("jev-1.16.0")) return last;
           } catch {
             // still starting
           }

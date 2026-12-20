@@ -32,8 +32,18 @@ class JevClientTest {
                     + "{\"id\":\"minecraft:iron_ingot\",\"p\":20.0,\"v\":2}]}";
 
     @Test
+    void defaultModelIsJev116AndNullOrBlankModelFallsBackToDefault() {
+        assertEquals("jev-1.16.0", JevClient.DEFAULT_MODEL);
+        assertEquals(
+                "jev-1.16.0", new JevClient("test-key", "http://127.0.0.1:9", null).model());
+        assertEquals("jev-1.16.0", new JevClient("test-key", "http://127.0.0.1:9", "").model());
+        assertEquals(
+                "jev-1.16.0", new JevClient("test-key", "http://127.0.0.1:9", "   ").model());
+    }
+
+    @Test
     void v2QuestionBodyIsUnchanged() {
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String body = client.requestBody(AGG, sampleItems());
         assertEquals(V2_GOLDEN, body);
         assertFalse(body.contains("buy_qty_7d"));
@@ -54,7 +64,7 @@ class JevClientTest {
 
     @Test
     void v3InstructionsCarryItemFlowsAndOmitThemFromState() {
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String aggregate =
                 "{\"schemaVersion\":3,\"playerCount\":3,\"note\":\"itemFlows\","
                         + "\"itemFlows\":["
@@ -75,7 +85,7 @@ class JevClientTest {
         assertEquals(V3_GOLDEN, body);
         assertEquals("v3", JevClient.questionShape(aggregate));
         JsonMini.JsonValue root = JsonMini.parse(body);
-        assertEquals("jev-1.13.0", root.get("model").string());
+        assertEquals("jev-1.16.0", root.get("model").string());
         assertNull(root.get("state").get("itemFlows"));
         assertNull(root.get("state").get("itemHoldings"));
         assertNull(root.get("questions").object().get("minecraft:diamond").get("instructions").get("held_by_players"));
@@ -133,7 +143,7 @@ class JevClientTest {
 
     @Test
     void v4InstructionsCarryHoldingsAndOmitThemFromState() {
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String aggregate =
                 "{\"schemaVersion\":4,\"playerCount\":3,\"note\":\"keep\","
                         + "\"itemFlows\":["
@@ -258,7 +268,7 @@ class JevClientTest {
                         + "],\"itemFlows\":[{\"id\":\"minecraft:bone\",\"trades\":2}]}";
         String json =
                 EconomyProposalWorkerMain.diagnosisReport(
-                        "jev-1.13.0", 11, 3, "src", 1, aggregate, rows);
+                        "jev-1.16.0", 11, 3, "src", 1, aggregate, rows);
         JsonMini.JsonValue root = JsonMini.parse(json);
         assertEquals("v4", root.get("questionShape").string());
         assertFalse(json.contains("itemHoldings"));
@@ -277,7 +287,7 @@ class JevClientTest {
         String emptyHoldings = "{\"playerCount\":1,\"itemHoldings\":[]}";
         String zeros =
                 EconomyProposalWorkerMain.diagnosisReport(
-                        "jev-1.13.0", 1, 1, "src", 1, emptyHoldings, List.of(rows.get(1)));
+                        "jev-1.16.0", 1, 1, "src", 1, emptyHoldings, List.of(rows.get(1)));
         JsonMini.JsonValue zeroItem = JsonMini.parse(zeros).get("items").array().get(0);
         assertEquals("v4", JsonMini.parse(zeros).get("questionShape").string());
         assertEquals(0.0, zeroItem.get("held_by_players").number(), 0);
@@ -286,20 +296,20 @@ class JevClientTest {
         String flowsOnly = "{\"schemaVersion\":3,\"itemFlows\":[{\"id\":\"minecraft:bone\",\"buyQty\":1}]}";
         String v3 =
                 EconomyProposalWorkerMain.diagnosisReport(
-                        "jev-1.13.0", 11, 3, "src", 1, flowsOnly, rows);
+                        "jev-1.16.0", 11, 3, "src", 1, flowsOnly, rows);
         assertEquals(
                 EconomyProposalWorkerMain.diagnosisJson(
-                        "jev-1.13.0", 11, 3, "src", "v3", 1, rows),
+                        "jev-1.16.0", 11, 3, "src", "v3", 1, rows),
                 v3);
         assertFalse(v3.contains("held_by_players"));
 
         String totalsOnly = "{\"playerCount\":3}";
         String v2 =
                 EconomyProposalWorkerMain.diagnosisReport(
-                        "jev-1.13.0", 11, 3, "src", 1, totalsOnly, rows);
+                        "jev-1.16.0", 11, 3, "src", 1, totalsOnly, rows);
         assertEquals(
                 EconomyProposalWorkerMain.diagnosisJson(
-                        "jev-1.13.0", 11, 3, "src", "v2", 1, rows),
+                        "jev-1.16.0", 11, 3, "src", "v2", 1, rows),
                 v2);
         assertFalse(v2.contains("held_by_players"));
     }
@@ -349,7 +359,7 @@ class JevClientTest {
         assertEquals(Long.MAX_VALUE, diamond.held());
         assertEquals(2L, diamond.holders());
 
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String body =
                 client.requestBody(
                         aggregate,
@@ -374,7 +384,7 @@ class JevClientTest {
                     assertFalse(req.contains("Bearer"));
                     assertFalse(req.toLowerCase().contains("authorization"));
                     JsonMini.JsonValue root = JsonMini.parse(req);
-                    assertEquals("jev-1.13.0", root.get("model").string());
+                    assertEquals("jev-1.16.0", root.get("model").string());
                     assertEquals(2, root.get("questions").object().size());
                     JsonMini.JsonValue diamond = root.get("questions").object().get("minecraft:diamond");
                     assertEquals("score", diamond.get("type").string());
@@ -394,7 +404,7 @@ class JevClientTest {
         try {
             JevClient client =
                     new JevClient(
-                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.16.0");
             ProposalDocument doc =
                     EconomyProposalWorkerMain.buildProposal(
                             "secret", "deploy-s3-paper-26.2-87", AGG, client, false);
@@ -405,7 +415,7 @@ class JevClientTest {
             assertEquals(200.0, diamond.current(), 1e-9);
             assertEquals(204.0, diamond.proposed(), 1e-9);
             assertEquals("low", diamond.risk());
-            assertTrue(doc.warnings().contains("jev-1.13.0"));
+            assertTrue(doc.warnings().contains("jev-1.16.0"));
             assertFalse(doc.warnings().stream().anyMatch(w -> w.contains("fallback")));
             assertTrue(new ProposalVerifier("secret", "deploy-s3-paper-26.2-87").verify(doc).ok());
             assertEquals(120, client.lastInputTokens());
@@ -432,7 +442,7 @@ class JevClientTest {
         server.start();
         try {
             String base = "http://127.0.0.1:" + server.getAddress().getPort();
-            JevClient client = new JevClient("test-key", base, "jev-1.13.0");
+            JevClient client = new JevClient("test-key", base, "jev-1.16.0");
             ProposalDocument doc =
                     EconomyProposalWorkerMain.buildProposal(
                             "secret", "deploy-s3-paper-26.2-87", AGG, client, false);
@@ -453,7 +463,7 @@ class JevClientTest {
         int port = down.getAddress().getPort();
         down.start();
         down.stop(0);
-        JevClient closed = new JevClient("test-key", "http://127.0.0.1:" + port, "jev-1.13.0");
+        JevClient closed = new JevClient("test-key", "http://127.0.0.1:" + port, "jev-1.16.0");
         ProposalDocument fallback =
                 EconomyProposalWorkerMain.buildProposal(
                         "secret", "deploy-s3-paper-26.2-87", AGG, closed, false);
@@ -476,7 +486,7 @@ class JevClientTest {
         server.start();
         try {
             JevClient client =
-                    new JevClient(key, "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+                    new JevClient(key, "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.16.0");
             Exception ex =
                     assertThrows(
                             Exception.class,
@@ -506,7 +516,7 @@ class JevClientTest {
         try {
             JevClient client =
                     new JevClient(
-                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.16.0");
             assertThrows(
                     Exception.class,
                     () ->
@@ -549,7 +559,7 @@ class JevClientTest {
                     new JevClient(
                             "test-key",
                             "http://127.0.0.1:" + server.getAddress().getPort(),
-                            "jev-1.13.0",
+                            "jev-1.16.0",
                             48);
             Map<String, JevAssembly.ScoreAnswer> answers =
                     client.evaluate(
@@ -589,7 +599,7 @@ class JevClientTest {
                     new JevClient(
                             "test-key",
                             "http://127.0.0.1:" + server.getAddress().getPort(),
-                            "jev-1.13.0",
+                            "jev-1.16.0",
                             1);
             Map<String, JevAssembly.ScoreAnswer> answers =
                     client.evaluate(
@@ -631,7 +641,7 @@ class JevClientTest {
         try {
             JevClient client =
                     new JevClient(
-                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.16.0");
             Map<String, JevAssembly.ScoreAnswer> answers =
                     client.evaluate("{\"catalog\":[]}", Map.of("minecraft:diamond", 100.0));
             assertEquals(1, answers.size());
@@ -675,7 +685,7 @@ class JevClientTest {
         try {
             JevClient client =
                     new JevClient(
-                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.13.0");
+                            "test-key", "http://127.0.0.1:" + server.getAddress().getPort(), "jev-1.16.0");
             String agg = "{\"playerCount\":0,\"totalSupplyMinor\":0,\"gini\":0.4}";
             ProposalDocument doc =
                     EconomyProposalWorkerMain.buildProposal(
@@ -706,7 +716,7 @@ class JevClientTest {
         String base = "http://127.0.0.1:" + jev.getAddress().getPort();
         Path key = Files.createTempFile("fugu-jev-test-key", ".txt");
         Files.writeString(key, "test-key\n");
-        JevClient client = new JevClient("test-key", base, "jev-1.13.0");
+        JevClient client = new JevClient("test-key", base, "jev-1.16.0");
         HttpServer worker = null;
         try {
             ProposalDocument gated =
@@ -848,7 +858,7 @@ class JevClientTest {
             ProposalVerifier.Result verified =
                     new ProposalVerifier("dev-only-change-me", "deploy-s3-paper-26.2-87").verify(doc);
             assertTrue(verified.ok(), verified.code() + " " + verified.detail());
-            assertTrue(doc.warnings().contains("jev-1.13.0"));
+            assertTrue(doc.warnings().contains("jev-1.16.0"));
             assertFalse(doc.warnings().contains("jev-fallback-heuristic"));
             for (ProposalDocument.PriceProposal p : doc.proposals()) {
                 double delta = Math.abs(p.proposed() - p.current()) / p.current();
@@ -870,7 +880,7 @@ class JevClientTest {
                 Path out = Path.of(evidencePath);
                 Files.createDirectories(out.getParent());
                 StringBuilder sb = new StringBuilder();
-                sb.append("{\"model\":\"jev-1.13.0\",\"verifier\":\"OK\",\"input_tokens\":")
+                sb.append("{\"model\":\"jev-1.16.0\",\"verifier\":\"OK\",\"input_tokens\":")
                         .append(input)
                         .append(",\"output_tokens\":")
                         .append(output)
@@ -963,7 +973,7 @@ class JevClientTest {
     }
 
     private static void assertFlowsSurvive(String aggregate) {
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String body = client.requestBody(aggregate, List.of(Map.entry("minecraft:diamond", 10.0)));
         JsonMini.JsonValue root = JsonMini.parse(body);
         assertNull(root.get("state").get("itemFlows"));
@@ -981,7 +991,7 @@ class JevClientTest {
     }
 
     private static void assertHoldingsSurvive(String aggregate) {
-        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         String body = client.requestBody(aggregate, List.of(Map.entry("minecraft:diamond", 10.0)));
         assertFalse(body.contains("itemHoldings"));
         JsonMini.JsonValue root = JsonMini.parse(body);
@@ -996,13 +1006,13 @@ class JevClientTest {
 
     private static final String V2_GOLDEN =
             """
-            {"model":"jev-1.13.0","state":{"playerCount":3,"totalSupplyMinor":400000,"gini":0.4,"sourceVolumeMinor":50000,"sinkVolumeMinor":10000,"basketIndex":1.0,"catalog":[{"id":"minecraft:diamond","p":200.0,"v":3},{"id":"minecraft:iron_ingot","p":20.0,"v":2}]},"questions":{"minecraft:diamond":{"type":"score","instructions":{"item":"minecraft:diamond","current_price":200,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:iron_ingot":{"type":"score","instructions":{"item":"minecraft:iron_ingot","current_price":20,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]}}}\
+            {"model":"jev-1.16.0","state":{"playerCount":3,"totalSupplyMinor":400000,"gini":0.4,"sourceVolumeMinor":50000,"sinkVolumeMinor":10000,"basketIndex":1.0,"catalog":[{"id":"minecraft:diamond","p":200.0,"v":3},{"id":"minecraft:iron_ingot","p":20.0,"v":2}]},"questions":{"minecraft:diamond":{"type":"score","instructions":{"item":"minecraft:diamond","current_price":200,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:iron_ingot":{"type":"score","instructions":{"item":"minecraft:iron_ingot","current_price":20,"low_percent":-3,"high_percent":3,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. Use only the anonymous numbers in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]}}}\
             """;
 
     /** Captured from requestBody before holdings were added. */
     private static final String V3_GOLDEN =
             """
-            {"model":"jev-1.13.0","state":{"schemaVersion":3,"playerCount":3,"note":"itemFlows","catalog":[{"id":"minecraft:diamond","p":200.0,"v":1}]},"questions":{"minecraft:diamond":{"type":"score","instructions":{"item":"minecraft:diamond","current_price":200,"low_percent":-3,"high_percent":3,"buy_qty_7d":17,"sell_qty_7d":83,"buy_minor_7d":1700,"sell_minor_7d":8300,"trades_7d":9,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:iron_ingot":{"type":"score","instructions":{"item":"minecraft:iron_ingot","current_price":20,"low_percent":-3,"high_percent":3,"buy_qty_7d":0,"sell_qty_7d":0,"buy_minor_7d":0,"sell_minor_7d":0,"trades_7d":0,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:coal":{"type":"score","instructions":{"item":"minecraft:coal","current_price":2,"low_percent":-3,"high_percent":3,"buy_qty_7d":0,"sell_qty_7d":0,"buy_minor_7d":0,"sell_minor_7d":0,"trades_7d":4,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]}}}\
+            {"model":"jev-1.16.0","state":{"schemaVersion":3,"playerCount":3,"note":"itemFlows","catalog":[{"id":"minecraft:diamond","p":200.0,"v":1}]},"questions":{"minecraft:diamond":{"type":"score","instructions":{"item":"minecraft:diamond","current_price":200,"low_percent":-3,"high_percent":3,"buy_qty_7d":17,"sell_qty_7d":83,"buy_minor_7d":1700,"sell_minor_7d":8300,"trades_7d":9,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:iron_ingot":{"type":"score","instructions":{"item":"minecraft:iron_ingot","current_price":20,"low_percent":-3,"high_percent":3,"buy_qty_7d":0,"sell_qty_7d":0,"buy_minor_7d":0,"sell_minor_7d":0,"trades_7d":0,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]},"minecraft:coal":{"type":"score","instructions":{"item":"minecraft:coal","current_price":2,"low_percent":-3,"high_percent":3,"buy_qty_7d":0,"sell_qty_7d":0,"buy_minor_7d":0,"sell_minor_7d":0,"trades_7d":4,"window_days":7,"question":"By what percent should the shop sell price of `item` change? A negative percent is a price cut, a positive percent is a price rise, and zero is no change. The goal is to keep the server economy balanced. If players sell this item to the shop much more than they buy it, it is being farmed and should get cheaper. If players buy it a lot and rarely sell it, the price can rise. If trades_7d is zero or very few, prefer no change. Use this item's 7-day counts in these instructions and the anonymous totals in state."},"criteria":["Cut the price by 3 percent","Cut the price by 2 percent","Cut the price by 1 percent","Leave the price unchanged at 0 percent","Raise the price by 1 percent","Raise the price by 2 percent","Raise the price by 3 percent"]}}}\
             """;
 
     private static long jsonLong(String json, String key) {
@@ -1083,7 +1093,7 @@ class JevClientTest {
     private static String scoreResponse(String requestJson, Map<String, Double> scores, long in, long out) {
         JsonMini.JsonValue questions = JsonMini.parse(requestJson).get("questions");
         StringBuilder sb = new StringBuilder();
-        sb.append("{\"model\":\"jev-1.13.0\",\"answers\":{");
+        sb.append("{\"model\":\"jev-1.16.0\",\"answers\":{");
         boolean first = true;
         for (String id : questions.object().keySet()) {
             if (!first) {
