@@ -3,8 +3,9 @@
 > **Dot 監査反映・現行 `main` 整合版**: `C:\Users\12100f\Desktop\監査\B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md` の全指摘および 2026-12-20 ユーザー確定判断を反映。
 
 - **作成日**: 2026-12-12（2026-12-20 監査反映・現行 `main` `8c4fc449` 基準へ更新）
-- **状態**: `VERIFIED PASS`（単体 2,144 件 PASS・独立パトロール 4 体 PASS・`slot-2` 2 クライアント OpenGL 2 連続 PASS・ライブ 2 連続 PASS・Visual QA 3 班 PASS・`slot-2` SHA-256 完全復元＆リース解放済み、`main` 統合待ち）
+- **状態**: `CLOSED PASS`（2026-12-21 `main` 統合 `dc99f461`・作業ブランチ `0ac3ae78`・単体 2,144 件 PASS＋`main` 統合後結合テスト PASS・独立パトロール 4 体 PASS・`slot-2` 2 クライアント OpenGL 2 連続 PASS・ライブ 2 連続 PASS・Visual QA 3 班 PASS・`slot-2` SHA-256 完全復元＆リース解放済み）
 - **基準 `main`**: `8c4fc449`（`B-312` Wave A 残務統合 `f35abfb1`・`B-297` UI 被り Wave 2 統合 `af484270` 済み）
+- **`main` 統合コミット**: `dc99f461`（作業ブランチ `feat/b237-navigation-wave-b` `0ac3ae78`）
 - **ブランチ / Worktree / レーン ID**: `feat/b237-navigation-wave-b` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b237-navigation-wave-b` / `ses_d7440dce5ffezgR7753Igm09mv`
 - **対象モジュール**: `fugu-companion-client`, `fugu-companion-fabric`, `fugu-enchant-bridge`, `distribution`, `docs`（`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチ未編集）
 - **並列レーン非重複契約**:

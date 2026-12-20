@@ -1,12 +1,13 @@
 # B-237 検証記録 — 導線再編 Wave B（全 Companion 専用 UI `← メニュー` 表示成功確定帰還 ＆ バニラ 3 設備右横石造りチップ）
 
 - **検証日**: 2026-12-20 〜 2026-12-21
-- **状態**: `VERIFIED PASS`（全品質ゲート合格・`main` 統合準備完了）
+- **状態**: `CLOSED PASS`（2026-12-21 `main` 統合 `dc99f461`・作業ブランチ `0ac3ae78`・統合後結合単体テスト PASS）
 - **対象バッチ**: [B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md](../batches/B-237-NAVIGATION-WAVE-B-BACK-BUTTON-AND-VANILLA-HOOKS.md)
 - **技術設計書**: [2026-12-20-B-237-navigation-wave-b-design.md](2026-12-20-B-237-navigation-wave-b-design.md)
 - **独立コード監査記録**: [2026-12-20-B-237-patrol.md](2026-12-20-B-237-patrol.md)（異種混成 4 体 ＋ Delta 2 班全員 **`PASS` / `P0=0・P1=0`**）
 - **独立 Visual QA 記録**: [2026-12-20-B-237-visual-qa.md](2026-12-20-B-237-visual-qa.md)（全 3 班 **`PASS` / `P0=0・P1=0・P2=0`**）
 - **作業ブランチ / 基準 `main` / レーン**: `feat/b237-navigation-wave-b` / `8c4fc449` / `ses_d7440dce5ffezgR7753Igm09mv`
+- **`main` 統合コミット**: `dc99f461`（作業ブランチコミット `0ac3ae78`・`B-304` 統合済み `main` 上で `:fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-enchant-bridge:test` 全件 PASS 確認済み）
 - **対象リリース段階（B-307 4段階フロー）**: **Stage 1（専用 worktree ＋ 隔離検証スロット `slot-2` での実機 2 クライアント OpenGL ＆ ライブ検証 ＋ SHA-256 完全原状回復）**。実ベータ・本番未接触。
 
 ---
