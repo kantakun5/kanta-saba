@@ -1,6 +1,7 @@
 # B-243c-e1（追加外部 Paper 26.2 プラグイン 分割1 — 生活・農業・建築軽量7本＋TAB押し出し設定）検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（ピン検証 8/8・静的検証・自己テスト 139/139・`slot-2` 2回連続ライブPASS・Gate 0 深掘り機能検証・SHA-256完全復元・独立パトロール4体 P0=0/P1=0 合格）
+- **main 統合**: `6763964f`（2026-12-20、`merge(B-243c-e1): 追加外部Paper 分割1 生活・農業・建築軽量7本＋TAB押し出し設定・優先DP・検証を統合`）
 - **計画書**: [B-243C-E1-LIFE-FARM-BUILD-LIGHT](../batches/B-243C-E1-LIFE-FARM-BUILD-LIGHT.md)（親計画: [B-243C-EXTRA-OVERVIEW](../batches/B-243C-EXTRA-OVERVIEW.md)、共通基盤監査: [2026-12-20-B-243c-e0-foundation-verification](./2026-12-20-B-243c-e0-foundation-verification.md)）
 - **作業ブランチ / worktree**: `feat/b243c-e1-life-farm-build-light` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243c-e1-life-farm-build-light`
 - **レーン登録**: `ses_d6da3bfb6ffe1K8clvN3H3gQkL`（`distribution,docs` / Batch `B-243c-e1`）
