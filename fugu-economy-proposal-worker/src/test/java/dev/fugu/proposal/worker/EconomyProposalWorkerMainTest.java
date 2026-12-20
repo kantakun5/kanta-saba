@@ -270,10 +270,59 @@ class EconomyProposalWorkerMainTest {
                 ((java.util.concurrent.ExecutorService) running.server().getExecutor()).isShutdown());
 
         // The jev != null path closes the client on every call without throwing.
-        JevClient jev = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        JevClient jev = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.16.0");
         EconomyProposalWorkerMain.Running withJev = new EconomyProposalWorkerMain.Running(null, null, jev);
         assertDoesNotThrow(withJev::close);
         assertDoesNotThrow(withJev::close);
+    }
+
+    @Test
+    void healthReportsDefaultJevModelUnlessOverridden() throws Exception {
+        Path jevKeyFile = Files.createTempFile("fugu-jev-health-key", ".txt");
+        Files.writeString(jevKeyFile, "test-key\n");
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        try {
+            try (EconomyProposalWorkerMain.Running running =
+                    EconomyProposalWorkerMain.startRunning(
+                            new String[] {
+                                "--port", "0",
+                                "--secret", "unit-test-secret-012345",
+                                "--jev-key-file", jevKeyFile.toString()
+                            })) {
+                int port = running.server().getAddress().getPort();
+                HttpRequest healthReq =
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/health"))
+                                .timeout(Duration.ofSeconds(10))
+                                .GET()
+                                .build();
+                HttpResponse<String> health =
+                        http.send(healthReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                assertEquals(200, health.statusCode());
+                assertTrue(health.body().contains("\"model\":\"jev-1.16.0\""), health.body());
+            }
+            try (EconomyProposalWorkerMain.Running running =
+                    EconomyProposalWorkerMain.startRunning(
+                            new String[] {
+                                "--port", "0",
+                                "--secret", "unit-test-secret-012345",
+                                "--jev-key-file", jevKeyFile.toString(),
+                                "--jev-model", "jev-override-test"
+                            })) {
+                int port = running.server().getAddress().getPort();
+                HttpRequest healthReq =
+                        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/health"))
+                                .timeout(Duration.ofSeconds(10))
+                                .GET()
+                                .build();
+                HttpResponse<String> health =
+                        http.send(healthReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                assertEquals(200, health.statusCode());
+                assertTrue(health.body().contains("\"model\":\"jev-override-test\""), health.body());
+            }
+        } finally {
+            http.close();
+            Files.deleteIfExists(jevKeyFile);
+        }
     }
 
     @Test

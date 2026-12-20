@@ -1910,7 +1910,7 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                 KimiSummaryClient.open(
                         key.get(),
                         getConfig().getString("kimi-base-url", "https://api.moonshot.ai/v1"),
-                        getConfig().getString("kimi-model", "kimi-k2.7-code"),
+                        getConfig().getString("kimi-model", "kimi-k2.6"),
                         Duration.ofSeconds(
                                 Math.max(1, getConfig().getInt("kimi-timeout-seconds", 120))),
                         getLogger());

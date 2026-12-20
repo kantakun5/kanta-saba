@@ -69,7 +69,7 @@ public final class KimiSummaryClient implements SummaryModel {
             root = root.substring(0, root.length() - 1);
         }
         this.completionsUrl = root + "/chat/completions";
-        this.model = model == null || model.isBlank() ? "kimi-k2.7-code" : model.strip();
+        this.model = model == null || model.isBlank() ? "kimi-k2.6" : model.strip();
         this.timeout = timeout == null ? Duration.ofSeconds(120) : timeout;
         this.logger = Objects.requireNonNull(logger, "logger");
         this.transport = Objects.requireNonNull(transport, "transport");
