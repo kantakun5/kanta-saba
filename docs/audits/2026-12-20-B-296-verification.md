@@ -101,6 +101,6 @@
 
 ## 6. 承認境界・次工程
 
-- **G5 main 統合**: 本検証記録の提出後、ユーザー承認を得て merge リース＋`check-main-clean` 経由で `main` へ統合し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を更新する（本記録作成時点では未統合）。
+- **G5 main 統合**: ユーザー承認（2026-12-20）を得て merge リース＋`check-main-clean` 経由で `main` へ統合し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を更新する。
 - **G6 本番・外部・実マイク・実投稿**: 別承認。本バッチでは未実施。
 - ユーザー実機確認項目は `docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md` §7 に追記済み。
