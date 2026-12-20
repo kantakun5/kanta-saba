@@ -1,0 +1,326 @@
+[19:34:00] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 26.2 with Fabric Loader 0.19.5
+[19:34:00] [main/INFO] (FabricLoader/Mappings) Mappings not present!
+[19:34:00] [main/WARN] (FabricLoader/Resolution) Warnings were found!
+ - Mod 'LegacyFreecam' (legacyfreecam) 2.0.0 は いずれかのバージョン の modmenu を追加することを推奨していますが、そのModがありません!
+	 - 最適な使用のために いずれかのバージョン の modmenu を追加することを推奨します。
+[19:34:00] [main/INFO] (FabricLoader) Loading 84 mods:
+	- bbm 3.2.0-26.1+fabric
+	   \-- dev_nyon_konfig 3.0.1
+	- fabric-api 0.156.0+26.2
+	- fabric-api-base 2.0.4+ece063239e
+	- fabric-api-lookup-api-v1 2.0.17+11e1c9a39e
+	- fabric-biome-api-v1 18.0.6+c7bd5b8e9e
+	- fabric-block-api-v1 3.0.3+ec56b6019e
+	- fabric-block-getter-api-v2 2.0.7+ec56b6019e
+	- fabric-client-gametest-api-v1 6.0.0+515ac5339e
+	- fabric-command-api-v2 3.1.0+00cb03469e
+	- fabric-content-registries-v0 11.3.0+d0a699d09e
+	- fabric-convention-tags-v2 4.7.0+1f023a9e9e
+	- fabric-crash-report-info-v1 1.0.5+086d547a9e
+	- fabric-creative-tab-api-v1 5.0.14+d871b99e9e
+	- fabric-data-attachment-api-v1 2.2.18+515ac5339e
+	- fabric-data-generation-api-v1 25.5.0+aed122aa9e
+	- fabric-debug-api-v1 1.0.2+c792624d9e
+	- fabric-dimensions-v1 5.1.11+515ac5339e
+	- fabric-entity-events-v1 5.0.5+06488ac19e
+	- fabric-events-interaction-v0 5.2.7+515ac5339e
+	- fabric-game-rule-api-v1 4.0.8+46a6d00c9e
+	- fabric-gametest-api-v1 4.0.21+4a7fa0819e
+	- fabric-item-api-v1 14.4.0+49a69a7b9e
+	- fabric-key-mapping-api-v1 2.0.5+e2bdee789e
+	- fabric-language-kotlin 1.14.4+kotlin.2.5.0
+	   |-- org_jetbrains_kotlin_kotlin-reflect 2.5.0
+	   |-- org_jetbrains_kotlin_kotlin-stdlib 2.5.0
+	   |-- org_jetbrains_kotlin_kotlin-stdlib-jdk7 2.5.0
+	   |-- org_jetbrains_kotlin_kotlin-stdlib-jdk8 2.5.0
+	   |-- org_jetbrains_kotlinx_atomicfu-jvm 0.33.0
+	   |-- org_jetbrains_kotlinx_kotlinx-coroutines-core-jvm 1.11.0
+	   |-- org_jetbrains_kotlinx_kotlinx-coroutines-jdk8 1.11.0
+	   |-- org_jetbrains_kotlinx_kotlinx-datetime-jvm 0.8.0
+	   |-- org_jetbrains_kotlinx_kotlinx-io-bytestring-jvm 0.9.3
+	   |-- org_jetbrains_kotlinx_kotlinx-io-core-jvm 0.9.3
+	   |-- org_jetbrains_kotlinx_kotlinx-serialization-cbor-jvm 1.13.0
+	   |-- org_jetbrains_kotlinx_kotlinx-serialization-core-jvm 1.13.0
+	   \-- org_jetbrains_kotlinx_kotlinx-serialization-json-jvm 1.13.0
+	- fabric-lifecycle-events-v1 4.1.3+4575b05f9e
+	- fabric-loot-api-v3 3.0.17+06488ac19e
+	- fabric-menu-api-v1 2.0.16+086d547a9e
+	- fabric-message-api-v1 7.0.7+086d547a9e
+	- fabric-model-loading-api-v1 8.0.16+c80601bb9e
+	- fabric-networking-api-v1 6.3.3+72073ef09e
+	- fabric-object-builder-api-v1 24.1.0+6fcd5f039e
+	- fabric-particles-v1 5.0.18+d1756aa99e
+	- fabric-permission-api-v1 1.0.4+536fad2f9e
+	- fabric-recipe-api-v1 9.0.20+11e1c9a39e
+	- fabric-registry-sync-v0 7.1.0+c7bd5b8e9e
+	- fabric-renderer-api-v1 14.1.3+2b0d8a229e
+	- fabric-renderer-indigo 9.1.3+2b0d8a229e
+	- fabric-rendering-fluids-v1 6.0.4+06488ac19e
+	- fabric-rendering-v1 25.3.2+515ac5339e
+	- fabric-resource-conditions-api-v1 6.1.0+10e9a28b9e
+	- fabric-resource-loader-v0 3.3.20+4fc5413f9e
+	- fabric-resource-loader-v1 2.0.13+9edec1269e
+	- fabric-screen-api-v1 5.1.0+48e3c0b09e
+	- fabric-serialization-api-v1 2.0.4+11a26f319e
+	- fabric-sound-api-v1 2.0.5+11a26f319e
+	- fabric-tag-api-v1 2.1.4+515ac5339e
+	- fabric-transfer-api-v1 8.0.12+11dbb7d79e
+	- fabric-transitive-access-wideners-v1 8.1.4+67c847259e
+	- fabricloader 0.19.5
+	- fugu-client-bot 0.1.0
+	- fugu-companion 0.1.6-S9
+	- fugu_b243d1_probe 1.0.0
+	- java 25
+	- legacyfreecam 2.0.0
+	   \-- cloth-config 26.2.155
+	        \-- cloth-basic-math 0.6.1
+	- minecraft 26.2
+	- mixinextras 0.5.4
+	- not_enough_glints 1.5.5
+	- sodium 0.9.4+mc26.2
+	- swinginglanterns 26.2-2.1.3
+	- yet_another_config_lib_v3 3.9.12+26.2-fabric
+	   |-- com_twelvemonkeys_common_common-image 3.12.0
+	   |-- com_twelvemonkeys_common_common-io 3.12.0
+	   |-- com_twelvemonkeys_common_common-lang 3.12.0
+	   |-- com_twelvemonkeys_imageio_imageio-core 3.12.0
+	   |-- com_twelvemonkeys_imageio_imageio-metadata 3.12.0
+	   |-- com_twelvemonkeys_imageio_imageio-webp 3.12.0
+	   |-- org_quiltmc_parsers_gson 0.2.1
+	   \-- org_quiltmc_parsers_json 0.2.1
+[19:34:01] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Subsystem Version=0.8.7 Source=file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.17.3+mixin.0.8.7/41c4a3984a80f4679e759fb9f495587acc5cdac7/sponge-mixin-0.17.3+mixin.0.8.7.jar Service=Knot/Fabric Env=CLIENT
+[19:34:01] [main/INFO] (FabricLoader/Mixin) Compatibility level set to JAVA_25
+[19:34:01] [main/INFO] (Sodium) Loaded configuration file for Sodium: 37 options available, 0 override(s) found
+[19:34:01] [main/WARN] (FabricLoader/Mixin) Reference map 'yet_another_config_lib_v3.refmap.json' for yacl.mixins.json could not be read. If this is a development environment you can ignore this message
+[19:34:01] [main/WARN] (FabricLoader/Mixin) Reference map 'yet_another_config_lib_v3.refmap.json' for yacl-fabric.mixins.json could not be read. If this is a development environment you can ignore this message
+[19:34:02] [main/WARN] (FabricLoader/Mixin) Error loading class: fr/madu59/fwa/utils/SwingingBlockHelper (java.lang.ClassNotFoundException: fr/madu59/fwa/utils/SwingingBlockHelper)
+[19:34:02] [main/WARN] (FabricLoader/Mixin) Error loading class: de/maxhenkel/voicechat/integration/freecam/FreecamUtil (java.lang.ClassNotFoundException: de/maxhenkel/voicechat/integration/freecam/FreecamUtil)
+[19:34:02] [main/WARN] (FabricLoader/Mixin) Error loading class: su/plo/voice/client/connection/VoiceServerInfo$VoiceServerPlayerInfo (java.lang.ClassNotFoundException: su/plo/voice/client/connection/VoiceServerInfo$VoiceServerPlayerInfo)
+[19:34:02] [main/INFO] (Sodium-GraphicsAdapterProbe) Searching for graphics cards...
+[19:34:03] [main/INFO] (Sodium-GraphicsAdapterProbe) Found graphics adapter: AdapterInfo{vendor=AMD, description='AMD Radeon(TM) Graphics', adapterType=0x0000232B, openglIcdFilePath='C:\Windows\System32\DriverStore\FileRepository\u0206915.inf_amd64_2b41ab7601ecf671\B026884\atig6pxx.dll', openglIcdVersion=32.0.21045.35002}
+[19:34:03] [main/WARN] (Sodium-Workarounds) Sodium has applied one or more workarounds to prevent crashes or other issues on your system: [AMD_GAME_OPTIMIZATION_BROKEN]
+[19:34:03] [main/WARN] (Sodium-Workarounds) This is not necessarily an issue, but it may result in certain features or optimizations being disabled. You can sometimes fix these issues by upgrading your graphics driver.
+[19:34:03] [main/INFO] (FabricLoader/MixinExtras|Service) Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.4).
+[19:34:05] [Datafixer Bootstrap #0/INFO] (Minecraft) 295 Datafixer optimizations took 387 milliseconds
+[19:34:05] [main/WARN] (PerfmonDisabled) Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[19:34:11] [Render thread/INFO] (Minecraft) Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[19:34:11] [Render thread/INFO] (Minecraft) Setting user: fugubot1
+[19:34:12] [Render thread/INFO] (Indigo) [Indigo] Different rendering plugin detected; not applying Indigo.
+[19:34:12] [Render thread/INFO] (b243d1-client-probe) B243D1 client probe registered out=C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243d-1-client-fabric-core\docs\audits\2026-12-20-B-243d-1-evidence\real-client\run-1 sync=C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b243d-1-client-fabric-core\docs\audits\2026-12-20-B-243d-1-evidence\real-client\run-1\sync user=fugubot1
+[19:34:12] [Render thread/INFO] (ConfigScreenProvider) Using Cloth Config Freecam GUI
+[19:34:12] [Render thread/INFO] (fugu-companion) Companion channels: fugu:state_s2c, fugu:notice_s2c, fugu:fov_s2c, fugu:hello_c2s, fugu:hello_s2c
+[19:34:12] [Render thread/INFO] (fugu-companion) Combat channels: fugu:combat_state_s2c, fugu:combat_input_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Combat tree channels: fugu:combat_tree_s2c, fugu:combat_tree_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Combat motion channels: fugu:combat_motion_s2c, fugu:combat_actor_motion_s2c
+[19:34:12] [Render thread/INFO] (fugu-companion) Shop channels: fugu:shop_s2c, fugu:shop_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) SignShop channels: fugu:signshop_s2c, fugu:signshop_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Treasury channels: fugu:treasury_s2c, fugu:treasury_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Market channels: fugu:market_s2c, fugu:market_c2s, fugu:market_toast_s2c
+[19:34:12] [Render thread/INFO] (fugu-companion) Pet channels: fugu:pet_s2c, fugu:pet_hud_s2c, fugu:pet_back_s2c, fugu:pet_c2s, fugu:pet_emote_s2c, fugu:pet_emote_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Fishing channels: fugu:fishing_s2c, fugu:fishing_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Life channels: fugu:life_s2c, fugu:life_hud_s2c, fugu:life_vfx_s2c, fugu:life_c2s
+[19:34:12] [Render thread/INFO] (fugu-companion) Cooking channels: fugu:cooking_s2c, fugu:cooking_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Forge channels: fugu:forge_s2c, fugu:forge_c2s, fugu:forge_motion_s2c
+[19:34:13] [Render thread/INFO] (fugu-companion) Casino channels: fugu:casino_s2c, fugu:casino_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Alchemy channels: fugu:alchemy_s2c, fugu:alchemy_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Auction channels: fugu:auction_s2c, fugu:auction_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Gacha channels: fugu:gacha_s2c, fugu:gacha_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Koma channels: fugu:koma_s2c, fugu:koma_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Lounge channels: fugu:lounge_s2c, fugu:lounge_c2s, fugu:lounge_roulette_s2c, fugu:lounge_roulette_c2s, fugu:lounge_life_s2c, fugu:lounge_life_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Raid HUD channel: fugu:raid_hud_s2c (fugu:raid_hud_s2c)
+[19:34:13] [Render thread/INFO] (fugu-companion) Boss render channel: fugu:boss_render_s2c (fugu:boss_render_s2c)
+[19:34:13] [Render thread/INFO] (fugu-companion) Hunt lobby channels: fugu:hunt_lobby_s2c, fugu:hunt_lobby_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Raid UI channels: fugu:raid_ui_s2c, fugu:raid_ui_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Onboarding channels registered: fugu:onboarding_s2c, fugu:onboarding_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Guide channel registered: fugu:guide_s2c
+[19:34:13] [Render thread/INFO] (fugu-companion) Quick-action channels registered: fugu:quick_action_s2c, fugu:quick_action_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) Crafting bench sync channel registered: fugu:craft_wb_s2c
+[19:34:13] [Render thread/INFO] (fugu-companion) TAB channels registered: s2c=fugu:tab_s2c c2s=fugu:tab_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) TAB overlay ready: dedicated channel fugu:tab_s2c/tab_c2s, Alt hold 300ms
+[19:34:13] [Render thread/INFO] (fugu-companion) TV channels: state=fugu:tv_state_s2c, actionResult=fugu:tv_action_s2c, interactS2c=fugu:tv_interact_s2c, actionC2s=fugu:tv_action_c2s, interactC2s=fugu:tv_interact_c2s
+[19:34:13] [Render thread/INFO] (fugu-companion) TvClientRuntime registered
+[19:34:13] [Render thread/INFO] (fugu-companion) inline thumbnails on (200x72 GUI px, no media.properties yet)
+[19:34:13] [Render thread/INFO] (fugu-jukebox) Jukebox channels registered: fugu:jb_s2c, fugu:jb_c2s
+[19:34:14] [Render thread/INFO] (fugu-jukebox) Fugu Jukebox client module initialized (cache=C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-work\20261220-193204\game-run-1\fugu-jukebox-cache)
+[19:34:14] [Render thread/INFO] (fugu-hub) Hub channels registered: fugu:hub_s2c, fugu:hub_c2s
+[19:34:14] [Render thread/INFO] (fugu-hub) Fugu Hub client module initialized (key=H, pins=C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-work\20261220-193204\game-run-1\config\fugu-companion-hub.properties)
+[19:34:14] [Render thread/INFO] (fugu-companion) Fugu Map channels: fugu:map_state_s2c, fugu:map_tile_s2c, fugu:map_action_c2s
+[19:34:14] [Render thread/INFO] (fugu-companion) Fugu Map client module initialized (keys: M=map, B=quick pin, N=minimap toggle)
+[19:34:14] [Render thread/INFO] (fugu-companion) Fugu Companion keys: file=J, jobskill1=; (/life1), jobskill2=' (/life2), combat=G/Q/E/R/Z/X/F/V/C/I/K/L; FOV effect on; money HUD enabled
+[19:34:14] [Render thread/INFO] (not_enough_glints) Iris not installed; core-shader path only
+[19:34:14] [Render thread/INFO] (not_enough_glints) Registered additive and darken glint pipelines (Iris ARMOR_GLINT + SHADOW_ENTITIES)
+[19:34:14] [Render thread/INFO] (not_enough_glints) Not Enough Glints client ready (Iris present=false, dual-mode active)
+[19:34:14] [Render thread/INFO] (YetAnotherConfigLib) Config file 'C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-work\20261220-193204\game-run-1\config\yacl.json5' does not exist. Creating it with default values.
+[19:34:14] [Render thread/INFO] (YetAnotherConfigLib) Serializing class dev.isxander.yacl3.platform.YACLConfig to 'C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-work\20261220-193204\game-run-1\config\yacl.json5'
+[19:34:14] [Render thread/INFO] (Sodium) Setting exclusive fullscreen to false by default, as the user is using Japanese/Chinese/Korean and likely needs IME support.
+[19:34:14] [Render thread/INFO] (Minecraft) Backend library: LWJGL version 3.4.1-snapshot
+[19:34:14] [Render thread/INFO] (Sodium-AmdWorkarounds) Modifying process environment to apply workarounds for the AMD graphics driver...
+[19:34:15] [Render thread/INFO] (Minecraft) Using graphics backend OpenGL, using drivers: 3.3.0 Core Profile Context 26.12.1.261204
+[19:34:15] [Render thread/INFO] (Minecraft) Using graphics device: AMD Radeon(TM) Graphics (ATI Technologies Inc.)
+[19:34:15] [Render thread/INFO] (Minecraft) Using graphics device extensions: GL_ARB_multi_draw_indirect, GL_ARB_buffer_storage, GL_ARB_shader_draw_parameters, GL_ARB_base_instance, GL_KHR_debug, GL_ARB_draw_indirect, GL_ARB_clip_control, GL_ARB_vertex_attrib_binding, GL_ARB_direct_state_access, GL_EXT_texture_filter_anisotropic
+[19:34:16] [Render thread/INFO] (Minecraft) Reloading ResourceManager: vanilla, bbm, cloth-config, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-client-gametest-api-v1, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-gametest-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-language-kotlin, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, fugu-companion, legacyfreecam, not_enough_glints, sodium, swinginglanterns, yet_another_config_lib_v3
+[19:34:16] [Download-1/INFO] (Minecraft) Could not authorize you against Realms server: java.lang.RuntimeException: Failed to parse into SignedJWT: FabricMC
+[19:34:16] [Worker-Main-5/INFO] (Minecraft) Found unifont_all_no_pua-17.0.01.hex, loading
+[19:34:16] [Worker-Main-15/INFO] (Minecraft) Found unifont_pua-17.0.01.hex, loading
+[19:34:16] [Worker-Main-2/INFO] (Minecraft) Found unifont_jp_patch-17.0.01.hex, loading
+[19:34:16] [Render thread/INFO] (fugu-companion) fov config fovEffect=true reduceMotion=false
+[19:34:16] [Render thread/INFO] (Sodium-GlSurface) Thread[#3,Render thread,10,main]
+[19:34:16] [Render thread/INFO] (Sodium-GlSurface) OpenGL Vendor: ATI Technologies Inc.
+[19:34:16] [Render thread/INFO] (Sodium-GlSurface) OpenGL Renderer: AMD Radeon(TM) Graphics
+[19:34:16] [Render thread/INFO] (Sodium-GlSurface) OpenGL Version: 3.3.0 Core Profile Context 26.12.1.261204
+[19:34:17] [Render thread/INFO] (Minecraft) OpenAL initialized on device OpenAL Soft on 1 - VG259QR (2- AMD High Definition Audio Device)
+[19:34:17] [Render thread/INFO] (Minecraft) Sound engine started
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 128x128x0 minecraft:textures/atlas/decorated_pot.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 2048x1024x0 minecraft:textures/atlas/armor_trims.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/paintings.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/shield_patterns.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 2048x2048x4 minecraft:textures/atlas/blocks.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/chest.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 256x128x0 minecraft:textures/atlas/celestials.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/banner_patterns.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/items.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 1024x1024x0 minecraft:textures/atlas/gui.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 128x64x0 minecraft:textures/atlas/map_decorations.png-atlas
+[19:34:17] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/shulker_boxes.png-atlas
+[19:34:17] [Render thread/INFO] (not_enough_glints) Baked 232 glint textures (128x128, 100 rainbow frames) in 107 ms
+[19:34:17] [Render thread/INFO] (Minecraft) Connecting to 127.0.0.1, 1124
+[19:34:18] [Download-2/ERROR] (Minecraft) Failed to retrieve profile key pair
+
+MinecraftClientHttpException[type=HTTP_ERROR, status=401, response=ErrorResponse[path=/player/certificates, error=null, errorMessage=null, details=null]]
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.buildHttpException(MinecraftClient.java:170)
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:147)
+	at knot//com.mojang.authlib.minecraft.client.MinecraftClient.post(MinecraftClient.java:89)
+	at knot//com.mojang.authlib.yggdrasil.YggdrasilUserApiService.getKeyPair(YggdrasilUserApiService.java:62)
+	at knot//net.minecraft.client.multiplayer.AccountProfileKeyPairManager.fetchProfileKeyPair(AccountProfileKeyPairManager.java:128)
+	at knot//net.minecraft.client.multiplayer.AccountProfileKeyPairManager.lambda$readOrFetchProfileKeyPair$0(AccountProfileKeyPairManager.java:77)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+[19:34:18] [Netty NIO IO #0/INFO] (fugu-companion) Companion configuration hello sent (modVersion=0.1.0, contract=cc-s0-s3-v1)
+[19:34:19] [Render thread/INFO] (ChunkBuilder) Started 10 worker threads
+[19:34:19] [Render thread/INFO] (fugu-companion) media config gateway=http://127.0.0.1:8787 autoComplete=true autoDiscord=true
+[19:34:19] [Render thread/INFO] (fugu-companion) media routing localServer=true localGateway=http://127.0.0.1:8787
+[19:34:19] [Render thread/INFO] (fugu-companion) inline thumbnails on (200x72 GUI px)
+[19:34:19] [Render thread/INFO] (Minecraft) [System] [CHAT] ログイン報酬 未受取が 3日分あります。/loginreward でお知らせを開いて受け取り（Tokyo 02:00区切り）
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] fugubot1がゲームに参加しました
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] *********************** Jobs **************************
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] * 5.2.6.7 is now available! Your version: 5266
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] * https://www.spigotmc.org/resources/4216/
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] ************************************************************
+[19:34:20] [Render thread/INFO] (Minecraft) Loaded 546 advancements
+[19:34:20] [Render thread/INFO] (fugu-companion) discord emoji catalog synced version=b6228ab76395468f total=71 usable=71
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [fugu] クライアントが古いです（入ってる v未導入 → 最新 v1.0.5）  起動中の Minecraft / ランチャーを強制終了してから更新
+[19:34:20] [Render thread/INFO] (Minecraft) [System] [CHAT] [fugu] https://www.knt5.com/fugu#install から入れ直してください
+[19:34:20] [Render thread/INFO] (b243d1-client-probe) Accepting PackConfirm resource pack via button: はい
+[19:34:20] [Render thread/INFO] (ChunkBuilder) Stopping worker threads
+[19:34:20] [Render thread/INFO] (ChunkBuilder) Started 10 worker threads
+[19:34:20] [Render thread/INFO] (SwingingLanterns) Swinging Lanterns off-screen draw cull on: swinging lanterns outside the view are not drawn
+[19:34:20] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 2 reached during a single frame. New capacity will be 4.
+[19:34:20] [Render thread/INFO] (fugu-jukebox) Jukebox HELLO_ACK epoch=3 mode=GATEWAY
+[19:34:20] [Download-2/WARN] (Minecraft) Existing file C:\Users\12100f\AppData\Local\Temp\opencode\b243d1-work\20261220-193204\game-run-1\downloads\29fb705b-d421-33cf-9d6b-8da8ddd60f08\126e75f8608c6188bea504da535fe1a5ff4a0876 not found or had mismatched hash
+[19:34:20] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 4 reached during a single frame. New capacity will be 8.
+[19:34:20] [Render thread/INFO] (Minecraft) Reloading ResourceManager: vanilla, bbm, cloth-config, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-client-gametest-api-v1, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-gametest-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-language-kotlin, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, fugu-companion, legacyfreecam, not_enough_glints, sodium, swinginglanterns, yet_another_config_lib_v3, server/00000000/29fb705b-d421-33cf-9d6b-8da8ddd60f08
+[19:34:20] [Worker-Main-10/INFO] (Minecraft) Found unifont_all_no_pua-17.0.01.hex, loading
+[19:34:20] [Worker-Main-2/INFO] (Minecraft) Found unifont_pua-17.0.01.hex, loading
+[19:34:20] [Render thread/INFO] (Minecraft) Resizing Dynamic Transforms UBO, capacity limit of 8 reached during a single frame. New capacity will be 16.
+[19:34:21] [Worker-Main-10/INFO] (Minecraft) Found unifont_jp_patch-17.0.01.hex, loading
+[19:34:21] [Render thread/INFO] (Minecraft) [System] [CHAT] ✦ 未受取のコマバトル報酬が 8 件あります！ [/loot claim で受け取る]
+[19:34:21] [Render thread/INFO] (fugu-companion) media config frame received bytes=289
+[19:34:21] [Render thread/INFO] (fugu-companion) media config received gateway=http://127.0.0.1:8787 grantBytes=258
+[19:34:21] [Render thread/INFO] (fugu-companion) discord emoji catalog synced version=b6228ab76395468f total=71 usable=71
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_wide_3x2_wall_right:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_wide_3x2_item:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_wide_3x2_stand_right:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_small_1x1_stand:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_theater_4x3_wall_top_right:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_small_1x1_item:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_theater_4x3_wall_top_left:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_theater_4x3_wall_bottom_left:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_theater_4x3_wall_bottom_right:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_wide_3x2_wall_left:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_wide_3x2_stand_left:
+    particle
+[19:34:21] [Worker-Main-13/WARN] (Minecraft) Missing texture references in model fugu_tv:item/tv_theater_4x3_item:
+    particle
+[19:34:21] [Render thread/INFO] (Minecraft) OpenAL initialized on device OpenAL Soft on 1 - VG259QR (2- AMD High Definition Audio Device)
+[19:34:21] [Render thread/INFO] (Minecraft) Sound engine started
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 128x128x0 minecraft:textures/atlas/decorated_pot.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 2048x1024x0 minecraft:textures/atlas/armor_trims.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 512x256x0 minecraft:textures/atlas/paintings.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/shield_patterns.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 2048x2048x4 minecraft:textures/atlas/blocks.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/chest.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 256x128x0 minecraft:textures/atlas/celestials.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 1024x512x0 minecraft:textures/atlas/banner_patterns.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 8192x4096x0 minecraft:textures/atlas/items.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 1024x1024x0 minecraft:textures/atlas/gui.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 128x64x0 minecraft:textures/atlas/map_decorations.png-atlas
+[19:34:21] [Render thread/INFO] (Minecraft) Created: 512x512x0 minecraft:textures/atlas/shulker_boxes.png-atlas
+[19:34:21] [Render thread/INFO] (not_enough_glints) Baked 232 glint textures (128x128, 100 rainbow frames) in 44 ms
+[19:34:21] [Render thread/INFO] (ChunkBuilder) Stopping worker threads
+[19:34:21] [Render thread/INFO] (ChunkBuilder) Started 10 worker threads
+[19:34:24] [Render thread/INFO] (fugu-companion) media config frame received bytes=289
+[19:34:24] [Render thread/INFO] (fugu-companion) media config received gateway=http://127.0.0.1:8787 grantBytes=258
+[19:34:25] [Render thread/INFO] (b243d1-client-probe) B243D1 loaded mods verified: {fabricloader=0.19.5, fugu-companion=0.1.6-S9, sodium=0.9.4+mc26.2, yet_another_config_lib_v3=3.9.12+26.2-fabric, fabric-language-kotlin=1.14.4+kotlin.2.5.0, swinginglanterns=26.2-2.1.3, bbm=3.2.0-26.1+fabric, legacyfreecam=2.0.0, not_enough_glints=1.5.5}
+[19:34:26] [Render thread/INFO] (b243d1-client-probe) B243D1 freecam policy verified: maxDistance=64.0 maxSpeed=2.0 TRIPOD=true PLAYER_CONTROL=false DISABLE_ON_DAMAGE=true NOCLIP=false INTERACTION=false FULL_BRIGHT=false HIDE_SUBMERSION_FOG=false UNLOADED_CHUNKS=false
+[19:34:26] [Render thread/INFO] (b243d1-client-probe) B243D1 BBM remote snapshot verified: stepHeight=0.6 allowJumpKeybind=true keybindJumpHeightMultiplier=1.2 onlyKeybindJumpOnGroundOrWater=true
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1に耐性の効果を与えました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：minecraft:overworldをタイムマーカー「minecraft:noon」に設定しました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：天候を晴れに設定しました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：minecraft:overworld内の[3436, 3436]から[3438, 3438]の範囲にある9チャンクの読み込みを強制にしました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：441個のブロックで満たしました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：5個のブロックで満たしました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：5個のブロックで満たしました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：5個のブロックで満たしました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：54999, 153, 55004におけるブロックを変更しました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：54999, 152, 55004におけるブロックを変更しました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：55000, 153, 55004におけるブロックを変更しました］
+[19:34:26] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：55001, 153, 55004におけるブロックを変更しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：新しくアイテム表示エンティティを召喚しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：新しくアイテム表示エンティティを召喚しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：55個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：22個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：22個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：6個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：25個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：15個のブロックで満たしました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：新しくオークのボートを召喚しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：55000, 150, 55002におけるブロックを変更しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] 運営付与: diamond_sword unbreaking Lv2048
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1に[ハニカム]を4個与えました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1に[青緑色の染料]を2個与えました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1に[ガラス板]を2個与えました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1に[ネザースター]を2個与えました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1のスロットを[ダイヤモンドの剣]に置換しました］
+[19:34:27] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1を55000.500000, 150.000000, 54998.500000にテレポートさせました］
+[19:34:29] [Render thread/INFO] (fugu-companion) media config frame received bytes=289
+[19:34:29] [Render thread/INFO] (fugu-companion) media config received gateway=http://127.0.0.1:8787 grantBytes=258
+[19:34:29] [Render thread/INFO] (SwingingLanterns) Static-lantern suppression hooks applied (31): AbstractBlockStateClientMixin, BlockEntityRenderDispatcherAccessor, BlockEntityRenderDispatcherMixin, BlockEntityRenderStateMixin, BlockEventPacketMixin, BlockModelRendererMixin, BlockModelSetFallbackMixin, BlockStateModelSetMixin, ChunkRendererRegionAccessor, ChunkRendererRegionMixin, CullFrustumAccessor, ExplosionPacketMixin, FeatureRenderDispatcherAccessor, FreeChainBlockChangeMixin, GuiGraphicsExtractorAccessor, ItemLayerRenderStateAccessor, ItemStackRenderStateAccessor, LanternParticleCaptureMixin, LanternParticleSpawnMixin, LevelExtractorBreakingMixin, LevelExtractorDrawCullMixin, PlayerAttackBlockMixin, PlayerStartAttackMixin, ProjectileEntityMixin, RemoteSwingPacketMixin, SnowballEntityMixin, SodiumBlockRendererMixin, SodiumChunkBuilderMeshingTaskMixin, SodiumLevelSliceMixin, ThrownEggMixin, WorldChunkMixin
+[19:34:29] [Render thread/INFO] (SwingingLanterns) Terrain backend Sodium 0.6 or newer (net.caffeinemc.mods) is installed and covered.
+[19:34:29] [Render thread/INFO] (SwingingLanterns) Terrain backend Fabric Indigo is present but no hook applied; it is most likely not the active renderer. Only a concern if you actually see two lanterns.
+[19:34:32] [Render thread/INFO] (b243d1-client-probe) B243D1 ephemeral emoji stub listening on 127.0.0.1:50313
+[19:34:32] [Render thread/INFO] (Minecraft) [Not Secure] [CHAT] fugubot1: Sodium + Emoji :image_rust: :image_VALORANT: :valorantbronze1:
+[19:34:34] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1を55007.500000, 150.100000, 54999.500000にテレポートさせました］
+[19:34:34] [Render thread/INFO] (Minecraft) [System] [CHAT] ［fugubot1：fugubot1をオークのボートに騎乗させました］
+[19:34:36] [Render thread/INFO] (Minecraft) [System] [CHAT] ［fugubot1：fugubot1をオークのボートから降ろしました］
+[19:34:36] [Render thread/INFO] (Minecraft) [System] [CHAT] ［Rcon：fugubot1を55000.500000, 150.000000, 55000.700000にテレポートさせました］
+[19:34:43] [Render thread/INFO] (b243d1-client-probe) B243D1 probe report written pass=true screenshots=9
+[19:34:43] [Render thread/INFO] (Minecraft) Stopping!
+[19:34:43] [Render thread/INFO] (Minecraft) Reloading ResourceManager: vanilla, bbm, cloth-config, fabric-api, fabric-api-base, fabric-api-lookup-api-v1, fabric-biome-api-v1, fabric-block-api-v1, fabric-block-getter-api-v2, fabric-client-gametest-api-v1, fabric-command-api-v2, fabric-content-registries-v0, fabric-convention-tags-v2, fabric-crash-report-info-v1, fabric-creative-tab-api-v1, fabric-data-attachment-api-v1, fabric-data-generation-api-v1, fabric-debug-api-v1, fabric-dimensions-v1, fabric-entity-events-v1, fabric-events-interaction-v0, fabric-game-rule-api-v1, fabric-gametest-api-v1, fabric-item-api-v1, fabric-key-mapping-api-v1, fabric-language-kotlin, fabric-lifecycle-events-v1, fabric-loot-api-v3, fabric-menu-api-v1, fabric-message-api-v1, fabric-model-loading-api-v1, fabric-networking-api-v1, fabric-object-builder-api-v1, fabric-particles-v1, fabric-permission-api-v1, fabric-recipe-api-v1, fabric-registry-sync-v0, fabric-renderer-api-v1, fabric-renderer-indigo, fabric-rendering-fluids-v1, fabric-rendering-v1, fabric-resource-conditions-api-v1, fabric-resource-loader-v0, fabric-resource-loader-v1, fabric-screen-api-v1, fabric-serialization-api-v1, fabric-sound-api-v1, fabric-tag-api-v1, fabric-transfer-api-v1, fabric-transitive-access-wideners-v1, fabricloader, fugu-companion, legacyfreecam, not_enough_glints, sodium, swinginglanterns, yet_another_config_lib_v3
+[19:34:44] [Worker-Main-15/INFO] (Minecraft) Found unifont_all_no_pua-17.0.01.hex, loading
+[19:34:44] [Render thread/INFO] (ChunkBuilder) Stopping worker threads
+[19:34:44] [Worker-Main-1/INFO] (Minecraft) Found unifont_pua-17.0.01.hex, loading
+[19:34:44] [Worker-Main-8/INFO] (Minecraft) Found unifont_jp_patch-17.0.01.hex, loading

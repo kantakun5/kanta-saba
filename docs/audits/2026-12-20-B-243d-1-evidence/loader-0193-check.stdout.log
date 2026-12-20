@@ -1,0 +1,19 @@
+[19:33:32] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 26.2 with Fabric Loader 0.19.3
+[19:33:32] [main/INFO] (FabricLoader/Mappings) Mappings not present!
+[19:33:33] [main/WARN] (FabricLoader/Resolution) Mod resolution failed
+[19:33:33] [main/INFO] (FabricLoader/Resolution) Immediate reason: [HARD_DEP bbm 3.2.0-26.1+fabric {depends fabric-language-kotlin @ [>=1.13.11+kotlin.2.3.21]}, HARD_DEP_NO_CANDIDATE fabric-language-kotlin 1.14.4+kotlin.2.5.0 {depends fabricloader @ [>=0.19.5]}, ROOT_FORCELOAD_SINGLE bbm 3.2.0-26.1+fabric]
+[19:33:33] [main/INFO] (FabricLoader/Resolution) Reason: [HARD_DEP fabric-language-kotlin 1.14.4+kotlin.2.5.0 {depends fabricloader @ [>=0.19.5]}]
+[19:33:33] [main/INFO] (FabricLoader/Resolution) Fix: add [], remove [], replace [[fabricloader 0.19.3] -> add:fabricloader 0.19.5 ([[0.19.5,∞)])]
+[19:33:33] [main/ERROR] (FabricLoader) Incompatible mods found!
+
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+次の解決策を試してみてください:
+	 - Mod 'Fabric Loader' (fabricloader) 0.19.3 を バージョン 0.19.5 またはそれ以上 で置き換える。
+満たされていないModの依存関係:
+	 - Mod 'Fabric Language Kotlin' (fabric-language-kotlin) 1.14.4+kotlin.2.5.0 は バージョン 0.19.5 またはそれ以上 の Mod 'Fabric Loader' (fabricloader) を必要としますが、異なるバージョンのModが読み込まれています: 0.19.3!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:202)
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:142)
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66)
+	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+	at net.fabricmc.devlaunchinjector.Main.main(Main.java:86)
