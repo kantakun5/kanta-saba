@@ -156,4 +156,6 @@
 
 ### 7.1 main 統合・運用更新の実施記録
 
-- （実施後に追記）
+- main へ fast-forward 統合完了（`main` = `60b117d3`、merge lease `lease-242c1f40f312` 下で `check-main-clean` clean=true を確認して実施。main 既存履歴 `56c61ca8` を保持）。
+- main 上で `docs/STATUS.md`「いまここ」・`docs/NEXT-CONTEXT.md` §1 に B-302 完了記録を追加し、本検証記録 §7.1 と計画書 §5 最終チェックを更新（本項追記コミット）。
+- 以後: merge lease 解放・`lane-done`・worktree 片付け。本番配備・`pins.json` は未実施（別承認）。

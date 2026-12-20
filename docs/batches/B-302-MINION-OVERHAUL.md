@@ -156,7 +156,7 @@
 - [x] 対象モジュールの必須ケースを実施し記録に残す。skip は未検証として PASS に含めない。（統合後単体 1729 件・PASS 1727・失敗 0・skip 2。未実施細目は検証記録 §5 に明記）
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）合格（P0/P1=0）＋指摘再確認。実機修正・統合後の追加 2 体も GO。
 - [x] ライブ検証 2 回連続 PASS、実クライアント検証 2 回連続 PASS、スクリーンショット証跡保存、Visual QA 実施・記録。（既定 OFF・有効化 UI・ネイティブ停止、Visual QA 3 件 PASS 注記あり）
-- [ ] `docs/audits/2026-12-20-B-302-verification.md` / パトロール総括 / 計画書 CLOSED / main 統合・STATUS・NEXT-CONTEXT 更新。
+- [x] `docs/audits/2026-12-20-B-302-verification.md` / パトロール総括 / 計画書 CLOSED / main 統合・STATUS・NEXT-CONTEXT 更新。（main fast-forward `60b117d3`・STATUS/NEXT-CONTEXT 更新済み・検証記録 §7.1）
 - [x] 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名・他レーン未接触。
 
 ---
