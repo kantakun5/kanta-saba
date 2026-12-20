@@ -12,11 +12,11 @@ softdepend:
 commands:
   fuguvillager:
     description: Villager Oracle bridge / fixed traders / spawn commands
-    usage: "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|hagglereset|spawn-smoke>"
+    usage: "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|hagglereset|orders|spawn-smoke>"
     permission: fugu.villager.use
   shop:
     description: "トレーダーショップ一覧・検索"
-    usage: "/shop [search <語>|sell|classic]"
+    usage: "/shop [search <語>|sell|classic|claim]"
     aliases: [servershop, ssho]
     permission: fugu.villager.use
 permissions:

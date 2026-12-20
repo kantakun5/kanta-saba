@@ -540,7 +540,29 @@ class ShopCompanionBridgeTest {
 
     @Test
     void companionEquipmentGateSeamIsClosedWithFixedNonIdentifyingNotice() {
-        assertTrue(ShopCompanionBridge.equipmentPurchaseBlocked(), "gate is always closed");
+        // B-309: the gate is instance-based. An unwired bridge (plugin == null) fails closed,
+        // an explicit true/throwing/null supplier fails closed, and false reopens.
+        assertTrue(
+                new ShopCompanionBridge(null, null).isEquipmentPurchaseBlocked(),
+                "plugin==null fails closed");
+        assertTrue(
+                new ShopCompanionBridge(null, null, () -> true).isEquipmentPurchaseBlocked(),
+                "stopped supplier blocks");
+        assertFalse(
+                new ShopCompanionBridge(null, null, () -> false).isEquipmentPurchaseBlocked(),
+                "open supplier reopens");
+        assertTrue(
+                new ShopCompanionBridge(
+                                null,
+                                null,
+                                () -> {
+                                    throw new IllegalStateException("gate supplier failure");
+                                })
+                        .isEquipmentPurchaseBlocked(),
+                "throwing supplier fails closed");
+        assertTrue(
+                new ShopCompanionBridge(null, null, null).isEquipmentPurchaseBlocked(),
+                "null supplier fails closed");
         UUID player = UUID.randomUUID();
         String notice = ShopCompanionBridge.equipmentPurchaseGateNotice(player);
         assertEquals(VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE, notice);

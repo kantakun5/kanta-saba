@@ -338,6 +338,23 @@ public final class VillagerPurchaseJournal implements AutoCloseable {
         }
 
         /**
+         * True while a charged non-barter delivery is durably held for the owner's {@code /shop
+         * claim}: the order is {@code CHARGE_CONFIRMED} and undelivered, carries no material
+         * obligation, and stores the held-goods snapshot under the fixed held-for-claim reason.
+         * The snapshot is the only delivery copy until the owner claims it (full fit +
+         * {@code saveData()} + delivered-pending/COMPLETED records); there is no ground drop.
+         */
+        public boolean hasDeliveryClaimPending() {
+            return state == State.CHARGE_CONFIRMED
+                    && deliveredAtMsOrNull == null
+                    && !"barter".equals(kind)
+                    && materialReturnState == MaterialReturnState.NONE
+                    && DELIVERY_HELD_FOR_CLAIM_REASON.equals(reason)
+                    && consumedMaterialsSnapshot != null
+                    && !consumedMaterialsSnapshot.isBlank();
+        }
+
+        /**
          * True only when the separate durable coin-refund confirmation is strictly bound to this
          * order's owning player, fixed refund key, and refund amount: a non-blank {@code
          * playerUuid}, a non-null confirmation time, a non-blank confirmation key equal to
@@ -362,6 +379,15 @@ public final class VillagerPurchaseJournal implements AutoCloseable {
      * v4 (and older) databases fail closed on open and are never migrated.
      */
     public static final int SCHEMA_VERSION = 5;
+
+    /** Fixed reason marking a charged non-barter delivery held for the owner's {@code /shop claim}. */
+    public static final String DELIVERY_HELD_FOR_CLAIM_REASON = "delivery_held_for_claim";
+
+    /** Fixed reason recorded when a held delivery was claimed after {@code saveData()} succeeded. */
+    public static final String DELIVERY_CLAIMED_SAVED_REASON = "delivery_claimed_saved";
+
+    /** Fixed reason recorded when barter materials were claimed after {@code saveData()} succeeded. */
+    public static final String MATERIAL_RETURN_CLAIMED_SAVED_REASON = "material_return_claimed_saved";
 
     /**
      * Legacy V1 one-line init-approval token. <em>Never accepted any more</em>: it is retained
@@ -2771,6 +2797,235 @@ public final class VillagerPurchaseJournal implements AutoCloseable {
                                 && current.get().isCoinRefundConfirmed();
                     },
                     "purchase order coin refund confirmation record failed");
+        }
+    }
+
+    /**
+     * Durably holds a charged non-barter delivery for the owner's {@code /shop claim}: stores
+     * the goods snapshot and the fixed held reason on the still-undelivered {@code
+     * CHARGE_CONFIRMED} row. Only a snapshot-free such row may be held; barter rows and rows
+     * already carrying a snapshot are never overwritten, except that an identical retry (same
+     * snapshot already held under the held-for-claim reason) succeeds idempotently. The held
+     * snapshot is the only delivery copy — production never drops the goods on the ground.
+     */
+    public boolean holdDeliveryForClaim(
+            String orderId, String deliverySnapshot, String reason, long updatedAtMs) {
+        Objects.requireNonNull(orderId, "orderId");
+        if (deliverySnapshot == null || deliverySnapshot.isBlank()) {
+            throw new IllegalArgumentException(
+                    "delivery snapshot must not be blank: " + orderId);
+        }
+        synchronized (lock) {
+            requireOpen();
+            return inTransaction(
+                    true,
+                    conn -> {
+                        try (PreparedStatement ps =
+                                conn.prepareStatement(
+                                        "UPDATE purchase_orders SET consumed_materials_snapshot=?,"
+                                                + " reason=?, updated_at_ms=?"
+                                                + " WHERE order_id=?"
+                                                + " AND state='CHARGE_CONFIRMED'"
+                                                + " AND delivered_at_ms IS NULL"
+                                                + " AND kind<>'barter'"
+                                                + " AND material_return_state='NONE'"
+                                                + " AND consumed_materials_snapshot=''")) {
+                            ps.setString(1, deliverySnapshot);
+                            ps.setString(2, reason == null ? "" : reason);
+                            ps.setLong(3, updatedAtMs);
+                            ps.setString(4, orderId);
+                            if (ps.executeUpdate() == 1) {
+                                return true;
+                            }
+                        }
+                        Optional<OrderRecord> current = findByIdOnConnection(conn, orderId);
+                        return current.isPresent()
+                                && current.get().state() == State.CHARGE_CONFIRMED
+                                && current.get().deliveredAtMsOrNull() == null
+                                && !"barter".equals(current.get().kind())
+                                && current.get().materialReturnState() == MaterialReturnState.NONE
+                                && deliverySnapshot.equals(
+                                        current.get().consumedMaterialsSnapshot())
+                                && (DELIVERY_HELD_FOR_CLAIM_REASON.equals(current.get().reason())
+                                        || Objects.equals(reason, current.get().reason()));
+                    },
+                    "purchase order delivery hold for claim failed order=" + orderId);
+        }
+    }
+
+    /**
+     * Records that the owner claimed held barter materials after a full inventory grant plus a
+     * successful {@code saveData()}: clears the material-return obligation ({@code NONE}) under
+     * the given reason while retaining the snapshot as audit evidence. Clearing the obligation
+     * is what makes a second claim impossible and the following {@code REJECTED}/{@code
+     * REFUNDED} terminal record committable; the snapshot itself is never erased here. Only the
+     * owning player, a still-pending {@code PREPARED}/{@code REFUND_PENDING} row, a non-blank
+     * snapshot, and a pending/legacy-spelled return obligation may be cleared.
+     */
+    public boolean markMaterialReturnClaimedSaved(
+            String orderId, String playerUuid, String reason, long updatedAtMs) {
+        Objects.requireNonNull(orderId, "orderId");
+        if (playerUuid == null || playerUuid.isBlank()) {
+            return false;
+        }
+        synchronized (lock) {
+            requireOpen();
+            return inTransaction(
+                    true,
+                    conn -> {
+                        try (PreparedStatement ps =
+                                conn.prepareStatement(
+                                        "UPDATE purchase_orders SET material_return_state='NONE',"
+                                                + " reason=?, updated_at_ms=?"
+                                                + " WHERE order_id=?"
+                                                + " AND player_uuid=?"
+                                                + " AND state IN ('PREPARED','REFUND_PENDING')"
+                                                + " AND consumed_materials_snapshot<>''"
+                                                + " AND material_return_state IN"
+                                                + " ('ACQUIRED_PENDING_RETURN','PENDING_RETURN')")) {
+                            ps.setString(1, reason == null ? "" : reason);
+                            ps.setLong(2, updatedAtMs);
+                            ps.setString(3, orderId);
+                            ps.setString(4, playerUuid);
+                            if (ps.executeUpdate() == 1) {
+                                return true;
+                            }
+                        }
+                        Optional<OrderRecord> current = findByIdOnConnection(conn, orderId);
+                        return current.isPresent()
+                                && playerUuid.equals(current.get().playerUuid())
+                                && (current.get().state() == State.PREPARED
+                                        || current.get().state() == State.REFUND_PENDING)
+                                && current.get().materialReturnState() == MaterialReturnState.NONE
+                                && current.get().consumedMaterialsSnapshot() != null
+                                && !current.get().consumedMaterialsSnapshot().isBlank()
+                                && Objects.equals(reason, current.get().reason());
+                    },
+                    "purchase order material-return claimed-saved record failed order=" + orderId);
+        }
+    }
+
+    /**
+     * Operator-only resolution ({@code MARK_MATERIAL_RETURNED}): clears a pending or legacy
+     * material-return obligation to {@code NONE} under the operator reason, so the order's
+     * terminal block lifts only by explicit operator confirmation on this same order. This is
+     * the sole writer that may clear the legacy {@code RETURN_CONFIRMED} spelling; no automatic
+     * path may call it, and it never rewrites terminal rows.
+     */
+    public boolean resolveOperatorMaterialReturned(
+            String orderId, String reason, long updatedAtMs) {
+        Objects.requireNonNull(orderId, "orderId");
+        synchronized (lock) {
+            requireOpen();
+            return inTransaction(
+                    true,
+                    conn -> {
+                        try (PreparedStatement ps =
+                                conn.prepareStatement(
+                                        "UPDATE purchase_orders SET material_return_state='NONE',"
+                                                + " reason=?, updated_at_ms=?"
+                                                + " WHERE order_id=?"
+                                                + " AND state IN"
+                                                + " ('PREPARED','CHARGE_CONFIRMED','REFUND_PENDING')"
+                                                + " AND material_return_state IN"
+                                                + " ('ACQUIRED_PENDING_RETURN','PENDING_RETURN',"
+                                                + "'RETURN_CONFIRMED')")) {
+                            ps.setString(1, reason == null ? "" : reason);
+                            ps.setLong(2, updatedAtMs);
+                            ps.setString(3, orderId);
+                            if (ps.executeUpdate() == 1) {
+                                return true;
+                            }
+                        }
+                        Optional<OrderRecord> current = findByIdOnConnection(conn, orderId);
+                        return current.isPresent()
+                                && !current.get().isTerminal()
+                                && current.get().materialReturnState() == MaterialReturnState.NONE
+                                && Objects.equals(reason, current.get().reason());
+                    },
+                    "purchase order operator material-returned record failed order=" + orderId);
+        }
+    }
+
+    /**
+     * Operator-only resolution ({@code REJECT_NO_LOSS}): records {@code NOT_ACQUIRED} on a {@code
+     * PREPARED} order whose acquisition is still unresolved, on the operator's explicit
+     * confirmation that nothing was consumed — the only state from which that order may then
+     * terminate loss-free. Never downgrades a proven {@code NOT_ACQUIRED} row and never touches
+     * acquired/terminal rows.
+     */
+    public boolean resolveOperatorNotAcquired(String orderId, String reason, long updatedAtMs) {
+        Objects.requireNonNull(orderId, "orderId");
+        synchronized (lock) {
+            requireOpen();
+            return inTransaction(
+                    true,
+                    conn -> {
+                        try (PreparedStatement ps =
+                                conn.prepareStatement(
+                                        "UPDATE purchase_orders SET"
+                                                + " material_return_state='NOT_ACQUIRED',"
+                                                + " reason=?, updated_at_ms=?"
+                                                + " WHERE order_id=?"
+                                                + " AND state='PREPARED'"
+                                                + " AND material_return_state IN"
+                                                + " ('ACQUISITION_PENDING','ACQUISITION_UNKNOWN')")) {
+                            ps.setString(1, reason == null ? "" : reason);
+                            ps.setLong(2, updatedAtMs);
+                            ps.setString(3, orderId);
+                            if (ps.executeUpdate() == 1) {
+                                return true;
+                            }
+                        }
+                        Optional<OrderRecord> current = findByIdOnConnection(conn, orderId);
+                        return current.isPresent()
+                                && current.get().state() == State.PREPARED
+                                && current.get().isMaterialNotAcquired()
+                                && Objects.equals(reason, current.get().reason());
+                    },
+                    "purchase order operator not-acquired record failed order=" + orderId);
+        }
+    }
+
+    /**
+     * Operator-only resolution ({@code ENABLE_MATERIAL_CLAIM}): promotes an unresolved {@code
+     * PREPARED} acquisition with a durable snapshot to {@code ACQUIRED_PENDING_RETURN} under the
+     * given reason, which is exactly the owner-claimable hold the service records with its fixed
+     * unconfirmed reason. Acquisition-pending/unknown proof is never rewritten for any other
+     * state, and rows without a snapshot can never become claimable.
+     */
+    public boolean resolveOperatorEnableMaterialClaim(
+            String orderId, String reason, long updatedAtMs) {
+        Objects.requireNonNull(orderId, "orderId");
+        synchronized (lock) {
+            requireOpen();
+            return inTransaction(
+                    true,
+                    conn -> {
+                        try (PreparedStatement ps =
+                                conn.prepareStatement(
+                                        "UPDATE purchase_orders SET"
+                                                + " material_return_state='ACQUIRED_PENDING_RETURN',"
+                                                + " reason=?, updated_at_ms=?"
+                                                + " WHERE order_id=?"
+                                                + " AND state='PREPARED'"
+                                                + " AND consumed_materials_snapshot<>''"
+                                                + " AND material_return_state IN"
+                                                + " ('ACQUISITION_PENDING','ACQUISITION_UNKNOWN')")) {
+                            ps.setString(1, reason == null ? "" : reason);
+                            ps.setLong(2, updatedAtMs);
+                            ps.setString(3, orderId);
+                            if (ps.executeUpdate() == 1) {
+                                return true;
+                            }
+                        }
+                        Optional<OrderRecord> current = findByIdOnConnection(conn, orderId);
+                        return current.isPresent()
+                                && current.get().state() == State.PREPARED
+                                && current.get().hasMaterialReturnObligation()
+                                && Objects.equals(reason, current.get().reason());
+                    },
+                    "purchase order operator enable-material-claim record failed order=" + orderId);
         }
     }
 
