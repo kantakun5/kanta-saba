@@ -7,6 +7,7 @@ import dev.fugu.companion.client.boss.BossRenderClientState;
 import dev.fugu.companion.client.boss.BossRenderClientState.RenderSample;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
@@ -119,14 +120,11 @@ public final class AshvaldBossHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor g, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud()) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null
-                    || client.gui == null
-                    || client.gui.hud == null
-                    || client.gui.hud.isHidden()) {
+            // Trail recovery uses absolute time (snap catch-up on return is accepted);
+            // see the B-296 L3 notes. No tick-side state lives in this overlay.
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_ASHVALD_BOSS, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
                 return;
             }
             long nowMs = System.currentTimeMillis();

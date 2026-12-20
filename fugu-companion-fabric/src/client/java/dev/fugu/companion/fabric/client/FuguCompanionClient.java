@@ -91,6 +91,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
@@ -119,7 +120,21 @@ public final class FuguCompanionClient implements ClientModInitializer {
     public static final int DEFAULT_JOB_SKILL_2_KEY = GLFW.GLFW_KEY_APOSTROPHE;
     private static final AtomicReference<MediaSessionParse.Session> SESSION = new AtomicReference<>();
     private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+    // B-296: connection/world generation counters. Single increment owner is this class
+    // (DISCONNECT / LEVEL handlers below); consumers only read via the getters.
+    private static final AtomicLong CONNECTION_GENERATION = new AtomicLong(1L);
+    private static final AtomicLong WORLD_GENERATION = new AtomicLong(1L);
     private static FuguCompanionClient INSTANCE;
+
+    /** Current connection generation (starts at 1; incremented only by the DISCONNECT handler). */
+    public static long connectionGeneration() {
+        return CONNECTION_GENERATION.get();
+    }
+
+    /** Current world generation (starts at 1; incremented only by the LEVEL handler). */
+    public static long worldGeneration() {
+        return WORLD_GENERATION.get();
+    }
 
     private KeyMapping pickFileKey;
     private static KeyMapping jobSkill1Key;
@@ -135,6 +150,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
     public void onInitializeClient() {
         INSTANCE = this;
         ClipboardImageReader.ensureAwtClipboardAllowed();
+        FuguHudStateTicker.register();
 
         CompanionNetworking.register();
         CombatNetworking.register();
@@ -304,6 +320,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    CONNECTION_GENERATION.incrementAndGet();
                                     ChatVoiceUi.onDisconnect();
                                     VoicePlaybackService.onDisconnect(client);
                                     DiscordEmojiClientState.get().reset();
@@ -336,6 +353,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CookingVisualGpuCache.get().clear(client);
                     CookingNetworking.clearRequestCooldowns();
                     ForgeClientState.get().clear();
+                    WORLD_GENERATION.incrementAndGet();
                     ChatVoiceUi.onLevelChange();
                     VoicePlaybackService.onLevelChange(client);
                     if (client.gui != null

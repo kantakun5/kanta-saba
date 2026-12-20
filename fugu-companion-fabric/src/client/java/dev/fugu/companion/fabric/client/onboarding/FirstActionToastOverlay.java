@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.onboarding;
 
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.FovClientSettings;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,12 +38,11 @@ public final class FirstActionToastOverlay {
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
             Minecraft client = Minecraft.getInstance();
-            if (client == null || OnboardingRenderGuards.isHudHidden(client)) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_ONBOARDING_TOAST, client, OnboardingRenderGuards.isCutinHiding(), false)) {
                 return;
             }
-            if (OnboardingRenderGuards.isScreenOpen(client)
-                    || OnboardingRenderGuards.isCutinHiding()
-                    || OnboardingRenderGuards.isRaidActive()) {
+            if (OnboardingRenderGuards.isRaidActive()) {
                 return;
             }
             long nowMs = System.currentTimeMillis();

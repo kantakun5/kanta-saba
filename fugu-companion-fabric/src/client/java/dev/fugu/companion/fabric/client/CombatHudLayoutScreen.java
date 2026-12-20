@@ -998,7 +998,8 @@ public final class CombatHudLayoutScreen extends Screen {
                     width,
                     height,
                     now,
-                    settings.hudLayout(HudPart.SKILL_BAR));
+                    settings.hudLayout(HudPart.SKILL_BAR),
+                    false);
             case HINT_PANEL -> CombatHudOverlay.renderHintPanelAt(
                     graphics,
                     font,
@@ -1021,7 +1022,8 @@ public final class CombatHudLayoutScreen extends Screen {
                     height,
                     targetSnap,
                     settings.hudLayout(HudPart.TARGET_BAR),
-                    now);
+                    now,
+                    false);
             case RAID_HUD -> RaidHudOverlay.renderRightPanelPreviewAt(
                     graphics,
                     font,

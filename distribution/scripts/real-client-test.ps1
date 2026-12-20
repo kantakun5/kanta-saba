@@ -75,6 +75,10 @@ if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey(
   # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).
   $TimeoutSec = 600
 }
+if ($Scenario -eq "ui-overlap-wave1" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-296: bot-side hard timeout 540000ms; PS default 600s. An explicit -TimeoutSec wins.
+  $TimeoutSec = 600
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {
@@ -217,6 +221,18 @@ $script:MapGwInternalPort = 8790
 $script:MapGwDataDir = ""
 $script:MapGwDevToken = ""
 $script:MapGwStarted = $false
+# B-296 ui-overlap-wave1 only: canonical run id / startedAt / independent candidate snapshot.
+# Populated for the new scenario before client launch; inert for every existing scenario.
+$script:B296RunId = ""
+$script:B296StartedAt = (Get-Date).ToUniversalTime().ToString("o")
+$script:B296CandidateManifestPath = ""
+$script:B296CandidateManifestSha256 = $null
+$script:B296Candidate = $null
+$script:B296CandidateError = $null
+$script:B296ClientLogScan = $null
+$script:B296Head = ""
+$script:B296HeadError = $null
+$script:B296WorktreeDirtyBeforeLaunch = $null
 
 function Json-String([string]$Value) {
   if ($null -eq $Value) { $Value = "" }
@@ -1627,6 +1643,15 @@ function New-ClientBotArgFile {
   if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
     [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
   }
+  # B-296 ui-overlap-wave1 (or FUGU_BOT_RUN_ID already exported): compatibility -D channel.
+  # The canonical channel is the FUGU_BOT_RUN_ID environment variable inherited by the
+  # bot JVM; this token keeps the direct-java argfile path carrying the same value.
+  if ($BotScenario -eq "ui-overlap-wave1" -or -not [string]::IsNullOrWhiteSpace([string]$env:FUGU_BOT_RUN_ID)) {
+    $b296RunIdToken = if (-not [string]::IsNullOrWhiteSpace([string]$script:B296RunId)) { [string]$script:B296RunId } else { [string]$env:FUGU_BOT_RUN_ID }
+    if (-not [string]::IsNullOrWhiteSpace($b296RunIdToken)) {
+      [void]$tokens.Add("-Dfugu.bot.runId=$b296RunIdToken")
+    }
+  }
   if ($BotScenario -eq "chat-voice-ui") {
     # B-261: strict gateway gate + deterministic test tone (no microphone).
     [void]$tokens.Add("-Dfugu.voice.requireGateway=true")
@@ -1666,6 +1691,493 @@ function New-ClientBotArgFile {
   }
   [System.IO.File]::WriteAllText($ArgFilePath, (($lines -join "`n") + "`n"), [System.Text.Encoding]::Default)
   return $ArgFilePath
+}
+
+# ---- B-296 ui-overlap-wave1 helpers (new scenario only; inert for existing scenarios) ----
+# Candidate snapshot: every classpath entry of clientbot-launch-spec.json is hashed BEFORE
+# client launch and written to <EvidenceDir>/candidate-modules.json (independent snapshot).
+# File = byte SHA-256. Directory = SHA-256 of the UTF-8 concatenation, over all regular
+# files sorted by '/'-separated relative path (ordinal), of relPath + "\n" + fileSha256 + "\n".
+# pathHash = SHA-256 of the normalized absolute path (GetFullPath, trim trailing separators,
+# '\' -> '/', lower-cased). Labels carry only the trailing path segments (never absolute).
+
+function Get-B296Sha256Hex {
+  param([AllowNull()][byte[]]$Bytes)
+  if ($null -eq $Bytes) { $Bytes = New-Object byte[] 0 }
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $hash = $sha.ComputeHash($Bytes)
+    return (-join ($hash | ForEach-Object { $_.ToString("x2") }))
+  } finally {
+    $sha.Dispose()
+  }
+}
+
+function Get-B296EntrySha256 {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  if (Test-Path -LiteralPath $PathText -PathType Container) {
+    $rootFull = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/')
+    $byRel = @{}
+    $files = @(Get-ChildItem -LiteralPath $PathText -Recurse -File -Force -ErrorAction Stop)
+    foreach ($fileItem in $files) {
+      $rel = $fileItem.FullName.Substring($rootFull.Length).TrimStart('\', '/').Replace('\', '/')
+      $byRel[$rel] = $fileItem.FullName
+    }
+    $rels = @($byRel.Keys)
+    [System.Array]::Sort($rels, [System.StringComparer]::Ordinal)
+    $sb = New-Object System.Text.StringBuilder
+    foreach ($relPath in $rels) {
+      [void]$sb.Append($relPath).Append("`n").Append((Get-Sha256 $byRel[$relPath])).Append("`n")
+    }
+    return Get-B296Sha256Hex ([System.Text.Encoding]::UTF8.GetBytes($sb.ToString()))
+  }
+  if (Test-Path -LiteralPath $PathText -PathType Leaf) {
+    return Get-Sha256 $PathText
+  }
+  return ""
+}
+
+function Get-B296PathHash {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  $normalized = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/').Replace('\', '/').ToLowerInvariant()
+  return Get-B296Sha256Hex ([System.Text.Encoding]::UTF8.GetBytes($normalized))
+}
+
+function Get-B296PathLabel {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  $normalized = [System.IO.Path]::GetFullPath($PathText).TrimEnd('\', '/').Replace('\', '/')
+  $parts = @($normalized -split '/' | Where-Object { $_ -ne "" })
+  if ($parts.Count -eq 0) { return "" }
+  $take = [Math]::Min(3, $parts.Count)
+  return (($parts[($parts.Count - $take)..($parts.Count - 1)]) -join '/')
+}
+
+function Protect-B296Text {
+  param([AllowNull()][string]$Value)
+  if ([string]::IsNullOrEmpty($Value)) { return $Value }
+  $text = [string]$Value
+  $replacements = @()
+  if ($script:EvidenceDir) { $replacements += @([string]$script:EvidenceDir, "<evidence>") }
+  if ($script:TargetFull) { $replacements += @([string]$script:TargetFull, "<target>") }
+  if ($script:B239BackupDir) { $replacements += @([string]$script:B239BackupDir, "<backup>") }
+  if ($script:BackupDir) { $replacements += @([string]$script:BackupDir, "<backup>") }
+  $replacements += @($Root, "<repo>")
+  if ($env:LOCALAPPDATA) { $replacements += @([string]$env:LOCALAPPDATA, "<user>") }
+  if ($env:USERPROFILE) { $replacements += @([string]$env:USERPROFILE, "<user>") }
+  for ($ri = 0; $ri -lt $replacements.Count; $ri += 2) {
+    $from = [string]$replacements[$ri]
+    $to = [string]$replacements[$ri + 1]
+    if (-not [string]::IsNullOrEmpty($from)) {
+      $text = $text.Replace($from, $to)
+      $fromSlash = $from.Replace('\', '/')
+      if ($fromSlash -ne $from) { $text = $text.Replace($fromSlash, $to) }
+    }
+  }
+  $text = [regex]::Replace($text, '[A-Za-z]:\\[^\s"\]]+', '<abs-path>')
+  return $text
+}
+
+function ConvertTo-B296SanitizedObject {
+  param([AllowNull()][object]$Value)
+  if ($null -eq $Value) { return $null }
+  if ($Value -is [string]) { return Protect-B296Text $Value }
+  if ($Value -is [System.Collections.IDictionary]) {
+    $map = [ordered]@{}
+    foreach ($key in $Value.Keys) { $map[[string]$key] = ConvertTo-B296SanitizedObject $Value[$key] }
+    return $map
+  }
+  if ($Value -is [System.Management.Automation.PSCustomObject]) {
+    $map = [ordered]@{}
+    foreach ($prop in $Value.PSObject.Properties) { $map[$prop.Name] = ConvertTo-B296SanitizedObject $prop.Value }
+    return $map
+  }
+  if ($Value -is [System.Collections.IEnumerable]) {
+    $arr = @()
+    foreach ($item in $Value) { $arr += ConvertTo-B296SanitizedObject $item }
+    return $arr
+  }
+  return $Value
+}
+
+function Get-B296Prop {
+  param(
+    [AllowNull()][object]$Value,
+    [Parameter(Mandatory = $true)][string]$Name
+  )
+  if ($null -eq $Value) { return $null }
+  if ($Value -is [System.Collections.IDictionary]) {
+    if ($Value.Contains($Name)) { return $Value[$Name] }
+    return $null
+  }
+  $prop = $Value.PSObject.Properties[$Name]
+  if ($null -ne $prop) { return $prop.Value }
+  return $null
+}
+
+function Invoke-B296CaptureGitHead {
+  # B-296: fix HEAD (and pre-launch dirty state) independently, read-only, before launch.
+  # Only the first successful capture sticks (fixed at snapshot time); failures are recorded
+  # in $script:B296HeadError and fail the new scenario's gates instead of throwing here.
+  if (-not [string]::IsNullOrWhiteSpace([string]$script:B296Head)) { return }
+  $script:B296Head = ""
+  $script:B296HeadError = $null
+  $script:B296WorktreeDirtyBeforeLaunch = $null
+  try {
+    $headLines = @(& git -C $Root rev-parse HEAD 2>&1)
+    $headExit = $LASTEXITCODE
+    if ($headExit -ne 0) { throw "git rev-parse HEAD failed (exit=$headExit): $(($headLines | ForEach-Object { "$_" }) -join ' ')" }
+    $headValue = ([string]($headLines | Select-Object -First 1)).Trim()
+    if ([string]::IsNullOrWhiteSpace($headValue)) { throw "git rev-parse HEAD returned empty output" }
+    $script:B296Head = $headValue
+    $statusLines = @(& git -C $Root status --porcelain 2>&1)
+    $statusExit = $LASTEXITCODE
+    if ($statusExit -ne 0) { throw "git status --porcelain failed (exit=$statusExit): $(($statusLines | ForEach-Object { "$_" }) -join ' ')" }
+    $script:B296WorktreeDirtyBeforeLaunch = (@($statusLines | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count -gt 0)
+  } catch {
+    $script:B296Head = ""
+    $script:B296HeadError = [string]$_.Exception.Message
+    $script:B296WorktreeDirtyBeforeLaunch = $null
+  }
+}
+
+function New-B296CandidateManifest {
+  param([Parameter(Mandatory = $true)]$Spec)
+  if (-not $script:EvidenceDir) { throw "B296 candidate manifest: EvidenceDir is not set" }
+  Invoke-B296CaptureGitHead
+  $entries = @()
+  foreach ($cpEntry in @($Spec.classpath)) {
+    $entryPath = [string]$cpEntry
+    if ([string]::IsNullOrWhiteSpace($entryPath)) { continue }
+    $kind = "file"
+    if (Test-Path -LiteralPath $entryPath -PathType Container) { $kind = "dir" }
+    elseif ($entryPath -match '\.jar$') { $kind = "jar" }
+    $entrySha = ""
+    if (Test-Path -LiteralPath $entryPath) { $entrySha = Get-B296EntrySha256 $entryPath }
+    $entries += [ordered]@{
+      pathHash = Get-B296PathHash $entryPath
+      sha256 = $entrySha
+      kind = $kind
+      label = Get-B296PathLabel $entryPath
+    }
+  }
+  $manifest = [ordered]@{
+    schema = 1
+    runId = $script:B296RunId
+    head = $script:B296Head
+    source = "pre_launch_launch_spec"
+    entries = @($entries)
+  }
+  $manifestPath = Join-Path $script:EvidenceDir "candidate-modules.json"
+  Write-Utf8 $manifestPath (($manifest | ConvertTo-Json -Depth 6) + "`n")
+  $script:B296CandidateManifestPath = $manifestPath
+  # SHA-256 of the manifest file itself (distinct from each entries[].sha256 content hash),
+  # recorded in the summary as candidate.manifestSha256 for L6 evidence cross-checks.
+  $script:B296CandidateManifestSha256 = Get-Sha256 $manifestPath
+  $script:B296Candidate = $manifest
+  return $manifest
+}
+
+function Get-B296CandidateSummary {
+  $manifest = $script:B296Candidate
+  if ($null -eq $manifest -and $script:B296CandidateManifestPath -and (Test-Path -LiteralPath $script:B296CandidateManifestPath -PathType Leaf)) {
+    try { $manifest = Get-Content -LiteralPath $script:B296CandidateManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $manifest = $null }
+  }
+  $errValue = $null
+  if ($script:B296CandidateError) { $errValue = Protect-B296Text ([string]$script:B296CandidateError) }
+  # Manifest file's own SHA-256 (not an entries[] content hash). Prefer the value captured
+  # right after writing the file; when this summary re-reads the file, recompute it there.
+  $manifestSha = $script:B296CandidateManifestSha256
+  if ([string]::IsNullOrWhiteSpace([string]$manifestSha) -and $script:B296CandidateManifestPath -and (Test-Path -LiteralPath $script:B296CandidateManifestPath -PathType Leaf)) {
+    try { $manifestSha = Get-Sha256 $script:B296CandidateManifestPath } catch { $manifestSha = $null }
+  }
+  if ($null -eq $manifest) {
+    return [ordered]@{
+      schema = $null
+      runId = $script:B296RunId
+      head = $script:B296Head
+      manifestSha256 = $manifestSha
+      sha256 = $manifestSha
+      source = "unavailable"
+      entryCount = 0
+      entries = @()
+      error = $errValue
+    }
+  }
+  $safeEntries = @()
+  foreach ($entryItem in @((Get-B296Prop $manifest "entries"))) {
+    if ($null -eq $entryItem) { continue }
+    $safeEntries += [ordered]@{
+      pathHash = [string](Get-B296Prop $entryItem "pathHash")
+      sha256 = [string](Get-B296Prop $entryItem "sha256")
+      kind = [string](Get-B296Prop $entryItem "kind")
+      label = [string](Get-B296Prop $entryItem "label")
+    }
+  }
+  $manifestHead = [string](Get-B296Prop $manifest "head")
+  if ([string]::IsNullOrWhiteSpace($manifestHead)) { $manifestHead = [string]$script:B296Head }
+  return [ordered]@{
+    schema = Get-B296Prop $manifest "schema"
+    runId = [string](Get-B296Prop $manifest "runId")
+    head = $manifestHead
+    manifestSha256 = $manifestSha
+    sha256 = $manifestSha
+    source = [string](Get-B296Prop $manifest "source")
+    entryCount = @($safeEntries).Count
+    entries = @($safeEntries)
+    error = $errValue
+  }
+}
+
+function Get-B296BotFuguErrorCount {
+  if ($null -eq $script:ReportObj) { return $null }
+  foreach ($fieldName in @("fuguErrors", "fuguErrorCount", "fuguErrorsCount")) {
+    $fieldValue = Get-B296Prop $script:ReportObj $fieldName
+    if ($null -eq $fieldValue) { continue }
+    if ($fieldValue -is [bool]) { continue }
+    try { return [int]$fieldValue } catch { }
+    $countValue = Get-B296Prop $fieldValue "count"
+    if ($null -ne $countValue) {
+      try { return [int]$countValue } catch { }
+    }
+    return $null
+  }
+  return $null
+}
+
+function Get-B296ClientLogScan {
+  if ($null -ne $script:B296ClientLogScan) { return $script:B296ClientLogScan }
+  $result = [ordered]@{
+    total = 0
+    fuguErrorCount = 0
+    excludedKnownVerifyErrorCount = 0
+    lines = @()
+  }
+  if ($script:EvidenceDir) {
+    $errorRe = '\bERROR\b|\bSEVERE\b|Exception'
+    $fuguRe = '\bFugu[A-Za-z]|dev\.fugu|\[Fugu|fugu-companion|ViaVersion|ViaBackwards'
+    $expectedRe = 'FuguProposalBridge is using the DEVELOPMENT shared secret'
+    $safeLines = @()
+    foreach ($logName in @("client.stdout.log", "client.stderr.log")) {
+      $logPath = Join-Path $script:EvidenceDir $logName
+      if (-not (Test-Path -LiteralPath $logPath -PathType Leaf)) { continue }
+      $logText = Read-Utf8Shared $logPath
+      if ([string]::IsNullOrEmpty($logText)) { continue }
+      foreach ($logLine in @($logText -split "\r?\n")) {
+        if ($logLine -cnotmatch $errorRe) { continue }
+        if ($logLine -match $expectedRe) {
+          $result.excludedKnownVerifyErrorCount = [int]$result.excludedKnownVerifyErrorCount + 1
+          continue
+        }
+        $result.total = [int]$result.total + 1
+        if ($logLine -match $fuguRe) {
+          $result.fuguErrorCount = [int]$result.fuguErrorCount + 1
+          if ($safeLines.Count -lt 50) {
+            $snippet = $logLine
+            if ($snippet.Length -gt 400) { $snippet = $snippet.Substring(0, 400) }
+            $safeLines += Protect-B296Text $snippet
+          }
+        }
+      }
+    }
+    $result.lines = @($safeLines)
+  }
+  $script:B296ClientLogScan = $result
+  return $result
+}
+
+function Get-B296ConfigSummary {
+  $summary = [ordered]@{
+    source = "run-bot/options.txt"
+    guiScale = $null
+    overrideWidth = $null
+    overrideHeight = $null
+    logicalWidth = $null
+    logicalHeight = $null
+    physicalWidth = $null
+    physicalHeight = $null
+    renderDistance = $null
+    simulationDistance = $null
+    resourcePacks = $null
+    fov = $null
+    maxFps = $null
+  }
+  $rawOptions = @{}
+  $optionsPath = Join-Path $BotRunDir "options.txt"
+  if (Test-Path -LiteralPath $optionsPath -PathType Leaf) {
+    foreach ($optLine in @((Read-Utf8 $optionsPath) -split "\r?\n")) {
+      $colonIdx = $optLine.IndexOf(':')
+      if ($colonIdx -gt 0) {
+        $rawOptions[$optLine.Substring(0, $colonIdx).Trim()] = $optLine.Substring($colonIdx + 1).Trim()
+      }
+    }
+  }
+  foreach ($intKey in @("guiScale", "overrideWidth", "overrideHeight", "renderDistance", "simulationDistance", "maxFps")) {
+    if ($rawOptions.ContainsKey($intKey)) {
+      try { $summary[$intKey] = [int]$rawOptions[$intKey] } catch { $summary[$intKey] = Protect-B296Text ([string]$rawOptions[$intKey]) }
+    }
+  }
+  foreach ($strKey in @("resourcePacks", "fov")) {
+    if ($rawOptions.ContainsKey($strKey)) { $summary[$strKey] = Protect-B296Text ([string]$rawOptions[$strKey]) }
+  }
+  try {
+    if ($null -ne $summary.guiScale -and [int]$summary.guiScale -gt 0 -and $null -ne $summary.overrideWidth -and $null -ne $summary.overrideHeight) {
+      $summary.physicalWidth = [int]$summary.overrideWidth
+      $summary.physicalHeight = [int]$summary.overrideHeight
+      $summary.logicalWidth = [int][Math]::Floor([double]$summary.overrideWidth / [double]$summary.guiScale)
+      $summary.logicalHeight = [int][Math]::Floor([double]$summary.overrideHeight / [double]$summary.guiScale)
+    }
+  } catch { }
+  return $summary
+}
+
+function Get-B296TargetProperties {
+  $items = @()
+  $candidates = @(
+    @{ Name = "server.properties"; Path = $script:PropsFile },
+    @{ Name = "ops.json"; Path = $script:OpsFile },
+    @{ Name = "plugins/FuguCore/config.yml"; Path = $(if ($script:TargetFull) { Join-Path $script:TargetFull "plugins\FuguCore\config.yml" } else { "" }) }
+  )
+  foreach ($cand in $candidates) {
+    $candPath = [string]$cand.Path
+    if ([string]::IsNullOrWhiteSpace($candPath) -or -not (Test-Path -LiteralPath $candPath -PathType Leaf)) { continue }
+    $candSha = $null
+    try { $candSha = Get-Sha256 $candPath } catch { $candSha = $null }
+    $items += [ordered]@{ name = [string]$cand.Name; sha256 = $candSha }
+  }
+  return @($items)
+}
+
+function Get-B296GateResults {
+  $reportObj = $script:ReportObj
+  $moduleAudit = Get-B296Prop $reportObj "moduleAudit"
+  $reportRunId = Get-B296Prop $reportObj "runId"
+  $runIdMatch = ($null -ne $reportObj -and -not [string]::IsNullOrWhiteSpace([string]$reportRunId) -and ([string]$reportRunId -eq [string]$script:B296RunId))
+  $moduleAuditPassed = ($null -ne $moduleAudit -and ((Get-B296Prop $moduleAudit "passed") -eq $true))
+  $candidateSourceRaw = Get-B296Prop $reportObj "candidateSource"
+  if ($null -eq $candidateSourceRaw) { $candidateSourceRaw = Get-B296Prop $moduleAudit "candidateSource" }
+  $candidateSourceText = if ($null -eq $candidateSourceRaw) { $null } else { [string]$candidateSourceRaw }
+  $candidateSourceIndependent = ($candidateSourceText -eq "independent")
+  $hardTimeoutRaw = Get-B296Prop $reportObj "hardTimeoutMs"
+  $hardTimeoutMs = $null
+  if ($null -ne $hardTimeoutRaw) {
+    try { $hardTimeoutMs = [long]$hardTimeoutRaw } catch { $hardTimeoutMs = $null }
+  }
+  $hardTimeoutPositiveOk = ($null -ne $hardTimeoutMs -and $hardTimeoutMs -gt 0)
+  $hardTimeoutOk = ($hardTimeoutPositiveOk -and $hardTimeoutMs -lt ([long]$TimeoutSec * 1000))
+  $botFuguCount = Get-B296BotFuguErrorCount
+  $botFuguOk = ($null -eq $botFuguCount -or $botFuguCount -eq 0)
+  # Head fixation: HEAD must have been captured before launch and recorded in the manifest.
+  $manifestHeadRaw = $null
+  if ($null -ne $script:B296Candidate) { $manifestHeadRaw = Get-B296Prop $script:B296Candidate "head" }
+  $headOk = (-not [string]::IsNullOrWhiteSpace([string]$script:B296Head) -and -not $script:B296HeadError -and $null -ne $manifestHeadRaw -and -not [string]::IsNullOrWhiteSpace([string]$manifestHeadRaw) -and ([string]$manifestHeadRaw -eq [string]$script:B296Head))
+  # Candidate usability: manifest exists, matches this run, pre-launch source, every entry hashed.
+  $candidateUsable = $false
+  $candidateEntriesRaw = @()
+  if ($null -ne $script:B296Candidate -and -not $script:B296CandidateError) {
+    $candRunId = [string](Get-B296Prop $script:B296Candidate "runId")
+    $candSource = [string](Get-B296Prop $script:B296Candidate "source")
+    $candidateEntriesRaw = @((Get-B296Prop $script:B296Candidate "entries"))
+    $allHashed = ($candidateEntriesRaw.Count -gt 0)
+    foreach ($candEntry in $candidateEntriesRaw) {
+      if ([string](Get-B296Prop $candEntry "sha256") -notmatch '^[0-9a-fA-F]{64}$') { $allHashed = $false; break }
+    }
+    $candidateUsable = ($candRunId -eq [string]$script:B296RunId -and $candSource -eq "pre_launch_launch_spec" -and $allHashed -and $headOk)
+  }
+  # Actual-vs-candidate: flatten every actual entry the bot exposes and resolve each to a
+  # candidate entry with an equal content hash. Two exposed shapes are supported: flat lists
+  # directly under moduleAudit (entries/actualEntries/classpathEntries/actual) and the L5A
+  # nested form modules[].actual[] (modules[].candidate[] is candidate-side and is NEVER
+  # treated as actual). If modules[] is present but the flattened actual total is 0, the
+  # check fails (no vacuous pass). Only when the bot exposes no entry source at all does
+  # moduleAudit.passed remain authoritative with a vacuous subset check.
+  $actualSubsetOk = $true
+  $actualEntries = @()
+  $modulesSeen = $false
+  $modulesActualEntryCount = 0
+  foreach ($actualField in @("entries", "actualEntries", "classpathEntries", "actual")) {
+    $actualValue = Get-B296Prop $moduleAudit $actualField
+    if ($null -ne $actualValue) {
+      foreach ($flatEntry in @($actualValue)) {
+        if ($null -ne $flatEntry) { $actualEntries += $flatEntry }
+      }
+      break
+    }
+  }
+  $modulesValue = Get-B296Prop $moduleAudit "modules"
+  if ($null -ne $modulesValue) {
+    $modulesSeen = $true
+    foreach ($moduleEntry in @($modulesValue)) {
+      if ($null -eq $moduleEntry) { continue }
+      $moduleActual = Get-B296Prop $moduleEntry "actual"
+      if ($null -eq $moduleActual) { continue }
+      foreach ($modActualEntry in @($moduleActual)) {
+        if ($null -ne $modActualEntry) {
+          $actualEntries += $modActualEntry
+          $modulesActualEntryCount++
+        }
+      }
+    }
+    if ($modulesActualEntryCount -eq 0) { $actualSubsetOk = $false }
+  }
+  $actualEntryCount = @($actualEntries).Count
+  $moduleAuditRunId = Get-B296Prop $moduleAudit "runId"
+  if ($null -ne $moduleAuditRunId -and [string]$moduleAuditRunId -ne [string]$script:B296RunId) { $actualSubsetOk = $false }
+  if ($actualEntryCount -gt 0) {
+    $byPathHash = @{}
+    $bySha = @{}
+    $byLabel = @{}
+    foreach ($candEntry in $candidateEntriesRaw) {
+      $cPathHash = [string](Get-B296Prop $candEntry "pathHash")
+      $cSha = ([string](Get-B296Prop $candEntry "sha256")).ToLowerInvariant()
+      $cLabel = [string](Get-B296Prop $candEntry "label")
+      if ($cPathHash) { $byPathHash[$cPathHash] = $candEntry }
+      if ($cSha) { $bySha[$cSha] = $candEntry }
+      if ($cLabel) { $byLabel[$cLabel] = $candEntry }
+    }
+    foreach ($actualEntry in $actualEntries) {
+      $aPathHash = [string](Get-B296Prop $actualEntry "pathHash")
+      $aSha = ([string](Get-B296Prop $actualEntry "sha256")).ToLowerInvariant()
+      $aLabel = [string](Get-B296Prop $actualEntry "label")
+      $matchedCand = $null
+      if ($aPathHash) {
+        if ($byPathHash.ContainsKey($aPathHash)) { $matchedCand = $byPathHash[$aPathHash] } else { $actualSubsetOk = $false }
+      } elseif ($aSha) {
+        if ($bySha.ContainsKey($aSha)) { $matchedCand = $bySha[$aSha] } else { $actualSubsetOk = $false }
+      } elseif ($aLabel) {
+        if ($byLabel.ContainsKey($aLabel)) { $matchedCand = $byLabel[$aLabel] } else { $actualSubsetOk = $false }
+      } else {
+        $actualSubsetOk = $false
+      }
+      if ($null -ne $matchedCand -and $aSha) {
+        $candShaForActual = ([string](Get-B296Prop $matchedCand "sha256")).ToLowerInvariant()
+        if ($candShaForActual -and $candShaForActual -ne $aSha) { $actualSubsetOk = $false }
+      }
+    }
+  }
+  $candidateVersusActualPass = ($candidateUsable -and $actualSubsetOk)
+  $allOk = ($runIdMatch -and $moduleAuditPassed -and $candidateSourceIndependent -and $hardTimeoutOk -and $headOk -and $candidateVersusActualPass -and $botFuguOk)
+  $headErrorSafe = $null
+  if ($script:B296HeadError) { $headErrorSafe = Protect-B296Text ([string]$script:B296HeadError) }
+  return [ordered]@{
+    runIdMatch = [bool]$runIdMatch
+    moduleAuditPassed = [bool]$moduleAuditPassed
+    candidateSource = $candidateSourceText
+    candidateSourceIndependent = [bool]$candidateSourceIndependent
+    hardTimeoutMs = $hardTimeoutMs
+    hardTimeoutPositiveOk = [bool]$hardTimeoutPositiveOk
+    hardTimeoutOk = [bool]$hardTimeoutOk
+    head = [string]$script:B296Head
+    headOk = [bool]$headOk
+    headError = $headErrorSafe
+    candidateUsable = [bool]$candidateUsable
+    candidateVersusActualPass = [bool]$candidateVersusActualPass
+    actualEntryCount = [int]$actualEntryCount
+    modulesSeen = [bool]$modulesSeen
+    modulesActualEntryCount = [int]$modulesActualEntryCount
+    botFuguErrorCount = $botFuguCount
+    botFuguOk = [bool]$botFuguOk
+    allOk = [bool]$allOk
+  }
 }
 
 function Stop-ClientProcessTree {
@@ -1848,6 +2360,117 @@ function Read-PeerReport {
 function Write-SummaryJson([bool]$OverallPass) {
   if (-not $script:EvidenceDir -or -not (Test-Path -LiteralPath $script:EvidenceDir)) { return }
   $summaryPath = Join-Path $script:EvidenceDir "summary.json"
+  if ($Scenario -eq "ui-overlap-wave1") {
+    # B-296 ui-overlap-wave1 summary (PS single owner). report.json stays bot-owned: only a
+    # {path, sha256, pass} reference is recorded (never the whole report), candidate (pre-launch
+    # snapshot) and actualLoad (report.moduleAudit copy) are kept separate, and every path is
+    # slot-relative (no absolute user paths). Existing scenarios keep the legacy shape below.
+    $b296Gates = Get-B296GateResults
+    $b296ClientScan = Get-B296ClientLogScan
+    $b296ReportSha256 = $null
+    $b296ReportPathFull = Join-Path $script:EvidenceDir "report.json"
+    if (Test-Path -LiteralPath $b296ReportPathFull -PathType Leaf) {
+      try { $b296ReportSha256 = Get-Sha256 $b296ReportPathFull } catch { $b296ReportSha256 = $null }
+    }
+    $b296ModuleAudit = Get-B296Prop $script:ReportObj "moduleAudit"
+    $b296ActualLoad = ConvertTo-B296SanitizedObject $b296ModuleAudit
+    $b296SlotName = if ($script:CoordSlot) { [string]$script:CoordSlot } else { "custom" }
+    $b296ServerLines = @()
+    foreach ($errLine in @($script:LogScan.lines)) {
+      if ($null -eq $errLine) { continue }
+      $errText = [string](Get-B296Prop $errLine "text")
+      if ($errText.Length -gt 1500) { $errText = $errText.Substring(0, 1500) }
+      $b296ServerLines += [ordered]@{
+        fuguError = [bool](Get-B296Prop $errLine "fuguError")
+        text = Protect-B296Text $errText
+      }
+    }
+    $b296Screenshots = @()
+    foreach ($shotItem in @($script:Screenshots)) {
+      if ($null -eq $shotItem) { continue }
+      $b296Screenshots += [ordered]@{
+        name = [string](Get-B296Prop $shotItem "name")
+        relativePath = Protect-B296Text ([string](Get-B296Prop $shotItem "relativePath"))
+        bytes = [long](Get-B296Prop $shotItem "bytes")
+      }
+    }
+    $b296FatalSafe = $null
+    if ($script:FatalError) { $b296FatalSafe = Protect-B296Text ([string]$script:FatalError) }
+    $b296ReportErrorSafe = $null
+    if ($script:ReportError) { $b296ReportErrorSafe = Protect-B296Text ([string]$script:ReportError) }
+    $b296B239InfoSafe = ""
+    if ($script:B239FreshInfo) { $b296B239InfoSafe = Protect-B296Text ([string]$script:B239FreshInfo) }
+    $b296HeadErrorSafe = $null
+    if ($script:B296HeadError) { $b296HeadErrorSafe = Protect-B296Text ([string]$script:B296HeadError) }
+    $b296Doc = [ordered]@{
+      scenario = $Scenario
+      runId = $script:B296RunId
+      startedAt = $script:B296StartedAt
+      finishedAt = (Get-Date).ToUniversalTime().ToString("o")
+      head = $script:B296Head
+      headError = $b296HeadErrorSafe
+      worktreeDirtyBeforeLaunch = $script:B296WorktreeDirtyBeforeLaunch
+      slot = $b296SlotName
+      target = $b296SlotName
+      serverPort = $script:ServerPort
+      rconPort = $script:RconPort
+      botUser = $BotUser
+      timeoutSec = $TimeoutSec
+      pass = $OverallPass
+      timedOut = $script:TimedOut
+      clientExitCode = $script:ClientExitCode
+      botPrepared = $script:BotPrepared
+      botJoinedAt = $script:BotJoinedAt
+      report = [ordered]@{
+        path = "report.json"
+        sha256 = $b296ReportSha256
+        pass = [bool]$script:ReportPass
+      }
+      reportFound = $script:ReportFound
+      reportPass = $script:ReportPass
+      reportError = $b296ReportErrorSafe
+      candidate = Get-B296CandidateSummary
+      actualLoad = $b296ActualLoad
+      candidateVersusActualPass = [bool]$b296Gates.candidateVersusActualPass
+      b296Gates = $b296Gates
+      configSummary = Get-B296ConfigSummary
+      targetProperties = @(Get-B296TargetProperties)
+      companionGateVerified = [bool]$script:CompanionGateVerified
+      companionGateNote = Protect-B296Text ([string]$script:CompanionGateNote)
+      fuguErrorCounts = [ordered]@{
+        botReport = $b296Gates.botFuguErrorCount
+        clientLog = [int]$b296ClientScan.fuguErrorCount
+        serverLog = [int]$script:LogScan.fuguErrorCount
+        clientLogTotal = [int]$b296ClientScan.total
+        serverLogTotal = [int]$script:LogScan.total
+        clientExcludedKnownVerifyErrorCount = [int]$b296ClientScan.excludedKnownVerifyErrorCount
+        serverExcludedKnownVerifyErrorCount = [int]$script:LogScan.excludedKnownVerifyErrorCount
+        excludedKnownNote = "FuguProposalBridge DEVELOPMENT shared secret lines are excluded (see excludedKnownVerifyErrorCount per stream)"
+      }
+      screenshotCount = @($b296Screenshots).Count
+      screenshots = @($b296Screenshots)
+      serverErrorCount = [int]$script:LogScan.total
+      serverFuguErrorCount = [int]$script:LogScan.fuguErrorCount
+      excludedKnownVerifyErrorCount = [int]$script:LogScan.excludedKnownVerifyErrorCount
+      serverErrorLines = @($b296ServerLines)
+      logOffset = $script:LogOffset
+      restoredFromPrevious = $script:RestoredFromPrevious
+      previousRestoreOk = $script:PreviousRestoreOk
+      restoredFromCurrent = [bool]$script:RestoreResult.restoreOk
+      restore = ConvertTo-B296SanitizedObject $script:RestoreResult
+      b239FreshState = $b296B239InfoSafe
+      b239FreshRestoreOk = [bool]$script:B239FreshOk
+      requireCompanion = [bool]$RequireCompanion
+      noAutoOp = [bool]$NoAutoOp
+      fatalError = $b296FatalSafe
+      candidateManifest = "candidate-modules.json"
+      summaryOwner = "ps"
+      reportOwner = "bot"
+    }
+    $b296Json = ($b296Doc | ConvertTo-Json -Depth 8)
+    Write-Utf8 $summaryPath ($b296Json + "`n")
+    return
+  }
   $doc = [ordered]@{
     scenario = $Scenario
     slot = $script:CoordSlot
@@ -1913,6 +2536,9 @@ try {
   }
   if ($BotUser -notin @("fugubot1", "fugubot2", "fugubot3")) {
     throw "REFUSAL: bot user must be fugubot1..fugubot3 (got $BotUser)"
+  }
+  if ($Scenario -eq "ui-overlap-wave1" -and $BotUser -ne "fugubot1") {
+    throw "REFUSAL: ui-overlap-wave1 requires fugubot1 (got $BotUser)"
   }
   if ($TimeoutSec -lt 1) {
     throw "REFUSAL: TimeoutSec must be >= 1 (got $TimeoutSec)"
@@ -2060,6 +2686,8 @@ try {
   $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
   $slotTag = if ($script:CoordSlot) { $script:CoordSlot } else { "custom" }
   $runId = "$stamp-$slotTag-p$PID"
+  $script:B296RunId = $runId
+  if ($Scenario -eq "ui-overlap-wave1") { Invoke-B296CaptureGitHead }
   $evidenceBase = Join-Path $Root "distribution\spikes\evidence\real-client"
   $script:EvidenceDir = Join-Path $evidenceBase "$runId-$Scenario"
   New-Item -ItemType Directory -Force -Path $script:EvidenceDir | Out-Null
@@ -2627,6 +3255,27 @@ try {
     $env:FUGU_VOICE_REQUIRE_GATEWAY = "true"
     $env:FUGU_VOICE_TEST_SOURCE = "tone"
   }
+  if ($Scenario -eq "ui-overlap-wave1") {
+    # B-296: canonical run id and the independent pre-launch candidate snapshot must be
+    # fixed BEFORE the client starts (direct-java and runClientBot/Gradle paths alike).
+    # Both children inherit this process environment; New-ClientBotArgFile additionally
+    # carries -Dfugu.bot.runId on the direct-java path. Without the manifest the bot
+    # reports candidateSource=fallback and its moduleAudit fails, so generation errors
+    # are recorded (summary candidate.error) and abort the run instead of launching.
+    $env:FUGU_BOT_RUN_ID = $script:B296RunId
+    try {
+      $b296LaunchSpec = Invoke-BuildClientBotLaunchSpec
+      $b296Manifest = New-B296CandidateManifest -Spec $b296LaunchSpec
+      Write-Host "B296 candidate manifest ready runId=$($script:B296RunId) entries=$(@($b296Manifest.entries).Count) file=candidate-modules.json"
+    } catch {
+      $script:B296CandidateError = [string]$_.Exception.Message
+      $script:B296Candidate = $null
+      throw "B296 candidate manifest generation failed: $($_.Exception.Message)"
+    }
+    if ($script:B296CandidateManifestPath) {
+      $env:FUGU_BOT_CANDIDATE_MANIFEST = $script:B296CandidateManifestPath
+    }
+  }
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
     # B-245c P1-11: b245c-life-ui peer needs normal resolution (1280x720/guiScale2) so the consent prompt text is readable (Visual QA P1-2); other scenarios keep -HostLowSpec.
@@ -2926,6 +3575,8 @@ try {
   Remove-Item Env:\FUGU_MAP_GW_DEV_TOKEN -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_MAP_SHOTS_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_BOT_RUN_ID -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_BOT_CANDIDATE_MANIFEST -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_VOICE_REQUIRE_GATEWAY -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_VOICE_TEST_SOURCE -ErrorAction SilentlyContinue
   if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
@@ -3007,7 +3658,17 @@ try {
       Write-Host "B239 field gate ok=$b239FieldGateOk welcome=$($rep239.welcomeShown) hub=$($rep239.hubShown) toast=$($rep239.toastShown) celebrate=$($rep239.celebrateChatSeen) kasegi=$($rep239.kasegiShown) quickShown=$($rep239.quickActionShown) quickExec=$($rep239.quickActionExecuted) screenshots=$($rep239.screenshotCount)"
     }
     $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b279EvidenceGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
+    $b296GateOk = $true
+    if ($Scenario -eq "ui-overlap-wave1") {
+      # B-296 additional gates (new scenario only): report runId == PS runId,
+      # report.moduleAudit.passed, candidateSource=independent, report.hardTimeoutMs
+      # below the PS timeout, candidate/actual consistency, and a clean client-log scan.
+      $b296FinalGates = Get-B296GateResults
+      $b296FinalClientScan = Get-B296ClientLogScan
+      $b296GateOk = [bool]$b296FinalGates.allOk -and ([int]$b296FinalClientScan.fuguErrorCount -eq 0)
+      Write-Host "B296 gates ok=$b296GateOk runIdMatch=$($b296FinalGates.runIdMatch) moduleAuditPassed=$($b296FinalGates.moduleAuditPassed) candidateSource=$($b296FinalGates.candidateSource) hardTimeoutOk=$($b296FinalGates.hardTimeoutOk) candidateVersusActualPass=$($b296FinalGates.candidateVersusActualPass) clientFuguErrors=$($b296FinalClientScan.fuguErrorCount)"
+    }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b279EvidenceGateOk -and $b239FieldGateOk -and $noAutoOpGateOk -and $b296GateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

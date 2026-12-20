@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -17,6 +18,9 @@ import java.util.function.BooleanSupplier;
  */
 public final class MediaUploadClient {
     public record UploadResult(boolean ok, String code, String assetId, String detail) {}
+
+    /** Test-only construction counter (see {@link #createdCountForTest()}). */
+    private static final AtomicLong CREATED_COUNT = new AtomicLong(0L);
 
     private final String baseUrl;
     private final int connectTimeoutMs;
@@ -33,6 +37,21 @@ public final class MediaUploadClient {
         this.baseUrl = b;
         this.connectTimeoutMs = connectTimeoutMs;
         this.readTimeoutMs = readTimeoutMs;
+        CREATED_COUNT.incrementAndGet();
+    }
+
+    /**
+     * Instances created since the last {@link #resetCreatedCountForTest()}.
+     * Test-only counter (simple increment, no other effect); L5 checks that
+     * generation is 0 on paths that must not construct an upload client.
+     */
+    public static long createdCountForTest() {
+        return CREATED_COUNT.get();
+    }
+
+    /** Resets the construction counter. Test-only. */
+    public static void resetCreatedCountForTest() {
+        CREATED_COUNT.set(0L);
     }
 
     public UploadResult upload(String bearerToken, Path file, String contentType) throws IOException {

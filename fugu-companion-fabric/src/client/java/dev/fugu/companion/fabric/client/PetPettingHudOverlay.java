@@ -27,7 +27,12 @@ public final class PetPettingHudOverlay {
 
     private static void render(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null || client.gui.screen() != null) {
+        if (client == null || client.player == null) {
+            return;
+        }
+        // CROSSHAIR-attached entrance: common gate (screen/F1/cut-in) applies here.
+        if (!FuguHudGate.allowLiveHud(
+                FuguHudGate.ID_PET_PETTING, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
             return;
         }
         PetPettingInputController ctrl = PetPettingInputController.get();

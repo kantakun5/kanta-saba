@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.onboarding;
 
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatKeyBindings;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -34,12 +35,11 @@ public final class OnboardingMiniHudOverlay {
     private static void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker tickCounter) {
         try {
             Minecraft client = Minecraft.getInstance();
-            if (client == null || OnboardingRenderGuards.isHudHidden(client)) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_ONBOARDING_MINI, client, OnboardingRenderGuards.isCutinHiding(), false)) {
                 return;
             }
-            if (OnboardingRenderGuards.isScreenOpen(client)
-                    || OnboardingRenderGuards.isCutinHiding()
-                    || OnboardingRenderGuards.isRaidActive()) {
+            if (OnboardingRenderGuards.isRaidActive()) {
                 return;
             }
             long nowMs = System.currentTimeMillis();

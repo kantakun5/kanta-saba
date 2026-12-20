@@ -9,6 +9,7 @@ import dev.fugu.companion.client.map.MapClientState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
@@ -171,15 +172,12 @@ public final class MinimapHudOverlay {
 
     private static void extractRenderState(GuiGraphicsExtractor gui, DeltaTracker tickCounter) {
         try {
-            if (CombatStudioOverlay.isCutinHidingOtherHud() || externalEditorSuppressed) {
-                return;
-            }
             Minecraft client = Minecraft.getInstance();
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
-                return;
-            }
-            if (client.gui.screen() instanceof CombatHudLayoutScreen
-                    || client.gui.screen() instanceof FuguMapScreen) {
+            if (!FuguHudGate.allowLiveHud(
+                    FuguHudGate.ID_MINIMAP,
+                    client,
+                    CombatStudioOverlay.isCutinHidingOtherHud(),
+                    externalEditorSuppressed)) {
                 return;
             }
             if (client.player == null || client.level == null) {

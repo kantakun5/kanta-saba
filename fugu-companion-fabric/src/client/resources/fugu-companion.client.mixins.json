@@ -11,6 +11,7 @@
     "CameraShoulderMixin",
     "ChatThumbMixin",
     "ChatMessagesAccessor",
+    "ChatScreenAccessor",
     "ChatScreenMixin",
     "CookingGuiItemMixin",
     "CookingItemDisplayMixin",

@@ -114,7 +114,10 @@ public final class CombatStudioOverlay {
             if (cutin == null && !showBadge && !showFlash) {
                 return;
             }
-            if (client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
+            // Dedicated studio branch (cut-in subject): stops only on hidden HUD (F1),
+            // never on its own cut-in state or an open screen. Probe sits after the
+            // content-empty check above, per contract §13.2.
+            if (!FuguHudGate.studioAllowLiveHud(FuguHudGate.ID_COMBAT_STUDIO, client)) {
                 return;
             }
             Font font = client.font;

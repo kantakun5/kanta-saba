@@ -6,13 +6,16 @@ import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.market.MarketLayoutMath;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 
 /**
- * Shared live-client suppression checks for the onboarding HUD overlays, mirroring the
- * existing overlay conventions ({@code MarketNewsToastOverlay} / {@code LifeHudOverlay}):
- * hidden HUD, cut-in and open screens short-circuit before any drawing.
+ * Shared live-client suppression checks for the onboarding HUD overlays. The common
+ * screen / hidden-HUD / cut-in gate is applied at each overlay entrance via
+ * {@link FuguHudGate} (which is also the only probe choke point); this class keeps the
+ * onboarding-only additional conditions: raid active, boss present, and live market
+ * toasts. No probe counting happens inside this class.
  */
 final class OnboardingRenderGuards {
 
@@ -43,7 +46,7 @@ final class OnboardingRenderGuards {
     }
 
     static boolean isHudHidden(Minecraft client) {
-        return client == null || client.gui == null || client.gui.hud.isHidden();
+        return client == null || client.gui == null || client.gui.hud == null || client.gui.hud.isHidden();
     }
 
     static boolean isScreenOpen(Minecraft client) {

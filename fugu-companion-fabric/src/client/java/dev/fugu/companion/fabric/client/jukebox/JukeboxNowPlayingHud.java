@@ -16,6 +16,7 @@ import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
+import dev.fugu.companion.fabric.client.FuguHudGate;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.jukebox.core.dsp.ParametricEqProcessor;
@@ -62,7 +63,8 @@ public final class JukeboxNowPlayingHud {
             long clockMs,
             long durationMs,
             boolean paused,
-            boolean syncListen) {}
+            boolean syncListen,
+            float[] viz) {}
 
     private JukeboxNowPlayingHud() {}
 
@@ -74,19 +76,33 @@ public final class JukeboxNowPlayingHud {
         HudElementRegistry.addLast(HUD_ID, JukeboxNowPlayingHud::extractRenderState);
     }
 
+    /** Frame dt clamped to [0, 0.25]s so suppression gaps cannot balloon the visualizer dt. */
+    static double clampDtSec(double rawDtSec) {
+        if (!Double.isFinite(rawDtSec) || rawDtSec <= 0.0) {
+            return 1.0 / 60.0;
+        }
+        return Math.min(0.25, rawDtSec);
+    }
+
     private static void extractRenderState(GuiGraphicsExtractor g, DeltaTracker deltaTracker) {
-        if (CombatStudioOverlay.isCutinHidingOtherHud()) {
-            return;
-        }
         Minecraft client = Minecraft.getInstance();
-        if (client == null || client.player == null || client.level == null) {
+        if (client == null) {
             return;
         }
-        if (client.gui == null || client.gui.hud == null || client.gui.hud.isHidden()) {
+        // dt stamp updates before the gate (right after the null guard), clamped to 0.25s:
+        // frames spent suppressed still advance lastFrameNanos, so return dt stays small.
+        long nowNanos = System.nanoTime();
+        double dtSec =
+                clampDtSec(
+                        lastFrameNanos == 0L
+                                ? (1.0 / 60.0)
+                                : (nowNanos - lastFrameNanos) / 1_000_000_000.0);
+        lastFrameNanos = nowNanos;
+        if (!FuguHudGate.allowLiveHud(
+                FuguHudGate.ID_JUKEBOX, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
             return;
         }
-        if (client.gui.screen() instanceof JukeboxSettingsScreen
-                || client.gui.screen() instanceof CombatHudLayoutScreen) {
+        if (client.player == null || client.level == null) {
             return;
         }
         CombatClientSettings settings = CombatClientSettings.get();
@@ -98,9 +114,6 @@ public final class JukeboxNowPlayingHud {
         int sw = client.getWindow().getGuiScaledWidth();
         int sh = client.getWindow().getGuiScaledHeight();
         long nowMs = System.currentTimeMillis();
-        long nowNanos = System.nanoTime();
-        double dtSec = lastFrameNanos == 0L ? (1.0 / 60.0) : (nowNanos - lastFrameNanos) / 1_000_000_000.0;
-        lastFrameNanos = nowNanos;
 
         JukeboxClientState state = JukeboxClientMod.state();
         JukeboxClientState.ClientJukeboxSession primary = selectPrimarySession(client, state);
@@ -138,7 +151,8 @@ public final class JukeboxNowPlayingHud {
                     showViz,
                     partCfg.opacity(),
                     nowMs,
-                    dtSec);
+                    dtSec,
+                    false);
         }
 
         if (toastVisible) {
@@ -191,7 +205,8 @@ public final class JukeboxNowPlayingHud {
                 showVisualizer,
                 safeCfg.opacity(),
                 nowMs,
-                dtSec);
+                dtSec,
+                true);
         Rect panel = layout.hudPanel();
         return new ScreenRect(panel.x(), panel.y(), panel.width(), panel.height());
     }
@@ -207,8 +222,9 @@ public final class JukeboxNowPlayingHud {
             boolean showVisualizer,
             float opacity,
             long nowMs,
-            double dtSec) {
-        RenderMeta meta = buildRenderMeta(state, session, nowMs, dtSec);
+            double dtSec,
+            boolean preview) {
+        RenderMeta meta = buildRenderMeta(state, session, nowMs, dtSec, preview);
         int baseW = JukeboxHudLayout.effectiveBaseWidth(style);
         int baseH = JukeboxHudLayout.effectiveBaseHeight(style, showVisualizer);
         JukeboxHudLayout.HudLayout local =
@@ -235,18 +251,25 @@ public final class JukeboxNowPlayingHud {
         }
     }
 
+    /** Preview-local wave samples; never touches the live {@link #VIZ_SCRATCH}. */
+    static float[] previewWaveSamples(long nowMs) {
+        float[] viz = new float[VIZ_SCRATCH.length];
+        for (int i = 0; i < viz.length; i++) {
+            double wave = 0.5 + 0.5 * Math.sin(nowMs * 0.006 + i * 0.55);
+            viz[i] = (float) (0.24 + 0.68 * wave);
+        }
+        return viz;
+    }
+
     private static RenderMeta buildRenderMeta(
             JukeboxClientState state,
             JukeboxClientState.ClientJukeboxSession session,
             long nowMs,
-            double dtSec) {
+            double dtSec,
+            boolean preview) {
         if (session == null) {
             long durationMs = 180_000L;
             long clockMs = Math.floorMod(nowMs, durationMs);
-            for (int i = 0; i < VIZ_SCRATCH.length; i++) {
-                double wave = 0.5 + 0.5 * Math.sin(nowMs * 0.006 + i * 0.55);
-                VIZ_SCRATCH[i] = (float) (0.24 + 0.68 * wave);
-            }
             return new RenderMeta(
                     "Midnight Groove",
                     "FuguSynth",
@@ -256,7 +279,8 @@ public final class JukeboxNowPlayingHud {
                     clockMs,
                     durationMs,
                     false,
-                    false);
+                    false,
+                    previewWaveSamples(nowMs));
         }
 
         TrackMeta track = session.track();
@@ -298,7 +322,14 @@ public final class JukeboxNowPlayingHud {
                         : (isOwn ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.DARK_TEXT_PRIMARY);
 
         long audioClockMs = JukeboxClientMod.audioEngine().audioClockMs(session.sessionId(), nowMs);
-        updateVisualizerSamples(state, session, audioClockMs, dtSec);
+        // Preview must not advance (or read) the live visualizer scratch buffer.
+        float[] viz;
+        if (preview) {
+            viz = previewWaveSamples(nowMs);
+        } else {
+            updateVisualizerSamples(state, session, audioClockMs, dtSec);
+            viz = VIZ_SCRATCH;
+        }
         return new RenderMeta(
                 title,
                 artist,
@@ -308,7 +339,8 @@ public final class JukeboxNowPlayingHud {
                 audioClockMs,
                 durationMs,
                 session.paused(),
-                session.syncListen());
+                session.syncListen(),
+                viz);
     }
 
     private static void drawStoneFull(
@@ -390,6 +422,7 @@ public final class JukeboxNowPlayingHud {
                     local.vizRect(),
                     local.vizBarRects(VisualizerLookaheadBuffer.BAND_COUNT),
                     VisualizerLookaheadBuffer.BAND_COUNT,
+                    meta.viz(),
                     op,
                     McUiPalette.COUNTER_BG,
                     McUiPalette.SLOT_SHADOW,
@@ -502,6 +535,7 @@ public final class JukeboxNowPlayingHud {
                     local.vizRect(),
                     local.vizBarRects(VisualizerLookaheadBuffer.BAND_COUNT),
                     VisualizerLookaheadBuffer.BAND_COUNT,
+                    meta.viz(),
                     op,
                     0xFF1C1008,
                     0xFF2B190C,
@@ -593,6 +627,7 @@ public final class JukeboxNowPlayingHud {
                     g,
                     local.vizBarRects(VisualizerLookaheadBuffer.BAND_COUNT),
                     VisualizerLookaheadBuffer.BAND_COUNT,
+                    meta.viz(),
                     op,
                     McUiPalette.CREATIVE_TAB_GOLD,
                     McUiPalette.BAR_GOOD,
@@ -683,6 +718,7 @@ public final class JukeboxNowPlayingHud {
                     local.vizRect(),
                     local.vizBarRects(8),
                     8,
+                    meta.viz(),
                     op,
                     0xCC1A1A1C,
                     McUiPalette.MICRO_TAG_SHADOW,
@@ -983,6 +1019,7 @@ public final class JukeboxNowPlayingHud {
             Rect vizR,
             List<Rect> bars,
             int count,
+            float[] viz,
             float op,
             int wellBg,
             int shadowCol,
@@ -991,13 +1028,14 @@ public final class JukeboxNowPlayingHud {
             int barAccent,
             int barCap) {
         drawWellBox(g, vizR.x(), vizR.y(), vizR.width(), vizR.height(), op, wellBg, shadowCol, lightCol);
-        drawVisualizerBarsOnly(g, bars, count, op, barMain, barAccent, barCap);
+        drawVisualizerBarsOnly(g, bars, count, viz, op, barMain, barAccent, barCap);
     }
 
     private static void drawVisualizerBarsOnly(
             GuiGraphicsExtractor g,
             List<Rect> bars,
             int count,
+            float[] viz,
             float op,
             int barMain,
             int barAccent,
@@ -1006,7 +1044,8 @@ public final class JukeboxNowPlayingHud {
         for (int i = 0; i < n; i++) {
             Rect br = bars.get(i);
             int srcIdx = count == VisualizerLookaheadBuffer.BAND_COUNT ? i : Math.min(15, i * 2);
-            float val = Math.max(0.08f, Math.min(1.0f, VIZ_SCRATCH[srcIdx]));
+            float sample = viz != null && srcIdx >= 0 && srcIdx < viz.length ? viz[srcIdx] : 0.08f;
+            float val = Math.max(0.08f, Math.min(1.0f, sample));
             int barH = Math.max(1, Math.round(br.height() * val));
             int top = br.bottom() - barH;
             int color = (i % 4 == 3) ? barAccent : barMain;

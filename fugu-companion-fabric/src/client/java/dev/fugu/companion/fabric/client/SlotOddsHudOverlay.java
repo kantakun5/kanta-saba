@@ -29,11 +29,9 @@ public final class SlotOddsHudOverlay {
     }
 
     private static void extractRenderState(GuiGraphicsExtractor context, DeltaTracker tickCounter) {
-        if (CombatStudioOverlay.isCutinHidingOtherHud()) {
-            return;
-        }
         Minecraft client = Minecraft.getInstance();
-        if (client.gui.screen() != null) {
+        if (!FuguHudGate.allowLiveHud(
+                FuguHudGate.ID_SLOT_ODDS, client, CombatStudioOverlay.isCutinHidingOtherHud(), false)) {
             return;
         }
         List<String> lines = CompanionHudState.get().slotOddsLines();
