@@ -100,6 +100,8 @@
 
 ---
 
-## 6. main 統合・クローズ記録
+## 6. main 統合・クローズ記録（2026-12-20）
 
-（ユーザー承認後、`merge` リース＋`check-main-clean` 経由の `main` 統合・`CLOSED PASS` 化時に追記）
+- ユーザー承認を受け、merge リース `lease-4545483222c3` および `check-main-clean`（`clean=true`）確認のもと、`feat/b308-p0-potions`（`86e78552`）を `main` へ `--no-ff` 統合（マージコミット `9cdd8d48`、統合時 `main` 先端 `bf0b559c`）。
+- 統合は競合ゼロで完了（`fugu-potions`・`b187-alchemy-potions.mjs`・`messages.yml` は `main` 側変更なし）。計画書を `CLOSED PASS` へ更新し、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新済み。
+- 付随修復: `B-305` 統合記録の制御文字化け・未展開変数（`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` / `docs/audits/2026-12-20-B-305-verification.md`）をコミット `389a3c2d` で修復。

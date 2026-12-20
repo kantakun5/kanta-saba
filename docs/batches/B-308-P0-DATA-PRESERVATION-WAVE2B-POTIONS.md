@@ -1,6 +1,6 @@
 # B-308: じならし P0 原本保全 Wave 2B（LP10 fugu-potions）
 
-- **状態**: `検証完了（main統合承認待ち）`
+- **状態**: `CLOSED PASS（2026-12-20・main 統合 9cdd8d48）`
 - **作成日**: 2026-12-20
 - **起点 main HEAD**: `25fe9b410366572b87e047ba8d765213bee2f6ef` / 作業ブランチ: `feat/b308-p0-potions` / 専用 worktree: `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b308-p0-potions`
 - **関連監査**: `docs/audits/2026-12-19-jinarashi-recheck/01-P0-再検証.md`（LP10）、`docs/audits/2026-12-19-jinarashi-recheck/p0-cross/LP10.md`、先行 Wave 1 [B-271-P0-DATA-PRESERVATION.md](B-271-P0-DATA-PRESERVATION.md)、先行 Wave 2A [B-305-P0-DATA-PRESERVATION-WAVE2-COMBAT-RPG.md](B-305-P0-DATA-PRESERVATION-WAVE2-COMBAT-RPG.md)
@@ -85,4 +85,11 @@
 - [x] `:fugu-potions:test --rerun-tasks` 全単体テスト PASS（`fugu-potions` 138件・失敗 0・エラー 0・skip 0、下流 `fugu-villager-bridge` 309件（skip 3）・`fugu-raid` 714件 `--rerun-tasks` PASS）
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）全員 `P0=0 / P1=0`（[2026-12-20-B-308-patrol.md](../audits/2026-12-20-B-308-patrol.md)）
 - [x] 隔離スロット（`slot-2`）代表ライブテスト `b187-alchemy-potions` 2 回連続 PASS（`fuguOrViaErrorCount=0`）＋ 379 エントリ SHA-256 完全原状回復・リース解放（[2026-12-20-B-308-verification.md](../audits/2026-12-20-B-308-verification.md)）
-- [ ] 検証記録 [2026-12-20-B-308-verification.md](../audits/2026-12-20-B-308-verification.md) 作成済み、ユーザー承認後に `merge` リース＋`check-main-clean` 経由で `main` 統合・`CLOSED PASS` 化・`STATUS.md`/`NEXT-CONTEXT.md` 更新
+- [x] 検証記録 [2026-12-20-B-308-verification.md](../audits/2026-12-20-B-308-verification.md) 作成済み、ユーザー承認後に `merge` リース＋`check-main-clean` 経由で `main` 統合・`CLOSED PASS` 化・`STATUS.md`/`NEXT-CONTEXT.md` 更新
+
+## main 統合記録（2026-12-20）
+
+- ユーザー承認を受け、`merge` リース `lease-4545483222c3` および `check-main-clean`（`clean=true`）確認のもと、`feat/b308-p0-potions`（`86e78552`）を `main` へ `--no-ff` 統合（マージコミット `9cdd8d48`）。
+- 統合時点の `main` 先端は `bf0b559c`（`B-309`・`B-243d-1` 等統合済み）。`fugu-potions`・`distribution/live-test/scenarios/b187-alchemy-potions.mjs`・`distribution/configs/axminions/messages.yml` は `main` 側変更なしで自動マージ成功（競合ゼロ）。
+- 計画書を `CLOSED PASS` へ更新し、[検証記録](../audits/2026-12-20-B-308-verification.md) §6 へ統合記録を追記、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新済み。
+- 付随修復: `B-305` 統合記録の制御文字化け・未展開変数（`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` / `docs/audits/2026-12-20-B-305-verification.md`）をコミット `389a3c2d` で修復。
