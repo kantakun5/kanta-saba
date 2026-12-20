@@ -1,0 +1,135 @@
+{
+  "scenario": "b243c-extra-plugins",
+  "startedAt": "2026-12-20T08:09:29.579Z",
+  "finishedAt": "2026-12-20T08:09:46.449Z",
+  "durationMs": 16870,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "load external plugin manifest",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "split=B-243c-e4 includeConditional=false external=3 stageDisabledSkipped=0 conditionalSkipped=0 runtimeSupport=0 baseline=7"
+    },
+    {
+      "name": "plugins list contains selected external + runtime support + fugu baseline",
+      "pass": true,
+      "durationMs": 215,
+      "detail": "split=B-243c-e4 externalSelected=3 present runtimeSupport=0 present fuguBaseline=7 present"
+    },
+    {
+      "name": "join fugubot1",
+      "pass": true,
+      "durationMs": 3550,
+      "detail": "fugubot1 joined the game health=20 food=20"
+    },
+    {
+      "name": "join fugubot2",
+      "pass": true,
+      "durationMs": 404,
+      "detail": "fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "chat between bots",
+      "pass": true,
+      "durationMs": 205,
+      "detail": "bot2=fugubot1: fugu-b243c-extra-1797754173865 log=fugu-b243c-extra-1797754173865"
+    },
+    {
+      "name": "op fugubot1 + fugu balance",
+      "pass": true,
+      "durationMs": 135,
+      "detail": "fugubot1 の残高=0 fugu_coin"
+    },
+    {
+      "name": "fugu beds list",
+      "pass": true,
+      "durationMs": 11806,
+      "detail": "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+    },
+    {
+      "name": "external read-only probe commands",
+      "pass": true,
+      "durationMs": 114,
+      "detail": "papi version: ok PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Comm"
+    },
+    {
+      "name": "startup log errors (external load failures)",
+      "pass": false,
+      "durationMs": 3,
+      "detail": "Error: fugu/via errors=7: [17:08:52] [Server thread/ERROR]: [FuguMediaBridge] FuguMediaBridge disabled: DEV_SECRET_REFUSED || [17:08:52] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a  || [17:08:54] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attach\n    at file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b243c-e4-highrisk-trials/distribution/live-test/scenarios/b243c-extra-plugins.mjs:527:17"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "split=B-243c-e4 selectedExternal=3 runtimeSupport=0",
+    "plugins reply sample: ℹ Server Plugins (75): Paper Plugins (10): - BetterModel, Chunky, ChunkyBorder, FuguSoundboard, magnetic, MiniMOTD, no-build-limit, ProtocolLib, Veinminer, Veinminer_Enchantment Bukkit Plugins (65): - AdvancedReplay, AxInventoryRestore, AxMinions, Bookshelf, CMILib, CoreProtect, DiscordSRV, FreedomChat, FuguAuction, FuguBags FuguCombat, FuguCommandHub, FuguCooking, FuguCore, FuguCrafting, FuguDisc",
+    "split=B-243c-e4 probes=[papi version]",
+    "probe papi version ok=true unknown=false: PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 8,
+  "fuguOrViaErrorCount": 7,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[17:08:48] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] No bot token has been set in the config; a bot token is required to connect to Discord."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:08:52] [Server thread/ERROR]: [FuguMediaBridge] FuguMediaBridge disabled: DEV_SECRET_REFUSED"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:08:52] [Server thread/ERROR]: [FuguVillagerBridge] purchase-orders.db absent without a valid init approval; purchases fail closed (no database created): purchase journal database missing or not a regular file (state=ABSENT): C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-extra-isolated\\run-20261220-170048-d13d87dc\\server\\plugins\\FuguVillagerBridge\\purchase-orders.db"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:08:54] [Server thread/ERROR]: [FuguDiscordHub] link-required=true is FAIL-OPEN: DiscordSRV link source is not attached and allowlist-links is empty. Enforcement starts only after DiscordSRV attaches."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:09:08] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge disabled: shared-secret resolution failed (code=SECRET_FILE_MISSING). Set shared-secret-file inside the server root and keep shared-secret blank; allow-dev-secret is only for a non-production verify server."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:09:30] [Server thread/INFO]: [FuguDiscordHub] summary vc skipped: ClassNotFoundException. mc and dc stay on."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:09:30] [Server thread/INFO]: [FuguDiscordHub] emoji hook unavailable ClassNotFoundException"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[17:09:30] [Server thread/INFO]: [FuguDiscordHub] eventlog hook unavailable ClassNotFoundException"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19100",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "33c813389568c138579f1209c8a00e943fd10d682fb15bb1befb0ee7a57157c2",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b243c-extra-plugins",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "33c813389568c138579f1209c8a00e943fd10d682fb15bb1befb0ee7a57157c2"
+  }
+}

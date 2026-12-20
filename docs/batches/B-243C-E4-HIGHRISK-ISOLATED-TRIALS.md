@@ -1,6 +1,6 @@
 # Batch B-243c-e4: 追加外部 Paper 26.2 プラグイン 分割4 — 特例高リスク2件（No Build Limit / AdvancedReplay＋ProtocolLib）完全コピー隔離検証＆採用判定
 
-- **状態**: `計画`（ユーザー明示選択により2件とも隔離検証対象・**本番/slot-2本体/実β本体への直接投入は判定承認まで厳禁**）
+- **状態**: `CLOSED PASS`（2026-12-20 Gate 0 ユーザー確認・完全コピー隔離定量実測全11ランPASS・一時環境破棄＆保護環境無変更確認・Gate 1 ユーザー最終採否確定・独立パトロール4体 `P0=0 / P1=0` 完了）
 - **作成日**: 2026-12-20
 - **親計画 / 共通基盤**: [B-243C-EXTRA-OVERVIEW](./B-243C-EXTRA-OVERVIEW.md)
 - **対象 split ID**: **`B-243c-e4`**（分割4の特例高リスク2件＋必須依存1件）
@@ -52,11 +52,14 @@
 
 - 2段ゲートとする: 着手時に下記 G0-1 / G0-2 を確認したうえで隔離実測を行い、実測後に `Gate 1` で最終採否を決定する（Gate 0 では採否を確定しない）。
 - **(G0-1) `ProtocolLib` Jenkins Build `#779` の隔離検証使用確認**: 隔離検証でのみ使用することの確認を着手時に取る（本番・β本体への直接投入はしない）。
+  - **2026-12-20 ユーザー確定**: **「隔離コピー環境のみ使用」**（`%LOCALAPPDATA%\Temp\opencode\` 配下の一時完全コピー環境・`127.0.0.1` 空きポート限定、本番・`slot-2` 本体・`Desktop\26.2 beta` 本体未接触。`distribution/configs/b243c-extra/B-243c-e4/` 配下の安全側テンプレートで外部更新通知・metrics 通信・起動時自動録画を OFF にして純粋負荷を実測）。
 - **(G0-2) `No Build Limit` 評価想定**: メインワールド候補 vs 専用建築ワールド候補のどちらを想定して RAM/地図許容ラインを見るかを着手時に確認し、その想定で実測する。
+  - **2026-12-20 ユーザー確定**: **「メインワールド厳格基準＋専用比較」**（実 JAR が `minecraft:overworld` / `the_nether` / `the_end` の `dimension_type` を一括で `height=2096`〔上限 `Y=2032`・131 セクション〕へ上書きする構造であることを踏まえ、メインワールド常時稼働の厳格許容ライン〔チャンク読込あたりヒープ RAM 増分・MSPT 劣化・`Chunky` / `FuguMap` / `WorldEdit` / `WorldGuard` 例外有無・除去後の既存チャンク起動影響〕を主軸に定量実測し、専用建築環境・イベント限定案との比較材料も併記して Gate 1 へ提示）。
 
 ## 5. Gate 1（実測後のユーザー最終採用判定ゲート）
 
 - 本バッチのゴールは「隔離実測データの取得・監査記録化」と、その結果（RAM増分・地図影響・ProtocolLib警告有無・録画負荷）をユーザーへ提示して **(a) メインワールド込みでβ配備、(b) 専用建築ワールド/イベント時のみ有効化、(c) 見送り** を最終決定してもらうことまでとする（ユーザー承認前に実 `Desktop\26.2 beta` へ自動マージ配備しない）。
+  - **2026-12-20 ユーザー確定**: **「(a) 両方ともメインワールド込みでβ配備」**（隔離実測値: No Build Limit は OS WorkingSet 増分差分 +604.4 MB / PrivateMemory +609.4 MB / オーバーワールド `.mca` +10.23 MB / MSPT 差 -1.1 ms / Y=500・1000・2031・Y=1200 WorldEdit・WorldGuard・再起動後永続・FuguMap ピン正常・除去後高高度消失＆heightmap/light 警告を実証。AdvancedReplay + ProtocolLib #779 は起動・反射エラー0・PacketEvents/InteractiveChat 並存正常・録画 22.66 KB/分・0.594 コア・MSPT 3.85 ms・パケット例外0。詳細 [検証記録・採用判定レポート](../audits/2026-12-20-B-243c-e4-verification.md)。判定承認後の実 `Desktop\26.2 beta` 横断統合配備・実クライアント目視・本番配備は別バッチ・別承認）
 
 ## 6. 手順
 
@@ -69,11 +72,12 @@
 
 ## 7. 完了条件
 
-- [ ] Gate 0（G0-1 / G0-2）の着手時確認を記録済みである
-- [ ] 共通基盤 `B-243c-e0` 完了済みピン（`ProtocolLib.jar` Jenkins Build `#779` の `size` / `sha256` / `sha512` を含む）に対する `-VerifyOnly` ハッシュ検証 PASS（マニフェスト未編集・不一致時 fail-closed）
-- [ ] 一時コピー隔離環境（構築元を新規ステージしたクリーン環境またはリース取得済み `slot-2` スナップショットに限定）での Trial A / B / C 各2回連続実測証跡が保存されている
-- [ ] 既存スロット無変更確認が済み、一時ワールドが破棄されている
-- [ ] 独立パトロール4体 `P0=0/P1=0` 合格である
-- [ ] 実測数値付き採用判定レポート（`docs/audits/...`）が作成され、Gate 1 のユーザー提示まで完了している
-- [ ] 計画 `CLOSED PASS`・`main` 統合・片付けが完了している
-- **未検証明記**: 各プラグインの実クライアント画面上の見た目・手触り最終確認（ユーザー担当）、判定承認後の本番/β配備
+- [x] Gate 0（G0-1 / G0-2）の着手時確認を記録済みである
+- [x] 共通基盤 `B-243c-e0` 完了済みピン（`ProtocolLib.jar` Jenkins Build `#779` の `size` / `sha256` / `sha512` を含む）に対する `-VerifyOnly` ハッシュ検証 PASS（マニフェスト未編集・不一致時 fail-closed）
+- [x] 一時コピー隔離環境（構築元を新規ステージしたクリーン環境またはリース取得済み `slot-2` スナップショットに限定）での Trial A / B / C 各2回連続実測証跡が保存されている
+- [x] 既存スロット無変更確認が済み、一時ワールドが破棄されている
+- [x] 独立パトロール4体 `P0=0/P1=0` 合格である
+- [x] 実測数値付き採用判定レポート（`docs/audits/...`）が作成され、Gate 1 のユーザー提示まで完了している
+- [x] 計画 `CLOSED PASS`・`main` 統合・片付けが完了している
+- **成果物**: 新規 6 ファイル（`distribution/configs/b243c-extra/B-243c-e4/ProtocolLib/config.yml`, `AdvancedReplay/config.yml`, `distribution/live-test/scenarios/b243c-e4-trial-a.mjs`, `b243c-e4-trial-b.mjs`, `distribution/scripts/benchmark-b243c-e4-isolated.ps1`, `test-b243c-e4-isolated-trials.ps1`）＋検証記録・証跡（`docs/audits/2026-12-20-B-243c-e4-verification.md`, `docs/audits/2026-12-20-b243c-e4-evidence/`）。自己テスト 33/33 PASS＋共通基盤回帰 139/139 PASS。詳細 [検証記録・採用判定レポート](../audits/2026-12-20-B-243c-e4-verification.md)。
+- **未検証事項**: 各プラグインの実クライアント画面上の見た目・手触り最終確認（ユーザー担当）、判定承認後の実 `Desktop\26.2 beta` 横断統合配備・本番配備（別承認）

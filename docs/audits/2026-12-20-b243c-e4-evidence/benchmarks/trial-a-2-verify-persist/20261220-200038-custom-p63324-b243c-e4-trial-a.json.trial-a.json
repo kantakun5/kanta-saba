@@ -1,0 +1,45 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "phase": "trial_a_verify_persist",
+  "startedAt": "2026-12-20T11:01:10.002Z",
+  "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server",
+  "latestLogPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server\\logs\\latest.log",
+  "pluginsReplies": {},
+  "checks": {
+    "mapStatusPersist": {
+      "lines": [
+        "FuguMap: gateway=19735 established=false online=2 webViewers=0 pendingDirtyChunks=0"
+      ]
+    },
+    "regionPersist": {
+      "regionsYmlPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\trial-a-2\\server\\plugins\\WorldGuard\\worlds\\world\\regions.yml",
+      "regionsYmlExists": true,
+      "regionsYmlHasRegion": true,
+      "regionsYmlHasY1200": true,
+      "botInfoLines": [
+        "----------------- Region Info -----------------\nRegion: high_e4_rg (type=cuboid, priority=0)\nFlags: (none) [Flags]\nOwners: (none) [Add]\nMembers: (none) [Add]\nBounds: (162, 1200, 162) -> (163, 1201, 163) [Center Teleport]\n"
+      ],
+      "ok": true
+    }
+  },
+  "blockChecks": {
+    "persistAfterRestart": {
+      "diamond500": true,
+      "emerald1000": true,
+      "gold2031": true,
+      "seaLantern1200": true
+    }
+  },
+  "metrics": {},
+  "logScans": {
+    "verifyPersistFinal": {
+      "total": 1,
+      "fuguOrViaCount": 0,
+      "loadFailCount": 0,
+      "loadFailSamples": [],
+      "samples": [
+        "[20:00:58] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+      ]
+    }
+  }
+}

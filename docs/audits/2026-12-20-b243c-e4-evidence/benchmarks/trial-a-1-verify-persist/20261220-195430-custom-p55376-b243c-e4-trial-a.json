@@ -1,0 +1,76 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "startedAt": "2026-12-20T10:55:02.756Z",
+  "finishedAt": "2026-12-20T10:55:10.460Z",
+  "durationMs": 7704,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "verify-persist forceload + 4 blocks survive restart",
+      "pass": true,
+      "durationMs": 4118,
+      "detail": "all 4 high blocks persist after full restart"
+    },
+    {
+      "name": "verify-persist join bots + chat + map status",
+      "pass": true,
+      "durationMs": 1963,
+      "detail": "bot2=fugubot1: fugu-e4-trial-a-1797764107927 log=fugu-e4-trial-a-1797764107927 map=FuguMap: gateway=19561 established=false online=2 webViewers=0 pendingDirtyChunks=0"
+    },
+    {
+      "name": "verify-persist WorldGuard region survives restart",
+      "pass": true,
+      "durationMs": 711,
+      "detail": "regions.yml high_e4_rg+Y1200 OK, bot /rg info high_e4_rg+Y1200 OK: ----------------- Region Info ----------------- Region: high_e4_rg (type=cuboid, priority=0) Flags: (none) [Flags] Owners: (none) [Add] Members: (none) [Add] Bounds: (162, 1200, 162) -> (163, 1201, 163) [Center Teleport]"
+    },
+    {
+      "name": "verify-persist cleanup + log scan",
+      "pass": true,
+      "durationMs": 475,
+      "detail": "newErrorCount=3 loadFail=0 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 3,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "java.lang.IllegalStateException: Failed to parse packetevents version!\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]\n\t... 3 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:54:50] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "[19:55:01] [Craft Scheduler Thread - 44 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19556",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "360eb26f5c512717665d2f947b89cb007edc0f8e0c8eb3519238fb0c898019bd",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-a",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "360eb26f5c512717665d2f947b89cb007edc0f8e0c8eb3519238fb0c898019bd"
+  }
+}

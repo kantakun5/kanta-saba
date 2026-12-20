@@ -1,0 +1,30 @@
+LOCK verified 14 pinned artifacts
+B-243c-5 pins verified 6 artifacts
+B-243c-1 verified 8 pinned artifacts
+LOCK verified 6 B-243c-3 pinned artifacts
+B-243c-2 verified 6 pinned artifacts
+B-243c-4 verified 5 pinned artifacts
+B-243c-4 support verified 2 pinned artifacts
+JavaHome=C:\fugu-work\tools\jdk-25
+BuildRoot=C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b243c-e4-highrisk-tri-d2656286
+Target=C:\Users\12100f\AppData\Local\Temp\opencode\b243c-e4-bench\run-20261220-194231-d4e668e4\golden\server
+SkipBuild: reusing existing jars under BuildRoot
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\pack-iso\distribution\resourcepack\FuguGachaTickets.zip (SHA1=fc60a3110608c560064df410aea0fd3f953c78fa)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\pack-iso\distribution\resourcepack\FuguLounge3D.zip (SHA1=461a9508e3b2edd2326e4c5aa809ba7891c3d61d)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\pack-iso\distribution\resourcepack\FuguCooking3D.zip (Entries=571, Models=190, Backslashes=0, SHA1=0a06e4549755225e62fe5c0196a23f7f19a41a93)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\pack-iso\distribution\resourcepack\FuguPotions3D.zip (Entries=17, SHA1=6fa5beebecb69e3947a3430846bc1ebdda1812d1)
+Built C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\pack-iso\unified\FuguUnifiedPack.zip (entries=1259, bytes=15549167, SHA1=ac16a240e91140f312992d4cc65a8f8514bf7460, SHA256=2c7ea44e6f034768c3e173502c24043ce0667b4175c09f98c1fca483f701c8e7, buildId=unified-2c7ea44e6f034768)
+Source packs: fugu-cooking, fugu-fishing, fugu-gacha, fugu-lounge, fugu-potions, fugu-tv
+Staged resource packs
+B-243c-4 packetevents already staged; skipping duplicate packetevents-spigot-2.15.1.jar
+Staged paper, external jars, BetterModel
+Staged Fugu plugin jars
+Staged client-mods/FuguCompanion.jar
+Wrote C:\Users\12100f\AppData\Local\Temp\fugu-beta-stage-3e5ff8014bc44b8f8bcc2c49a656c695\stage\plugins\LevelledMobs\rules.yml bytes=16979 presetLine=265
+Seeded config files
+Wrote launchers, server.properties, eula.txt, README.txt
+Staged media-gateway
+Staged map-gateway
+Staged ai-worker
+Staged tree verified
+Beta stage complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b243c-e4-bench\run-20261220-194231-d4e668e4\golden\server files=173

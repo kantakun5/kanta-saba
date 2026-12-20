@@ -1,0 +1,233 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "phase": "baseline",
+  "startedAt": "2026-12-20T10:49:41.493Z",
+  "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server",
+  "latestLogPath": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server\\logs\\latest.log",
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (70):\nPaper Plugins (8):\n - BetterModel, Chunky, ChunkyBorder, FuguSoundboard, magnetic, MiniMOTD, Veinminer, Veinminer_Enchantment\nBukkit Plugins (62):\n - AxInventoryRestore, AxMinions, Bookshelf, CMILib, CoreProtect, FreedomChat, FuguAuction, FuguBags, FuguCombat, FuguCommandHub\n FuguCooking, FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox\n FuguLife, FuguLounge, FuguMap, FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge\n FuguQoL, FuguRaid, FuguRpg, FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, GSit, Hopplet, ImageFrame\n InteractionVisualizer, InteractiveChat, InteractiveChat-PacketEvents, Jobs, LevelledMobs, LuckPerms, Maintenance, MinecartTrains, packetevents, PlaceholderAPI\n Plan, PuddingAPI, SilkSpawners_v2, TAB, TreeRecovery, Vault, ViaBackwards, ViaVersion, ViewDistanceTweaks, VillagerInABukkit\n WorldEdit, WorldGuard\n",
+    "paper plugins": "Usage: /paper [debug | mobcaps | playermobcaps | version | dumpitem | chunkinfo | fixlight | reload | dumplisteners | syncloadinfo | holderinfo | heap | entity | dumpplugins]\n"
+  },
+  "checks": {
+    "pluginsBaseline": {
+      "present": [
+        "FuguCore",
+        "FuguMap",
+        "Chunky",
+        "WorldEdit",
+        "WorldGuard"
+      ],
+      "absent": [
+        "no-build-limit"
+      ],
+      "missing": [],
+      "unexpectedlyPresent": [],
+      "presentConfirmed": [
+        "FuguCore",
+        "FuguMap",
+        "Chunky",
+        "WorldEdit",
+        "WorldGuard"
+      ],
+      "absentConfirmed": [
+        "no-build-limit"
+      ]
+    },
+    "chunkyBaseline": {
+      "replies": {
+        "chunky world world": "[Chunky] ワールドをminecraft:overworldに変更しました。\n",
+        "chunky center 0 0": "[Chunky] 中心座標が 0, 0に変更されました。\n",
+        "chunky radius 64": "[Chunky] 半径を64に変更しました。\n",
+        "chunky start": "[Chunky] 中心座標0, 0半径64の正方形領域のタスクをminecraft:overworldで開始しました。\n"
+      },
+      "finishedText": "[Chunky] minecraft:overworldのタスクが完了しました。処理済: 81 チャンク (100.00%)"
+    },
+    "mapStatusBaseline": {
+      "lines": [
+        "FuguMap: gateway=19651 established=false online=2 webViewers=0 pendingDirtyChunks=0"
+      ]
+    }
+  },
+  "blockChecks": {
+    "y500Baseline": {
+      "diamondAt500Exists": false
+    }
+  },
+  "metrics": {
+    "before_chunks": {
+      "label": "before_chunks",
+      "sampledAt": "2026-12-20T10:49:46.287Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server",
+      "mcPort": 19646,
+      "latestLogByteOffsetBefore": 135513,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 23.5, 23.5, 23.5\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 5.3/0.7/39.8, 5.3/0.7/39.8, 5.3/0.7/39.8\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "[19:49:42] [Server thread/INFO]: [FuguRpg] hunt pack bytes=2398090\r\n[19:49:42] [Server thread/INFO]: [FuguDiscordHub] summary vc waiting: DiscordSRV is not loaded. mc and linked Discord stay on.\r\n[19:49:42] [Craft Scheduler Thread - 22 - AxInventoryRestore/INFO]: AxInventoryRestore »  There is a new version of AxInventoryRestore available! (current: 3.19.0 | latest: 3.20.0)\r\n",
+      "tps": {
+        "values": [
+          23.5,
+          23.5,
+          23.5
+        ],
+        "first": 23.5,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 23.5, 23.5, 23.5"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 5.3,
+            "min": 0.7,
+            "max": 39.8
+          },
+          "10s": {
+            "avg": 5.3,
+            "min": 0.7,
+            "max": 39.8
+          },
+          "60s": {
+            "avg": 5.3,
+            "min": 0.7,
+            "max": 39.8
+          }
+        },
+        "avg5s": 5.3,
+        "avg10s": 5.3,
+        "avg60s": 5.3,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2097152K, used 1338695K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 1307.319,
+          "committedMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1338695K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 1307.319,
+          "allocatedOrMaxMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 1338695K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 59384,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 2934894592,
+        "workingSetMB": 2798.934,
+        "privateMemorySize64": 2983219200,
+        "privateMemorySizeMB": 2845.02,
+        "totalProcessorTimeSeconds": 174.062,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server",
+        "mcPort": 19646
+      }
+    },
+    "after_64_chunks": {
+      "label": "after_64_chunks",
+      "sampledAt": "2026-12-20T10:49:58.684Z",
+      "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server",
+      "mcPort": 19646,
+      "latestLogByteOffsetBefore": 137972,
+      "rconReplies": {
+        "tps": "TPS from last 1m, 5m, 15m: 18.4, 18.4, 18.4\n",
+        "mspt": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 14.6/0.7/1000.1, 13.8/0.5/1000.1, 10.4/0.5/1000.1\n",
+        "spark health --memory": ""
+      },
+      "logTailSample": "",
+      "tps": {
+        "values": [
+          18.4,
+          18.4,
+          18.4
+        ],
+        "first": 18.4,
+        "rawLines": [
+          "TPS from last 1m, 5m, 15m: 18.4, 18.4, 18.4"
+        ]
+      },
+      "mspt": {
+        "windows": {
+          "5s": {
+            "avg": 14.6,
+            "min": 0.7,
+            "max": 1000.1
+          },
+          "10s": {
+            "avg": 13.8,
+            "min": 0.5,
+            "max": 1000.1
+          },
+          "60s": {
+            "avg": 10.4,
+            "min": 0.5,
+            "max": 1000.1
+          }
+        },
+        "avg5s": 14.6,
+        "avg10s": 13.8,
+        "avg60s": 10.4,
+        "rawLines": [
+          "Server tick times (avg/min/max) from last 5s, 10s, 1m:"
+        ]
+      },
+      "sparkMemory": {
+        "rawLines": [
+          "garbage-first heap total reserved 4194304K, committed 2097152K, used 867722K [0x0000000700000000, 0x0000000800000000)"
+        ],
+        "memoryUsage": {
+          "usedMb": 847.385,
+          "committedMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 867722K [0x0000000700000000, 0x0000000800000000)"
+        },
+        "heap": {
+          "usedMb": 847.385,
+          "allocatedOrMaxMb": 2048,
+          "maxMb": 4096,
+          "source": "jcmd GC.heap_info",
+          "rawLine": "garbage-first heap total reserved 4194304K, committed 2097152K, used 867722K [0x0000000700000000, 0x0000000800000000)"
+        }
+      },
+      "osProcess": {
+        "pid": 59384,
+        "pidSource": "FUGU_MC_PORT LISTENING (Get-NetTCPConnection)",
+        "workingSet64": 2981752832,
+        "workingSetMB": 2843.621,
+        "privateMemorySize64": 3022405632,
+        "privateMemorySizeMB": 2882.391,
+        "totalProcessorTimeSeconds": 197.453,
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "commandLine": "\"C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe\" -Xms2G -Xmx4G -XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:+AlwaysPreTouch -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20 -XX:G1HeapWastePercent=5 -XX:G1MixedGCCountTarget=4 -XX:InitiatingHeapOccupancyPercent=15 -XX:G1MixedGCLiveThresholdPercent=90 -XX:G1RSetUpdatingPauseTimePercent=5 -XX:SurvivorRatio=32 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1 -jar paper.jar --nogui ",
+        "serverDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-e4-bench\\run-20261220-194231-d4e668e4\\baseline-2\\server",
+        "mcPort": 19646
+      }
+    }
+  },
+  "logScans": {
+    "baselineFinal": {
+      "total": 3,
+      "fuguOrViaCount": 0,
+      "loadFailCount": 0,
+      "loadFailSamples": [],
+      "samples": [
+        "java.lang.IllegalStateException: Failed to parse packetevents version! at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?] at packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.u",
+        "[19:49:16] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.",
+        "[19:49:39] [Craft Scheduler Thread - 5 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403"
+      ]
+    }
+  }
+}

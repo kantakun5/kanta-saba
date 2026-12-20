@@ -1,0 +1,96 @@
+{
+  "scenario": "b243c-e4-trial-a",
+  "startedAt": "2026-12-20T10:46:26.351Z",
+  "finishedAt": "2026-12-20T10:46:56.243Z",
+  "durationMs": 29892,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "baseline plugins (no-build-limit absent, Y=320 standard)",
+      "pass": true,
+      "durationMs": 223,
+      "detail": "FuguCore, FuguMap, Chunky, WorldEdit, WorldGuard"
+    },
+    {
+      "name": "baseline sampleMetrics before_chunks",
+      "pass": true,
+      "durationMs": 4433,
+      "detail": "osPid=62556"
+    },
+    {
+      "name": "baseline chunky 64 + after_64_chunks metrics",
+      "pass": true,
+      "durationMs": 12427,
+      "detail": "[Chunky] minecraft:overworldのタスクが完了しました。処理済: 81 チャンク (100.00%) osPid=62556"
+    },
+    {
+      "name": "baseline Y=500 setblock is rejected",
+      "pass": true,
+      "durationMs": 9829,
+      "detail": "Y=500 placement rejected as expected (no E4_Y500_BASELINE_HIT)"
+    },
+    {
+      "name": "baseline join bots",
+      "pass": true,
+      "durationMs": 1295,
+      "detail": "fugubot1 joined the game health=20 food=20 | fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "baseline chat + balance + map status",
+      "pass": true,
+      "durationMs": 1089,
+      "detail": "bot2=fugubot1: fugu-e4-trial-a-1797763614664 log=fugu-e4-trial-a-1797763614664 balance=fugubot1 の残高=0 fugu_coin map=FuguMap: gateway=19753 established=false online=2 webViewers=0 pendingDirtyChunks=2"
+    },
+    {
+      "name": "baseline cleanup + log scan",
+      "pass": true,
+      "durationMs": 131,
+      "detail": "newErrorCount=3 loadFail=0 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "metrics[before_chunks] tpsFirst=23.5 mspt5sAvg=6.2 heapUsedMb=1271.277 osWorkingSetMb=2789.656 osCpuSec=169.016",
+    "metrics[after_64_chunks] tpsFirst=18.3 mspt5sAvg=17.4 heapUsedMb=940.192 osWorkingSetMb=2831.25 osCpuSec=194.531"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 3,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "java.lang.IllegalStateException: Failed to parse packetevents version!\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:59) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkForUpdate(UpdateChecker.java:71) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.lambda$handleUpdateCheck$1(UpdateChecker.java:120) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.io.IOException: Server returned HTTP response code: 403 for URL: https://api.github.com/repos/retrooper/packetevents/releases/latest\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat packetevents-spigot-2.15.1.jar//com.github.retrooper.packetevents.util.updatechecker.UpdateChecker.checkLatestReleasedVersion(UpdateChecker.java:53) ~[?:?]\n\t... 3 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:46:03] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": true,
+      "text": "[19:46:24] [Craft Scheduler Thread - 65 - InteractiveChat-PacketEvents/INFO]: [InteractiveChat-PacketEvents] Failed to fetch latest version: java.io.IOException: Bad response status: 403"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 19748",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "1a61d3e9a9b93ca4faa45ce03497c0ebd5f2f3c2ca2da8376a01ab60288eaaa0",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-e4-trial-a",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "1a61d3e9a9b93ca4faa45ce03497c0ebd5f2f3c2ca2da8376a01ab60288eaaa0"
+  }
+}
