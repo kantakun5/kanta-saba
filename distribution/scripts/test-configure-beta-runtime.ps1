@@ -253,6 +253,80 @@ function Get-RelativeFileList {
   return @(Get-ChildItem -LiteralPath $RootPath -Recurse -File -Force | Sort-Object FullName | ForEach-Object { $_.FullName })
 }
 
+function Get-ViewDistanceSectionValues {
+  param([string]$Text)
+  $map = @{}
+  if ([string]::IsNullOrEmpty($Text)) { return $map }
+  $inWorldSettings = $false
+  $child = ""
+  $sub = ""
+  $rawLines = [regex]::Split($Text, "\r?\n")
+  foreach ($rawLine in $rawLines) {
+    $line = $rawLine -replace "\r$", ""
+    $trimmedLeft = $line.TrimStart()
+    if ($trimmedLeft -eq "") { continue }
+    if ($trimmedLeft.StartsWith("#")) { continue }
+    $indent = $line.Length - $trimmedLeft.Length
+    $trimmed = $trimmedLeft.Trim()
+    if ($trimmed -notmatch '^([A-Za-z0-9_\-]+):\s*(.*)$') { continue }
+    $key = $Matches[1]
+    $val = $Matches[2].Trim()
+    $hashIdx = $val.IndexOf(" #")
+    if ($hashIdx -ge 0) { $val = $val.Substring(0, $hashIdx).Trim() }
+    if (($val.Length -ge 2) -and $val.StartsWith('"') -and $val.EndsWith('"')) {
+      $val = $val.Substring(1, $val.Length - 2)
+    }
+    if ($indent -eq 0) {
+      $inWorldSettings = ($key -eq "world-settings")
+      $child = ""
+      $sub = ""
+      continue
+    }
+    if (-not $inWorldSettings) { continue }
+    if ($indent -le 2) {
+      if ($indent -eq 2) { $child = $key } else { $child = "" }
+      $sub = ""
+      continue
+    }
+    if ($indent -le 4) {
+      if ($val -eq "") {
+        $sub = $key
+      } else {
+        if ($child -ne "") { $map["$child.$key"] = $val }
+        $sub = ""
+      }
+      continue
+    }
+    if (($child -ne "") -and ($sub -ne "")) {
+      $map["$child.$sub.$key"] = $val
+    }
+  }
+  return $map
+}
+
+function Get-XxFlagsFromText {
+  param([string]$Text)
+  if ([string]::IsNullOrEmpty($Text)) { return @() }
+  $found = [regex]::Matches($Text, '-XX:[^\s"]+')
+  return @($found | ForEach-Object { $_.Value })
+}
+
+function Get-JavaExePath {
+  $explicitPath = "C:\fugu-work\tools\jdk-25\bin\java.exe"
+  if (Test-Path -LiteralPath $explicitPath) { return $explicitPath }
+  if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) {
+    $candidate = Join-Path $env:JAVA_HOME "bin\java.exe"
+    if (Test-Path -LiteralPath $candidate) { return $candidate }
+  }
+  return ""
+}
+
+function Invoke-JavaVersionCheck {
+  param([string]$JavaExe, [string[]]$XxFlags, [string]$Xms = "-Xms256M", [string]$Xmx = "-Xmx256M")
+  $javaArgs = @($Xms, $Xmx) + @($XxFlags) + @("-version")
+  return (Invoke-NativeCapture $JavaExe $javaArgs)
+}
+
 function New-MinimalFixture {
   param([string]$FixturePath)
   [void](New-Item -ItemType Directory -Force -Path $FixturePath)
@@ -293,12 +367,37 @@ function-permission-level=3
     if ($axFile.Name -eq "seller.yml") { continue }
     Copy-Item -LiteralPath $axFile.FullName -Destination (Join-Path $axMinionsDestDir $axFile.Name) -Force
   }
+  $mediaBatLines = @(
+    '@echo off',
+    'setlocal',
+    'cd /d "%~dp0"',
+    '"%JAVA_EXE%" -Dsun.net.httpserver.maxReqTime=15 -Dsun.net.httpserver.maxRspTime=30 -jar "%~dp0FuguMediaGateway.jar" --port 8787 --secret-file "%~dp0media-gateway.secret"',
+    'exit /b %ERRORLEVEL%'
+  )
+  Write-Utf8File (Join-Path $FixturePath "media-gateway\start-gateway.bat") (($mediaBatLines -join "`r`n") + "`r`n")
+  $mapBatLines = @(
+    '@echo off',
+    'setlocal',
+    'cd /d "%~dp0"',
+    '"%JAVA_EXE%" -jar "%~dp0FuguMapGateway.jar" --secret-file "%~dp0map-gateway.secret"',
+    'exit /b %ERRORLEVEL%'
+  )
+  Write-Utf8File (Join-Path $FixturePath "map-gateway\start-map-gateway.bat") (($mapBatLines -join "`r`n") + "`r`n")
+  $workerBatLines = @(
+    '@echo off',
+    'setlocal',
+    'cd /d "%~dp0"',
+    '"%JAVA_EXE%" -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%~dp0proposal-secret.txt"',
+    'exit /b %ERRORLEVEL%'
+  )
+  Write-Utf8File (Join-Path $FixturePath "ai-worker\start-worker.bat") (($workerBatLines -join "`r`n") + "`r`n")
 }
 
 $workRoot = ""
 $fixturePath = ""
 $lockedFixturePath = ""
 $emptyTargetPath = ""
+$t08FixturePath = ""
 $setupError = ""
 $secretSnapshotAfterFirst = @{}
 
@@ -345,6 +444,8 @@ try {
     New-MinimalFixture $lockedFixturePath
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $lockedFixturePath "world"))
     Write-Utf8File (Join-Path $lockedFixturePath "world\session.lock") "locked`n"
+    $t08FixturePath = Join-Path $workRoot "t08-fixture"
+    New-MinimalFixture $t08FixturePath
     [void](New-Item -ItemType Directory -Force -Path $emptyTargetPath)
   } catch {
     $setupError = $_.Exception.Message
@@ -394,6 +495,29 @@ try {
       [void]$fails02.Add("locked setup failed: $setupError")
     } else {
       [void](Invoke-RefusalCheck "locked" @("-Target", $lockedFixturePath, "-Json") "TARGET_LOCKED_OR_RUNNING" $fails02)
+    }
+    if ($setupError -ne "") {
+      [void]$fails02.Add("invalid-memory/distance setup failed: $setupError")
+    } else {
+      $memBase02 = @("-Target", $fixturePath, "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788")
+      $checks02++
+      [void](Invoke-RefusalCheck "paper-heap-0g" ($memBase02 + @("-PaperHeap", "0G", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "paper-heap-256m" ($memBase02 + @("-PaperHeap", "256M", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "paper-heap-16gb" ($memBase02 + @("-PaperHeap", "16GB", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "paper-heap-128g" ($memBase02 + @("-PaperHeap", "128G", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "media-heap-64m" ($memBase02 + @("-MediaGatewayXmx", "64M", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "worker-heap-512m-lower" ($memBase02 + @("-WorkerXmx", "512m", "-Json")) "INVALID_MEMORY_SPEC" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "view-distance-7" ($memBase02 + @("-OverworldMaxViewDistance", "7", "-Json")) "INVALID_DISTANCE" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "sim-distance-5" ($memBase02 + @("-OverworldMaxSimulationDistance", "5", "-Json")) "INVALID_DISTANCE" $fails02)
+      $checks02++
+      [void](Invoke-RefusalCheck "sim10-view8" ($memBase02 + @("-OverworldMaxSimulationDistance", "10", "-OverworldMaxViewDistance", "8", "-Json")) "INVALID_DISTANCE" $fails02)
     }
     $t02Pass = ($fails02.Count -eq 0)
     $t02Detail = "checks=$checks02 failures=$($fails02.Count)"
@@ -648,6 +772,115 @@ try {
           [void]$fails04.Add("$mentionRel missing client-mods-beta mention")
         }
       }
+      foreach ($launcherRel in @("start.bat", "start.ps1")) {
+        $launcherFull04 = Join-Path $fixturePath $launcherRel
+        if (-not (Test-Path -LiteralPath $launcherFull04)) {
+          [void]$fails04.Add("missing launcher $launcherRel")
+        } else {
+          if (Test-HasUtf8Bom $launcherFull04) {
+            [void]$fails04.Add("utf8 bom present $launcherRel")
+          }
+          $launcherBad04 = Get-PureAsciiBadByteCount $launcherFull04
+          if ($launcherBad04 -ne 0) {
+            [void]$fails04.Add("non-ascii bytes in $launcherRel badBytes=$launcherBad04")
+          }
+          $launcherText04 = Get-FixtureText $fixturePath $launcherRel
+          foreach ($token04 in @("-Xms16G", "-Xmx16G", "-XX:G1NewSizePercent=40", "-XX:G1MaxNewSizePercent=50", "-XX:G1HeapRegionSize=16M", "-XX:G1ReservePercent=15", "-XX:InitiatingHeapOccupancyPercent=20", "fugu_b243c_e1_overrides")) {
+            if (-not $launcherText04.Contains($token04)) {
+              [void]$fails04.Add("$launcherRel missing token $token04")
+            }
+          }
+        }
+      }
+      $batText04 = Get-FixtureText $fixturePath "start.bat"
+      $ps1Text04 = Get-FixtureText $fixturePath "start.ps1"
+      if (([regex]::Matches($batText04, [regex]::Escape("REM BEGIN FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails04.Add("start.bat B-315 REM BEGIN marker count expected 1")
+      }
+      if (([regex]::Matches($batText04, [regex]::Escape("REM END FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails04.Add("start.bat B-315 REM END marker count expected 1")
+      }
+      if (([regex]::Matches($ps1Text04, [regex]::Escape("# BEGIN FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails04.Add("start.ps1 B-315 BEGIN marker count expected 1")
+      }
+      if (([regex]::Matches($ps1Text04, [regex]::Escape("# END FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails04.Add("start.ps1 B-315 END marker count expected 1")
+      }
+      $gwBatSpecs04 = @(
+        @{ Rel = "start-gateways.bat"; Tokens = @("-Xms256M", "-Xmx1G", "-Xms128M", "-Xmx512M") },
+        @{ Rel = "media-gateway\start-gateway.bat"; Tokens = @("-Xms256M", "-Xmx1G") },
+        @{ Rel = "map-gateway\start-map-gateway.bat"; Tokens = @("-Xms128M", "-Xmx512M") },
+        @{ Rel = "ai-worker\start-worker.bat"; Tokens = @("-Xms128M", "-Xmx512M") }
+      )
+      foreach ($spec04 in $gwBatSpecs04) {
+        $specRel04 = [string]$spec04.Rel
+        $specFull04 = Join-Path $fixturePath $specRel04
+        if (-not (Test-Path -LiteralPath $specFull04)) {
+          [void]$fails04.Add("missing gateway launcher $specRel04")
+        } else {
+          if (Test-HasUtf8Bom $specFull04) {
+            [void]$fails04.Add("utf8 bom present $specRel04")
+          }
+          $specBad04 = Get-PureAsciiBadByteCount $specFull04
+          if ($specBad04 -ne 0) {
+            [void]$fails04.Add("non-ascii bytes in $specRel04 badBytes=$specBad04")
+          }
+          $specText04 = Get-FixtureText $fixturePath $specRel04
+          foreach ($specToken04 in @($spec04.Tokens)) {
+            if (-not $specText04.Contains([string]$specToken04)) {
+              [void]$fails04.Add("$specRel04 missing token $specToken04")
+            }
+          }
+        }
+      }
+      $mediaBatText04 = Get-FixtureText $fixturePath "media-gateway\start-gateway.bat"
+      if ($mediaBatText04 -ne "") {
+        if (-not $mediaBatText04.Contains('"%JAVA_EXE%"')) {
+          [void]$fails04.Add("media-gateway\start-gateway.bat missing JAVA_EXE launch")
+        }
+        if (-not $mediaBatText04.Contains("-Dsun.net.httpserver.maxReqTime=15")) {
+          [void]$fails04.Add("media-gateway\start-gateway.bat missing maxReqTime token")
+        }
+      }
+      $vdFull04 = Join-Path $fixturePath "plugins\ViewDistanceTweaks\config.yml"
+      if (-not (Test-Path -LiteralPath $vdFull04)) {
+        [void]$fails04.Add("missing plugins\ViewDistanceTweaks\config.yml")
+      } else {
+        if (Test-HasUtf8Bom $vdFull04) {
+          [void]$fails04.Add("utf8 bom present plugins\ViewDistanceTweaks\config.yml")
+        }
+        $vdMap04 = Get-ViewDistanceSectionValues (Get-FixtureText $fixturePath "plugins\ViewDistanceTweaks\config.yml")
+        $vdExpected04 = @(
+          @{ Key = "world.simulation-distance.min-simulation-distance"; Value = "6" },
+          @{ Key = "world.simulation-distance.max-simulation-distance"; Value = "8" },
+          @{ Key = "world.view-distance.min-view-distance"; Value = "8" },
+          @{ Key = "world.view-distance.max-view-distance"; Value = "12" },
+          @{ Key = "fugu_lounge.simulation-distance.exclude"; Value = "true" },
+          @{ Key = "fugu_lounge.view-distance.exclude"; Value = "true" },
+          @{ Key = "fugu_lounge.chunk-weight"; Value = "0.0" },
+          @{ Key = "fugu_lounge.priority-world"; Value = "false" }
+        )
+        foreach ($vdItem04 in $vdExpected04) {
+          $vdKey04 = [string]$vdItem04.Key
+          $vdWant04 = [string]$vdItem04.Value
+          if (-not $vdMap04.ContainsKey($vdKey04)) {
+            [void]$fails04.Add("ViewDistanceTweaks missing $vdKey04")
+          } elseif ([string]$vdMap04[$vdKey04] -cne $vdWant04) {
+            [void]$fails04.Add("ViewDistanceTweaks $vdKey04 expected $vdWant04 got $($vdMap04[$vdKey04])")
+          }
+        }
+      }
+      $readyText04 = Get-FixtureText $fixturePath "check-beta-ready.bat"
+      if (-not $readyText04.Contains('ViewDistanceTweaks\config.yml')) {
+        [void]$fails04.Add("check-beta-ready.bat missing ViewDistanceTweaks\config.yml")
+      }
+      $guideText04 = Get-FixtureText $fixturePath "BETA-SETUP-GUIDE.txt"
+      if (-not $guideText04.Contains("16G")) {
+        [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing 16G")
+      }
+      if ((-not $guideText04.Contains("4GB-6GB")) -and (-not $guideText04.Contains("-Xmx4G"))) {
+        [void]$fails04.Add("BETA-SETUP-GUIDE.txt missing 4GB-6GB or -Xmx4G")
+      }
     }
     $t04Pass = ($fails04.Count -eq 0)
     $t04Detail = "exit=$($applyRes.ExitCode) failures=$($fails04.Count)"
@@ -670,6 +903,10 @@ try {
       $status05 = ""
       $proposalSynced05 = $false
       $axMigrated05 = $false
+      $paperHeap05 = ""
+      $paperAligned05 = $false
+      $gatewayAligned05 = $false
+      $viewTuned05 = $false
       if ($null -ne $obj05) {
         $okProp05 = $obj05.PSObject.Properties["ok"]
         if ($null -ne $okProp05) { $ok05 = ($okProp05.Value -eq $true) }
@@ -677,10 +914,18 @@ try {
         if ($null -ne $proposalProp05) { $proposalSynced05 = ($proposalProp05.Value -eq $true) }
         $axProp05 = $obj05.PSObject.Properties["axMinionsMigrated"]
         if ($null -ne $axProp05) { $axMigrated05 = ($axProp05.Value -eq $true) }
+        $paperHeapProp05 = $obj05.PSObject.Properties["paperHeap"]
+        if ($null -ne $paperHeapProp05) { $paperHeap05 = [string]$paperHeapProp05.Value }
+        $paperAlignedProp05 = $obj05.PSObject.Properties["paperJvmAligned"]
+        if ($null -ne $paperAlignedProp05) { $paperAligned05 = ($paperAlignedProp05.Value -eq $true) }
+        $gatewayAlignedProp05 = $obj05.PSObject.Properties["gatewayHeapAligned"]
+        if ($null -ne $gatewayAlignedProp05) { $gatewayAligned05 = ($gatewayAlignedProp05.Value -eq $true) }
+        $viewTunedProp05 = $obj05.PSObject.Properties["viewDistanceTuned"]
+        if ($null -ne $viewTunedProp05) { $viewTuned05 = ($viewTunedProp05.Value -eq $true) }
         $status05 = Get-StatusFromText $res05.Text
       }
-      $t05Pass = ($res05.ExitCode -eq 0) -and $ok05 -and ($status05 -eq "READY") -and $proposalSynced05 -and $axMigrated05
-      $t05Detail = "exit=$($res05.ExitCode) ok=$ok05 status=$status05 proposalSecretSynced=$proposalSynced05 axMinionsMigrated=$axMigrated05"
+      $t05Pass = ($res05.ExitCode -eq 0) -and $ok05 -and ($status05 -eq "READY") -and $proposalSynced05 -and $axMigrated05 -and ($paperHeap05 -ceq "16G") -and $paperAligned05 -and $gatewayAligned05 -and $viewTuned05
+      $t05Detail = "exit=$($res05.ExitCode) ok=$ok05 status=$status05 proposalSecretSynced=$proposalSynced05 axMinionsMigrated=$axMigrated05 paperHeap=$paperHeap05 paperJvmAligned=$paperAligned05 gatewayHeapAligned=$gatewayAligned05 viewDistanceTuned=$viewTuned05"
     }
   } catch {
     $t05Detail = "exception: " + $_.Exception.Message
@@ -719,6 +964,80 @@ try {
       }
       if (-not (Test-Path -LiteralPath (Join-Path $fixturePath "plugins\FuguVillagerBridge\purchase-orders.init-approval"))) {
         [void]$fails06.Add("missing purchase-orders.init-approval after second apply")
+      }
+      $vdText06 = Get-FixtureText $fixturePath "plugins\ViewDistanceTweaks\config.yml"
+      $loungeCount06 = @([regex]::Matches($vdText06, '(?m)^[ \t]*fugu_lounge:[ \t]*$')).Count
+      if ($loungeCount06 -ne 1) {
+        [void]$fails06.Add("fugu_lounge block count=$loungeCount06 expected 1")
+      }
+      foreach ($gwRel06 in @("media-gateway\start-gateway.bat", "map-gateway\start-map-gateway.bat", "ai-worker\start-worker.bat")) {
+        $gwText06 = Get-FixtureText $fixturePath $gwRel06
+        $xmxCount06 = @([regex]::Matches($gwText06, '-Xmx')).Count
+        if ($xmxCount06 -ne 1) {
+          [void]$fails06.Add("$gwRel06 -Xmx count=$xmxCount06 expected 1")
+        }
+      }
+      $gwFullAfter06 = Join-Path $fixturePath "start-gateways.bat"
+      $gwTextAfter = ""
+      $gwAnchor06 = '--jev-key-file "%~dp0ai-worker\typesafe-api-key.txt"'
+      $gwWorkerStart06 = 'start "FuguEconomyProposalWorker"'
+      if (-not (Test-Path -LiteralPath $gwFullAfter06)) {
+        [void]$fails06.Add("missing start-gateways.bat for jev-model tail test")
+      } else {
+        $gwBefore06 = Read-Utf8File $gwFullAfter06
+        if ((-not $gwBefore06.Contains($gwWorkerStart06)) -or (-not $gwBefore06.Contains($gwAnchor06))) {
+          [void]$fails06.Add("start-gateways.bat worker jev-key-file tail anchor missing")
+        } else {
+          $gwModified06 = $gwBefore06.Replace($gwAnchor06, $gwAnchor06 + ' --jev-model "jev-1.16.0"')
+          $gwModified06 = $gwModified06.Replace("`r`n", "`n").Replace("`n", "`r`n")
+          if (-not $gwModified06.EndsWith("`r`n")) { $gwModified06 = $gwModified06 + "`r`n" }
+          [System.IO.File]::WriteAllBytes($gwFullAfter06, [System.Text.Encoding]::ASCII.GetBytes($gwModified06))
+        }
+        $gwArgs06 = @("-Target", $fixturePath, "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788", "-Json")
+        $gwResA06 = Invoke-Configure $gwArgs06
+        $gwResB06 = Invoke-Configure $gwArgs06
+        if ($gwResA06.ExitCode -ne 0) {
+          [void]$fails06.Add("jev-model tail first apply exit=$($gwResA06.ExitCode) status=$(Get-StatusFromText $gwResA06.Text) expected 0")
+        }
+        if ($gwResB06.ExitCode -ne 0) {
+          [void]$fails06.Add("jev-model tail second apply exit=$($gwResB06.ExitCode) status=$(Get-StatusFromText $gwResB06.Text) expected 0")
+        }
+        if (Test-Path -LiteralPath $gwFullAfter06) {
+          $gwTextAfter = Read-Utf8File $gwFullAfter06
+        }
+        foreach ($gwToken06 in @("-Xms128M", "-Xmx512M", '--jev-model "jev-1.16.0"')) {
+          if (-not $gwTextAfter.Contains($gwToken06)) {
+            [void]$fails06.Add("start-gateways.bat missing token $gwToken06 after jev-model tail applies")
+          }
+        }
+        if (-not (([regex]::Matches($gwTextAfter, '--jev-model')).Count -eq 1)) {
+          [void]$fails06.Add("start-gateways.bat --jev-model count=$(([regex]::Matches($gwTextAfter, '--jev-model')).Count) expected 1")
+        }
+        $gwCheckRes06 = Invoke-Configure @("-Target", $fixturePath, "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788", "-CheckOnly", "-Json")
+        $gwCheckObj06 = Get-JsonObjectFromText $gwCheckRes06.Text
+        $gwCheckStatus06 = Get-StatusFromText $gwCheckRes06.Text
+        $gwHeapAligned06 = $false
+        if ($null -ne $gwCheckObj06) {
+          $gwHeapProp06 = $gwCheckObj06.PSObject.Properties["gatewayHeapAligned"]
+          if ($null -ne $gwHeapProp06) { $gwHeapAligned06 = ($gwHeapProp06.Value -eq $true) }
+        }
+        if (-not (($gwCheckRes06.ExitCode -eq 0) -and ($gwCheckStatus06 -eq "READY") -and $gwHeapAligned06)) {
+          [void]$fails06.Add("jev-model tail CheckOnly exit=$($gwCheckRes06.ExitCode) status=$gwCheckStatus06 gatewayHeapAligned=$gwHeapAligned06 expected exit 0 READY true")
+        }
+      }
+      $batText06 = Get-FixtureText $fixturePath "start.bat"
+      $ps1Text06 = Get-FixtureText $fixturePath "start.ps1"
+      if (([regex]::Matches($batText06, [regex]::Escape("REM BEGIN FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails06.Add("start.bat B-315 REM BEGIN marker count after second apply expected 1")
+      }
+      if (([regex]::Matches($batText06, [regex]::Escape("REM END FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails06.Add("start.bat B-315 REM END marker count after second apply expected 1")
+      }
+      if (([regex]::Matches($ps1Text06, [regex]::Escape("# BEGIN FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails06.Add("start.ps1 B-315 BEGIN marker count after second apply expected 1")
+      }
+      if (([regex]::Matches($ps1Text06, [regex]::Escape("# END FUGU-SERVER-CONSOLE-AUTOSTART"))).Count -ne 1) {
+        [void]$fails06.Add("start.ps1 B-315 END marker count after second apply expected 1")
       }
     }
     $t06Pass = ($fails06.Count -eq 0)
@@ -821,6 +1140,146 @@ try {
     $t07Detail = "exception: " + $_.Exception.Message
   }
   Add-Result "T07" $t07Pass $t07Detail
+
+  # T08: <12GB tier switch, CheckOnly mismatch detection, JDK 25 flag acceptance.
+  # Uses a separate fixture because T07 leaves a deliberate secret mismatch.
+  $t08Pass = $false
+  $t08Detail = "not run"
+  try {
+    $fails08 = New-Object System.Collections.ArrayList
+    $javaExe08 = Get-JavaExePath
+    $initExit08 = -1
+    $switchExit08 = -1
+    $restoreExit08 = -1
+    $checkDefaultExit08 = -1
+    $checkDefaultStatus08 = ""
+    $checkDefaultAligned08 = $false
+    $checkMatchExit08 = -1
+    $checkMatchStatus08 = ""
+    $checkMatchAligned08 = $false
+    $checkMatchGateway08 = $false
+    $java16Exit08 = -1
+    $java16RealExit08 = -1
+    $java4Exit08 = -1
+    $xx16Count08 = 0
+    $xx4Count08 = 0
+    if ($setupError -ne "") {
+      [void]$fails08.Add("setup failed: $setupError")
+    } elseif ([string]::IsNullOrWhiteSpace($t08FixturePath) -or (-not (Test-Path -LiteralPath $t08FixturePath))) {
+      [void]$fails08.Add("t08 fixture missing")
+    } else {
+      $baseArgs08 = @("-Target", $t08FixturePath, "-PaperPort", "35565", "-MediaGatewayPort", "18787", "-MapInternalPort", "18790", "-WorkerPort", "18788")
+      $expectedXx16 = @("-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:+AlwaysPreTouch", "-XX:G1NewSizePercent=40", "-XX:G1MaxNewSizePercent=50", "-XX:G1HeapRegionSize=16M", "-XX:G1ReservePercent=15", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=20", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1")
+      $expectedXx4 = @("-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200", "-XX:+UnlockExperimentalVMOptions", "-XX:+DisableExplicitGC", "-XX:+AlwaysPreTouch", "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1HeapRegionSize=8M", "-XX:G1ReservePercent=20", "-XX:G1HeapWastePercent=5", "-XX:G1MixedGCCountTarget=4", "-XX:InitiatingHeapOccupancyPercent=15", "-XX:G1MixedGCLiveThresholdPercent=90", "-XX:G1RSetUpdatingPauseTimePercent=5", "-XX:SurvivorRatio=32", "-XX:+PerfDisableSharedMem", "-XX:MaxTenuringThreshold=1")
+      $res08init = Invoke-Configure ($baseArgs08 + @("-Json"))
+      $initExit08 = $res08init.ExitCode
+      if ($initExit08 -ne 0) {
+        [void]$fails08.Add("t08 initial 16G apply exit=$initExit08 status=$(Get-StatusFromText $res08init.Text)")
+      }
+      $startBat16Text08 = Get-FixtureText $t08FixturePath "start.bat"
+      $xx16Flags08 = @(Get-XxFlagsFromText $startBat16Text08)
+      $xx16Count08 = $xx16Flags08.Count
+      if (($xx16Flags08 -join ",") -cne ($expectedXx16 -join ",")) {
+        [void]$fails08.Add("t08 16G XX flags mismatch count=$xx16Count08 got $($xx16Flags08 -join ' ')")
+      }
+      if ([string]::IsNullOrWhiteSpace($javaExe08)) {
+        [void]$fails08.Add("java.exe not found for JDK flag acceptance check")
+      } elseif ($xx16Count08 -gt 0) {
+        # 256M heap / 16M G1 regions = 16 regions < SurvivorRatio 32, so the
+        # full flag set is checked at 1G (64 regions) and again at real 16G
+        # without AlwaysPreTouch (no 16G pre-touch) for the remaining 17 flags.
+        $resJava16 = Invoke-JavaVersionCheck $javaExe08 $xx16Flags08 "-Xms1G" "-Xmx1G"
+        $java16Exit08 = $resJava16.ExitCode
+        if ($java16Exit08 -ne 0) {
+          [void]$fails08.Add("java -version 16G flags at 1G heap exit=$java16Exit08")
+        }
+        $xx16RealFlags08 = @($xx16Flags08 | Where-Object { $_ -cne "-XX:+AlwaysPreTouch" })
+        $resJava16Real = Invoke-JavaVersionCheck $javaExe08 $xx16RealFlags08 "-Xms16G" "-Xmx16G"
+        $java16RealExit08 = $resJava16Real.ExitCode
+        if ($java16RealExit08 -ne 0) {
+          [void]$fails08.Add("java -version 16G flags at 16G heap without AlwaysPreTouch exit=$java16RealExit08")
+        }
+      }
+      $res08switch = Invoke-Configure ($baseArgs08 + @("-PaperHeap", "4G", "-MediaGatewayXmx", "512M", "-Json"))
+      $switchExit08 = $res08switch.ExitCode
+      if ($switchExit08 -ne 0) {
+        [void]$fails08.Add("t08 4G switch apply exit=$switchExit08 status=$(Get-StatusFromText $res08switch.Text)")
+      }
+      foreach ($launcherRel08 in @("start.bat", "start.ps1")) {
+        $launcherText08 = Get-FixtureText $t08FixturePath $launcherRel08
+        foreach ($token08 in @("-Xms4G", "-Xmx4G", "-XX:G1NewSizePercent=30", "-XX:G1MaxNewSizePercent=40", "-XX:G1HeapRegionSize=8M", "-XX:G1ReservePercent=20", "-XX:InitiatingHeapOccupancyPercent=15")) {
+          if (-not $launcherText08.Contains($token08)) {
+            [void]$fails08.Add("$launcherRel08 missing token $token08 after 4G switch")
+          }
+        }
+        if ($launcherText08.Contains("-Xms16G") -or $launcherText08.Contains("-Xmx16G")) {
+          [void]$fails08.Add("$launcherRel08 still contains 16G heap token after 4G switch")
+        }
+      }
+      $mediaText08 = Get-FixtureText $t08FixturePath "media-gateway\start-gateway.bat"
+      if (-not $mediaText08.Contains("-Xms256M")) {
+        [void]$fails08.Add("t08 media bat missing -Xms256M after switch")
+      }
+      if (-not $mediaText08.Contains("-Xmx512M")) {
+        [void]$fails08.Add("t08 media bat missing -Xmx512M after switch")
+      }
+      if ($mediaText08.Contains("-Xmx1G")) {
+        [void]$fails08.Add("t08 media bat still contains -Xmx1G after switch")
+      }
+      $startBat4Text08 = Get-FixtureText $t08FixturePath "start.bat"
+      $xx4Flags08 = @(Get-XxFlagsFromText $startBat4Text08)
+      $xx4Count08 = $xx4Flags08.Count
+      if (($xx4Flags08 -join ",") -cne ($expectedXx4 -join ",")) {
+        [void]$fails08.Add("t08 4G XX flags mismatch count=$xx4Count08 got $($xx4Flags08 -join ' ')")
+      }
+      if ((-not [string]::IsNullOrWhiteSpace($javaExe08)) -and ($xx4Count08 -gt 0)) {
+        $resJava4 = Invoke-JavaVersionCheck $javaExe08 $xx4Flags08 "-Xms512M" "-Xmx512M"
+        $java4Exit08 = $resJava4.ExitCode
+        if ($java4Exit08 -ne 0) {
+          [void]$fails08.Add("java -version 4G flags at 512M heap exit=$java4Exit08")
+        }
+      }
+      $res08checkDefault = Invoke-Configure ($baseArgs08 + @("-CheckOnly", "-Json"))
+      $checkDefaultExit08 = $res08checkDefault.ExitCode
+      $checkDefaultStatus08 = Get-StatusFromText $res08checkDefault.Text
+      $obj08default = Get-JsonObjectFromText $res08checkDefault.Text
+      if ($null -ne $obj08default) {
+        $p08 = $obj08default.PSObject.Properties["paperJvmAligned"]
+        if ($null -ne $p08) { $checkDefaultAligned08 = ($p08.Value -eq $true) }
+      }
+      if (-not (($checkDefaultExit08 -eq 1) -and ($checkDefaultStatus08 -eq "INCOMPLETE") -and (-not $checkDefaultAligned08))) {
+        [void]$fails08.Add("t08 default CheckOnly exit=$checkDefaultExit08 status=$checkDefaultStatus08 paperJvmAligned=$checkDefaultAligned08 expected 1/INCOMPLETE/false")
+      }
+      $res08checkMatch = Invoke-Configure ($baseArgs08 + @("-CheckOnly", "-PaperHeap", "4G", "-MediaGatewayXmx", "512M", "-Json"))
+      $checkMatchExit08 = $res08checkMatch.ExitCode
+      $checkMatchStatus08 = Get-StatusFromText $res08checkMatch.Text
+      $obj08match = Get-JsonObjectFromText $res08checkMatch.Text
+      if ($null -ne $obj08match) {
+        $p08m = $obj08match.PSObject.Properties["paperJvmAligned"]
+        if ($null -ne $p08m) { $checkMatchAligned08 = ($p08m.Value -eq $true) }
+        $g08m = $obj08match.PSObject.Properties["gatewayHeapAligned"]
+        if ($null -ne $g08m) { $checkMatchGateway08 = ($g08m.Value -eq $true) }
+      }
+      if (-not (($checkMatchExit08 -eq 0) -and ($checkMatchStatus08 -eq "READY") -and $checkMatchAligned08 -and $checkMatchGateway08)) {
+        [void]$fails08.Add("t08 matching CheckOnly exit=$checkMatchExit08 status=$checkMatchStatus08 paperJvmAligned=$checkMatchAligned08 gatewayHeapAligned=$checkMatchGateway08 expected 0/READY/true/true")
+      }
+      $res08restore = Invoke-Configure ($baseArgs08 + @("-Json"))
+      $restoreExit08 = $res08restore.ExitCode
+      if ($restoreExit08 -ne 0) {
+        [void]$fails08.Add("t08 restore 16G apply exit=$restoreExit08 status=$(Get-StatusFromText $res08restore.Text)")
+      }
+      $restoredText08 = Get-FixtureText $t08FixturePath "start.bat"
+      if ((-not $restoredText08.Contains("-Xms16G")) -or (-not $restoredText08.Contains("-Xmx16G"))) {
+        [void]$fails08.Add("t08 start.bat not restored to 16G")
+      }
+    }
+    $t08Pass = ($fails08.Count -eq 0)
+    $t08Detail = "java=$javaExe08 initExit=$initExit08 switchExit=$switchExit08 restoreExit=$restoreExit08 xx16=$xx16Count08 java16Exit=$java16Exit08 java16RealExit=$java16RealExit08 xx4=$xx4Count08 java4Exit=$java4Exit08 checkDefault=$checkDefaultExit08/$checkDefaultStatus08/$checkDefaultAligned08 checkMatch=$checkMatchExit08/$checkMatchStatus08/$checkMatchAligned08/$checkMatchGateway08 failures=$($fails08.Count)"
+    if ($fails08.Count -gt 0) { $t08Detail += " :: " + ($fails08.ToArray() -join "; ") }
+  } catch {
+    $t08Detail = "exception: " + $_.Exception.Message
+  }
+  Add-Result "T08" $t08Pass $t08Detail
 } finally {
   if (-not [string]::IsNullOrWhiteSpace($workRoot)) {
     try {

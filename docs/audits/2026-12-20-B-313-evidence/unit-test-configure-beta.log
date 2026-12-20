@@ -1,0 +1,10 @@
+[PASS] T01 -- configure-beta-runtime.ps1 badBytes=0 parseErrors=0; test-configure-beta-runtime.ps1 badBytes=0 parseErrors=0
+[PASS] T02 -- checks=19 failures=0
+[PASS] T03 -- exit=1 status=INCOMPLETE filesBefore=15 filesAfter=15 sameList=True
+[PASS] T04 -- exit=0 failures=0
+[PASS] T05 -- exit=0 ok=True status=READY proposalSecretSynced=True axMinionsMigrated=True paperHeap=16G paperJvmAligned=True gatewayHeapAligned=True viewDistanceTuned=True
+[PASS] T06 -- exit=0 failures=0
+[PASS] T07 -- aExit=0 aStatus=CONFIGURED bExit=2 bStatus=SECRET_PAIR_MISMATCH cExit=2 cStatus=SECRET_PAIR_MISMATCH failures=0
+[PASS] T08 -- java=C:\fugu-work\tools\jdk-25\bin\java.exe initExit=0 switchExit=0 restoreExit=0 xx16=18 java16Exit=0 java16RealExit=0 xx4=18 java4Exit=0 checkDefault=1/INCOMPLETE/False checkMatch=0/READY/True/True failures=0
+B311 self-test total=8 passed=8 failed=0
+PASS: 8/8

@@ -865,11 +865,11 @@ world-settings:
     simulation-distance:
       exclude: false
       min-simulation-distance: 6
-      max-simulation-distance: 10
+      max-simulation-distance: 8
     view-distance:
       exclude: false
       min-view-distance: 8
-      max-view-distance: 16
+      max-view-distance: 12
     chunk-weight: 1.0
     priority-world: true
 
@@ -910,6 +910,18 @@ world-settings:
     priority-world: false
 
   fugu_hunt_arena:
+    simulation-distance:
+      exclude: true
+      min-simulation-distance: 6
+      max-simulation-distance: 10
+    view-distance:
+      exclude: true
+      min-view-distance: 8
+      max-view-distance: 16
+    chunk-weight: 0.0
+    priority-world: false
+
+  fugu_lounge:
     simulation-distance:
       exclude: true
       min-simulation-distance: 6
