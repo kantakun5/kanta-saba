@@ -21,8 +21,9 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 
 ## 安全・保護ルール（絶対厳守）
 
-- **本番サーバー保護**: `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway・playit 設定は、**その会話でユーザーが明示 OK したときだけ**触る（過去会話や計画書の OK は不可）。
+- **本番サーバー保護**: `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway・playit 設定は、**その会話でユーザーが本番反映を明記するまで完全待機**し、**その会話でユーザーが明示 OK したときだけ**触る（過去会話・計画書の OK や βテスト完了は本番 OK にならない）。
 - **本番プレイヤーデータ保護**: **本番の**プレイヤー DB、`playerdata`、`bags.yml` をコピー・上書き・移行しない（検証スロット内のテストデータ操作は自由）。
+- **ベータ環境保護＆4段階リリース規律**: `C:\Users\12100f\Desktop\26.2 beta` は**友達とみんなで遊ぶβテスト専用環境**であり、AI の日常検証・デバッグ場にしない。すべての変更は必ず **① 検証環境（`slot-2`/`slot-3`/`slot-1`/一時隔離コピー）で確認・問題解消 → ② ベータに統合するパックを作成（サーバー側 `stage-beta-26.2.ps1` 束＋非本番βクライアント Mod パックを一時コピー起動スモークで確認、`%LOCALAPPDATA%\Temp\opencode\` 配下の一時出力先のみを指定し、実ベータパスや `distribution/client-installer/`（`pins.json` 含む）には一切触れない） → ③ ユーザー指定のタイミングで `Desktop\26.2 beta` へパックを反映してみんなでβテスト（β開始後はワールド/DB/外部台帳/設定・秘密を保全して更新し、ワールド・DB 等が 1 件でも存在する状態での空フォルダ再ステージ（初期化）は厳禁） → ④ 本番はその会話で明記されるまで完全待機** の順で進める（正本: [ENVIRONMENTS-AND-RELEASE-FLOW.md](docs/ops/ENVIRONMENTS-AND-RELEASE-FLOW.md)）。なお `Desktop\26.2`（`slot-1`）/ `26.2 beta` / `26.2 - コピー` は前方一致するため、ワイルドカード（`26.2*`）や前方一致操作は禁止し `-LiteralPath` 完全一致で扱う。
 - **秘密の秘匿**: `secrets/`、`*.secret`、API キー（`typesafe-api-key.txt` / `kimi-api-key.txt` 等）、webhook URL、`ai-worker/` は **画面・ログ出力禁止＆git コミット禁止**（デバッグ等のローカル参照のみ許可）。
 - **ボット＆人の OP 名保護**: ボットは `fugubot1`〜`fugubot3` のみ。人の OP 名 5 名（`kanntakun05` / `poterian0818` / `kantatest` / `sato` / `ttmhs417`）をテストに使わない。`offline-mode` は `127.0.0.1` 限定。
 - **実機操作・UAC（管理者昇格）方針（2026-12-13 改定）**: **現在はユーザーが実機 PC を直接操作・確認できる状況**（外出・実機非接触時の UAC 絶対禁止ルールは解除済み）。基本はユーザー範囲ツール（`%LOCALAPPDATA%` 等）を優先しつつ、管理者権限（UAC 昇格・Windows サービス・タスクスケジューラ・電源/FW 設定等）が必要な場合は **ユーザーへ事前確認したうえで実行してよい**（無断昇格はしない）。なお、参加プレイヤー（友達）PC 側で動く Companion / 補助ツールは引き続き UAC 不要設計を維持する。
@@ -38,7 +39,8 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 | 検証 `slot-1` | `C:\Users\12100f\Desktop\26.2` | `1123` / `25575` / `8165-8167` | `priority=9`（人間確認用に温存） |
 | 検証 `slot-2` | `%LOCALAPPDATA%\fugu-verify\slot-2` | `1124` / `25576` / `8265-8267` | `priority=1`（AI 第 1 候補） |
 | 検証 `slot-3` | `%LOCALAPPDATA%\fugu-verify\slot-3` | `1125` / `25577` / `8365-8367` | `priority=2`（AI 第 2 候補） |
-| **本番** | `C:\Users\12100f\Desktop\26.2 - コピー` | `25565`（`atoms-buy.tun.ply.gg`） | **その会話の明示 OK 時のみ** |
+| **ベータ** | `C:\Users\12100f\Desktop\26.2 beta` | 既定 `25565`（本番稼働中は重複不可・起動時調整） | **みんなでβテスト用（AI キュー対象外・検証合格分を統合パック化しユーザー指定タイミングでのみ反映）** |
+| **本番** | `C:\Users\12100f\Desktop\26.2 - コピー` | `25565`（`atoms-buy.tun.ply.gg`） | **その会話で明記されるまで完全待機（明示 OK 時のみ B-092）** |
 
 Paper `26.2-87` / JDK `C:\fugu-work\tools\jdk-25` / Gradle `C:\gradle-home-fugu` / Gateway `127.0.0.1:8787`（補助ポートは B-219 により `8165/8265/8365` = `FuguCore` 統合リソースパック単一ホスト、`8166/8266/8366` = `FuguRpg`、`8167/8267/8367` = `FuguSoundboard`）。
 
@@ -50,6 +52,9 @@ $env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-hom
 distribution\scripts\stage-prod-26.2.ps1 -Target auto -StageS5 -StageS6F -StageNext -StageS9 -StageS10
 distribution\scripts\rollback-26.2.ps1 -Target <パス> [-DryRun]
 
+# ベータ統合パック構築・一時出力検証（実 Desktop\26.2 beta への反映はユーザー指定タイミングのみ）
+distribution\scripts\stage-beta-26.2.ps1 -Target <空の一時出力先>
+
 # ライブテスト（2 回連続 PASS）・実クライアント検証・並列調整・報告（指示時のみ）
 distribution\scripts\live-test.ps1 -Scenario <名>
 distribution\scripts\real-client-test.ps1 -Scenario <名>
@@ -57,7 +62,7 @@ distribution\scripts\fugu-coord.ps1 status
 distribution\scripts\progress-report.ps1 -Batch B-xxx -Scenario <名>
 ```
 
-参照: [LIVE-TEST.md](docs/ops/LIVE-TEST.md) / [MEDIA-GATEWAY-PLAYIT.md](docs/ops/MEDIA-GATEWAY-PLAYIT.md)
+参照: [ENVIRONMENTS-AND-RELEASE-FLOW.md](docs/ops/ENVIRONMENTS-AND-RELEASE-FLOW.md) / [LIVE-TEST.md](docs/ops/LIVE-TEST.md) / [MEDIA-GATEWAY-PLAYIT.md](docs/ops/MEDIA-GATEWAY-PLAYIT.md)
 
 ## 複数セッション並列ルール（自動実行・必読）
 
