@@ -1,0 +1,4 @@
+[B-243c-extra static verify] PASS ok=True paperTarget=4 paperActive=4 runtimeSupport=0 fabricTarget=7 baselineAvailable=True priorAvailable=True failures=0 warnings=2 missingHardDepends=0 unknownHardDepends=0 pluginNameCollisions=0 commandCollisions=0 split=B-243d-1
+WARN Fabric version range note: fabric-language-kotlin declares fabricloader '>=0.19.5'; verify the actual loader version satisfies it at runtime (static check only)
+WARN Active paper plugins with no commands in descriptor (programmatic/Brigadier registration cannot be checked statically): BetterBoatMovement, LegacyFreecam, NotEnoughGlints
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\fbc582\b243d-2-voxy-lod-and-beta-pack\docs\audits\2026-12-20-B-243d-2-voxy-evidence\static-b-243d-1.json

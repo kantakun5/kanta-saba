@@ -1,0 +1,14 @@
+B-243d client mods verified 8 pinned artifacts
+B-243d-2 VSS client mod verified 1 pinned artifact
+Fabric API jar found in Gradle cache: C:\gradle-home-fugu\caches\modules-2\files-2.1\net.fabricmc.fabric-api\fabric-api\0.156.0+26.2\d96e0d9ef8ea3604fac4ca7495d7c6148f3ac816\fabric-api-0.156.0+26.2.jar
+SkipBuild: reusing existing FuguCompanion jar under BuildRoot
+Building Voxy/Sodium 0.9.4 compatibility shim ...
+Pinned jar verified sodium-fabric-0.9.4+mc26.2.jar sha256=bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9
+Pinned jar verified voxy-0.2.19-beta.jar sha256=a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12
+Launch spec found: C:\Users\12100f\AppData\Local\Temp\fugu-build\b243d-2-voxy-lod-and-bet-94a00434\fugu-companion-fabric\clientbot-launch-spec.json classpath entries=165
+Compiling Voxy/Sodium 0.9.4 compatibility shim ...
+Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-ef1c165b853146f989c0b81badf0ce43\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-ef1c165b853146f989c0b81badf0ce43\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5887 sha256=058c4ffe2657cb31c2d567770114112607feb90ebcee6b954aadc6310fa4cc97
+Compat shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-client-stage-ef1c165b853146f989c0b81badf0ce43\stage\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Staged beta client mods verified
+Beta client mods export complete: target=C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-stage2-e2960537\client-mods-beta modJars=12 files=16

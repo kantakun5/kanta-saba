@@ -1,0 +1,6 @@
+Pinned jar verified sodium-fabric-0.9.4+mc26.2.jar sha256=bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9
+Pinned jar verified voxy-0.2.19-beta.jar sha256=a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12
+Launch spec found: C:\Users\12100f\AppData\Local\Temp\fugu-build\b243d-2-voxy-lod-and-bet-94a00434\fugu-companion-fabric\clientbot-launch-spec.json classpath entries=165
+Compiling Voxy/Sodium 0.9.4 compatibility shim ...
+Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-work-cfc00750\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\b243d2-work-cfc00750\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5887 sha256=83f822b33c157fdfa1324e9cb6fe2801a3362bd6607821b1004e9cca10b3c1ea

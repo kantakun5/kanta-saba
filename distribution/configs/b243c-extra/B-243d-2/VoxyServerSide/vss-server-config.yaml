@@ -1,0 +1,121 @@
+# Voxy Server Side (Paper 26.2) - B-243d-2 Gate 0 approved seed.
+config_version: 1
+
+service:
+  enabled: true
+  require_permission: false
+
+lod:
+  distance:
+    default_chunks: 256
+    by_dimension:
+      "minecraft:overworld": 256
+      "minecraft:the_nether": 48
+      "minecraft:the_end": 256
+    by_world:
+      "fugu_raid": 0
+      "fugu_hunt_arena": 0
+      "fugu_lounge": 0
+
+generation:
+  enabled: true
+  #outside_world_border: true
+  concurrency:
+    global: 8
+    per_player: 4
+  timeout_ticks: 1200
+
+network:
+  bandwidth:
+    per_player_mib_per_second: 8
+    global_mib_per_second: 24
+  send_queue_limit_per_player: 1024
+  ping_backstop: true
+  send_pacing: true
+  yield_to_vanilla: true
+
+updates:
+  dirty_broadcast_interval_ticks: 200
+  region_summaries: true
+
+storage:
+  disk:
+    reader_threads: 0
+    max_concurrent_reads: 0
+    background_priority: true
+    split_background_reads: true
+  timestamp_cache_mib_per_dimension: 0
+  miss_memo_ttl_seconds: 30
+  lod_store:
+    enabled: true
+    max_size_mib: 4096
+    resweep_interval_seconds: 300
+
+serialization:
+  selective_nbt_parse: true
+  nbt_transcode: true
+  compressed_columns: true
+
+compatibility:
+  protocols:
+    v16: true
+    v18: true
+    v19: true
+  via_mismatch_guard: true
+
+privacy:
+  xray:
+    mode: "auto"
+    max_y_blocks: 64
+    hidden_blocks:
+      - "minecraft:copper_ore"
+      - "minecraft:deepslate_copper_ore"
+      - "minecraft:raw_copper_block"
+      - "minecraft:gold_ore"
+      - "minecraft:deepslate_gold_ore"
+      - "minecraft:iron_ore"
+      - "minecraft:deepslate_iron_ore"
+      - "minecraft:raw_iron_block"
+      - "minecraft:coal_ore"
+      - "minecraft:deepslate_coal_ore"
+      - "minecraft:lapis_ore"
+      - "minecraft:deepslate_lapis_ore"
+      - "minecraft:mossy_cobblestone"
+      - "minecraft:obsidian"
+      - "minecraft:chest"
+      - "minecraft:diamond_ore"
+      - "minecraft:deepslate_diamond_ore"
+      - "minecraft:redstone_ore"
+      - "minecraft:deepslate_redstone_ore"
+      - "minecraft:clay"
+      - "minecraft:emerald_ore"
+      - "minecraft:deepslate_emerald_ore"
+      - "minecraft:ender_chest"
+  request_no_map_ingestion: false
+
+far_players:
+  mode: "opt_in"
+  update_interval_ticks: 10
+  distance:
+    min_blocks: 0
+    max_blocks: 2048
+  send_spectators: false
+  excluded_players: []
+  hide_permission_holders: false
+
+paper:
+  update_events:
+    - "org.bukkit.event.block.BlockPlaceEvent"
+    - "org.bukkit.event.block.BlockBreakEvent"
+    - "org.bukkit.event.block.BlockExplodeEvent"
+    - "org.bukkit.event.entity.EntityExplodeEvent"
+    - "org.bukkit.event.block.BlockBurnEvent"
+    - "org.bukkit.event.block.BlockFadeEvent"
+    - "org.bukkit.event.block.BlockFormEvent"
+    - "org.bukkit.event.block.BlockGrowEvent"
+    - "org.bukkit.event.block.BlockSpreadEvent"
+    - "org.bukkit.event.block.LeavesDecayEvent"
+    - "org.bukkit.event.block.BlockPistonExtendEvent"
+    - "org.bukkit.event.block.BlockPistonRetractEvent"
+    - "org.bukkit.event.entity.EntityChangeBlockEvent"
+    - "org.bukkit.event.world.StructureGrowEvent"

@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.fugu.voxycompat.mixin",
+  "plugin": "dev.fugu.voxycompat.VoxySodium094MixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "MixinSodium094DefaultChunkRenderer"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

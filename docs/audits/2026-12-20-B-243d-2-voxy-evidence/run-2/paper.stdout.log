@@ -1,0 +1,712 @@
+Starting org.bukkit.craftbukkit.Main
+[18:30:05 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[18:30:05 INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[18:30:05 INFO]: [PluginInitializerManager] Initializing plugins...
+[18:30:05 WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[18:30:05 INFO]: [PluginInitializerManager] Initialized 46 plugins
+[18:30:05 INFO]: [PluginInitializerManager] Paper plugins (3):
+ - BetterBoatMovement (3.2.0-26.1+paper), FuguSoundboard (0.1.0-SOUNDBOARD), NotEnoughGlints (1.5.51)
+[18:30:05 INFO]: [PluginInitializerManager] Bukkit plugins (43):
+ - AxMinions (1.0.19), CMILib (1.5.9.6), DiscordSRV (1.30.5), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguChatAi (0.1.0-CHATAI), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguQoL (0.1.0-B243A), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), Jobs (5.2.6.6), LegacyFreecam (2.0.0), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.65), PlaceholderAPI (2.12.3), SwingingLanterns (1.0.1), TAB (6.1.0), Vault (2.20.2), VoxyServerSide (0.24.0)
+[18:30:05 INFO]: [NotEnoughGlints] [NotEnoughGlints] Using pack catalog 'mc26.1-26.2'.
+[18:30:05 INFO]: [NotEnoughGlints] [NotEnoughGlints] Datapack cache found ? skipping download.
+[18:30:08 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[18:30:08 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[18:30:08 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 270.1ms
+[18:30:08 INFO]: [NotEnoughGlints] [NotEnoughGlints] Datapack 'not_enough_glints' registered.
+[18:30:09 INFO]: Loaded 4465 recipes
+[18:30:09 INFO]: Loaded 1688 advancements
+[18:30:09 INFO]: Starting minecraft server version 26.2
+[18:30:09 INFO]: Loading properties
+[18:30:09 INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[18:30:09 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[18:30:09 INFO]: Server Ping Player Sample Count: 12
+[18:30:09 INFO]: Using 4 threads for Netty based IO
+[18:30:10 INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[18:30:10 INFO]: Default game type: SURVIVAL
+[18:30:10 INFO]: Generating keypair
+[18:30:10 INFO]: Starting Minecraft server on 127.0.0.1:1124
+[18:30:10 INFO]: Paper: Using Java compression from Velocity.
+[18:30:10 INFO]: Paper: Using Java cipher from Velocity.
+[18:30:11 INFO]: [PlaceholderAPI] Loading server plugin PlaceholderAPI v2.12.3
+[18:30:36 INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.65
+[18:30:36 INFO]: [LuckPerms] Loading configuration...
+[18:30:36 INFO]: [Vault] Loading server plugin Vault v2.20.2
+[18:30:36 INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[18:30:36 INFO]: [DiscordSRV] Loading server plugin DiscordSRV v1.30.5
+[18:30:36 INFO]: [FuguGacha] Loading server plugin FuguGacha v0.1.0-S7
+[18:30:36 INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[18:30:36 INFO]: [FuguEnchantBridge] Loading server plugin FuguEnchantBridge v0.1.0-S10
+[18:30:36 INFO]: [LevelledMobs] Loading server plugin LevelledMobs v4.5.3.2 b159
+[18:30:36 INFO]: [CMILib] Loading server plugin CMILib v1.5.9.6
+[18:30:36 INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[18:30:36 INFO]: [Jobs] Loading server plugin Jobs v5.2.6.6
+[18:30:36 INFO]: [FuguBags] Loading server plugin FuguBags v0.1.0-BAG
+[18:30:36 INFO]: [FuguCooking] Loading server plugin FuguCooking v0.1.0-COOKING
+[18:30:36 INFO]: [FuguRpg] Loading server plugin FuguRpg v0.1.0-S8
+[18:30:36 INFO]: [TAB] Loading server plugin TAB v6.1.0
+[18:30:36 INFO]: [FuguMediaBridge] Loading server plugin FuguMediaBridge v0.1.0-S9
+[18:30:36 INFO]: [FuguPlayerUx] Loading server plugin FuguPlayerUx v0.1.0-UX
+[18:30:36 INFO]: [FuguVillagerBridge] Loading server plugin FuguVillagerBridge v0.1.0-VILLAGER
+[18:30:36 INFO]: [FuguAuction] Loading server plugin FuguAuction v0.1.0-AUCTION
+[18:30:36 INFO]: [FuguCrafting] Loading server plugin FuguCrafting v0.1.0-CRAFTING
+[18:30:36 INFO]: [FuguCombat] Loading server plugin FuguCombat v0.1.0-COMBAT
+[18:30:36 INFO]: [AxMinions] Loading server plugin AxMinions v1.0.19
+[18:30:36 INFO]: [FuguFishing] Loading server plugin FuguFishing v0.1.0-FISHING
+[18:30:36 INFO]: [FuguDiscordHub] Loading server plugin FuguDiscordHub v0.1.0-S0
+[18:30:36 INFO]: [FuguJukebox] Loading server plugin FuguJukebox v0.1.0-JUKEBOX
+[18:30:36 INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[18:30:36 INFO]: [FuguHoldings] Loading server plugin FuguHoldings v0.1.0-HOLDINGS
+[18:30:36 INFO]: [FuguTrade] Loading server plugin FuguTrade v0.1.0-TRADE
+[18:30:36 INFO]: [FuguJobsBridge] Loading server plugin FuguJobsBridge v0.1.0-S0
+[18:30:36 INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[18:30:36 INFO]: [FuguMarket] Loading server plugin FuguMarket v0.1.0-MARKET
+[18:30:36 INFO]: [FuguSignShop] Loading server plugin FuguSignShop v0.1.0-S6F
+[18:30:36 INFO]: [FuguProposalBridge] Loading server plugin FuguProposalBridge v0.1.0-S11
+[18:30:36 INFO]: [FuguMap] Loading server plugin FuguMap v0.1.0-MAP
+[18:30:36 INFO]: [FuguSoundboard] Loading server plugin FuguSoundboard v0.1.0-SOUNDBOARD
+[18:30:36 INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[18:30:36 INFO]: [FuguCommandHub] Loading server plugin FuguCommandHub v0.1.0-HUB
+[18:30:36 INFO]: [VoxyServerSide] Loading server plugin VoxyServerSide v0.24.0
+[18:30:36 INFO]: [SwingingLanterns] Loading server plugin SwingingLanterns v1.0.1
+[18:30:36 INFO]: [NotEnoughGlints] Loading server plugin NotEnoughGlints v1.5.51
+[18:30:36 INFO]: [LegacyFreecam Plugin] Loading server plugin LegacyFreecam v2.0.0
+[18:30:36 INFO]: [FuguTv] Loading server plugin FuguTv v0.1.0-TV
+[18:30:36 INFO]: [FuguQoL] Loading server plugin FuguQoL v0.1.0-B243A
+[18:30:36 INFO]: [FuguQoL] [FUGU-BOOT-IDENTITY] plugin=FuguQoL boot_id=c0f96695-0f75-4e6a-8f27-e8ea6dbb0837 boot_gen=28 pid=50028 start_ms=1797759004650
+[18:30:36 INFO]: [FuguQoL] FuguQoL Stage A ����: heads=0 committed=0 review_required=0 loaders_review_required=0 claims_review_required=0 payouts_unknown=0 static_verification_skipped=false elapsed_ms=1
+[18:30:36 INFO]: [FuguChatAi] Loading server plugin FuguChatAi v0.1.0-CHATAI
+[18:30:36 INFO]: [BetterBoatMovement] Loading server plugin BetterBoatMovement v3.2.0-26.1+paper
+[18:30:36 INFO]: [LuckPerms] Enabling LuckPerms v5.5.65
+[18:30:36 INFO]: [38;5;14m       [38;5;6m __    [0m
+[18:30:36 INFO]: [38;5;14m  |    [38;5;6m|__)   [38;5;2mLuckPerms[0m [38;5;14mv5.5.65[0m
+[18:30:36 INFO]: [38;5;14m  |___ [38;5;6m|      [38;5;8mRunning on Bukkit - Paper[0m
+[18:30:36 INFO]: 
+[18:30:37 INFO]: [LuckPerms] Loading storage provider... [H2]
+[18:30:37 INFO]: [LuckPerms] Loading internal permission managers...
+[18:30:37 INFO]: [LuckPerms] Performing initial data load...
+[18:30:37 INFO]: [LuckPerms] Successfully enabled. (took 905ms)
+[18:30:37 INFO]: [Vault] Enabling Vault v2.20.2
+[18:30:37 INFO]: [Vault] Enabled Version 2.20.2
+[18:30:37 INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[18:30:37 INFO]: [FuguQoL] Enabling FuguQoL v0.1.0-B243A
+[18:30:37 INFO]: [FuguQoL] FuguQoL �@�\�̌������������܂��� (�S�X�g�A�E�S�T�[�r�X�E�S���X�i�[�E�����^�X�N)
+[18:30:37 INFO]: [FuguQoL] FuguQoL standalone ����: safe=false (deployed inventory unknown (unreadable JARs or unknown --add-plugin args): fail-closed)
+[18:30:37 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[18:30:37 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[18:30:37 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[18:30:37 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[18:30:37 INFO]: Preparing level "world"
+[18:30:38 INFO]: Loading 199 persistent chunks for level 'minecraft:overworld'...
+[18:30:38 INFO]: Preparing spawn area: 4%
+[18:30:39 INFO]: Prepared spawn area in 849 ms
+[18:30:39 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[18:30:39 INFO]: Prepared spawn area in 3 ms
+[18:30:39 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[18:30:39 INFO]: Prepared spawn area in 15 ms
+[18:30:39 INFO]: Done preparing level "world" (1.302s)
+[18:30:39 INFO]: [PlaceholderAPI] Enabling PlaceholderAPI v2.12.3
+[18:30:39 INFO]: [PlaceholderAPI] Fetching available expansion information...
+[18:30:39 INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
+[18:30:39 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[18:30:39 INFO]: [FuguCore] unified resource pack hosted on port 8265 url=http://10.69.161.88:8265/FuguUnifiedPack.zip sha1=318b0872e79b1ed88322337be9bc7859b9994191
+[18:30:39 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[18:30:39 INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[18:30:39 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[18:30:39 INFO]: [FuguCore] Registered ActionBarService (priority=Highest)
+[18:30:39 INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[18:30:39 INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[18:30:39 INFO]: [FuguCore] Registered AnonymousAggregateService
+[18:30:39 INFO]: [FuguCore] Registered CashTopService
+[18:30:39 INFO]: [FuguCore] Registered PriceOracleService
+[18:30:39 INFO]: [FuguCore] Registered ItemTradeLogService
+[18:30:39 INFO]: [FuguCore] Registered ItemHoldingsService
+[18:30:39 INFO]: [FuguCore] Registered JobsDailyIncomeService
+[18:30:39 INFO]: [FuguCore] Registered TraderStateService
+[18:30:39 INFO]: [FuguCore] Registered EntitlementService (priority=Highest) for mailbox access
+[18:30:39 INFO]: [FuguCore] Registered DailyChallengeProgressService
+[18:30:39 INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[18:30:39 INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[18:30:39 INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[18:30:39 INFO]: [FuguCore] TAB coordinates visible worlds=[] (all hidden)
+[18:30:39 INFO]: [FuguCore] TAB snapshot started intervalTicks=20 ttlMs=5000
+[18:30:39 INFO]: [FuguCore] TAB vanish entity hiding started intervalTicks=20 seePermission=fugu.tab.see-vanished
+[18:30:39 INFO]: [FuguCore] TAB Core services registered providers=3 cashPublicByDefault=true hideVanished=true
+[18:30:39 INFO]: [FuguCore] TAB Companion channel registered c2s=fugu:tab_c2s s2c=fugu:tab_s2c
+[18:30:39 INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[18:30:39 INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[18:30:39 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugucoords [1.0.0]
+[18:30:39 INFO]: [FuguCore] PlaceholderAPI expansion fugucoords registered=true
+[18:30:39 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugu [1.0.0]
+[18:30:39 INFO]: [FuguCore] PlaceholderAPI expansion fugu (server_day) registered=true
+[18:30:39 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugutab [1.0.0]
+[18:30:39 INFO]: [FuguCore] PlaceholderAPI expansion fugutab registered=true
+[18:30:39 INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523 epoch=26 companionRequired=true currencyScale=2
+[18:30:39 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:39 INFO]: [FuguQoL] FuguQoL SPI ��������: spiDirectoryVersion=2 core_db=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\fugu-core.db own_registered=true
+[18:30:39 INFO]: [FuguQoL] FuguQoL Stage B SPI �������� (PluginEnableEvent)
+[18:30:39 INFO]: [DiscordSRV] Enabling DiscordSRV v1.30.5
+[18:30:39 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:39 INFO]: [FuguGacha] Enabling FuguGacha v0.1.0-S7
+[18:30:39 INFO]: [FuguGacha] gacha ledger startup: StartupResult[step=STEP2_EXISTING, initMode=CLEAN_FIRST_INIT, transitionEpoch=1]
+[18:30:39 INFO]: [FuguGacha] gacha recovery: pending-charge lookup phase LookupPhaseReport[scanned=0, confirmed=0, rejected=0, contradiction=0, unknownFrozen=0, lookedUp=0, deadlineExceeded=0]
+[18:30:39 INFO]: [FuguGacha] gacha ledger startup recovery (3a-3d): RecoveryReport[ticketConsumptionsFrozen=0, deliveryEntitlementsFrozen=0, paymentAttemptsFrozen=0, wagerHoldsFrozen=0, slotLegsFrozen=0, companionRequestsReconciled=0, statsRedriven=0, statsConflictFrozen=0, statsPending=0, jackpotReconciled=0, jackpotUnknownFrozen=0]
+[18:30:39 INFO]: [FuguGacha] Loaded ja_jp translations entries=8270
+[18:30:39 INFO]: [FuguGacha] gacha prize pool items=1434 enchants=43 sessions=0 gokujoWin%=1.0E-4
+[18:30:39 INFO]: [FuguGacha] gacha resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[18:30:39 INFO]: [FuguGacha] gacha recovery: refulfill phase candidates=0 succeeded=0 returnedFalse=0 skippedCompleted=0 skippedEvidence=0 failed=0
+[18:30:39 INFO]: [FuguGacha] B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)=true slotListener(gachaBusy)=true
+[18:30:40 INFO]: [FuguGacha] FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack=true + slot=true gsit=false)
+[18:30:40 INFO]: [DiscordSRV] DiscordSRV is up-to-date. (da9e027f7acd76e0f91d53a11e5b53832ac36e92)
+[18:30:40 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:40 INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[18:30:40 INFO]: [FuguPotions] potions resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[18:30:40 INFO]: [FuguPotions] FuguPotions enabled mixes=13 kinds=23
+[18:30:40 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:40 INFO]: [FuguEnchantBridge] Enabling FuguEnchantBridge v0.1.0-S10
+[18:30:40 INFO]: [FuguEnchantBridge] [FUGU-BOOT-IDENTITY] plugin=FuguEnchantBridge boot_id=9f03868f-dca3-4a9b-bb45-dfb587096299 boot_gen=28 pid=50028 start_ms=1797759004650
+[18:30:40 INFO]: [DiscordSRV] [JDA] Login Successful!
+[18:30:40 INFO]: [DiscordSRV] [JDA] Connected to WebSocket
+[18:30:40 INFO]: [FuguEnchantBridge] FuguEnchantBridge enabled (flat-prot+stat-lore=true; dropRecovery=true; ranged+trident+mace; flatCap=1048576.0)
+[18:30:40 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:40 INFO]: [LevelledMobs] Enabling LevelledMobs v4.5.3.2 b159
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m Building reflection cache, use simple names: true[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading files...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14msettings.yml[38;5;7m'...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mmessages.yml[38;5;7m'...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mexternalplugins.yml[38;5;7m'...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mrules.yml[38;5;7m'...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m Current rules hash: a6c83d6d3d71ef551ae2bc7e8b7e4e2efe2c5b6b7e620ea29a42600bbcd62372[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mcustomdrops.yml[38;5;7m'...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mListeners: [38;5;7mRegistering event listeners...[0m
+[18:30:40 INFO]: [PlaceholderAPI] Successfully registered internal expansion: LevelledMobs [4.5.3.2 b159]
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m Running misc procedures[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mStarting async nametag auto update task...[0m
+[18:30:40 INFO]: [38;5;14m[LevelledMobs][38;5;7m Start-up complete (took 103ms)[0m
+[18:30:40 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:40 INFO]: [CMILib] Enabling CMILib v1.5.9.6
+[18:30:41 INFO]: [38;5;11mServer version detection by new method: [38;5;3mv26_2_0 [38;5;11mLegacy: [38;5;3mfalse [38;5;11mMojang Mappings: [38;5;3mtrue[0m
+[18:30:41 INFO]: [38;5;11mServer version: v26_2_0 - 26.2.0 - paper  26.2-87-a95ae8d (MC: 26.2)[0m
+[18:30:41 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[18:30:41 INFO]: [PlaceholderAPI] Successfully registered internal expansion: cmil [1.5.9.6]
+[18:30:41 INFO]: PlaceholderAPI hooked.
+[18:30:41 INFO]: Updated (EN) language file. Took [38;5;3m37ms[0m
+[18:30:41 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:41 INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[18:30:41 INFO]: [FuguMobBridge] crazy pack spawn enabled minPlayers=2 cooldown=600s size=4-7
+[18:30:41 INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[18:30:41 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:41 INFO]: [Jobs] Enabling Jobs v5.2.6.6
+[18:30:41 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[18:30:41 INFO]: [PlaceholderAPI] Successfully registered internal expansion: jobsr [5.2.6.6]
+[18:30:41 INFO]: [38;5;3mPlaceholderAPI [38;5;11mhooked.[0m
+[18:30:41 INFO]: [38;5;11mConnected to database ([38;5;3mSqLite[38;5;11m)[0m
+[18:30:41 INFO]: [38;5;11mLoaded [38;5;3m8 [38;5;11mtitles[0m
+[18:30:41 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mrestricted areas![0m
+[18:30:41 INFO]: [38;5;11mLoaded [38;5;3m53 [38;5;11mprotected blocks timers[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1661 [38;5;11mcustom item names[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m92 [38;5;11mcustom entity names[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mcustom MythicMobs names[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m43 [38;5;11mcustom enchant names[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m46 [38;5;11mcustom enchant names[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m16 [38;5;11mcustom color names[0m
+[18:30:42 INFO]: [38;5;5mUpdate shops items icon section and use 'ItemStack' instead[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m4 [38;5;11mshop items[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�G���`�����^�[[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�z�v[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���t[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�����t[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���z�m[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m����E�l[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�T����[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�؂���[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�_��[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�n���^�[[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�E�l[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���@��[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m12 [38;5;11mjobs[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m0 [38;5;11mboosted items[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m2 furnace [38;5;11mfor reassigning.[0m
+[18:30:42 INFO]: [38;5;11mLoaded [38;5;3m1 brewing [38;5;11mfor reassigning.[0m
+[18:30:42 INFO]: [38;5;11mStarted database save task.[0m
+[18:30:42 INFO]: [38;5;11mStarted buffered payment thread.[0m
+[18:30:42 INFO]: [38;5;9mDuplicate in database for ([38;5;15m<redacted-op>[38;5;9m) -> ([38;5;15m71e6229c-13ac-3b5c-93ba-0612608e0536[38;5;9m) <-> ([38;5;15m9091e7a4-c1ca-44df-b9eb-88a4fff28da7[38;5;9m)[0m
+[18:30:42 INFO]: [38;5;11mPreloaded [38;5;3m11 [38;5;11mplayers data in [38;5;3m0.01[0m
+[18:30:42 INFO]: [38;5;11mRegistering listeners...[0m
+[18:30:42 INFO]: [38;5;11mListeners registered successfully[0m
+[18:30:42 INFO]: [38;5;11mPlugin has been enabled successfully.[0m
+[18:30:42 INFO]: [38;5;3m------------------------------------[0m
+[18:30:42 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:42 INFO]: [FuguBags] Enabling FuguBags v0.1.0-BAG
+[18:30:42 INFO]: [FuguBags] FuguBags enabled (D-036) rarities=5 stored=31
+[18:30:42 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:42 INFO]: [FuguCooking] Enabling FuguCooking v0.1.0-COOKING
+[18:30:42 INFO]: [FuguCooking] cooking resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[18:30:42 INFO]: [DiscordSRV] [JDA] Finished Loading!
+[18:30:42 INFO]: [DiscordSRV] �R���\�[���`���l��ID�͖����ł��邽�߁A�R���\�[���]���͍s���܂���
+[18:30:42 INFO]: [DiscordSRV] 4�~���b�Ń����N���ꂽ�A�J�E���g��ۑ����܂���
+[18:30:42 INFO]: [FuguCooking] FuguCooking enabled: dishes=40 pack=true:8265 ai=true:sarashina3-nano
+[18:30:42 INFO]: [DiscordSRV] LuckPerms �̐ڑ���L���ɂ��܂���
+[18:30:42 INFO]: [DiscordSRV] PlaceholderAPI �̐ڑ���L���ɂ��܂���
+[18:30:42 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:42 INFO]: [FuguRpg] Enabling FuguRpg v0.1.0-S8
+[18:30:42 INFO]: [FuguRpg] TAB data provider registered (jobsRefresh=20t jobsStale=5000ms afk=300s papiCheck=10s/10cycle)
+[18:30:42 INFO]: [FuguRpg] hunt pack skipped: BetterModel is not enabled
+[18:30:42 INFO]: [FuguRpg] FuguRpg enabled (ATK + job skills daily-work + hunt minPlayers=1; Jobs=true)
+[18:30:42 INFO]: [FuguRpg] catch-up on max=25% perDay=500 grace=3 mobCut=on
+[18:30:42 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:42 INFO]: [TAB] Enabling TAB v6.1.0
+[18:30:42 INFO]: [TAB] [38;5;7mFound NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider[0m
+[18:30:43 INFO]: [TAB] [38;5;10mEnabled in 103ms[0m
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
+[18:30:43 WARN]: [FuguMediaBridge] shared secret is the built-in dev default; it is not a production secret
+[18:30:43 WARN]: [FuguMediaBridge] public-gateway-url ����ł� (effective=http://127.0.0.1:8787) ? loopback/LAN �̂��ߊO���v���C���[�ɉ摜/�������͂��܂���B���J URL ��ݒ肵�Ă��������B
+[18:30:43 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[18:30:43 INFO]: [FuguMediaBridge] Discord image listen attached (click-to-load, no auto display)
+[18:30:43 INFO]: [FuguMediaBridge] FuguMediaBridge enabled (B-074 click-to-load) gateway=http://127.0.0.1:8787 channel=fugu:media_offer voice-channel=fugu:voice_offer config-channel=fugu:media_config
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
+[18:30:43 INFO]: [FuguPlayerUx] B-239 onboarding/quick-action enabled (digest >= 6h)
+[18:30:43 INFO]: [FuguPlayerUx] FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguVillagerBridge] Enabling FuguVillagerBridge v0.1.0-VILLAGER
+[18:30:43 INFO]: [FuguVillagerBridge] Loaded 9 fixed traders
+[18:30:43 INFO]: [FuguVillagerBridge] FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + 9 fixed traders + /shop hub)
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguAuction] Enabling FuguAuction v0.1.0-AUCTION
+[18:30:43 INFO]: [FuguAuction] FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=120 bidSec=120
+[18:30:43 INFO]: [FuguAuction] FuguAuctionHouse enabled maxPerPlayer=5 maxActive=200 tax=5% wire=FAH1/FAA1
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguCrafting] Enabling FuguCrafting v0.1.0-CRAFTING
+[18:30:43 INFO]: [FuguCrafting] FuguCrafting enabled
+[18:30:43 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:43 INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
+[18:30:43 INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
+[18:30:44 INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; ���R�N���̃C�J�ꃂ�u��S������: HP+50% / �^�_��+20% / �ړ�+10%)
+[18:30:44 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:44 INFO]: [AxMinions] Enabling AxMinions v1.0.19
+[18:30:44 INFO]: [38;5;10m[AxMinions] [38;5;196mShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one![0m
+[18:30:44 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[18:30:44 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[18:30:44 INFO]: [PlaceholderAPI] Successfully registered internal expansion: axminions [1.0.19]
+[18:30:44 INFO]: [38;5;10m[AxMinions] Hooked into PlaceholderAPI![0m
+[18:30:44 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Starting...
+[18:30:44 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.pool.HikariPool] HikariPool-1 - Added connection conn0: url=jdbc:h2:async:./plugins\AxMinions/data user=
+[18:30:44 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Start completed.
+[18:30:44 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:44 INFO]: [FuguFishing] Enabling FuguFishing v0.1.0-FISHING
+[18:30:44 INFO]: [FuguFishing] FuguFishing enabled (species=67, displays=0, lifeSpi=false)
+[18:30:44 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:44 INFO]: [FuguDiscordHub] Enabling FuguDiscordHub v0.1.0-S0
+[18:30:44 INFO]: [FuguDiscordHub] TAB presence provider=discord voice=on hidden=0
+[18:30:44 INFO]: [FuguDiscordHub] Identity registry open revision=3
+[18:30:44 INFO]: [FuguDiscordHub] chat summary off (kimi key file missing or empty)
+[18:30:44 INFO]: [FuguDiscordHub] Chat relay left to DiscordSRV (no Bukkit HandlerList hook). Hub records MC chat + /fugudiscord inject only.
+[18:30:44 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugudiscord [0.1.0-S0]
+[18:30:44 INFO]: [FuguDiscordHub] PlaceholderAPI expansion fugudiscord registered=true
+[18:30:44 INFO]: [FuguDiscordHub] Link enforcement=off
+[18:30:44 INFO]: [FuguDiscordHub] FuguDiscordHub enabled linkRequired=false graceSeconds=120 identityRevision=3 catchup=true emojiGuildPinned=true eventLogEnabled=true
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguJukebox] Enabling FuguJukebox v0.1.0-JUKEBOX
+[18:30:45 INFO]: [FuguJukebox] egressProxy bound host=127.0.0.1 port=63867
+[18:30:45 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugujukebox [0.1.0-JUKEBOX]
+[18:30:45 INFO]: [FuguJukebox] PlaceholderAPI expansion fugujukebox registered=true
+[18:30:45 INFO]: [FuguJukebox] FuguJukebox enabled mode=GATEWAY mediaRoot=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguJukebox\media deployment=deploy-s3-paper-26.2-87
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[18:30:45 INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguHoldings] Enabling FuguHoldings v0.1.0-HOLDINGS
+[18:30:45 INFO]: [FuguHoldings] FuguHoldings enabled
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguTrade] Enabling FuguTrade v0.1.0-TRADE
+[18:30:45 INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
+[18:30:45 INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
+[18:30:45 INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEY��0 remainder)
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[18:30:45 INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=10 capCoins=0
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguSignShop] Enabling FuguSignShop v0.1.0-S6F
+[18:30:45 INFO]: [FuguSignShop] Loaded ja_jp translations entries=8270
+[18:30:45 INFO]: [FuguSignShop] Loaded 11 sign shops
+[18:30:45 INFO]: [FuguSignShop] FuguSignShop enabled currency=fugu_coin tax=2% shops=11 oracle=true
+[18:30:45 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:45 INFO]: [FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11
+[18:30:45 ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.
+[18:30:45 INFO]: [FuguProposalBridge] oracle schedule started delayTicks=600 pollTicks=1200 safetyTicks=1728000 (24h safety net)
+[18:30:45 INFO]: [FuguProposalBridge] FuguProposalBridge enabled autoApply=false schedule=true bootstrap=false dualApprove=true worker=http://127.0.0.1:8798
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [FuguMap] Enabling FuguMap v0.1.0-MAP
+[18:30:46 INFO]: [dev.fugu.map.gateway.InternalGatewayServer] InternalGatewayServer listening on 127.0.0.1:8890
+[18:30:46 INFO]: [FuguMap] FuguMap enabled (gateway=true)
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [FuguSoundboard] Enabling FuguSoundboard v0.1.0-SOUNDBOARD
+[18:30:46 INFO]: [FuguSoundboard] FuguSoundboard enabled (24 sounds)
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[18:30:46 INFO]: [FuguLounge] lounge resource pack delegated to unified host url=http://10.69.161.88:8265/FuguUnifiedPack.zip
+[18:30:46 INFO]: [FuguLounge] Loaded 0 FuguLounge installations.
+[18:30:46 INFO]: [FuguLounge] Lounge legacy purchase gate: scanned=0 deliveredArchived=0 refundedArchived=0 intentTombstoned=0 quarantined=0 gateOpen=true
+[18:30:46 INFO]: [FuguLounge] FuguLounge enabled.
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [FuguCommandHub] Enabling FuguCommandHub v0.1.0-HUB
+[18:30:46 INFO]: [FuguCommandHub] FuguCommandHub enabled ? /menu (9 categories + home) /kasegi /bukka
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [VoxyServerSide] Enabling VoxyServerSide v0.24.0
+[18:30:46 INFO]: [VSS] Inactive on this platform: serialization.selective_nbt_parse
+[18:30:46 INFO]: [VSS] Loaded 4034 timestamp cache entries from world\data\lss-timestamps.bin
+[18:30:46 INFO]: [VSS] LOD store active (driver=private/3.49.1.0). It stores served LOD bytes under <world>/vss-lod/ and, once fully warmed, occupies roughly as much space as the region files themselves. It is DERIVED data ? deleting vss-lod/ is always safe. Set storage.lod_store.enabled to false and restart to disable; storage.lod_store.max_size_mib bounds its size after reload.
+[18:30:46 INFO]: [VSS] Effective config: useNbtTranscode=true, diskReaderThreads=8, useCompressedColumns=true, useBackgroundReadSplit=true, useSelectiveNbtParse=true, maxConcurrentDiskReads=4
+[18:30:46 INFO]: [VSS] Starting VSS LOD request processing service
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPlaceEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockBreakEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockExplodeEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.entity.EntityExplodeEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockBurnEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockFadeEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockFormEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockGrowEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockSpreadEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.LeavesDecayEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPistonExtendEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.block.BlockPistonRetractEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.entity.EntityChangeBlockEvent
+[18:30:46 INFO]: [VSS] Registered dirty chunk listener for org.bukkit.event.world.StructureGrowEvent
+[18:30:46 INFO]: [VSS] Voxy Server Side (Paper) enabled
+[18:30:46 INFO]: [VSS] LOD store sweep [minecraft:overworld]: 5 changed region(s), dropped 12 stale + 0 vanished-region row(s)
+[18:30:46 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:46 INFO]: [SwingingLanterns] Enabling SwingingLanterns v1.0.1
+[18:30:46 INFO]: [SwingingLanterns] Speaking the Swinging Lanterns 1.20.5+ protocol. Lantern pass-through on, Swinging Bells ring on and pass-through on, Swinging Chains pass-through on.
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [NotEnoughGlints] Enabling NotEnoughGlints v1.5.51
+[18:30:47 INFO]: [NotEnoughGlints] Pack catalog       : mc26.1-26.2
+[18:30:47 INFO]: [NotEnoughGlints] Auto-select packs  : true
+[18:30:47 INFO]: [NotEnoughGlints] Resource pack SHA-1 : 9f7776d9f6c5b9f53b515fcbb00725244c7e836b
+[18:30:47 INFO]: [NotEnoughGlints] Resource pack UUID  : 9a68230a-f180-45cd-9c91-1ddec6392829
+[18:30:47 INFO]: [NotEnoughGlints] Resource pack URL   : https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsResource-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone
+[18:30:47 INFO]: [NotEnoughGlints] Datapack URL        : https://cdn.modrinth.com/data/RRCbhkMA/versions/9yvaJnOa/NotEnoughGlintsData-1.5.5-mc26.1-26.2.zip?mr_download_reason=standalone
+[18:30:47 INFO]: [NotEnoughGlints] Skip Fabric-mod clients : true
+[18:30:47 INFO]: [NotEnoughGlints] NotEnoughGlints enabled ? resource pack is sent on join unless the Fabric mod is detected.
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [LegacyFreecam Plugin] Enabling LegacyFreecam v2.0.0
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [FuguTv] Enabling FuguTv v0.1.0-TV
+[18:30:47 INFO]: [FuguTv] FuguTv boot channel=wave2a-general verifyCompiled=false dbMode=rw_normal reason=standalone
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [FuguChatAi] Enabling FuguChatAi v0.1.0-CHATAI
+[18:30:47 INFO]: [FuguChatAi] FuguChatAi ��L�������܂����iAI���M: �����j�B
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [BetterBoatMovement] Enabling BetterBoatMovement v3.2.0-26.1+paper
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [spark] Starting background profiler...
+[18:30:47 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[18:30:47 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:30:47 INFO]: [FuguQoL] FuguQoL SPI ��������: spiDirectoryVersion=121 core_db=C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\fugu-core.db own_registered=true
+[18:30:47 INFO]: [FuguQoL] FuguQoL Stage B SPI �������� (ServerLoadEvent)
+[18:30:47 INFO]: [FuguQoL] FuguQoL Stage B ����: ��t��J�n���܂��� (boot_gen=28)
+[18:30:47 INFO]: [FuguQoL] FuguQoL Stage B: Q-12 world_provenance_epoch �v�����[�h�Ώ� 3 ��
+[18:30:47 INFO]: [FuguQoL] FuguQoL Stage B: �ێ��t���O�ēK�p 0 ��
+[18:30:47 INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
+[18:30:47 INFO]: [38;5;3m0 placeholder hook(s) registered![0m
+[18:30:47 INFO]: Starting remote control listener
+[18:30:47 INFO]: Thread RCON Listener started
+[18:30:47 INFO]: RCON running on 127.0.0.1:25576
+[18:30:47 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[18:30:47 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[18:30:47 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[18:30:47 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[18:30:47 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[18:30:47 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[18:30:47 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[18:30:47 INFO]: Running delayed init tasks
+[18:30:47 INFO]: [FuguLounge] Lounge startup recovery: players=0 released=0 quarantined=0 resumed=0 pending=0 financialGateOpened=true
+[18:30:47 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (FuguCore)[0m
+[18:30:47 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (LuckPerms)[0m
+[18:30:47 INFO]: [PlaceholderAPI] Successfully registered internal expansion: discordsrv [1.30.5]
+[18:30:47 INFO]: [38;5;2mNew version of CMILib was detected. Please update it (1.5.9.6 -> 1.6.1.6)[0m
+[18:30:47 INFO]: Done (42.930s)! For help, type "help"
+[18:30:48 WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[18:30:48 WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[18:30:48 INFO]: Thread RCON Client /127.0.0.1 started
+[18:30:48 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:30:48 INFO]: [DiscordSRV] Cleared all pre-existing slash commands in 3/3 guilds (0 cancelled)
+[18:30:48 INFO]: [FuguDiscordHub] Attached DiscordSRV AccountLinkManager
+[18:30:48 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.link.DiscordAccountLinkedHook ���w�ǂ�J�n���܂��� (���\�b�h��: 2 )
+[18:30:48 INFO]: [FuguDiscordHub] whitelist-auto-add seeded observed=1 (no whitelist writes)
+[18:30:48 INFO]: [FuguDiscordHub] Whitelist auto-add hook subscribed baseline=true seeded=true observed=1
+[18:30:48 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[18:30:48 INFO]: [FuguDiscordHub] Identity unlink hook subscribed
+[18:30:48 INFO]: [FuguDiscordHub] Identity JDA guild-leave hook attached
+[18:30:49 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[18:30:49 INFO]: [FuguDiscordHub] summary vc listens on DiscordGuildMessageReceivedEvent for 0 channel ids. Voice chats DiscordSRV does not emit as text-channel messages are skipped.
+[18:30:49 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 2 )
+[18:30:49 INFO]: [FuguDiscordHub] emoji hook subscribed
+[18:30:49 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ���w�ǂ�J�n���܂��� (���\�b�h��: 3 )
+[18:30:49 INFO]: [FuguDiscordHub] eventlog hook subscribed
+[18:30:49 INFO]: [FuguDiscordHub] emoji catalog count=71
+[18:30:57 INFO]: [FuguVillagerBridge] BetterModel not installed; fixed traders use vanilla skins
+[18:31:05 INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[18:31:05 INFO]: [HorriblePlayerLoginEventHack] You have plugins listening to the PlayerLoginEvent, this will cause re-configuration APIs to be unavailable: [LuckPerms, DiscordSRV]
+[18:31:05 INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=proactive
+[18:31:06 INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-20 pending=3
+[18:31:06 INFO]: [38;5;11mfugubot1 joined the game[0m
+[18:31:06 INFO]: fugubot1[/127.0.0.1:52726] logged in with entity id 156 at ([minecraft:overworld]0.5, 140.0, 0.5)
+[18:31:06 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[18:31:06 WARN]: [FuguRpg] Jobs/TAB: jobsr names disagree for fugubot1 (api=3 papi=3). TAB shows undetermined until they agree.
+[18:31:07 INFO]: [FuguCore] Companion HUD hello from fugubot1
+[18:31:07 INFO]: [VSS] VSS handshake received from fugubot1 (protocol v20, capabilities=15)
+[18:31:07 INFO]: [VSS] Player fugubot1 registered for VSS LOD request processing (caps=15)
+[18:31:07 WARN]: [FuguCombat] dummy quote failed: ledger unavailable
+[18:31:08 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Made fugubot1 a server operator][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Marked 9 chunks in minecraft:overworld from [-1, -1] to [1, 1] to be force loaded][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Set minecraft:overworld to time marker minecraft:noon][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Set the weather to clear][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Removed 2 item(s) from player fugubot1][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Applied effect Resistance to fugubot1][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Applied effect Regeneration to fugubot1][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Teleported fugubot1 to 0.500000, 140.000000, 0.500000][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: [3m[38;5;7m[Rcon: Summoned new Item Display][0m
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:08 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:09 INFO]: [NotEnoughGlints] Skipping resource pack for fugubot1 (Fabric NotEnoughGlints mod detected).
+[18:31:11 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[18:31:16 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=http://127.0.0.1:8787
+[18:31:19 INFO]: [FuguProposalBridge] schedule PENDING proposalId=6c2eb0ac-4e8d-4fba-ba48-b2e282f750cb await approval
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:26 INFO]: fugubot1 issued server command: /menu
+[18:31:28 INFO]: fugubot1 issued server command: /guide ui
+[18:31:31 INFO]: [Not Secure] [38;5;15mfugubot1: [0m[38;5;15mVoxy LOD verification[0m
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:33 INFO]: fugubot1 lost connection: Disconnected
+[18:31:33 INFO]: [38;5;11mfugubot1 left the game[0m
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: [3m[38;5;7m[Rcon: Made fugubot1 no longer a server operator][0m
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: [3m[38;5;7m[Rcon: Killed Item Display][0m
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: [3m[38;5;7m[Rcon: Unmarked 9 chunks in minecraft:overworld from [-1, -1] to [1, 1] for force loading][0m
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 started
+[18:31:35 INFO]: [3m[38;5;7m[Rcon: Stopping the server][0m
+[18:31:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[18:31:35 INFO]: Stopping server
+[18:31:35 INFO]: [BetterBoatMovement] Disabling BetterBoatMovement v3.2.0-26.1+paper
+[18:31:35 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:31:35 INFO]: [FuguChatAi] Disabling FuguChatAi v0.1.0-CHATAI
+[18:31:35 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:31:35 INFO]: [FuguQoL] Disabling FuguQoL v0.1.0-B243A
+[18:31:35 WARN]: [dev.fugu.qol.spi.CoreSpiBridge] unintegrated plugin deployed or loaded: all QoL SPI queries fail closed to UNKNOWN
+[18:31:35 INFO]: [FuguQoL] FuguQoL ��~�� Q-10 �ێ��h���b�v���: 0 ��
+[18:31:35 INFO]: [FuguQoL] FuguQoL ��~����: paused_shutdown=0 out_of_fuel=0 rolled_back=0 returns_voided=0 returns_restored=0 creeper_skipped=0
+[18:31:35 INFO]: [FuguTv] Disabling FuguTv v0.1.0-TV
+[18:31:35 INFO]: [LegacyFreecam Plugin] Disabling LegacyFreecam v2.0.0
+[18:31:35 INFO]: [NotEnoughGlints] Disabling NotEnoughGlints v1.5.51
+[18:31:35 INFO]: [NotEnoughGlints] NotEnoughGlints disabled.
+[18:31:35 INFO]: [SwingingLanterns] Disabling SwingingLanterns v1.0.1
+[18:31:35 INFO]: [VoxyServerSide] Disabling VoxyServerSide v0.24.0
+[18:31:35 INFO]: [VSS] Stopping VSS LOD request processing service
+[18:31:35 INFO]: [VSS] Voxy Server Side (Paper) disabled
+[18:31:35 INFO]: [FuguCommandHub] Disabling FuguCommandHub v0.1.0-HUB
+[18:31:35 INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[18:31:35 INFO]: [FuguLounge] FuguLounge disabled.
+[18:31:35 INFO]: [FuguSoundboard] Disabling FuguSoundboard v0.1.0-SOUNDBOARD
+[18:31:35 INFO]: [FuguMap] Disabling FuguMap v0.1.0-MAP
+[18:31:35 INFO]: [FuguProposalBridge] Disabling FuguProposalBridge v0.1.0-S11
+[18:31:35 INFO]: [FuguSignShop] Disabling FuguSignShop v0.1.0-S6F
+[18:31:35 INFO]: [FuguMarket] Disabling FuguMarket v0.1.0-MARKET
+[18:31:35 INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[18:31:35 INFO]: [FuguJobsBridge] Disabling FuguJobsBridge v0.1.0-S0
+[18:31:35 INFO]: [FuguTrade] Disabling FuguTrade v0.1.0-TRADE
+[18:31:35 INFO]: [FuguHoldings] Disabling FuguHoldings v0.1.0-HOLDINGS
+[18:31:35 INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[18:31:35 INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
+[18:31:35 INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=63867
+[18:31:35 INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.link.DiscordAccountLinkedHook ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
+[18:31:36 INFO]: [AxMinions] Disabling AxMinions v1.0.19
+[18:31:36 INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
+[18:31:36 INFO]: [FuguCombat] Unregistered TabDataSource (combat)
+[18:31:36 INFO]: [FuguCrafting] Disabling FuguCrafting v0.1.0-CRAFTING
+[18:31:36 INFO]: [FuguAuction] Disabling FuguAuction v0.1.0-AUCTION
+[18:31:36 INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
+[18:31:36 INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
+[18:31:36 INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
+[18:31:36 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ���w�ǂ�I�����܂���
+[18:31:36 INFO]: [TAB] Disabling TAB v6.1.0
+[18:31:36 INFO]: [TAB] [38;5;10mDisabled in 0ms[0m
+[18:31:36 INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
+[18:31:36 INFO]: [FuguCooking] Disabling FuguCooking v0.1.0-COOKING
+[18:31:36 INFO]: [FuguBags] Disabling FuguBags v0.1.0-BAG
+[18:31:36 INFO]: [Jobs] Disabling Jobs v5.2.6.6
+[18:31:36 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[18:31:36 INFO]: [38;5;11mCleared boss bar cache[0m
+[18:31:36 INFO]: [38;5;11mDatabase save task shutdown![0m
+[18:31:36 INFO]: [38;5;11mBuffered payment thread shutdown.[0m
+[18:31:36 INFO]: [38;5;11mSaved player data[0m
+[18:31:36 INFO]: [38;5;11mClosed database connection[0m
+[18:31:36 INFO]: [38;5;3m------------------------------------[0m
+[18:31:36 INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[18:31:36 INFO]: [CMILib] Disabling CMILib v1.5.9.6
+[18:31:36 INFO]: [LevelledMobs] Disabling LevelledMobs v4.5.3.2 b159
+[18:31:36 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mShutting down other async tasks...[0m
+[18:31:36 INFO]: [38;5;14m[LevelledMobs][38;5;7m Shut-down complete (took 0ms)[0m
+[18:31:36 INFO]: [FuguEnchantBridge] Disabling FuguEnchantBridge v0.1.0-S10
+[18:31:36 INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[18:31:36 INFO]: [38;5;14m[LevelledMobs][38;5;7m Mob processing queue Manager has exited[0m
+[18:31:36 INFO]: [38;5;14m[LevelledMobs][38;5;7m Nametag update queue Manager has exited[0m
+[18:31:36 INFO]: [FuguGacha] Disabling FuguGacha v0.1.0-S7
+[18:31:36 WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[18:31:36 INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[18:31:36 INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
+[18:31:36 INFO]: [DiscordSRV] 180�~���b�ŃV���b�g�_�E�����܂���
+[18:31:36 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[18:31:36 INFO]: [FuguCore] Unregistered ActionBarService
+[18:31:36 INFO]: [FuguCore] Unregistered ServerDayQuery
+[18:31:36 INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[18:31:36 INFO]: [FuguCore] Unregistered ControlPlaneService
+[18:31:36 INFO]: [FuguCore] Unregistered OperationService
+[18:31:36 INFO]: [FuguCore] Unregistered EntitlementService
+[18:31:36 INFO]: [FuguCore] Unregistered PriceOracleService
+[18:31:36 INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[18:31:36 INFO]: [FuguCore] Unregistered TraderStateService
+[18:31:36 INFO]: [FuguCore] Unregistered ItemHoldingsService
+[18:31:36 INFO]: [FuguCore] Unregistered ItemTradeLogService
+[18:31:36 INFO]: [FuguCore] Unregistered CashTopService
+[18:31:36 INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[18:31:36 INFO]: [FuguCore] Unregistered CurrencyService
+[18:31:36 INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[18:31:36 INFO]: [Vault] Disabling Vault v2.20.2
+[18:31:36 INFO]: [LuckPerms] Disabling LuckPerms v5.5.65
+[18:31:36 INFO]: [LuckPerms] Starting shutdown process...
+[18:31:36 INFO]: [LuckPerms] Closing storage...
+[18:31:36 INFO]: [LuckPerms] Goodbye!
+[18:31:36 INFO]: [PlaceholderAPI] Disabling PlaceholderAPI v2.12.3
+[18:31:36 INFO]: Saving players
+[18:31:37 INFO]: Saving worlds
+[18:31:37 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[18:31:37 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[18:31:37 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[18:31:37 INFO]: [ChunkHolderManager] Saved 626 block chunks, 671 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.23s
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[18:31:37 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[18:31:37 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[18:31:37 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[18:31:37 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[18:31:37 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[18:31:37 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[18:31:37 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[18:31:37 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[18:31:37 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[18:31:37 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[18:31:37 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[18:31:37 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[18:31:37 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[18:31:37 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[18:31:37 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[18:31:37 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[18:31:37 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[18:31:37 INFO]: All RegionFile I/O tasks to complete
+[18:31:37 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[18:31:37 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

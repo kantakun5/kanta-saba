@@ -1,4 +1,4 @@
-# Fugu LuckPerms default group seed (B-243c-5 (22) + B-243c-2 ImageFrame (15) = 37 commands)
+# Fugu LuckPerms default group seed (B-243c-5 (22) + B-243c-2 ImageFrame (15) + B-243c-e2 (34) = 71 commands)
 # Console/RCON idempotent commands (no leading slash).
 lp group default permission set axminions.place.miner true
 lp group default permission set axminions.place.farmer true
@@ -37,3 +37,37 @@ lp group default permission set imageframe.setaccess true
 lp group default permission set imageframe.info true
 lp group default permission set imageframe.list true
 lp group default permission set imageframe.preference true
+lp group default permission set bigdoors.user.* true
+lp group default permission set bigdoors.user.gui true
+lp group default permission set bigdoors.user.createdoor.* true
+lp group default permission set bigdoors.user.deletedoor true
+lp group default permission set bigdoors.user.toggledoor true
+lp group default permission set bigdoors.user.doorinfo true
+lp group default permission set bigdoors.user.setclosetime true
+lp group default permission set simplecarryon.use true
+lp group default permission set simplecarryon.pickup.blocks true
+lp group default permission set simplecarryon.pickup.entities true
+lp group default permission set simplecarryon.pickup.players true
+lp group default permission set simplecarryon.pickup.spawners false
+lp group default permission set simplecarryon.toggle true
+lp group default permission set simplecarryon.drop true
+lp group default permission set chestsorter.sort.container true
+lp group default permission set chestsorter.sort.player.self true
+lp group default permission set chestsorter.sneak.sort false
+lp group default permission set chestsorter.middleclick.sort true
+lp group default permission set enderchest.use true
+lp group default permission set worldeditdisplay.use false
+lp group default permission set worldeditdisplay.use.settings false
+lp group default permission set worldeditdisplay.use.share false
+lp group default permission set worldeditdisplay.use.share.invite false
+lp group default permission set worldeditdisplay.use.share.accept false
+lp group default permission set worldeditdisplay.use.share.revoke false
+lp group default permission set worldeditdisplay.use.share.unwatch false
+lp group default permission set worldeditdisplay.use.share.list false
+lp group default permission set worldeditdisplay.use.view.list false
+lp group default permission set worldeditdisplay.use.view.label false
+lp group default permission set worldeditdisplay.use.view.label.defaultenable false
+lp group default permission set worldeditdisplay.render.auto-enable false
+lp group default permission set signmanager.command.sign false
+lp group default permission set openinv.self false
+lp group default permission set openinv.usen false
