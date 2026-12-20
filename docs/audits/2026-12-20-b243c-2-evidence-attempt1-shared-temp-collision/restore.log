@@ -1,0 +1,11 @@
+REFUSAL: backup copy does not match backup-ledger (missing=9 extra=0 mismatch=0); current plugins untouched, backup kep
+t at C:\Users\12100f\AppData\Local\Temp\opencode\b243c-2-isolated-backups\20261220-100009
+At C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-2-visual-mining\distribution\scripts\b243c-stage-externa
+l-plugins.ps1:1038 char:5
++     throw "REFUSAL: backup copy does not match backup-ledger (missing ...
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (REFUSAL: backup...20261220-100009:String) [], RuntimeException
+    + FullyQualifiedErrorId : REFUSAL: backup copy does not match backup-ledger (missing=9 extra=0 mismatch=0); curren 
+   t plugins untouched, backup kept at C:\Users\12100f\AppData\Local\Temp\opencode\b243c-2-isolated-backups\20261220-  
+  100009
+ 

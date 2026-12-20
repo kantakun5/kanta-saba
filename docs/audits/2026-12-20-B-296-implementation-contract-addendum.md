@@ -2,7 +2,7 @@
 
 - 作成: 2026-12-20（指揮官セッション）
 - 位置づけ: 専用音声画面に分ける方針を補足する候補契約。04:21再提出 5197da4d（HEAD 82f1d5324e340af7c4b6f7d3c17e1e281e082315）の静的文書監査版。本人の専用音声画面の選択を反映。他の数値・運用記載は提出側の設計案で、実測や別承認を代替しない。今回の文書返却は着工、コード変更、試験・検証スロット起動、実マイク・実送信、外部接続、統合・本番、CLOSEDの承認ではない。
-- パトロール記録: [2026-12-20-B-296-plan-patrol-4.md](2026-12-20-B-296-plan-patrol-4.md)（A: NO-GO / B: CONDITIONAL GO / C: CONDITIONAL / D: CONDITIONAL の P0×4・P1×22 を反映）
+- パトロール記録: [1 巡目](2026-12-20-B-296-plan-patrol-4.md)（P0×4・P1×22）→ [2 巡目](2026-12-20-B-296-plan-patrol-4-r2.md)（P1×13）→ [R3](2026-12-20-B-296-plan-patrol-4-r3.md)（P0×1・P1×24）→ [R3-r2](2026-12-20-B-296-plan-patrol-4-r3-r2.md)（P1×16）→ [R3-r3](2026-12-20-B-296-plan-patrol-4-r3-r3.md)（P1×13）→ [R3-r4](2026-12-20-B-296-plan-patrol-4-r3-r4.md)（P1×11）→ [5 巡目](2026-12-20-B-296-plan-patrol-4-r3-r5.md)（P1×6）→ 追補 §17（3.4）→ [6 巡目](2026-12-20-B-296-plan-patrol-4-r3-r6.md)（B/C/D GO・A CONDITIONAL P1×4）→ 追補 §18（3.5）→ [7 巡目](2026-12-20-B-296-plan-patrol-4-r3-r7.md)（B/C/D GO・A CONDITIONAL P1×1）→ 追補 §19（3.6）→ [8 巡目](2026-12-20-B-296-plan-patrol-4-r3-r8.md)（4 班 GO・P0/P1=0）→ Dot 再監査
 - 対象モジュール: `fugu-companion-client`, `fugu-companion-fabric`, `distribution`, `docs`（A/C のみ。B-297/B-298 は実装しない）
 
 ---
@@ -15,7 +15,7 @@
 | 送信成功後 | **元のチャットへ復帰**（音声画面を閉じ、遷移前の下書きを復元、音声データ消去） |
 | 送信不明時 | **再確認 → 保留して閉じる可**（「状態を再確認」で 送信済み→復帰／未送信→再送可／依然不明→未送信の可能性を表示したまま二段確認で「保留して閉じる」。自動再送・破棄なし） |
 | サポート最小論理寸法 | **320×240 下限・縦積み**（縦配置＋スクロール＋フォーカス可視化で操作可。それ未満は新規録音開始不可、戻る・破棄確認・保留クローズ等の出口は常に可） |
-| 検証案 | 同一の候補JAR・HEADと比較可能な設定で寸法巡回を2 Run連続。slot-2/slot-3は承認後の隔離候補で、起動の許可ではない。実マイク、実投稿、実サーバー、外部接続は別承認 |
+| 検証案 | 同一の候補JAR・HEADと比較可能な設定で寸法巡回を2 Run連続。slot-2/slot-3は承認後の隔離候補で、起動の許可ではない【§15.4/§16.4/§18.2 で上書き: G1 承認範囲にローカル検証スロットを含む】。実マイク、実投稿、実サーバー（本番サーバー）、外部接続は別承認 |
 
 ---
 
@@ -101,7 +101,7 @@
 - 専用画面の依存ポート: `VoiceRecorderPort`（開始/停止/discard、既存 `VoiceRecorder` アダプタ）、`VoiceSendPort`（`send(payload, callback)`・`query(operationId)` 戻り値 SENT/NOT_SENT/UNKNOWN・`cancelDiscard` 等）、`Clock`（確認タイマー）。
   - 本番アダプタ候補は既存経路のみ。画面・接続・world・操作世代を送出直前に確認し、新規照会API、自動送信は追加しない。今回は実際に呼ばない。
   - テスト実装は意図を記録し、ラッチ遅延・OK/FAIL/UNKNOWN/クエリ結果を返す。
-- 状態導出は純関数 `VoiceMessageScreenModel.resolve(SessionSignals)`（`SESSION`・`SENDING`・`ENCODING`・`pendingConfirm`・`timedOut`・`layoutInsufficient` から UI 状態を決定）。
+- 状態導出は純関数 `VoiceMessageScreenModel.resolve(SessionSignals)`（`SESSION`・`SENDING`・`ENCODING`・`pendingConfirm`・`timedOut`・`layoutInsufficient` から UI 状態を決定）。【§15/§16 で `timedOut` は廃止し `heldUnknown` に統合】
 - 既存の `VoiceUiLayout` のボタン/入力幅部（声ボタンの位置・`chatInputWidth`）は維持。旧パネル幾何・同一画面排他は削除（PB-12）。旧 `ChatVoiceUiBotScenario` は B-261 回帰専用として温存し、B-296 の合格根拠にしない。
 
 ---
@@ -151,8 +151,8 @@
   - HUDは対象の活性化を確かめ、通常live対象ごとに可視→抑止→復帰を描画観測と別にプローブで確認。常時抑止・例外（CombatStudio主体）などの分類と不適用理由を記録。F1は実キーを検証できた場合のみPASS、内部toggleは代替範囲を示し実キー未検証とする。
   - 長時間開閉: 25 秒以上（ジャックポット 20 秒包含）開画面を保持し、`StateS2C.encode()` 注入の残高増減・`MapClientState.applyStateFrame` の到着ナビ・CD 遷移を各 1 回発生→復帰後に再表示・再音・到着二重処理がないこと。
   - 音声はfakeで、閉じ方ごとの下書き復帰、録音・変換・アップロード遅延、保留中の遅いNOT_SENTと再オープン、重複・別操作結果、境界寸法と実入力を確認。外部通信・実投稿なし。
-  - 絵文字候補: 1 行/複数行/最大行で追従、no-fit 全体無効＋フォーカス復元、行切捨て、バニラ候補有効時の Fugu 非描画・非消費、不可視候補の Enter/Tab 非消費、スクロール/クリック所有権。
-- **未実施・別承認**: 検証スロットの起動、実クライアント、実マイク、実投稿、実MediaGateway/Discord/API、本番。予定や候補という記載は実行許可ではない。
+  - 絵文字候補: 1 行/複数行/最大行で追従、no-fit 全体無効＋フォーカス復元、行切捨て、バニラ候補有効時の Fugu 非描画・非消費、不可視候補の Enter/Tab 非消費、スクロール/クリック所有権、**ボタン toggle 4 ケース**（閉時: `vanillaKeyPriority=false`→開く true／true→開かず false／NO_FIT→開かず false・検索語保持／開時: 通常閉じ true・検索語保持）。
+- **未実施・別承認**: 検証スロットの起動、実クライアント、実マイク、実投稿、実MediaGateway/Discord/API、本番。予定や候補という記載は実行許可ではない。【§15.4/§16.4/§18.2 で上書き: 検証スロット起動・ローカル実クライアント検証は G1 承認範囲。実マイク・実投稿・Discord/API・実 MediaGateway 送信・本番は別承認】
 
 ---
 
@@ -172,7 +172,7 @@
 | **L1 音声画面 純ロジック** | `fugu-companion-client/.../client/voice/VoiceMessageScreenModel.java`（新規）、`VoiceMessageScreenLayout.java`（新規）＋テスト | 状態機械・resolve・ボタン構成・320×240 判定・縦積み・スクロール・フォーカス順 | L0 |
 | **L2 チャットアンカー** | `fugu-companion-client/.../client/emoji/ChatOverlayAnchor.java`（新規）、`EmojiPickerLayout.java`＋テスト | アンカー式・fits・可視行切捨て・無効契約 | L0 |
 | **L3 HUD ゲート・状態分離** | 新規 FuguHudGate・FuguHudStateTicker、対象HUD、OnboardingRenderGuards、MapClientMod、CompanionHudState/BalanceDeltaAnimator＋テスト | 共通描画ゲートとlive状態更新分離。FuguCompanionClient.javaは変更しない | L0 |
-| **L4 音声専用画面・チャット配線** | `fugu-companion-fabric/src/client/.../voice/VoiceMessageScreen.java`（新規）、`ChatVoiceUi`、`ChatEmojiUi`、`ChatInputEnhancements`、`ChatScreenMixin`、`ChatScreen` input accessor、`FuguCompanionClient`（接続世代・画面閉鎖）、`VoicePlaybackService`、`VoiceUiLayout.java`（L4 所有・旧パネル描画の撤去・旧幾何メソッドは休眠残置）、`mixins.json`＋テスト | 遷移・所有権・復元・描画/キー/マウス配線・接続世代 | L1, L2（L3 と並列可） |
+| **L4 音声専用画面・チャット配線** | `fugu-companion-fabric/src/client/.../voice/VoiceMessageScreen.java`（新規）、`ChatVoiceUi`、`ChatEmojiUi`、`ChatInputEnhancements`、`ChatScreenMixin`、`ChatScreen` input accessor、`FuguCompanionClient`（接続世代・画面閉鎖）、`VoicePlaybackService`、`VoiceUiLayout.java`（L4 所有・旧パネル描画の撤去・旧幾何メソッドは休眠残置）、`VoiceMessages.java`（`scanConfirm` 2 パス書換え）、`MediaUploadClient`（生成カウンタ）、`mixins.json`＋テスト | 遷移・所有権・復元・描画/キー/マウス配線・接続世代 | L1, L2（L3 と並列可） |
 | **L5 ClientBot 検証** | `fugu-companion-fabric/src/clientBot/.../UiOverlapWave1BotScenario.java`（新規）、`FuguClientBotMod.java`、`distribution/scripts/real-client-test.ps1` | ローカル模擬・寸法巡回・プローブ・スクショ・report/PASS 条件 | L3/L4 のポート契約（L1/L2 純ロジック） |
 | **L6 証跡・記録** | `docs/audits/2026-12-20-B-296-*` | 検証記録・Visual QA・証跡整理・未実施明記 | L5 |
 
@@ -206,7 +206,7 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 
 ### 12.2 状態所有権・resolve・tick 駆動・送信ポート（RB-04/05/09/10）
 
-- **単一所有権（RB-05）**: 専用音声画面の状態正本は `VoiceMessageScreenModel.resolve(VoiceSignals)` とする。既存 `ChatVoiceUi` の静的状態（`SESSION`/`pendingConfirm*`/`ENCODING`/`SENDING`/`previewOgg` 等）はアダプタへ閉じ込め、画面ハンドラは `resolve` が許可した操作のみ実行する。信号は `session存在`・`heldUnknown`・`pendingConfirm`・`timedOut`・`sending`・`encoding`・`encodingError`・`lastSendError`・`previewOgg有無`・`playing`・`loading`・`layoutInsufficient`・世代整合 を必須とし、`PREVIEW_PLAYING`/`SEND_FAILED` も導出可能にする。
+- **単一所有権（RB-05）**: 専用音声画面の状態正本は `VoiceMessageScreenModel.resolve(VoiceSignals)` とする。既存 `ChatVoiceUi` の静的状態（`SESSION`/`pendingConfirm*`/`ENCODING`/`SENDING`/`previewOgg` 等）はアダプタへ閉じ込め、画面ハンドラは `resolve` が許可した操作のみ実行する。信号は `session存在`・`heldUnknown`・`pendingConfirm`・`timedOut`・`sending`・`encoding`・`encodingError`・`lastSendError`・`previewOgg有無`・`playing`・`loading`・`layoutInsufficient`・世代整合 を必須とし、`PREVIEW_PLAYING`/`SEND_FAILED` も導出可能にする。【§15/§16 で `timedOut` は廃止し `heldUnknown` へ統合、世代は接続/world と操作に分割】
 - **tick 駆動（RB-05）**: 30 秒自動停止・確認 watch・タイムアウトは既存 `END_CLIENT_TICK` の `ChatVoiceUi.tick`（画面非依存）を維持。画面描画は参照・入力のみ。
 - **送信結果判定**: SENTは当該接続・world・操作IDに紐付く権威ある完了、NOT_SENTは同一操作が受理・確定されていないことを権威側が確定した場合（または送信前の確実なローカル拒否）のみ。一般的なチャット履歴の成功/拒否行、照合キー不足、相反、期限切れ、通信失敗、旧結果はUNKNOWN。現行経路で権威結果を取得できない場合はUNKNOWNを維持し、再送・破棄は開けない。B-296で結果照会APIを追加せず、再確認で実送信・外部要求を行わない。
 - **カウンタ・fake 規約（RB-09/10）**: `MediaUploadClient` 生成カウンタはコンストラクタ、`/media voice` 送信カウンタは publish 専用 `runCommand`（既定 OFF の静的カウンタ、L4 所有）に置く。テスト時の主保証は「画面へテスト SendPort を注入し本番 SendPort を一切経由しない」こと。fake コールバックはクライアントスレッド保証（`client.execute`）。`tell()` の振り分け: 画面内表示へ置換するもの（マイク開始失敗・空録音・送信失敗・タイムアウト・拒否・再生失敗）と、履歴に残す結果通知（送信完了の 1 行）を分ける（詳細表は L4 実装時に `VoiceMessageScreenModel` の付随表として作成）。
@@ -275,7 +275,7 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
   - 本番アダプタの分類表（`onSendFinished` 各分岐 → SENT/NOT_SENT/UNKNOWN）を L4 の単体テスト対象にする。
 - **SEND_FAILED（PA3-01）**: 「エラー表示付き PREVIEW」として扱い、試聴・再録音・破棄・再送（新操作 ID で SENDING）を許可。`DISCARD_CONFIRM` の「やめる」は元状態（SEND_FAILED なら SEND_FAILED、PREVIEW なら PREVIEW、PREVIEW_PLAYING から来た場合は再生停止後の PREVIEW）へ戻す。
 - **resolve の優先順位・確認状態・世代不一致（PA3-02）**:
-  - 信号優先順位（上から）: ①世代不一致/切断 → `TERMINATED`（画面は描画しない・IDLE を返さない）、②`sending` → `SENDING`、③`rechecking` → `SEND_RECHECKING`、④`heldUnknown || timedOut`（再確認待ち）→ `SEND_UNKNOWN`、⑤`encoding` → `ENCODING`、⑥`lastSendError`（NOT_SENT）→ `SEND_FAILED`、⑦`starting` → `STARTING`、⑧`recording` → `RECORDING`、⑨`playing` → `PREVIEW_PLAYING`、⑩`previewOgg` あり → `PREVIEW`、⑪それ以外 → `IDLE`。`sending` は期限超過時に `timedOut=true`＋`sending=false` へ更新する。
+  - 信号優先順位（上から）: ①世代不一致/切断 → `TERMINATED`（画面は描画しない・IDLE を返さない）、②`sending` → `SENDING`、③`rechecking` → `SEND_RECHECKING`、④`heldUnknown || timedOut`（再確認待ち）→ `SEND_UNKNOWN`、⑤`encoding` → `ENCODING`、⑥`lastSendError`（NOT_SENT）→ `SEND_FAILED`、⑦`starting` → `STARTING`、⑧`recording` → `RECORDING`、⑨`playing` → `PREVIEW_PLAYING`、⑩`previewOgg` あり → `PREVIEW`、⑪それ以外 → `IDLE`。`sending` は期限超過時に `timedOut=true`＋`sending=false` へ更新する。【§14.1/§15.1 で優先順位・信号表を改訂（`timedOut` は `heldUnknown` に統合、`sending` は送信受理で true）】
   - `DISCARD_CONFIRM`・`HOLD_CONFIRM` は画面ローカル overlay（戻り状態を保持）とし、resolve の基本状態に含めない。
   - `encodingError` は録音開始・画面終端でクリア。`lastSendError` は再送・録音開始・破棄でクリア。
 - **操作 ID・送信ポート契約（PA3-03）**: `VoiceSendPort.send(operationId, payload, callback)`／`query(operationId)`。operationId は操作ごとに発行（**再送＝新 ID**、**再確認・保留再オープン＝同一 ID**）。結果型 `SendResult { SENT, NOT_SENT, UNKNOWN }`／`QueryResult { SENT, NOT_SENT, UNKNOWN }`。遅い結果は同一 operationId・同一世代かつ画面が開いているときだけ基本状態へ反映し、画面クローズ後は保留セッションの状態更新のみ（画面を復活させない）。
@@ -287,7 +287,7 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
   - **チャット側 `onChatRemoved`（チャットを Esc 等で閉じる）**: 保留クリップは破棄しない。未消費の復帰トークンは破棄。チャット側試聴は停止。
   - 下書きスナップショットは復帰トークンにのみ紐付け、外部終端・別画面遷移では破棄して次回チャットへ持ち越さない。
 - **復帰トークン（PB3-04・PA3-07）**: アダプタ static（client スレッドのみ）。専用画面の close 処理が `setScreen(new ChatScreen)` を同期的に呼び、その直後に未消費なら破棄。消費は `ChatScreenMixin` の init 連鎖末尾 `ChatVoiceUi.onChatInit` で 1 回だけ。条件は同一接続世代・同一 world 世代（新設 static カウンタ。`FuguCompanionClient.java:240` DISCONNECT・`:318` LEVEL で加算、L4 追加）・起点専用画面 ID 一致・直後に作成された ChatScreen。別画面・別チャット init が先に来た場合は破棄。
-- **タイムアウト値・開始点（PA3-08）**: 送信確認窓 5 秒（`ChatVoiceUi:778`）→遅延監視 60 秒（`:849`）、開始点は SENDING 開始（publish コマンド投入完了）。期限超過で `timedOut=true`・`SENDING→SEND_UNKNOWN`。再確認窓 5 秒（`SEND_RECHECKING`）。ENCODING 期限 5 秒。録音自動停止 30 秒は既存維持。
+- **タイムアウト値・開始点（PA3-08）**: 送信確認窓 5 秒（`ChatVoiceUi:778`）→遅延監視 60 秒（`:849`）、開始点は SENDING 開始（publish コマンド投入完了）。期限超過で `timedOut=true`・`SENDING→SEND_UNKNOWN`。再確認窓 5 秒（`SEND_RECHECKING`）。ENCODING 期限 5 秒。録音自動停止 30 秒は既存維持。【§15/§16 で `timedOut` 廃止・`heldUnknown` 統合、再確認は同期即時で窓なし、確認窓は publish 投入成功後から 5 秒】
 - **確認画面の初期フォーカス（PA3-11）**: `DISCARD_CONFIRM`／`HOLD_CONFIRM` は常に「やめる」を初期フォーカス。遷移時は許可リストで index をクランプ。
 - **最小寸法の判定式・巡回寸法（PD3-09/10）**: 論理寸法で定義。`canStartRecording = logicalWidth >= 320 && logicalHeight >= 240 && 録音開始ボタンがスクロール后在可視域に収まりヒット可能`（`computeLayout` 由来）。巡回: **319×240 拒否・320×239 拒否・320×240 条件付可（実効操作面成立時）・321×241 可・542×360 可・640×360 可**。report に論理・物理・guiScale を併記（320×240 論理＝640×480 物理@scale2）。
 
@@ -414,17 +414,17 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - **承認ゲート再整理（RD4-01）**: ユーザー回答（2026-12-20）の「再監査 GO 後に実装＋ローカル検証まで」は **B-296 の L1〜L6 全体（実装・単体テスト・検証スロットでのローカル実クライアント検証・Visual QA まで）** と解釈し G1 に含める。
   - **G0** 文書監査（Dot）→ **G1** 着工＋実装（L1〜L6）＋単体＋ローカル実クライアント検証・Visual QA（ユーザー承認済み）→ **G2** 単体 PASS → **G3** 独立パトロール（実装後）P0/P1=0 → **G4** ローカル実クライアント 2 Run 連続 PASS＋Visual QA → **G5** main 統合（merge リース＋完了報告後）→ **G6** 本番・実マイク・実投稿・Discord/API・実 MediaGateway 送信（別承認）。
 - **run ID チャネル（RD4-02）**: 正規チャネルは**環境変数 `FUGU_BOT_RUN_ID`**（全経路で bot JVM まで継承。ピア経路の `-Dfugu.bot.runId` は互換として同値）。`build.gradle.kts` は編集しない。全シナリオ起動で同一 runId になることを L5 で確認。
-- **候補・実ロード元（RD4-03/05）**: 対象モジュールは bot が依存する全 Fugu モジュール（`fugu-companion`(fabric), `fugu-companion-client`, `fugu-companion-bridge`, `fugu-contracts`, `fugu-map-core`, `fugu-life-core`, `fugu-tv-core` 等）。実ロード元は「対象 classpath エントリの集合ハッシュ」（JAR=SHA-256、ディレクトリ=内容ハッシュ）。照合は actual ⊆ candidate かつ各エントリ一致、不一致は FAIL。候補は実行前スナップショット（全経路で classpath 記録を生成。できない経路は bot 起動直後の記録を候補とし summary に明記）。
+- **候補・実ロード元（RD4-03/05）**: 対象モジュールは bot が依存する全 Fugu モジュール（`fugu-companion`(fabric), `fugu-companion-client`, `fugu-companion-bridge`, `fugu-contracts`, `fugu-map-core`, `fugu-life-core`, `fugu-tv-core` 等）。実ロード元は「対象 classpath エントリの集合ハッシュ」（JAR=SHA-256、ディレクトリ=内容ハッシュ）。照合は actual ⊆ candidate かつ各エントリ一致、不一致は FAIL。【§15.4/§16.4 で撤回・置換: candidate 対応モジュールは一致必須、単純 subset で合格にしない】候補は実行前スナップショット（全経路で classpath 記録を生成。できない経路は bot 起動直後の記録を候補とし summary に明記）。
 - **境界寸法の実測（RD4-04）**: 319×240・320×239・320×240・321×241 は **guiScale 1** で実測（物理＝論理）。542×360・640×360 は guiScale 2。report に要求論理・実測論理（`getGuiScaledWidth/Height`）・物理・guiScale を併記し、要求≠実測なら FAIL（合成 resize を使わない）。
 - **fuguErrors 3 系統（RD4-06）**: bot カウンタ／クライアントログ走査（stdout/stderr と client log の Exception/ERROR、所有者 PS、既知除外明記）／サーバーログ走査。3 系統の件数を report/summary に記録し、クライアントログ走査も overallPass に含める。
 - **summary/report 所有者（RD4-07）**: **新規 `ui-overlap-wave1` 限定**で report は bot 単一所有・summary は PS 単一所有（既存シナリオの挙動は変更しない）。PS summary は report のパス・SHA-256・pass を参照（report 全体を埋め込まない）。
 - **描画/ヒット/フォーカス矩形（RD4-08）**: テストモードのフックは `lastRenderRectForTest()`・`lastHitRectForTest()`・`lastFocusRectForTest()` を別々に公開し、三者一致・外側クリック不発・フォーカス移動を実測。
-- **プローブ N/A（RD4-09）**: 休止 HUD は「N/A（理由）」として一覧化。PASS は「活性化可能な HUD がすべて allowed→blocked→allowed を満たし、N/A は理由付きで記録、最低活性化本数（10 本以上）を満たす」。N/A は合格でも不合格でもなく記録項目。描画はスクショ・状態読取で補完。
+- **プローブ N/A（RD4-09）**: 休止 HUD は「N/A（理由）」として一覧化。PASS は「活性化可能な HUD がすべて allowed→blocked→allowed を満たし、N/A は理由付きで記録、最低活性化本数（10 本以上）を満たす」【§16 で撤回・置換: 10 本は目標、理由付き N/A で PASS 可】。N/A は合格でも不合格でもなく記録項目。描画はスクショ・状態読取で補完。
 - **パス表記（RD4-10）**: summary/report のパスは slot 名＋GameDir 相対（絶対ユーザーパスを書かない。既存 summary の `target` は slot 名に置換）。同一性は内容ハッシュで担保。生ログは保存するが検証記録に貼らない。
 - **数値の区分（RD4-11）**: ユーザー確定＝最小構成・送信成功後元チャット復帰・送信不明は再確認→保留して閉じる可・320×240 下限・縦積み・寸法巡回 1 Run×2 連続・検証スロット通常可・厳密チャット行照合権威・休眠資産残置。設計値（指揮官確定）＝120/190/98・5 秒/60 秒・30 秒・25 秒・600 秒・最小高 120・活性化 10 本等。
 - **manifest（RD4-12）**: L6 が作成。run1/run2 比較は安定フィールド（HEAD・候補/実ロード集合ハッシュ・guiScale・設定ハッシュ・対象モジュール）のみ。runId・時刻・パスは別セクションとし比較対象外。
-- **文書反映（RD4-13/14・RA4-08）**: 計画書・設計メモの冒頭に監査記録節（受付 68cb0fb8 R1、受付 5197da4d R3、対象 HEAD、判定）を追加。基準 main は「起草時 1aecd8f1／現行 13a2f10f」と明示。旧稿の無効節（計画書旧 §4・§6、設計メモ旧 §4.3/§4.4 等）の先頭に【無効・参照のみ】を付す。L 表に `VoiceUiLayout.java`（L4）を明記し `build.gradle.kts` は編集しない。旧パネル幾何「削除」表現に「§13/§14 により休眠残置が正」注記。
-- **G4 運用手順（RD4-15）**: `fugu-coord.ps1 reserve` で `slot-2`/`slot-3` と `gui-client` を予約し、EstimateMinutes 目安（2 Run＋起動で 25〜30 分）を reserve に記載。Visual QA は画像入力対応モデル（`gemini-4-neon` 系等）で実施。
+- **文書反映（RD4-13/14・RA4-08）**: 計画書・設計メモの冒頭に監査記録節（受付 68cb0fb8 R1、受付 5197da4d R3、対象 HEAD、判定）を追加。基準 main は「起草時 1aecd8f1／当時 13a2f10f／現行 b2413f36（追補 3.4 まで、§18.2 で追記）」と明示。旧稿の無効節（計画書旧 §4・§6、設計メモ旧 §4.3/§4.4 等）の先頭に【無効・参照のみ】を付す。L 表に `VoiceUiLayout.java`（L4）を明記し `build.gradle.kts` は編集しない。旧パネル幾何「削除」表現に「§13/§14 により休眠残置が正」注記。
+- **G4 運用手順（RD4-15）**: `fugu-coord.ps1 reserve` で `slot-2`/`slot-3` と `gui-client` を予約し、EstimateMinutes 目安（2 Run＋起動で 25〜30 分）を reserve に記載。Visual QA は画像入力対応モデル（`gemini-4-neon` 系等）で実施。【§15.4/§16.4/§17.4 で撤回・置換: `-Owner` 必須・`-Resource verify-server -Slot slot-2`／`-Resource gui-client`・`-DurationMinutes`・`-ReservationId` または `-Target` 併用】
 - **ユーザー確認チェックリスト（RD4-16）**: `USER-REAL-CLIENT-TEST-CHECKLIST.md` に B-296 の音声専用画面（状態表示・操作・最小構成・下書き復元）と HUD ゲート（Screen 中の非表示・復帰）の確認項目を L6 で追記。
 - **次アクション**: 本 §14 を計画書・設計メモへ反映（監査記録節・【無効】マーカー含む）→ 差分再パトロール（4 班）→ Dot 監査へ再提出。
 
@@ -499,3 +499,205 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - **最小寸法の初期可視（RA5-10）**: IDLE 時の初期レイアウト（スクロール 0）で 320×240 の録音開始ボタンが可視・ヒット可能であることは **L1 の設計完了条件**（`canStartRecording` 式はスクロール后可視の現行定義を維持し、初期可視は別条件）。
 - **用語統一（RA5-12）**: `SEND_RECHECKING` は内部一瞬（観測用 `lastResolution` 参照可）、`EmojiResolution` の geometry は無効時も anchored 計算値を返す、resize は init 経由（`Screen.resize`→`init` 再実行、状態不変）、60 秒満了は watch の一区切りで保持終了ではない（再確認可）。
 - **次アクション**: 本 §15 を計画書・設計メモへ反映 → 差分再パトロール（4 班・4 巡目）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 16. 指揮官追補 3.3（4 巡目パトロール反映・2026-12-20）— 本節は §1〜§15 に優先
+
+対象: 追補 3.2 への再パトロール 4 班（A: RA6-01〜11 / B: RB6-01〜09 / C: RC6-01〜09 / D: RD6-01〜09）。P0 なし・新規 P1 11 件（重複控除で実質 5 系統）を確定する。§14.4 の「最低活性化 10 本以上」「publish 三値以外の旧 `SendOutcome`」「§5/§12/§13 の `timedOut` 参照」は本節で置換・廃止する。
+
+### 16.1 絵文字真理表の確定（RA6-01/02/08・RC6-01/02/03・RB6-06・RA6-07・RC6-05/06/07/08）【§17.1/§18.1 で表記訂正（行6 参照・—（不問））・ボタン/可視性不能時補足】
+
+- **pickerState の優先**: **NO_FIT ＞ VANILLA_SUPPRESSED**（close 補助が先）。`pickerOpen=false` のときは pickerState に関わらず picker は描画せず、autocomplete 軸のみで判定する（行 3 は廃止し行 7 に統合）。
+- **確定真理表**（`vanillaKeyPriority` × `pickerState` × `pickerOpen`）:
+
+| vanillaKeyPriority | pickerState | pickerOpen | 描画 | キー | スクロール/クリック | 補助 |
+|---|---|---|---|---|---|---|
+| false | VALID | true | パネル描画（収まる行） | 有効（候補操作） | 有効（パネル外クリックは通常閉じ） | なし |
+| false | NO_FIT | true | なし | 当該入口イベントのみ全 false（close 後は次回から行 6＝`pickerOpen=false` の行） | 当該入口イベントのみ全 false | **close 補助**（閉じる＋query/scroll クリア＋searchBox 非表示＋フォーカス復帰。開時ボタンは例外＝通常閉じ・true・検索語保持）【§18.1】 |
+| true | VALID | true | パネル描画継続 | 全 false（**Escape 例外**＝通常閉じ・検索語保持） | **有効**（パネル操作可。パネル外クリックは通常閉じ、絵文字ボタンは通常閉じ・true） | **suppress 補助**（pickerOpen 維持・検索フォーカス解除・editable 解除・メイン復帰） |
+| true | NO_FIT | true | なし | 当該入口イベントのみ全 false | 当該入口イベントのみ全 false | **close 補助**（NO_FIT 優先） |
+| true/false | VANILLA_SUPPRESSED | true | パネル描画継続（grid は 0 行） | 全 false（Escape 例外＝通常閉じ） | 全 false（**絵文字ボタン矩形のみ例外**＝通常閉じ・true。パネル外クリックは false でバニラへ） | **suppress 補助** |
+| true/false | —（不問） | false | なし | autocomplete 軸のみ（`vanillaKeyPriority=true` なら全 false・Escape も false） | autocomplete 軸のみ | autocomplete の `NONE`/`VALID`/`VANILLA_PRIORITY` で判定 |
+
+- **絵文字ボタンの扱い（RC6-03）**: `pickerOpen=false` のときはバニラ候補の有無に関わらず開かない（false でバニラへ）。開いているときのボタンは click 列の例外（通常閉じ・検索語保持・true）。パネル外クリックは非抑止時は通常閉じ、`VANILLA_SUPPRESSED` 時は false（バニラへ）。
+- **rect 軸の意味論（RA6-02 の (a) を採用）**: §14.3 の軸分離を維持。キー軸＝バニラ可視/判定不能 boolean（全キー非消費、Escape 例外は picker suppress 中のみ）。マウス/描画軸＝rect 交差時のみ `VANILLA_SUPPRESSED`、非交差なら VALID でパネル操作可。
+- **rect 取得不能時のフォールバック（RC5-02/RC6-09）**: 可視性（`isVisible` 等）が取得不能 → `vanillaKeyPriority=true` を常時適用。可視性は取れるが rect のみ取得不能 → 可視時のみ全軸 `VANILLA_SUPPRESSED`（描画継続・入力全面抑止・suppress 補助）。
+- **render の真理源（RA6-07・RC6-05）**: **render は毎回純 resolve して描画判定・geometry に使う**（`lastResolution` は入口適用の記録用で render は更新しない）。resolver 入力は「入口キャッシュ（match 数・検索語・scroll・pickerOpen）＋時点読取（バニラ可視・寸法・font、null 時 9）」。`updateAutocomplete` の呼出は入口（init/edited/key/click）に限定し render からは削除。`scrollRow` clamp は入口。`searchBox.setRectangle` は入口同期＋render の純計算でも設定可。
+- **init / onAfterSetInitialFocus / edited（RA6-08・RC6-06）**: init の適用点は searchBox 生成後・`focusSearchBox` 前（抑止中は focusSearchBox を呼ばない）。`onAfterSetInitialFocus` は searchBox 非 null かつ抑止中でない場合のみフォーカス。**edited 入口は補助 apply（close/suppress）を行い、refocus だけを除外する**（次回 key/click 入口で refocus）。
+- **テストフック（RC6-07）**: `setChatInputForTest`＝edited 相当（refocus なしの apply）、`autocompleteMatchCountForTest`＝純 resolve の `autocompleteRows` を返す。`setPickerOpenForTest`・`setSearchQueryForTest` は setup 専用（assert 禁止）。
+- **Jukebox（RC6-08）**: dt 更新は extract 冒頭（client null ガード直後）へ移し 0.25 秒 clamp を必須化（§14.3 を再掲・存続）。preview は live の `VIZ_SCRATCH` を書かず読まない（preview 専用のローカル波形を描画チェーンへ渡すか静止表示）。
+- **`moveVertically` ガード（RC6-04）**: `ChatScreenMixin.onKeyPressed` の `ChatInputEnhancements` 呼出前で Up/Down のみスキップし `ChatEmojiUi.onKeyPressed` へ渡す（Shift+Enter・Ctrl+V は不変）。§14.3 の具体形を再掲・存続。
+
+### 16.2 送信パイプライン・watch・held 欄の確定（RA6-03/04/09/10・RB6-01/02/04/05/07/08/09）
+
+- **watch 60 秒の意味（RA6-03）**: **60 秒満了で自動（passive）`scanConfirm` を停止**し、pending（自動 watch 用）は消してよい。ただし **held 欄は保持**し、以降は手動 query のみ走査する。§15.1 の「watch は SENT 確定まで継続」は「自動 watch は 60 秒まで、手動再確認は held がある限り可能」と読み替える。
+- **held 保持欄（RB6-02）**: アダプタに `heldOperationId / heldAssetId / heldAnchor / heldConnGen / heldWorldGen` を新設。publish 試行前に held と pending の両方へ書き、`NOT_INJECTED_CERTAIN` では書かない（既存があれば消す）。自動 watch は INJECTED=試行+5 秒→late 60 秒、INJECTION_UNKNOWN=試行+60 秒で停止可。**query は held 欄のみ参照**し、不一致・held なし→UNKNOWN、完全一致の完了行→SENT、それ以外→UNKNOWN。held の消去は SENT 確定・NOT_SENT 確定（fake）・その後の明示破棄・DISCONNECT・WORLD_CHANGE・FORCED のみ（拒否行・60 秒満了・保留 close では消さない）。
+- **upload watchdog（RA6-04・RB6-01）**: 受理時（クライアントスレッド）に候補列を確定（`uploadOrder` は純関数＋volatile 状態のため移設可能）し、`uploadDeadline = 受理時刻 + 候補数 × 46 秒`（既存の token 3s+20s と upload 3s+20s の 2 呼出分＝46 秒/候補）と `expiredOpGen` を保持。watchdog（`ChatVoiceUi.tick`）は `expiredOpGen=opGen; sendCancelFlag.set(true); sendClient.cancel()` **のみ**（世代は進めず画面状態も変えない）。worker は expired 起因の取消を `break` して `UPLOAD_IO_ERROR`。コールバックは ①世代不一致→無視 ②`expiredOpGen==opGen`→asset 有無に関わらず `UPLOAD_IO_ERROR` 確定（publish しない）③通常 `UPLOADED`→publish の順で判定し、caller（クライアントスレッド）が `sending=false`・`lastSendError=true` へ遷移する。watchdog は INJECTED または UPLOADED 処理完了で解除。+5 秒確認窓は publish 後の別期限（総上限に含めない）。
+- **worker 蓄積規則表（RB6-04）**: token 空→`TOKEN_EMPTY` で次候補へ継続／IO 例外→`UPLOAD_IO_ERROR` で次候補へ継続／upload 応答→`UPLOAD_OK_EMPTY_ID`・`UPLOAD_REJECTED`・`UPLOADED` で終端／置換なし終了→`NO_CANDIDATE`（本番到達なし）。メッセージは最終 outcome のみから生成。token 発行の HTTP エラーは「200 だが token なし」と区別不能のため `TOKEN_EMPTY` として継続。`CANCELLED` enum は廃止（世代不一致で無視）。§14.1 の旧 `SendOutcome`（PUBLISH_* 含む）は §15 で置換・廃止。
+- **拒否行の扱い（RB6-05）**: 拒否検出時は `heldUnknown=true` を立てるのみで `sending`・deadline・pending は一切変えない。resolve は `sending` 優先（②＞④）で SENDING を維持し、deadline 満了の tick で `sending=false` となり `SEND_UNKNOWN` へ移る。tick の判定順序は「2 パス scan（SENT 優先）→拒否観測の記録→deadline 判定」に固定。拒否時の `tell()` は出さない。`scanConfirm` は純関数（副作用なし）とし、`heldUnknown` の set は caller が行う（query 時も同様）。
+- **コールバック冒頭の消去順序（RB6-07）**: `uploadInFlight`/`sendThread`/`sendCancelFlag` の消去は世代・操作一致確認の**後**に行い、操作トークン所有時のみ null 化する。
+- **スレッド開始失敗（RB6-08）**: `thread.start()` 失敗時は `sending`/`uploadInFlight` を巻き戻し画面内エラー（`localNotice`）を表示。CAS 失敗（送信中）は画面が SENDING のため到達不能。
+- **publish 細部（RA6-10）**: アンカー捕捉を含む publish 試行全体を try で包み、例外はすべて `INJECTION_UNKNOWN`。publish 前条件として upload 時と同一の接続世代・world 世代であることを確認（不一致はコールバック無視）。三値化は publish 専用メソッド（`publishCommand`）に閉じ、通常の `runCommand` は巻き込まない。
+- **ENCODING 期限・localNotice（RA6-09）**: 5 秒期限満了時は `encoding=false`・encode 世代加算に加えて `encodingError=true`＋`localNotice=「録音を変換できませんでした」` を立てる。`localNotice` は画面ローカル表示で、録音開始・変換成功・画面終端でクリア（信号 `encodingError` は変換失敗/期限の間 true）。空録音は既存どおり ENCODING 経由で IDLE へ戻す（`localNotice=「録音されていません」`）。
+- **試聴ゲート・playing 導出（RB6-09）**: L4 チェックリストとして、`VoicePlaybackService.tick:177` の `ChatScreen` 判定を「`ChatScreen` または（専用音声画面かつ PREVIEW 種別）」へ拡張（REMOTE は従来どおり停止）、`playing` 信号は `playPreview` 戻り値ではなく `isPreviewPlayingForTest` 相当のモデル状態から導出する旨を §15.1 末尾に転記する。
+- **ローカル通知の置き換え**: 録音開始失敗・空録音・変換失敗・送信失敗・スレッド開始失敗の理由文言は `localNotice`（画面内表示）に集約し、`tell()` は送信完了など結果通知のみ。
+
+### 16.3 CloseReason 作用集合・terminated・検知点（RA6-05/06・RB6-03）
+
+- **作用集合の和集合差分（RA6-05）**: 強弱比較をやめ、各理由の作用集合を列挙し、2 回目以降の `terminateExternal` は**未実施の作用だけを追加**する（和集合 diff）。【§17.3/§18.1 で (j) 追加・(g)(i) 範囲確定・状態×heldWritten フェーズ表を追加】
+  - 作用要素: (a) マイク停止・録音破棄、(b) 試聴停止、(c) 送信中断（`cancelInFlightSend`）、(d) 復帰トークン破棄、(e) 入口スナップショット破棄、(f) 保留クリップ保持終了（held/クリップ消去）、(g) 未送信プレビュー・中断クリップの破棄、(h) 監視停止（自動 watch 停止・pending 消去。held は f に含む）、(i) 画面閉鎖。
+  - 理由別: `DISCONNECT`/`WORLD_CHANGE`＝a〜i（f 含む）／`OTHER_SCREEN`＝a〜e・g・i（f は保持＝含まない、h は保持継続のため含まない）／`FORCED`＝a〜i（f＝保持含む破棄）。復帰 4 理由はトークン作成側の作用（a/b/d/e＋トークン、クリップは個別）。
+  - **FORCED の呼出主体**: テストフック（`*ForTest`）および異常終了ハンドラ等の明示呼出専用（通常経路では使用しない）。
+- **世代加算の単一所有（RB6-03）**: 接続/world 世代の加算は `FuguCompanionClient` のハンドラ側に一元化し、`terminateExternal` は読取のみ（tick 検知は比較のみ）。`terminated` はアダプタ static で、入口クリック／画面コンストラクタからのアダプタ呼出でのみリセット（init/resize には置かない。held クリップは消さない）。
+- **検知点と理由選択（RA6-06）**: handler からの即時 `terminateExternal` を正とし、screen tick 冒頭の検知は fallback。検知点は接続世代不一致・world 世代不一致の両 bool を保持して理由（DISCONNECT / WORLD_CHANGE）を決定する。watch 継続条件は「保持セッション有効かつ retention 未終了」で定義し、`terminated` は画面終端専用に分離する。
+- **再入順序**: (1) フラグ・作用の和集合更新 → (2) 画面閉鎖マーク（`closeHandled`）→ (3) 停止・消去 → (4) `setScreen(null)`。`removed()` は `closeHandled` なら何もしない。`HOLD_CLOSE` 後は「画面は閉じたが終端していない（held は PENDING）」として扱い、`DISCONNECT` は初回終端として作用する。チャット側 `onChatRemoved` は遷移 one-shot 時に held/preview を消さない。
+
+### 16.4 実ロード元・予約・活性化・パス・文書修正（RD6-01〜09）
+
+- **実ロード元（RD6-01/02/04）**:
+  - 代表クラスは `Class.forName(name, false, loader)` で明示ロードして `CodeSource` を取得する。**candidate に対応エントリがあるモジュールは一致必須**、未ロード（理由）を許容するのは candidate に対応エントリが無い場合のみ。少なくとも `fugu-companion`・`fugu-client-bot`・`fugu-companion-client` は一致必須。
+  - 対象モジュールの規則: clientBot の runtimeClasspath に含まれる Fugu プロジェクト出力（現在: `fugu-companion-client`, `fugu-companion-bridge`, `fugu-contracts`, `fugu-core-api`, `fugu-map-core`, `fugu-jukebox-core`, `fugu-life-core`, `fugu-tv-core`）＋ mod 2 件（`fugu-companion`, `fugu-client-bot`）。
+  - モジュール→candidate エントリの全対応表を L5 で作成し、`java.class.path` の実測と origin/CodeSource を併用して全エントリを照合する（Gradle の classes と resources の複数エントリを考慮）。nested JAR で CodeSource が外側 mod JAR を返す場合は「外側 JAR の一致」を記録。起動直後記録を candidate にする fallback は actual と同一源のため「非独立」と記録する。
+- **G4 予約コマンド（RD6-03）**: `fugu-coord.ps1 reserve -Owner <owner> -Resource verify-server -Slot slot-2 -DurationMinutes <分> -Purpose <理由>` と `reserve -Owner <owner> -Resource gui-client -DurationMinutes <分> -Purpose <理由>`（`-Resource slot-2` は不正・`-Owner` 必須）。`real-client-test.ps1` へ同じ `-Owner`（予約 ID を渡す場合はその対応）を明記。
+- **最低活性化 10 本（RD6-05）**: §14.4 の「10 本以上」を上書きし、**10 本は L3 の目標**とする。PASS 条件は「活性化可能な HUD すべての対成立＋N/A は理由付きで記録」。10 本を下回る見込みなら L3 着手前に活性化フック追加またはシナリオ分割を先行決定する。届かない場合も理由付き N/A で overallPass 可（記録に明記）。
+- **パス（RD6-08）**: 新規シナリオの bot report は絶対パス禁止。summary の相対化・除外対象に `restore.error`・埋め込み `report`/`peerReport`・`b239FreshState.backupDir` を追加。
+- **文書修正（RD6-06/07/09）**: 計画書の「実装・試験・統合・CLOSEDはそれぞれ別承認」と設計メモの「検証スロットは別承認後…実行許可ではない」に【§15.4/§16.4 で上書き】（G1 に包含・G2〜G4 は別承認不要のチェックポイント）を付す。追補 §5・§12.1・§13.1 の `timedOut` 参照に【§15 で廃止・heldUnknown へ統合】を付す。監査記録に 3・4 巡目パトロールと §15/§16 を追記。予約注記の `-EstimateMinutes` は §15.4 で撤回済み（`-DurationMinutes`）。
+- **次アクション**: 本 §16 を正本へ反映 → 差分再パトロール（5 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 17. 指揮官追補 3.4（5 巡目パトロール反映・2026-12-20）— 本節は §1〜§16 に優先
+
+対象: 追補 3.3 への再パトロール 4 班（A: RA7-01〜11 / B: RB7-01〜07 / C: RC7-01〜04 / D: GO・RD7-01〜05）。D 班は GO（P0/P1=0）。A/B/C の P1 6 件（重複控除）を以下で確定する。
+
+### 17.1 絵文字ボタン・真理表・refocus の確定（RA7-04/05/09・RB7-06・RC7-01/02/03/04）
+
+- **閉じているときの絵文字ボタン（RA7-04・RC7-01）**: ボタンは解決前 toggle 判定の既存順序（`ChatEmojiUi.onMouseClicked` 先頭）を維持する。`vanillaKeyPriority=false` なら**トグルして開く（true 消費）**、`vanillaKeyPriority=true` なら**開かず false でバニラへ**。NO_FIT は開かない（false、検索語は保持）。開いているときのボタンは通常閉じ（true、検索語保持）。これにより本番の開導線（ボタン）は維持される。
+- **refocus 述語（RC7-02）**: `pickerOpen && pickerState == VALID && !vanillaKeyPriority && searchBox != null`。edited 入口では refocus しない（補助 apply のみ）。**行3（`vanillaKeyPriority=true × VALID`）の searchBox クリックは `focusSearchBox` せずパネル内クリックとして true を返す**（補助を打ち消さない）。行1（false × VALID）は従来どおりフォーカス＋`mouseClicked`。行5（SUPPRESSED）は false。
+- **パネル外クリック（RC7-04）**: 非抑止（VALID）は現行踏襲＝入力欄上なら false、それ以外は通常閉じて true。ただし rect 取得時でバニラ候補矩形上なら false でバニラへ。`VANILLA_SUPPRESSED` 時は false（バニラへ）。通常閉じは検索語・スクロール位置を保持。
+- **可視性取得不能時（RC7-03）**: NO_FIT を除き**常時 `VANILLA_SUPPRESSED`**（全軸抑止・描画継続）。resolver の入力列挙に「rect（または不能フラグ）」を追加する。
+- **真理表の表記（RA7-09）**: 行2 の「次回から行8」は「次回から行6（`pickerOpen=false` の行）」へ、行6 の `pickerState「NG」` は「—（不問）」へ訂正。NO_FIT 初回 Escape がバニラへ抜けうる帰結は受容事項として記録。
+
+### 17.2 送信 opGen・世代二層・held 書込み・watchdog（RB7-01/02/03/04/05/06/07・RA7-06/07/08/10）
+
+- **opGen（RB7-01）**: 受理時（クライアントスレッド）に**新規採番する操作 ID**（`AtomicLong` インクリメント。再送＝新 ID。`SEND_SEQ` とは分離）。受理時に `expiredOpGen=0`・`uploadDeadline=受理時刻 + 候補数 × 46 秒`を設定し、**候補列と `(gateway, grant)` ペアを受理時に固定**する（worker が `MediaGatewayState` を再読しない）。watchdog（`ChatVoiceUi.tick`）は `uploadInFlight && 現行 opGen 一致 && 期限超過` のときのみ `expiredOpGen=opGen; sendCancelFlag.set(true); sendClient.cancel()`。`expiredOpGen`/`uploadDeadline` は受理時に上書きし、`onSendFinished` の全 outcome 処理完了（`UPLOAD_*`/`NOT_INJECTED_CERTAIN`/`INJECTION_UNKNOWN`/巻き戻し含む）で解除・無効化する。`expiredOpGen` は volatile/AtomicLong（client 書込み→worker 読取）。候補 0（fake のみ）は deadline=受理時刻で即発火。46 秒は per-read タイムアウト（3s+20s×2）からの名目上限で、watchdog の `cancel()` が実効上限。
+- **コールバック世代の二層化（RB7-02）**: token（`CAPTURE_GEN`/`SENDING_GEN`）不一致→完全無視。token 一致だが `SEND_SEQ`/接続/world 不一致→owner clear＋settle して無音 return（既存 `discardAll:127-133` の仕様を維持）。`sendThread`/`sendCancelFlag` は identity 一致時のみ null 化。
+- **held 書込み順序（RB7-03・RA7-10）**: publish 試行は「アンカー捕捉（`chatHeadMessage` の例外握り潰しを流用せず、捕捉例外は anchor=null＋`INJECTION_UNKNOWN`）→ held と pending へ書込み → 送信」。publish 三値は `sendCommand` のみを対象とする。
+- **watch 期限（RA7-06）**: INJECTED の自動 scan 終端は **publish 試行時刻 + 60 秒（絶対時刻）**。INJECTION_UNKNOWN は試行 + 60 秒。
+- **retention 定義（RA7-08）**: retention ＝ 自動 watch 期間（受理〜試行 + 60 秒）。watch 継続条件は「保持セッション有効かつ（retention 未終了または held あり手動 query 可）」と定義し、`terminated`（画面終端専用）と分離する。
+- **clearHeld 分離（RB7-05）**: `clearPendingConfirm` と held 消去を別関数にする。通常のチャット閉じで held/preview を消さない対応表を追記。
+- **スレッド開始失敗の巻き戻し（RB7-07）**: CAS 後の clone を含む受付全体を try（Error を含む `Throwable`）で包み、`SENDING_GEN`/`sendThread`/`sendCancelFlag`/deadline/`expiredOpGen`/`opGen` を含む全 field を巻き戻して `localNotice` 表示。
+- **L4 所有（RB7-06）**: `VoiceMessages.java`（`scanConfirm` 2 パス書換え）を §10 の L4 対象ファイルに追加する。
+
+### 17.3 CloseReason 作用集合の補正（RA7-01/02/03）
+
+- **作用集合に (j) 操作世代無効化**（遅延コールバック全無視・publish 禁止）を追加し、**全外部終端**（DISCONNECT/WORLD_CHANGE/OTHER_SCREEN/FORCED）に適用する。
+- **作用集合（確定 10 要素）**: (a) マイク停止・録音破棄、(b) 試聴停止、(c) 送信中断（`cancelInFlightSend`）、(d) 復帰トークン破棄、(e) 入口スナップショット破棄、(f) 保留クリップ保持終了、(g) 未送信プレビュー・中断クリップ破棄、(h) 監視停止（retention 停止・pending 消去、held は (f) に含む）、(i) 画面閉鎖、(j) 操作世代無効化。
+- **(g) の適用範囲（RA7-02）**: PREVIEW/SEND_FAILED の未送信分と RECORDING/ENCODING 中断分のみ。**`SEND_UNKNOWN` の held クリップには適用しない**（(f) で保持）。
+- **(i) の適用条件（RA7-03）**: **現在画面が当該専用画面インスタンスのときのみ `setScreen(null)`**。OTHER_SCREEN は遷移先画面を維持、held PENDING 中の別画面表示時は画面操作なし。
+- **理由別作用**: `DISCONNECT`/`WORLD_CHANGE`＝a〜j（f 含む）／`OTHER_SCREEN`＝a〜e・g（上記範囲）・j・i（条件付き。f は保持、h は retention 停止のみで held 維持）／`FORCED`＝a〜j（保持を含む破棄）。復帰 4 理由の作用は「a/b＋トークン作成（d は破棄ではなく切替）＋e＋クリップ個別（保持/消去/破棄）」と書き分ける。
+
+### 17.4 文書修正（RD7-01〜05・RA7 細部）
+
+- 計画書 L35・設計メモ L29 の「今回の文書返却は着工…承認ではない」に【§15.4/§16.4 で上書き: G1 は着工〜実装・ローカル検証・Visual QA、G5/G6 は別承認】を付す。計画書 L34・設計メモ L28 の「実サーバー検証は別承認」は**本番サーバー**を指す旨を明記。
+- 追補 §14.4 の旧「EstimateMinutes…reserve に記載」と「最低活性化本数（10 本以上）」に【§15/§16 で撤回・置換】を付す。追補冒頭のパトロール記録に 2〜4 巡目を追記。
+- 実ロード元の `Class.forName(name, false, loader)` の loader 選定（例: `FabricLoader` のローダーまたはスレッド文脈ローダー）と各モジュール代表クラスを L5 対応表に明記する。
+- G4 予約は `-ReservationId`（slot 強制）または `-Target <slot パス>` を併用する旨を手順に明記（同一 owner の予約は acquire で同一所有者スキップになり得るため）。`real-client-test.ps1:17` のコメント `-EstimateMinutes` はリポジトリ内コメントのため本バッチでは編集しない（L5/L6 で必要なら注記）。
+- **次アクション**: 本 §17 を正本へ反映 → 差分再パトロール（6 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 18. 指揮官追補 3.5（6 巡目パトロール反映・2026-12-20）— 本節は §1〜§17 に優先
+
+対象: 追補 3.4 への再パトロール 4 班（A: CONDITIONAL・RA8-01〜10 / B: **GO**・RB8-01〜06 / C: **GO**・RC8-01〜03 / D: **GO**・RD8-01〜10）。B/C/D は GO（P0/P1=0）。A 班 P1 4 件を以下で確定する。
+
+### 18.1 CloseReason 作用のフェーズ・世代・retention 確定（RA8-01〜04・RB8-01/02/03/04/05）
+
+- **状態×heldWritten フェーズ表（RA8-01）**:
+
+| 状態（フェーズ） | heldWritten | OTHER_SCREEN | DISCONNECT/WORLD_CHANGE/FORCED |
+|---|---|---|---|
+| IDLE / STARTING | false | (a)(c)(j)(i)。クリップなし | 同左 |
+| RECORDING / ENCODING | false | (a)(b)(g)(j)(i)。中断バッファ破棄 | 同左＋(f) 不要 |
+| PREVIEW / SEND_FAILED / **PREVIEW_PLAYING**（PREVIEW 系） | false | (b)(g)(j)(i)。未送信プレビュー破棄 | 同左 |
+| **SENDING（upload 中、publish 試行前）** | false | (b)(c)(g)(j)(i)。未公開データを破棄 | 同左 |
+| **SENDING（publish 試行後・確認待ち）** | true | (b)(j)(i)。**(g) を適用せず held を保持**、自動 scan 停止 | (f) で held 消去 |
+| SEND_UNKNOWN / SEND_RECHECKING | true | (b)(j)(i)。held 保持、自動 scan 停止 | (f) で held 消去 |
+| DISCARD_CONFIRM / HOLD_CONFIRM overlay | — | overlay 破棄後、元状態の規則に従う | 同左 |
+
+- **(j) 操作世代無効化の対応表（RA8-02）**:
+  - (j) が進めるもの: `SEND_SEQ`（送信シーケンス）、`opGen`（操作 ID。§13.1 の `operationId` と同一物）、encode 世代（変換遅延成功の無効化）。**`SENDING_GEN`（token）は settle 用に維持し進めない**。
+  - 遅延 worker コールバック: token 不一致＝完全無視（既に無効）／token 一致だが `SEND_SEQ`・`opGen` 不一致＝owner clear＋settle（`sending=false`・`uploadInFlight=false`・watchdog 解除）して無音 return、publish しない。encode 遅延成功は encode 世代不一致で無視。
+  - `terminateExternal` は同期 settle を実行（`cancelInFlightSend`、`sending=false`・`uploadInFlight=false`・deadline/expired 解除）。遅延コールバックは二層目で owner clear＋無音 return。capture 側 owner clear には `queueRecorderDiscardUpTo(startGen)` の救済を含める。**settle 責任者は終端処理側と二層目コールバック**（(j) の「全無視」は遅延結果の状態反映・publish 禁止の意味）。
+  - **manual query は held identity（operationId/assetId/conn/world）で有効**であり、(j) では held を消さない（held 消去は SENT 確定・NOT_SENT 確定（fake）・明示破棄・DISCONNECT・WORLD_CHANGE・FORCED のみ）。
+- **retention と manual query の分離（RA8-03）**:
+  - 自動 scan（watch）継続条件: `自動 watch 期間（retention）未終了 かつ (h) により停止されていない`。
+  - manual query 可条件: `held 欄が残っている（held identity 有効）`。
+  - `OTHER_SCREEN` 後: (h) により自動 scan 停止・pending 消去。held は保持し manual query のみ可。**再オープンしても自動 scan は復活しない**（手動「状態を再確認」のみ）。
+- **anchor 捕捉例外（RA8-04・RB8-02）**: publish 試行でアンカー捕捉が例外を投げた場合、`sendCommand` は行わず、held と pending へ（operationId・assetId・conn/world・`anchor=null`）書き込んで `INJECTION_UNKNOWN` で settle する（`sending=false`・`heldUnknown=true`、自動 watch 開始）。query は anchor=null の既存 fallback（全履歴走査）で行う。`chatHeadMessage` の例外握り潰しは流用せず、捕捉例外を区別できる新規取得メソッドを使う。
+- **publish 順序（RB8-03）**: 接続確認（同一 client スレッド内、conn null なら `NOT_INJECTED_CERTAIN` で終了）→ held/pending 書込み → `sendCommand`（例外は `INJECTION_UNKNOWN`、書込み後に `NOT_INJECTED_CERTAIN` が判明した場合は held/pending を消去）で最終状態を一致させる。
+- **onSendFinished の owner 限定（RB8-01）**: `uploadInFlight` と watchdog 解除も token・opGen・`SEND_SEQ` 一致の owner のみが行う（無条件 finally は新 opGen の watchdog を壊す）。
+- **opGen sentinel（RA8-07）**: `AtomicLong(0)` で `incrementAndGet`（初回 1）。`expiredOpGen=0` は未設定 sentinel で衝突しない。解除値は 0。ロールバックでもカウンタは戻さない（next 値を使用）。`expiredOpGen`/`opGen` は volatile/AtomicLong（client 書込み→worker 読取）。
+- **fake 候補 0 の競合（RB8-05・RD8-08）**: ロールバックで opGen カウンタは戻さない。fake 候補 0 の `NO_CANDIDATE` は fake テストでは tick を走らせず直接コールバックで確認する（port 注入主保証が優先）。実アダプタでは候補が常時補完されるため候補 0 は到達しない。
+- **clearHeld 対応表（RA8-10）**:
+  - 通常チャット閉じ（HOLD_CLOSE 後のチャット Esc 等）: held 保持、pending のみ消去。
+  - one-shot 遷移中（声ボタン→専用画面）: held/preview を消さない。
+  - `clearPendingConfirm`: 自動 watch 用 pending のみ。`clearHeld`: held 欄のみ（SENT 確定・NOT_SENT 確定（fake）・明示破棄・DISCONNECT・WORLD_CHANGE・FORCED）。
+  - `discardAll`（チャット側 `removed()`）: one-shot 遷移時はスキップ、通常閉じでは試聴停止＋未消費トークン破棄のみ（held/preview 保持）。
+- **専用画面インスタンス参照（RA8-09）**: アダプタ static の画面参照はコンストラクタで登録し `removed()` で解除（`closeHandled` と併用）。`HOLD_CLOSE` 後の stale 参照は `requestClose` 完了時にクリア。
+- **真理表の補足（RA8-05/06・RA8-08・RC8-01/02/03）**: NO_FIT 開時の絵文字ボタンは例外（通常閉じ・true・検索語保持。ボタン判定は入口 apply より先行）。可視性取得不能時は閉時ボタンも開かず false（安全側）。行3 の searchBox クリックは `focusSearchBox` も `searchBox.mouseClicked` も呼ばず true のみ返す。パネル外クリックは `VALID` 時は入力欄上でも通常閉じで false（現行踏襲）、`VANILLA_SUPPRESSED` 時は閉じずに false（バニラへ）。「解決前 toggle」は「補助 apply 前（純 resolve 後）」の意。
+
+### 18.2 文書修正（RD8-01〜10）
+
+- **基準 main（RD8-01）**: 監査・パトロール記録に `b2413f36`（追補 3.4 反映時）を追記。追補 §14.4 の「現行 `13a2f10f`」に現行値の更新注記。
+- **§8 L155 の未注記（RD8-02）**: 「検証スロットの起動、実クライアント…は別承認」に【§15.4/§16.4/§18.2 で上書き: G1 承認範囲に含む。本番・実マイク・実投稿・Discord/API は別承認】を注記。
+- **§14.4 L417 の subset 記述（RD8-03）**: 「actual ⊆ candidate」に【§15.4/§16.4 で撤回・置換: candidate 対応モジュールは一致必須、単純 subset で合格にしない】を注記。
+- **検証項目（RD8-04）**: §8 の絵文字検証項目にボタン toggle の観測ケースを追加（閉時: `vanillaKeyPriority=false`→開く true／true→開かず false／NO_FIT→開かず false・検索語保持／開時: 通常閉じ true・検索語保持）。
+- **旧表記の注記（RD8-05/06・RC8-01〜03）**: §16.1 の旧表記（行8・NG・ボタン・可視性不能）と §16.3 の旧作用 (a)〜(i) に【§17 で訂正】を注記。
+- **実サーバー検証の注記（RD8-09）**: 追補 §1 L18・分析レポート L23 にも「実サーバー＝本番サーバー。ローカル検証スロットは G1 に含む」を注記。
+- **パトロール記録（RD8-10）**: 冒頭記録の 5 巡目にリンク `[5 巡目](2026-12-20-B-296-plan-patrol-4-r3-r5.md)` を追加。
+- **名称整理（RD8-07）**: `opGen` は「操作 ID（§13.1 の `operationId` と同一物。`SEND_SEQ` は送信シーケンス）」と注記。
+- **レーン表（RB8-06）**: §10 L4 表に `MediaUploadClient` 生成カウンタを追記。
+- **次アクション**: 本 §18 を正本へ反映 → 差分再パトロール（7 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 19. 指揮官追補 3.6（7 巡目パトロール反映・2026-12-20）— 本節は §1〜§18 に優先
+
+対象: 追補 3.5 への再パトロール 4 班（A: CONDITIONAL・RA9-01〜05 / B: GO・RB9-01〜03 / C: GO・RC9-01 / D: GO・RD9-01〜05）。B/C/D は GO。A 班 P1 1 件と P2/P3 を以下で確定する。
+
+### 19.1 同期 settle の heldUnknown 設定（RA9-01）
+
+- **publish 試行後の SENDING で `OTHER_SCREEN` 等の外部終端が来た場合**: `terminateExternal` の同期 settle は `heldWritten=true` のとき、`sending=false` に加えて **`heldUnknown=true` を必ず立てる**。これにより再オープン時の resolve は優先順位④ `heldUnknown` で `SEND_UNKNOWN` になり、`PREVIEW` として再送（重複 publish）・破棄される窓を塞ぐ。
+- §15.1 の `heldUnknown` set 点に「**終端時（heldWritten=true の場合）**」を追加する（既存 3 点＝確認窓 5 秒超過／`INJECTION_UNKNOWN`／拒否検出）。
+- 代替として resolve 信号に「held 存在」を追加する場合は優先順位④相当に配置する（採用しない・上記 set 点方式を正とする）。
+- それ以外の `sending=false` 化（upload 中・held 未書込みの終端、NOT_SENT 確定等）では `heldUnknown` を立てない。
+
+### 19.2 フェーズ表の位置づけ・settle と解除の区別・(h) 停止フラグ（RA9-02/03/04・RB9-01/02/03）
+
+- **フェーズ表の位置づけ（RA9-02・RB9-02）**: §18.1 の状態×heldWritten フェーズ表は **§17.3 の理由別作用（基底集合 a〜j）への状態依存差分**である。`(d)` 復帰トークン破棄・`(e)` 入口スナップショット破棄は全外部終端で基底どおり適用し、表の作用列は省略表記。`DISCONNECT`/`WORLD_CHANGE`/`FORCED` 列は「`OTHER_SCREEN` 列＋`(f)`（＋必要なら `(h)` の retention 停止）」と読む。
+- **settle と owner 限定解除の区別（RA9-03・RB9-01）**: 二層目コールバックの settle（token 一致・`opGen`/`SEND_SEQ` 不一致でも `uploadInFlight`・watchdog を解除し無音 return）は**無効化経路**。通常完了経路の `onSendFinished` の owner 限定解除（token・`opGen`・`SEND_SEQ` 一致時のみ）とは適用場面が異なる。二層目の clear 述語は「token 一致＋thread/flag の identity 一致」。**新操作の受理時に `SENDING_GEN` を進めてから捕捉**し、旧コールバックが新操作の状態を壊さない。
+- **`(h)` 停止フラグの永続範囲（RA9-04）**: `(h)` による自動 scan 停止フラグは `terminated`（画面終端・入口/コンストラクタでリセット）と分離し、**held 消去または次回の新規受理まで保持**する。再オープン・resize・`terminated` リセットで自動 scan は復活しない（manual query のみ）。
+- **anchor 捕捉順序と例外（RA9-05・RB9-03）**: publish 試行は「接続確認（同一 client スレッド、conn null なら `NOT_INJECTED_CERTAIN` で終了）→ アンカー捕捉（例外は `anchor=null` 扱い）→ held/pending 書込み → `sendCommand`（例外は `INJECTION_UNKNOWN`）」の順に統一。アンカー捕捉例外時は `sendCommand` せず `anchor=null` で held/pending 書込み＋`INJECTION_UNKNOWN` settle（§18.1 と同じ）。
+- **画面参照の解除（RA9-05）**: アダプタ static の画面参照は `removed()` で冪等に解除する（`closeHandled` ガードより前）。`HOLD_CLOSE` 後は `requestClose` 完了時にクリア。
+- **opGen 巻き戻しの優先（§17.2 補足）**: ロールバックで opGen カウンタは戻さない（§18.1 が §17.2 に優先）。`expiredOpGen`/`uploadDeadline` は 0/未設定へ巻き戻す。
+
+### 19.3 文書修正（RD9-01〜05・RC9-01）
+
+- **§8 の絵文字検証項目（RD9-01）**: §8 の検証項目にボタン toggle の観測 4 ケースを実際に追記する（閉時: `vanillaKeyPriority=false`→開く true／true→開かず false／NO_FIT→開かず false・検索語保持／開時: 通常閉じ true・検索語保持）。分かりやすさのため §8 本文へ記入。
+- **監査記録の基準 main（RD9-03）**: 監査・パトロール記録に `6ff46e7c`（追補 3.5 反映時）を追記。
+- **§16 旧表記の個別注記（RD9-04・RC9-01）**: §16.1 真理表の該当行・§16.3 作用列に【§17/§18 で訂正・追加】の短い個別注記を付す。§18.1 末尾のパネル外クリック文に「`VALID` 時は」の限定を補う。
+- **監査記録ファイル（RD9-05）**: `docs/audits/2026-12-20-B-296-plan-audit.md` を新規作成し、Dot 監査の受付（R1 `68cb0fb8…`・R3 `5197da4d…`）、対象 HEAD、判定（静的文書監査・改訂版／全文修正版返却。着工・試験・統合・本番は別承認）、再パトロール記録一覧を記録する（計画書・追補の参照先を実在化）。
+- **次アクション**: 本 §19 を正本へ反映 → 差分再パトロール（8 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+## 06:44受付のDot静的監査補記（a3ba1464・着工保留）
+
+この補記は当該文書一式の §1〜§19 および提出側のパトロール記録のうち、次の論点に限り優先する。専用音声画面の本人選択は維持する。原本は保存し、静的監査のみ。実装・試験・外部接続・本番・統合・CLOSEDを承認しない。
+
+1. **投稿の確認と出所（P1）**: assetId完全一致は候補の特定に使うが、それだけで正当な送信完了とは扱わない。現行ChatVoiceUi.java:862–901は履歴から本文とクリックコマンドを抽出し、VoiceMessages.java:69,96–105は本文・コマンド・assetIdだけを照合。現在の送信操作・接続・worldに対応し、サーバーが当該投稿を確定した信頼できる結果だと区別できる根拠がない場合はUNKNOWNのまま、再送や保留データの削除を開けない。旧・一般・相反・出所不明の行は確定に使わない。新たな外部問い合わせや実投稿は本監査で行わない。追補261,447,535に優先。
+2. **送信呼出し前の失敗**: アンカー取得に失敗して送信呼出しを一度も行っていないと確実な場合は未送信（NOT_INJECTED_CERTAIN→SEND_FAILED）。録音プレビューを保持し、新規のheld/pending/watchを作らない。実際に呼んだ後の例外で結果が不明な場合のみINJECTION_UNKNOWN、再送なし。fake受入は「未呼出しで保持・監視なし」と「呼出し後の不明で再送なし」を別々に確認する。追補638,682に優先。
+3. **権限・検証（P1）**: 文書内のG1承認済み記載や静的判定を着工・実行の許可にしない。別に確認できる本人承認記録と対象・環境・範囲が一致した場合だけ、その範囲をG1で行える。G5 main統合とG6本番・外部等は個別承認が必要。未確認なら何も始めない。完成候補は起動前に独立してHEAD・候補出力とSHAを固定し、実ロードSHAを照合。実ロードから同一値を候補に採ったものは診断のみで2 RunのG4合格に数えない。必須HUD代表の実観測ゼロや対象一覧欠落も証跡不足。ゲート計数のみを実描画とみなさない。追補312,316,414–415,488,493,559–561,603、計画監査記録37に優先。
+4. **絵文字の読替え**: 可視性取得不能時は、開いた枠だけを維持し候補は描画・消費しない。閉時は無描画・開かずバニラへ。開時の明示閉鎖だけを例外とし、NO_FIT優先と現行復帰規則を維持。閉時に通常条件を満たした場合は開ける。旧表の存在しない行への参照を規範にしない。追補511,523,579を補正し576,649の挙動を維持。
+
+提出者の過去の4班GOは当時の再提出判断で、今回候補の実画面・実送信・本番の検証実績ではない。出所の確認手段は未立証であり、OpenCodeへの通常返却は保留。

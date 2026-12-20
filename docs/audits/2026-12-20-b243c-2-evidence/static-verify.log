@@ -1,0 +1,18 @@
+[B-243c static verify] PASS ok=True pinned=6 baselineAvailable=True baselineRemaining=41 failures=0 warnings=16 missingHardDepends=0 unknownHardDepends=0 commandCollisions=0 split=B-243c-2 targets=6
+WARN Softdepend not present (not a failure): plugin=ImageFrame softdepend=ViaVersion
+WARN Softdepend not present (not a failure): plugin=ImageFrame softdepend=floodgate
+WARN Softdepend not present (not a failure): plugin=ImageFrame softdepend=Geyser-Spigot
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=LightAPI
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=OpenInv
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=SuperVanish
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=PremiumVanish
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=CMI
+WARN Softdepend not present (not a failure): plugin=InteractionVisualizer softdepend=Essentials
+WARN Softdepend not present (not a failure): plugin=magnetic softdepend=AuraSkills
+WARN Softdepend not present (not a failure): plugin=magnetic softdepend=TimberZ
+WARN Softdepend not present (not a failure): plugin=magnetic softdepend=TreeFeller
+WARN Softdepend not present (not a failure): plugin=magnetic softdepend=mcMMO
+WARN paper-plugin.yml plugins expose no commands section; Brigadier-registered commands cannot be checked statically: Veinminer, Veinminer_Enchantment, magnetic
+WARN Pinned plugins with no commands in descriptor (programmatic registration cannot be checked statically): Veinminer, Veinminer_Enchantment, TreeRecovery, magnetic
+WARN Baseline paper-plugin.yml plugins expose no commands section; their Brigadier commands cannot be checked statically: FuguSoundboard
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-2-visual-mining\docs\audits\2026-12-20-b243c-2-evidence\static-verify.json

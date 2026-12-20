@@ -1,5 +1,6 @@
 package dev.fugu.blocks.client;
 
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -28,7 +29,7 @@ public final class JdkHttpTransportPort implements HttpTransportPort {
     }
 
     public JdkHttpTransportPort() {
-        this(Duration.ofSeconds(80));
+        this(Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS));
     }
 
     @Override

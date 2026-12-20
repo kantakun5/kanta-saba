@@ -71,16 +71,25 @@ hooks:
   prices: ShopGUIPlus
 
 charge:
-  enabled: false
+  enabled: true
   amount: 1800 # in seconds
   max-charge: 1440 # in minutes
-  price: 10000
+  price: 0
   minimum-charge: 30 # in seconds
   items:
     '1':
       type: coal
+      charge: 1800 # In seconds
+    '2':
+      type: charcoal
+      charge: 1800 # In seconds
+    '3':
+      type: coal_block
+      charge: 16200 # In seconds
+    '4':
+      type: coal
       name: <red>燃料
-      charge: 1000 # In seconds
+      charge: 1800 # In seconds
 
 # 1 - HH:MM:SS, for example 01:25:35
 # 2 - short format, for example 20m
@@ -121,7 +130,7 @@ gui:
       - ''
       - ' <gray>- <white>現在の燃料: <#FFCC00><charge>'
       - ''
-      - <#FB8E08><b>(!)</b> クリックで <white>30分</white> 燃料を入れる
+      - <#FB8E08><b>(!)</b> クリックで石炭/木炭を消費し <white>30分</white> 燃料を入れる
       slot: 9
     
     # These settings are minion-specific, you can edit them in each minion's file!

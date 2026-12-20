@@ -81,13 +81,13 @@
 
 ## 4. 保護・非破壊
 
-- 本番 `26.2 - コピー`、`pins.json`、本番 DB/`playerdata`/`bags.yml`、`secrets/`・APIキー・webhook、`ai-worker/`、`じさく` ゲーム本体コード、他 Platform サービス、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は未変更。
-- 変更は Platform の対象10ファイル（上記）＋本 worktree の `docs/batches/B-300-...`・`docs/audits/2026-12-20-B-300-...` のみ。
+- 本番 `26.2 - コピー`、`pins.json`、本番 DB/`playerdata`/`bags.yml`、`secrets/`・APIキー・webhook、`ai-worker/`、`じさく` ゲーム本体コード、他 Platform サービスは未変更。
+- 変更は Platform の対象10ファイル（上記）＋計画・検証・設計・証跡 docs のみ。`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` は作業ブランチでは未変更とし、main 統合記録コミットで B-300 完了行を追加した。
 - 他レーンの変更を上書きしないよう編集直前の現物へ最小 edit で追記（lab.js は他レーン更新後の 12/20 00:27 版から差分編集）。
 - ロールバック: `%LOCALAPPDATA%\Temp\opencode\b300-backup\manifest.json` の SHA-256 を確認し対象10ファイルを戻し、`:8002` を旧状態で再起動する。
 
 ## 5. Dot 監査・残課題
 
 - Dot 監査提出: 受付 `d8495d8ecb6ae2966d5b1be833429f201c00349f5fc43e264033ab7a7da39536`（`docs/batches/B-300-FUGU-KANTALAB-SPEC-REFRESH-AND-AI-SEARCH.md`、`docs/audits/2026-12-20-B-300-spec-refresh-search-design.md`）。検証記録作成時点では `status: not_returned`。
-- Git: 変更は作業 worktree（`feat/b269-fugu-page-current`）の未コミット docs と git 管理外 Platform への直接反映。main 統合・worktree 片付けは今回の範囲外。
+- Git: 作業ブランチ `feat/b269-fugu-page-current` に docs をコミットし（B-269/270/278 の既存 docs と併せて `62b0d5af`・B-300 `22bb18fc`、main 取り込み `dd92761a`）、`main` へ統合 **`66a9df68`**。merge lease `lease-5fec30485ce7` を release 後 `lane-done`、worktree `wt-b269-fugu-page-current` とブランチを削除、`fugu-coord.ps1 check-main-clean` = clean を確認済み（main 統合記録コミットで STATUS/NEXT 更新）。
 - 非ブロッカー残置: 上記 Visual QA P2/P3（レイアウト軽微）、パトロール A/B/C の P2/P3 のうち未対応の表現ゆれ・テスト強化余地。

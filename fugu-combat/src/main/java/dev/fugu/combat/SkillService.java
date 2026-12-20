@@ -2,6 +2,8 @@ package dev.fugu.combat;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.combat.BossHitContext;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -394,6 +396,11 @@ public final class SkillService {
                         + (extraCdMs < 0 ? -extraCdMs : 0L);
         if (reduction > 0L) {
             cooldowns.reduce(player.getUniqueId(), item.skillId(), reduction);
+        }
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_COMBAT_SKILL);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
         }
         return true;
     }

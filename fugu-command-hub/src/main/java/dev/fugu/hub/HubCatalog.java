@@ -1115,6 +1115,20 @@ public final class HubCatalog {
                             "fugu.onboarding.use",
                             false,
                             false),
+                    new Entry(
+                            "adventure_guide",
+                            "settings",
+                            "COMPASS",
+                            "ITEM",
+                            "冒険ガイド",
+                            "7章のチュートリアルと次の一歩",
+                            "全7章の冒険ガイドで次にやることを確認できます。達成は実績報酬つき",
+                            "ぼうけん がいど ちゅーとりある guide tutorial つぎの いっぽ じっせき",
+                            "guide",
+                            "FuguPlayerUx",
+                            "fugu.guide.use",
+                            false,
+                            false),
                     // ---------------------------------------------------------------- admin (OP専用)
                     new Entry(
                             "op_core",

@@ -1,5 +1,7 @@
 package dev.fugu.cooking;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.ai.CookingAiClient;
@@ -2020,6 +2022,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                         player, playerUuid, attributionName, outcome, beforeProfile, nowMs);
                 case AGED_CHEESE -> handleAgedCheeseComplete(player, playerUuid, beforeProfile, nowMs);
                 case CAULDRON_SUB_RECIPE -> handleCauldronSubRecipeComplete(player, playerUuid, outcome, beforeProfile, nowMs);
+            }
+            try {
+                AdventureGuideSignals.markStep(playerUuid, AdventureGuideSteps.CH3_COOK);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
             }
             recordThreeStarCookForJournal(player, playerUuid, outcome, beforeProfile, nowMs);
         }

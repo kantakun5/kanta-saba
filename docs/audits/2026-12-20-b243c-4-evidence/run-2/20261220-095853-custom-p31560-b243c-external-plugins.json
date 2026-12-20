@@ -1,0 +1,114 @@
+{
+  "scenario": "b243c-external-plugins",
+  "startedAt": "2026-12-20T00:59:20.125Z",
+  "finishedAt": "2026-12-20T00:59:46.479Z",
+  "durationMs": 26354,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "load external plugin manifest",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "split=B-243c-4 external=5 baseline=7"
+    },
+    {
+      "name": "plugins list contains selected external + fugu baseline",
+      "pass": true,
+      "durationMs": 121,
+      "detail": "split=B-243c-4 externalSelected=5 present fuguBaseline=7 present"
+    },
+    {
+      "name": "join fugubot1",
+      "pass": true,
+      "durationMs": 998,
+      "detail": "fugubot1 joined the game health=1.9990997314453125 food=16"
+    },
+    {
+      "name": "join fugubot2",
+      "pass": true,
+      "durationMs": 413,
+      "detail": "fugubot2 joined the game health=20 food=20"
+    },
+    {
+      "name": "chat between bots",
+      "pass": true,
+      "durationMs": 201,
+      "detail": "bot2=fugubot1: fugu-b243c-1797728361775 log=fugu-b243c-1797728361775"
+    },
+    {
+      "name": "op fugubot1 + fugu balance",
+      "pass": true,
+      "durationMs": 152,
+      "detail": "fugubot1 の残高=761194.67 fugu_coin"
+    },
+    {
+      "name": "fugu beds list",
+      "pass": true,
+      "durationMs": 11819,
+      "detail": "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+    },
+    {
+      "name": "plan info via op bot",
+      "pass": true,
+      "durationMs": 11816,
+      "detail": "バージョン: 5.9 build 3945"
+    },
+    {
+      "name": "interactivechat [pos] keyword between bots",
+      "pass": true,
+      "durationMs": 64,
+      "detail": "fugubot1: fugu-ic-pos-1797728385763 [座標: Overworld 10001 150 10001]"
+    },
+    {
+      "name": "external read-only probe commands",
+      "pass": true,
+      "durationMs": 339,
+      "detail": "papi version: ok PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Comm | interactivechat: ok InteractiveChat written by LOOHP! You are running InteractiveChat version: 2026. | maintenance status: ok [メンテナンス] メンテナンスモードは現在無効です。"
+    },
+    {
+      "name": "startup log errors (external load failures)",
+      "pass": true,
+      "durationMs": 3,
+      "detail": "newErrorCount=1 loadFail=0 externalMentions=0 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "split=B-243c-4 selectedExternal=5",
+    "plugins reply sample: ℹ Server Plugins (56): Paper Plugins (5): - FuguSoundboard, magnetic, MiniMOTD, Veinminer, Veinminer_Enchantment Bukkit Plugins (51): - AxMinions, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking, FuguCore FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge, FuguMap FuguMarket, ",
+    "split=B-243c-4 probes=[papi version, interactivechat, maintenance status]",
+    "probe papi version ok=true unknown=false: PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud",
+    "probe interactivechat ok=true unknown=false: InteractiveChat written by LOOHP! You are running InteractiveChat version: 2026.1.3.0",
+    "probe maintenance status ok=true unknown=false: [メンテナンス] メンテナンスモードは現在無効です。"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[09:59:09] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b243c-external-plugins",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+  }
+}

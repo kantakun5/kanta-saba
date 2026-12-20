@@ -79,6 +79,13 @@ if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
   $TimeoutSec = 600
 }
+if ($Scenario -eq "adventure-guide-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-287: single real client (default BotUser fugubot1) via the generic launcher
+  # (-PfuguBotScenario=$Scenario); AdventureGuideUiBotScenario captures several
+  # cuts (/guide chest GUI + chapter detail + Companion screen + /menu + /kasegi),
+  # so 300s mirrors b238-trader-ui headroom. An explicit -TimeoutSec still wins.
+  $TimeoutSec = 300
+}
 if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # B-243A showcase: bot-side HARD_TIMEOUT_MS is 540s (Q-17 31s cooldown, Q-18 <=85s
   # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).

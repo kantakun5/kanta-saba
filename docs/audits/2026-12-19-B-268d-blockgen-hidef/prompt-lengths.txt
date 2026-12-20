@@ -1,0 +1,5 @@
+﻿B-268d prompt lengths (measured via AgLocalChatClientPromptTest fixtures, 2026-12-19)
+generate catalog=none: 3463 chars (test limit <=3500)
+generate catalog=32 fixture items: 5621 chars (test limit <=6000)
+edit catalog=none: 3458 chars (test limit <=3500)
+edit catalog=32 fixture items: 5597 chars (test limit <=6000)

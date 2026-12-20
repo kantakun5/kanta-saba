@@ -16,6 +16,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordResult;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordStatus;
@@ -285,7 +287,11 @@ public final class LifeActivityService implements LifeSkillService {
             return rejectedPending(event.requestedBranches(), canon, "INVALID_EVENT_PAYLOAD");
         }
         try {
-            return engine.execute(conn -> recordActivityInTx(conn, event, null));
+            ActivityRecordResult result = engine.execute(conn -> recordActivityInTx(conn, event, null));
+            if (result.status() == ActivityRecordStatus.ACCEPTED) {
+                markGuideLifeStep(event);
+            }
+            return result;
         } catch (OutcomeUnknownException e) {
             return pendingUnknown(event.requestedBranches(), canon, "LOCAL_COMMIT_OUTCOME_UNKNOWN");
         } catch (Exception e) {
@@ -493,6 +499,14 @@ public final class LifeActivityService implements LifeSkillService {
         return toAttributed(created, accepted);
     }
 
+    private void markGuideLifeStep(LifeActivityEvent event) {
+        try {
+            AdventureGuideSignals.markStep(event.playerId(), AdventureGuideSteps.CH3_LIFE);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
+    }
+
     /**
      * Explorer first-discovery variant (spec 3.9): the {@code life_first_discovery_chunks} row
      * is inserted in the same transaction as parent/reservations/claims, only after the parent
@@ -516,7 +530,11 @@ public final class LifeActivityService implements LifeSkillService {
         }
         FirstDiscovery discovery = new FirstDiscovery(worldUuid.toString(), chunkX, chunkZ);
         try {
-            return engine.execute(conn -> recordActivityInTx(conn, event, discovery));
+            ActivityRecordResult result = engine.execute(conn -> recordActivityInTx(conn, event, discovery));
+            if (result.status() == ActivityRecordStatus.ACCEPTED) {
+                markGuideLifeStep(event);
+            }
+            return result;
         } catch (OutcomeUnknownException e) {
             return pendingUnknown(event.requestedBranches(), canon, "LOCAL_COMMIT_OUTCOME_UNKNOWN");
         } catch (Exception e) {

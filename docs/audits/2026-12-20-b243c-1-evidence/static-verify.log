@@ -1,0 +1,15 @@
+[B-243c static verify] PASS ok=True pinned=8 baselineAvailable=True baselineRemaining=41 failures=0 warnings=13 missingHardDepends=0 unknownHardDepends=0 commandCollisions=0 split=B-243c-1 targets=8
+WARN Softdepend not present (not a failure): plugin=Chunky softdepend=dynmap
+WARN Softdepend not present (not a failure): plugin=Chunky softdepend=BlueMap
+WARN Softdepend not present (not a failure): plugin=Chunky softdepend=squaremap
+WARN Softdepend not present (not a failure): plugin=Chunky softdepend=WorldBorder
+WARN Softdepend not present (not a failure): plugin=ChunkyBorder softdepend=dynmap
+WARN Softdepend not present (not a failure): plugin=ChunkyBorder softdepend=BlueMap
+WARN Softdepend not present (not a failure): plugin=ChunkyBorder softdepend=Pl3xMap
+WARN Softdepend not present (not a failure): plugin=ChunkyBorder softdepend=squaremap
+WARN Softdepend not present (not a failure): plugin=AxInventoryRestore softdepend=AxShulkers
+WARN Softdepend not present (not a failure): plugin=ViewDistanceTweaks softdepend=Essentials
+WARN paper-plugin.yml plugins expose no commands section; Brigadier-registered commands cannot be checked statically: Chunky, ChunkyBorder
+WARN Pinned plugins with no commands in descriptor (programmatic registration cannot be checked statically): Chunky, ChunkyBorder, AxInventoryRestore, WorldEdit, WorldGuard, FreedomChat
+WARN Baseline paper-plugin.yml plugins expose no commands section; their Brigadier commands cannot be checked statically: FuguSoundboard
+JSON_OUT C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-1-infra\docs\audits\2026-12-20-b243c-1-evidence\static-verify.json

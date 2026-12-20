@@ -3,6 +3,7 @@ package dev.fugu.qol;
 import dev.fugu.qol.command.BedsCommand;
 import dev.fugu.qol.command.ChunkLoaderCommand;
 import dev.fugu.qol.command.QolCommand;
+import dev.fugu.qol.feature.b243c3.B243c3ExternalPluginGuards;
 import dev.fugu.qol.feature.concrete.ConcreteMixerListener;
 import dev.fugu.qol.feature.concrete.ConcreteMixerPorts;
 import dev.fugu.qol.feature.concrete.ConcreteMixerService;
@@ -135,6 +136,7 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
     private FuelChunkLoaderListener loaderListener;
     private LoaderWorldPort loaderWorldPort;
     private InspectStickBridgeFeature inspectStickFeature;
+    private B243c3ExternalPluginGuards b243c3Guards;
     private PeriodicAnnouncementsFeature announcementsFeature;
     private BukkitTask tickTaskEveryTick;
     private BukkitTask tickTaskEvery4Ticks;
@@ -409,6 +411,13 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
                 applyStartedRegistry);
 
         inspectStickFeature = new InspectStickBridgeFeature(this, this::currentConfig, lightPorts, this::isIntakeOpen);
+        try {
+            b243c3Guards = B243c3ExternalPluginGuards.register(this);
+        } catch (LinkageError | RuntimeException ex) {
+            // Profile S isolation: SPI classes may be absent; guards must never break wiring.
+            b243c3Guards = null;
+            getLogger().log(Level.WARNING, "B-243c-3 外部プラグインガードの結線をスキップしました", ex);
+        }
         announcementsFeature = new PeriodicAnnouncementsFeature(this, this::currentConfig, this::isIntakeOpen);
 
         var manager = getServer().getPluginManager();
@@ -897,6 +906,14 @@ public final class FuguQolPlugin extends JavaPlugin implements Listener {
         shuttingDown = true;
         intakeOpen = false;
         loginSessions.clear();
+        if (b243c3Guards != null) {
+            try {
+                b243c3Guards.cleanup();
+            } catch (Throwable ignored) {
+                // Guard cleanup is best-effort during shutdown.
+            }
+            b243c3Guards = null;
+        }
         // Unregister the own QoL SPI first (lazy adapter; LinkageError when FuguCore absent).
         if (spiHolder != null) {
             try {

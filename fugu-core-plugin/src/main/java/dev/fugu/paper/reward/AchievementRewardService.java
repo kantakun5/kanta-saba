@@ -465,6 +465,7 @@ public final class AchievementRewardService {
             case "nether" -> "ネザー";
             case "end" -> "エンド";
             case "husbandry" -> "農業";
+            case "guide" -> "冒険ガイド";
             default -> category;
         };
     }

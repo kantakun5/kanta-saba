@@ -1,0 +1,28 @@
+[PASS] syntax/ascii: apply-luckperms-default-seed.ps1 -- 
+[PASS] syntax/ascii: upgrade-b243c5-external-plugins.ps1 -- 
+[PASS] syntax/ascii: stage-beta-26.2.ps1 -- 
+[PASS] syntax/ascii: test-b243c5-configs-and-scripts.ps1 -- 
+[PASS] stage-beta: no Get-Content without -Encoding -- 
+[PASS] stage-beta: no conflict markers + both B-243c-1 and B-243c-5 functions -- 
+[PASS] manifest: strict UTF-8 decode + B-243c-5 6 pin hashes -- 
+[PASS] seed(1/5): gsit/config.yml -- 
+[PASS] seed(2/5): tab/config.yml -- 
+[PASS] seed(3/5): vault/config.yml -- 
+[PASS] seed(4/5): luckperms/default-group-seed.commands -- 
+[PASS] seed(5/5): axminions/config.yml charge -- 
+[PASS] apply: production path refusal -- exit=1
+[PASS] apply: OutJson production path refusal before write -- exit=1 fileExists=False dirExists=False
+[PASS] apply: invalid seed line fail-closed -- exit=1
+[PASS] apply: dry-run 22 commands -- exit=0 commandCount=22
+[PASS] apply: mock RCON auth + 22 commands, password hidden -- exit=0 received=22 passwordLeaked=False
+[PASS] upgrade: production path refusal -- exit=1
+[PASS] upgrade: slot-1 refusal -- exit=1
+[PASS] upgrade: H2 lock file refusal -- exit=1
+[PASS] upgrade: plan on dummy slot -- exit=0 h2=2 seller=True
+[PASS] upgrade: old jars removed + new 6 pinned -- 
+[PASS] upgrade: seller removed + missing-only seeds (TAB kept) -- 
+[PASS] upgrade: H2 databases unchanged + backup json -- 
+[PASS] rollback: inventory + all hashes fully restored -- exit=0 equal=True
+[PASS] upgrade rollback: addedJars traversal refusal + outside unchanged -- 
+[PASS] upgrade rollback: files[].path traversal refusal + outside unchanged -- 
+B-243c-5 self-test: 27 passed, 0 failed

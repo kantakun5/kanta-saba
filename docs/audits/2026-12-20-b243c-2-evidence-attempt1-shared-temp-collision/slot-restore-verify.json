@@ -1,0 +1,15 @@
+{
+    "timestamp":  "2026-12-20T01:01:51.6694634Z",
+    "split":  "B-243c-2",
+    "slot":  "slot-2",
+    "slotRequested":  "slot-2",
+    "targetPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "backupDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b243c-2-isolated-backups\\20261220-100009",
+    "ok":  false,
+    "restore":  null,
+    "restoreExitCode":  1,
+    "verify":  null,
+    "verifyExitCode":  1,
+    "restoreLog":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\docs\\audits\\2026-12-20-b243c-2-evidence\\restore.log",
+    "verifyLog":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-2-visual-mining\\docs\\audits\\2026-12-20-b243c-2-evidence\\restore-verify.log"
+}
