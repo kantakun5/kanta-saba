@@ -1,9 +1,9 @@
 # B-296 UI 被り改修 Wave 1 検証記録（2026-12-20）
 
 - 計画書: [B-296-UI-OVERLAP-WAVE1-SCREEN-GATE-AND-CHAT-UI.md](../batches/B-296-UI-OVERLAP-WAVE1-SCREEN-GATE-AND-CHAT-UI.md)
-- 実装・検証候補 HEAD: `9505ee186910470c629f1abda5a8a11acb6753ed`（ブランチ `feat/b296-ui-overlap-wave1`）
+- 実装・検証候補 HEAD: `9505ee186910470c629f1abda5a8a11acb6753ed`（ブランチ `feat/b296-ui-overlap-wave1`）／G5 `main` 統合コミット: `bb23ee91811260000b79e011dbe660130f253353`
 - 範囲: 系統 A（任意 Screen 開放中の live HUD 抑止統一）＋系統 C（音声専用画面・絵文字候補の追従/排他）。B-297（HUD 自動回避）・B-298（サーバー側仲裁）は非ゴール。
-- 状態: **実装・単体テスト・独立パトロール・G4 ローカル実クライアント 2 Run・Visual QA 完了（PASS）**。G5 main 統合はユーザー承認待ち。G6（実マイク・実投稿・Discord/API・実 MediaGateway 送信・本番等）は別承認。
+- 状態: **実装・単体テスト・独立パトロール・G4 ローカル実クライアント 2 Run・Visual QA・G5 `main` 統合完了（PASS）**。G6（実マイク・実投稿・Discord/API・実 MediaGateway 送信・本番等）は別承認・未実施。
 
 ## 1. 実装サマリ
 
@@ -101,6 +101,17 @@
 
 ## 6. 承認境界・次工程
 
-- **G5 main 統合**: ユーザー承認（2026-12-20）を得て merge リース＋`check-main-clean` 経由で `main` へ統合し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を更新する。
+- **G5 main 統合**: ユーザー承認（2026-12-20）を得て merge リース＋`check-main-clean` 経由で `main` へ統合済み（§7）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` も更新済み。
 - **G6 本番・外部・実マイク・実投稿**: 別承認。本バッチでは未実施。
 - ユーザー実機確認項目は `docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md` §7 に追記済み。
+
+## 7. G5 main 統合記録（2026-12-20）
+
+- 統合コミット: `bb23ee91811260000b79e011dbe660130f253353`（`--no-ff`・親 `1009e5b03df08ebbae23749bd77e8e34c8265838` / `d14c20e2413c402c8676c99e316711e90c8cc994`）。merge リース `lease-62247262e30d` 使用。
+- 競合解消: `fugu-companion-fabric/src/clientBot/java/dev/fugu/companion/bot/FuguClientBotMod.java` で、main 側の `adventure-guide-ui` シナリオ分岐と B-296 の `ui-overlap-wave1` 分岐を双方保持して解消。`distribution/scripts/real-client-test.ps1` は main 側変更と自動マージされ、`FuguCompanionClient.java` は B-296 差分のみ。統合後の `B296L4WiringContractTest` / `B296L5ScriptContractTest` を含むテストが PASS。
+- 統合後再検証（コミット `bb23ee91`、ASCII パスの worktree で実行）:
+  - コマンド: `.\gradlew.bat :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava --rerun-tasks --no-daemon --console=plain`
+  - 結果: **BUILD SUCCESSFUL in 48s / 26 actionable tasks: 26 executed / FAILED なし**、`compileClientBotJava` PASS。
+  - 件数（TEST XML 集計）: `fugu-companion-client` 143 suites / **1028 tests**、`fugu-companion-fabric` 97 suites / **685 tests**、合計 **1713 tests PASS**（failures=0 / errors=0 / skipped=0）。main 追加分（B-287 系テスト等）を含む。
+- 備考: main 作業ツリー（`C:\Users\12100f\Desktop\じさく`）直下では Gradle テストワーカーが Loom の Minecraft JAR を解決できず、既知の `PetBackAccessoryGeometryTest` 初期化エラー（`com/mojang/blaze3d/vertex/VertexConsumer` の `NoClassDefFoundError`。B-288/B-270 でも既知環境依存として記録済み）となるため、同一コミット `bb23ee91` を ASCII パスの worktree で再検証した。
+- 片付け: 統合・文書更新後に merge リースを解放し、`fugu-coord.ps1 lane-done` でレーン完了、作業 worktree を撤去。
