@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.trader.TraderStateCoreB238Test" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:50.626Z" hostname="DESKTOP-JNV844T" time="0.407">
+  <properties/>
+  <testcase name="findEncounterResultNeverInfersFromLegacyUnlock()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.066"/>
+  <testcase name="loadShopViewSnapshotAsyncAndIsUnlockedAsync()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.069"/>
+  <testcase name="legacyUnlockTraderAsyncFailsClosedWithoutRegisteredVillagerPrincipal()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.065"/>
+  <testcase name="unlockTraderAsyncRejectsStaleEpochAndStaleNpcDurably()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.069"/>
+  <testcase name="unlockTraderAsyncNewlyAlreadyReplayAndConflict()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.069"/>
+  <testcase name="unlockTraderAsyncPrincipalOverloadRequiresVillagerBridgeOwner()" classname="dev.fugu.core.trader.TraderStateCoreB238Test" time="0.068"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

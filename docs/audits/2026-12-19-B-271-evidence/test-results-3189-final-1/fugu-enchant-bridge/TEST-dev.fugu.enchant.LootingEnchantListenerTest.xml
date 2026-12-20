@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.LootingEnchantListenerTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:57:03.356Z" hostname="DESKTOP-JNV844T" time="0.0">
+  <properties/>
+  <testcase name="bridgePowerSubtractsOnlyVanillaWeapon()" classname="dev.fugu.enchant.LootingEnchantListenerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,269 @@
+HEAD	eafb305271e16c8ff0ea0a12810980d02bb1fbde
+STATUS
+ M fugu-bags/src/main/java/dev/fugu/bags/BagCommand.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagGui.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagGuiListener.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagHoldingsReporter.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagInteractListener.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagPickupListener.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagQueryService.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagService.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagSnapshot.java
+ M fugu-bags/src/main/java/dev/fugu/bags/BagStore.java
+ M fugu-bags/src/main/java/dev/fugu/bags/FuguBagsPlugin.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/FuguCookingPlugin.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/ai/AiRecipeService.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/ai/CookingAiClient.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/companion/CookingCompanionBridge.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/daily/DailyCookingRequestService.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/db/CookingDatabase.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/db/DurabilityJournal.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/economy/CookingEconomy.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java
+ M fugu-cooking/src/main/java/dev/fugu/cooking/gui/CookingGui.java
+ M fugu-cooking/src/test/java/dev/fugu/cooking/PatrolRegressionTest.java
+ M fugu-cooking/src/test/java/dev/fugu/cooking/ai/CookingAiAndServiceTest.java
+ M fugu-cooking/src/test/java/dev/fugu/cooking/daily/B262DailyRequestServiceTest.java
+ M fugu-cooking/src/test/java/dev/fugu/cooking/db/CookingDatabaseTest.java
+ M fugu-cooking/src/test/java/dev/fugu/cooking/economy/CookingEconomyTest.java
+ M fugu-core-api/src/main/java/dev/fugu/api/currency/CurrencyService.java
+ M fugu-core-api/src/main/java/dev/fugu/core/api/BagCurseSpi.java
+ M fugu-core-paper/src/main/java/dev/fugu/core/currency/CurrencyCore.java
+ M fugu-core-paper/src/test/java/dev/fugu/core/CurrencyCoreAsyncPostingTest.java
+ M fugu-enchant-bridge/src/main/java/dev/fugu/enchant/VanishingCurseListener.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/BagSoftDep.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrow.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrowStore.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepCommand.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepGui.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepGuiListener.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepListener.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepService.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/EconomyClient.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/FuguPlayerUxPlugin.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetCommand.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetCompanionBridge.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetGearGui.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetGearListener.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetHubGui.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetInteractListener.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetRegistryStore.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetRpgService.java
+ M fugu-player-ux/src/main/java/dev/fugu/playerux/PetVisualService.java
+ M fugu-player-ux/src/test/java/dev/fugu/playerux/EconomyClientTest.java
+ M fugu-player-ux/src/test/java/dev/fugu/playerux/PetBackAccessoryTest.java
+ M fugu-player-ux/src/test/java/dev/fugu/playerux/PetRegistryStoreTest.java
+ M fugu-raid/src/main/java/dev/fugu/raid/FuguRaidPlugin.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidCommand.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidCompanionBridge.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidEntryBillingService.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidHubPanelProvider.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidRunService.java
+ M fugu-raid/src/main/java/dev/fugu/raid/RaidStatsStore.java
+ M fugu-raid/src/test/java/dev/fugu/raid/RaidEntryBillingTest.java
+ M fugu-raid/src/test/java/dev/fugu/raid/RaidHubPanelProviderTest.java
+ M fugu-raid/src/test/java/dev/fugu/raid/RaidStatsStoreTest.java
+ M fugu-villager-bridge/src/main/java/dev/fugu/villager/BagSoftDep.java
+ M fugu-villager-bridge/src/main/java/dev/fugu/villager/FuguVillagerBridgePlugin.java
+ M fugu-villager-bridge/src/main/java/dev/fugu/villager/ShopCompanionBridge.java
+ M fugu-villager-bridge/src/main/java/dev/fugu/villager/VillagerPurchaseService.java
+ M fugu-villager-bridge/src/test/java/dev/fugu/villager/ShopCompanionBridgeTest.java
+?? docs/audits/2026-12-19-B-271-evidence/
+?? docs/audits/2026-12-19-B-271-p0-data-preservation-design.md
+?? docs/audits/2026-12-19-B-271-patrol-244-cooking-marker.md
+?? docs/audits/2026-12-19-B-271-patrol-244-feast.md
+?? docs/audits/2026-12-19-B-271-patrol-244-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-244-pet.md
+?? docs/audits/2026-12-19-B-271-patrol-244-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-25e9-approval.md
+?? docs/audits/2026-12-19-B-271-patrol-25e9-barter.md
+?? docs/audits/2026-12-19-B-271-patrol-25e9-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-25e9-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-25e9-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-28c98678-cooking.md
+?? docs/audits/2026-12-19-B-271-patrol-28c98678-pet.md
+?? docs/audits/2026-12-19-B-271-patrol-2e7a-cooking-marker.md
+?? docs/audits/2026-12-19-B-271-patrol-2e7a-feast.md
+?? docs/audits/2026-12-19-B-271-patrol-2e7a-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-2e7a-pet.md
+?? docs/audits/2026-12-19-B-271-patrol-2e7a-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-3189-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-3189-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-3189-refund.md
+?? docs/audits/2026-12-19-B-271-patrol-3189-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-3189-return-hold.md
+?? docs/audits/2026-12-19-B-271-patrol-65da-bags.md
+?? docs/audits/2026-12-19-B-271-patrol-65da-cooking.md
+?? docs/audits/2026-12-19-B-271-patrol-65da-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-65da-raid.md
+?? docs/audits/2026-12-19-B-271-patrol-65da-ux-pet-economy.md
+?? docs/audits/2026-12-19-B-271-patrol-8eca-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-8eca-delivered-completion.md
+?? docs/audits/2026-12-19-B-271-patrol-8eca-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-8eca-journal-init.md
+?? docs/audits/2026-12-19-B-271-patrol-8eca-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-9c89-acquisition.md
+?? docs/audits/2026-12-19-B-271-patrol-9c89-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-9c89-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-9c89-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-9c89-return.md
+?? docs/audits/2026-12-19-B-271-patrol-A.md
+?? docs/audits/2026-12-19-B-271-patrol-B.md
+?? docs/audits/2026-12-19-B-271-patrol-C.md
+?? docs/audits/2026-12-19-B-271-patrol-D-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-D.md
+?? docs/audits/2026-12-19-B-271-patrol-bf01-approval-init.md
+?? docs/audits/2026-12-19-B-271-patrol-bf01-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-bf01-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-bf01-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-bf01-schema-generation.md
+?? docs/audits/2026-12-19-B-271-patrol-c218-cooking-pending.md
+?? docs/audits/2026-12-19-B-271-patrol-c218-feast.md
+?? docs/audits/2026-12-19-B-271-patrol-c218-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-c218-pet.md
+?? docs/audits/2026-12-19-B-271-patrol-c218-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-d627-crosscheck.md
+?? docs/audits/2026-12-19-B-271-patrol-d627-gate-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-d627-gate.md
+?? docs/audits/2026-12-19-B-271-patrol-d627-refund.md
+?? docs/audits/2026-12-19-B-271-patrol-d627-regression.md
+?? docs/audits/2026-12-19-B-271-patrol-e098-cooking-journal.md
+?? docs/audits/2026-12-19-B-271-patrol-e098-cooking-plugin.md
+?? docs/audits/2026-12-19-B-271-patrol-e098-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-e098-pet.md
+?? docs/audits/2026-12-19-B-271-patrol-e098-recheck.md
+?? docs/audits/2026-12-19-B-271-patrol-e191-cooking-ai.md
+?? docs/audits/2026-12-19-B-271-patrol-e191-feast.md
+?? docs/audits/2026-12-19-B-271-patrol-e191-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-e191-villager.md
+?? docs/audits/2026-12-19-B-271-patrol-e292-A.md
+?? docs/audits/2026-12-19-B-271-patrol-e292-B.md
+?? docs/audits/2026-12-19-B-271-patrol-e292-C.md
+?? docs/audits/2026-12-19-B-271-patrol-e292-D.md
+?? docs/audits/2026-12-19-B-271-patrol-f949-cooking.md
+?? docs/audits/2026-12-19-B-271-patrol-f949-feast.md
+?? docs/audits/2026-12-19-B-271-patrol-f949-integration.md
+?? docs/audits/2026-12-19-B-271-patrol-f949-pet-economy.md
+?? docs/audits/2026-12-19-B-271-patrol-f949-villager.md
+?? docs/audits/2026-12-19-B-271-patrol-latest-A.md
+?? docs/audits/2026-12-19-B-271-patrol-latest-B.md
+?? docs/audits/2026-12-19-B-271-patrol-latest-C.md
+?? docs/audits/2026-12-19-B-271-patrol-latest-D.md
+?? docs/audits/2026-12-19-B-271-patrol-revised-A.md
+?? docs/audits/2026-12-19-B-271-patrol-revised-B.md
+?? docs/audits/2026-12-19-B-271-patrol-revised-C.md
+?? docs/audits/2026-12-19-B-271-patrol-revised-D.md
+?? docs/audits/2026-12-19-B-271-verification.md
+?? docs/batches/B-271-P0-DATA-PRESERVATION.md
+?? fugu-bags/src/main/java/dev/fugu/bags/BagOperationJournal.java
+?? fugu-bags/src/main/java/dev/fugu/bags/BagWriteGuard.java
+?? fugu-bags/src/test/java/dev/fugu/bags/BagOperationLifecycleTest.java
+?? fugu-bags/src/test/java/dev/fugu/bags/BagStorePreservationTest.java
+?? fugu-cooking/src/main/java/dev/fugu/cooking/db/CookingOperationJournal.java
+?? fugu-cooking/src/test/java/dev/fugu/cooking/db/CookingOperationJournalTest.java
+?? fugu-cooking/src/test/java/dev/fugu/cooking/db/DurabilityJournalPreservationTest.java
+?? fugu-enchant-bridge/src/test/java/dev/fugu/enchant/B271VanishingBagPreservationTest.java
+?? fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrowOperationJournal.java
+?? fugu-player-ux/src/main/java/dev/fugu/playerux/PetOperationJournal.java
+?? fugu-player-ux/src/test/java/dev/fugu/playerux/DeathEscrowCallerGuardTest.java
+?? fugu-player-ux/src/test/java/dev/fugu/playerux/DeathKeepLifecycleTest.java
+?? fugu-player-ux/src/test/java/dev/fugu/playerux/PetOperationLifecycleTest.java
+?? fugu-player-ux/src/test/java/dev/fugu/playerux/PetRegistryCallerGuardTest.java
+?? fugu-player-ux/src/test/java/dev/fugu/playerux/PlayerUxStorePreservationTest.java
+?? fugu-raid/src/test/java/dev/fugu/raid/RaidPublicationGateTest.java
+?? fugu-villager-bridge/src/main/java/dev/fugu/villager/VillagerPurchaseJournal.java
+?? fugu-villager-bridge/src/test/java/dev/fugu/villager/B271BagPurchasePreflightTest.java
+?? fugu-villager-bridge/src/test/java/dev/fugu/villager/B271PurchaseAcceptanceGateTest.java
+?? fugu-villager-bridge/src/test/java/dev/fugu/villager/VillagerPurchaseJournalInitWalCleanupTest.java
+?? fugu-villager-bridge/src/test/java/dev/fugu/villager/VillagerPurchaseJournalTest.java
+PATCH_SHA256	8795F9C6377D7E8ABBBB238156FD0A87F6D449719113A16E6DE4D400FCF3C81D
+FILES
+fugu-bags/src/main/java/dev/fugu/bags/BagCommand.java	4DBCC1E9B31DDD7C33E646081DEFFF4719FFE55FCC54A05B1393B4BCED3D0D60
+fugu-bags/src/main/java/dev/fugu/bags/BagGui.java	24BB01484AD10764C2C7C5292DF77E726843520C98733E3B195D7B0B13BD04BB
+fugu-bags/src/main/java/dev/fugu/bags/BagGuiListener.java	F8B30F6A1938DCFD2906817B4A9C057D8BBC73CF5E40A7BE73E39B6C6274C97C
+fugu-bags/src/main/java/dev/fugu/bags/BagHoldingsReporter.java	AF28D15601D71FAE2AEC6B3BE627CC694DE478F3936EC19A8176AF485E557288
+fugu-bags/src/main/java/dev/fugu/bags/BagInteractListener.java	ED373A59F511FF0BE0E9B1EAB9937BF6BC71A808D0FCB95577930DFEADBEDFF5
+fugu-bags/src/main/java/dev/fugu/bags/BagPickupListener.java	932F0C666A0879941C3DFBCE123F31CC908DB9138D787611E91FC2F5D76FBE55
+fugu-bags/src/main/java/dev/fugu/bags/BagQueryService.java	25707B5B956FC529B625DA288C182C23D3B1C4D0E617816C2443F7319AC877CC
+fugu-bags/src/main/java/dev/fugu/bags/BagService.java	C4F193A94D3127367AF2B66E983876A6970DC1D3703219CBFBFD167DE9DFCEE7
+fugu-bags/src/main/java/dev/fugu/bags/BagSnapshot.java	DCC237E3745F5B664C8CD9F7F2C1C94D8D0802360560A767FA23C5E298DB0111
+fugu-bags/src/main/java/dev/fugu/bags/BagStore.java	C2FC35878FD8397DB6872E2DF26D5B61F970BBBDD4929D5B9FCFB74CC4EF72CC
+fugu-bags/src/main/java/dev/fugu/bags/FuguBagsPlugin.java	B984479C373E33669E3BE92E725825EAB72111BE48CAF55E9BF2276FB02163B5
+fugu-cooking/src/main/java/dev/fugu/cooking/FuguCookingPlugin.java	5DBAD59AF447C751A03D52D3F43B108B6FED524ADA462F012577A296C9819B6A
+fugu-cooking/src/main/java/dev/fugu/cooking/ai/AiRecipeService.java	7A382A96D2E056EE68DAC95D69348DB68E3F51773EEB03B2A6B1A9CE06A11CF2
+fugu-cooking/src/main/java/dev/fugu/cooking/ai/CookingAiClient.java	D493D885FA84467E9EB24A50736B1EC186B278A50A8F301D45FB09D5DF3EC907
+fugu-cooking/src/main/java/dev/fugu/cooking/companion/CookingCompanionBridge.java	C9DD7AA966F11DE5A6C2E0014DC26B7688D743BCBC40DBDBCDFCBB8005296CCA
+fugu-cooking/src/main/java/dev/fugu/cooking/daily/DailyCookingRequestService.java	19DE6500BD90FB123E0673C525D84D0A33DEAB308028E4F650CE7CE48527FF54
+fugu-cooking/src/main/java/dev/fugu/cooking/db/CookingDatabase.java	6861A2F619A3C7E531EDE2A4D60BFD34FCB725EE94B48901110020571CCFE6BB
+fugu-cooking/src/main/java/dev/fugu/cooking/db/DurabilityJournal.java	F92F3F3635BBDB4F722F9896DBE2CCF7E23D92C2B6A6BBFA7425CDEE0D6AA20C
+fugu-cooking/src/main/java/dev/fugu/cooking/economy/CookingEconomy.java	B95E519CD343EC86D9EC864B4CABA496CE3548A960638AA22FFC08BFEF03890B
+fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java	62FB04011BF18515BE593BDB33A7C49529C9BF6CA9542B2643A822C2666E4C39
+fugu-cooking/src/main/java/dev/fugu/cooking/gui/CookingGui.java	18975A53E471A763D0C9FB5BAD0E0756319BB8B2DD9533E4B688CA32E6CB9FDB
+fugu-cooking/src/test/java/dev/fugu/cooking/PatrolRegressionTest.java	85476C16AF75ED80759E779568A4F32A52475AF651A78ACBEAAA4D2972A01487
+fugu-cooking/src/test/java/dev/fugu/cooking/ai/CookingAiAndServiceTest.java	885F2FAE866188598A56213EBE877FC0ED981399D478E8813FC5A0A9D2B64464
+fugu-cooking/src/test/java/dev/fugu/cooking/daily/B262DailyRequestServiceTest.java	BF09A279D3198D2830E73817F964F8E2A6DC5A9489B09FD6F839D3EF8E521B95
+fugu-cooking/src/test/java/dev/fugu/cooking/db/CookingDatabaseTest.java	D41F6B52B5EE9634C56DF33A5A80B7E2CF7B83682D8D037C9AABABB95DB89CF3
+fugu-cooking/src/test/java/dev/fugu/cooking/economy/CookingEconomyTest.java	AFC86550069F1186B3E11CB071C5F43CCFFFA7F66D9A77A34BEF092C2FB3C62C
+fugu-core-api/src/main/java/dev/fugu/api/currency/CurrencyService.java	14F27325E9E5646B7B0B977C3E79E00C971D3D24709184E9E145DE09A0E44221
+fugu-core-api/src/main/java/dev/fugu/core/api/BagCurseSpi.java	F647D190417D83296FF378EAD8C12528082137085968D9D789D1EE97158FC742
+fugu-core-paper/src/main/java/dev/fugu/core/currency/CurrencyCore.java	ADCA49111D92C27610AA7778C56CEA230ABAF1D15A01A5C601820D5E3A00E48E
+fugu-core-paper/src/test/java/dev/fugu/core/CurrencyCoreAsyncPostingTest.java	E693B4C0ED910FAFB2607464F2290336DAB4999218E241BB5F492AEF8317C197
+fugu-enchant-bridge/src/main/java/dev/fugu/enchant/VanishingCurseListener.java	08ECA309A69779EE812B8D2A7FD13E19FA8A51F1B42FAE65592CB07E51679D09
+fugu-player-ux/src/main/java/dev/fugu/playerux/BagSoftDep.java	1FBC4DFC4E6E9F34628558ECD0EE4C11E9F5745D6FBBC35F82B3538D9A115929
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrow.java	5EDAF870F64148A518459097ECDF687F9146A3FA7626A841163E9E375E03B6C3
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrowStore.java	E8A031FF51E1F1F69647A1338B7ED50B01A79471323665D9E26065350981E749
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepCommand.java	782817F7BB832FFB73AF72194A231A60603F5A242FBB7C8B6FF0F35D1FBA149E
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepGui.java	987E12206BB76B06CEE4C49505E7727058412631058C18B5373B6B632FC320AC
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepGuiListener.java	C356FA4296FC984AC9B1486844C1A5BEE7471C585036AB92D4E1A15ECBD3D7BD
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepListener.java	52094B179CD9CF34CFD436A86325027FFB17DB4467B32A8A22BAB3B49F2446F5
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathKeepService.java	B097B0E3F5B080A22FD8883262805DD0D69999C184A34AF3DF5EF62A488CBD75
+fugu-player-ux/src/main/java/dev/fugu/playerux/EconomyClient.java	210368C0155005EE60598095428FDE3A3D1EA6AFCACA6B40426241881C23BD0A
+fugu-player-ux/src/main/java/dev/fugu/playerux/FuguPlayerUxPlugin.java	515E3473574C082179AAE4024C7838D9175B4F6DC70EDE8C68E8AE7DB0FE57EE
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetCommand.java	225C6EF81D81CE25457A8494D0CEC99FF6FD735F520F388F8F0F1790AE62A6E3
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetCompanionBridge.java	4265509D18C320621CE71F2DACE462CDF7DA6261F2A6D94917AAE484429F50EB
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetGearGui.java	9666401BD6E7BC20B6EE159076425C1F8B721854A819D39CE0DFB8D08C36B339
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetGearListener.java	E29027D82437CF6D2AF85B9232B14A152BEBC747F6DF8AC60A1FB8542E6EF158
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetHubGui.java	37F894ABD89C0A994CFBAC68CAE8DE529E0F7ADCB7BC873C0EF4C4A82E65ED4D
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetInteractListener.java	C00155BA20207EDBA46A24C2DAA99395B4C096C0A8EDF0F96E22B5055877B588
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetRegistryStore.java	3184E93A73C2C6D6855D10124A53067A5ED014FE42EB3351F6B611C0E2F1E192
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetRpgService.java	EF12E4E588415B1A72CA18DE1D669DC578E54D33A1D732AFC7D25B22FBBB8CC8
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetVisualService.java	66752E0A04DF7253E01543665429ED2D681E7AEE77094FE19B179EBAC69CE527
+fugu-player-ux/src/test/java/dev/fugu/playerux/EconomyClientTest.java	481247B333BACC39E8CAE816C50C70A22818C8E1BFCED4C47C2A608BEB144779
+fugu-player-ux/src/test/java/dev/fugu/playerux/PetBackAccessoryTest.java	DA2884EA0D9381C15C432E5EA173B5F8A6A70B608EF6D67FD7F0FC1157EA593C
+fugu-player-ux/src/test/java/dev/fugu/playerux/PetRegistryStoreTest.java	C2097B22AA6A438C74B1205BDC13BB891674F5DFD0CD5F6A6A47FF070699AC42
+fugu-raid/src/main/java/dev/fugu/raid/FuguRaidPlugin.java	8EE0489433E6C84544C312ADA2A3B6F051CFACEFFC0D6297913634C11AB0FBB0
+fugu-raid/src/main/java/dev/fugu/raid/RaidCommand.java	E08E87D444FBE37BD11CD4BE83C772C68108D4021253D5694593F44F2BB16920
+fugu-raid/src/main/java/dev/fugu/raid/RaidCompanionBridge.java	4A3B16F41B2B161FE11B1BBF220B81760069D1892AF9B157C2D0F191C9F3BB85
+fugu-raid/src/main/java/dev/fugu/raid/RaidEntryBillingService.java	933D0ED8906A683B8AE8945F4102B24A83B6FAFC9AC9D432A6244DA0BC1FED73
+fugu-raid/src/main/java/dev/fugu/raid/RaidHubPanelProvider.java	004630A8AA550D45176810C08999528D3B3AFEA7ED65CAFE7AB471D86C0BEEE6
+fugu-raid/src/main/java/dev/fugu/raid/RaidRunService.java	7D1DBD811FA1AEDA3912082FAB8D9AD4642E35F700D8A28DBDBC1737C2D56CB0
+fugu-raid/src/main/java/dev/fugu/raid/RaidStatsStore.java	FE1F95B29C7B39A21D3C84865143E06B183EF8C96044FD62DAC71DFBBA436F04
+fugu-raid/src/test/java/dev/fugu/raid/RaidEntryBillingTest.java	2C8B119275A85BD8238AE1BF1525EFF5AE20C5662FC5F5C2163099B5B8FA5DF4
+fugu-raid/src/test/java/dev/fugu/raid/RaidHubPanelProviderTest.java	7E1ADAE426ED9450BB8BC0184A585D919C1E019C201F050A79BBBD3629D9F216
+fugu-raid/src/test/java/dev/fugu/raid/RaidStatsStoreTest.java	6CFD16C52AAFBB3C79727B0C7288A5B3896132E1EAC498943E4B75045464ED2A
+fugu-villager-bridge/src/main/java/dev/fugu/villager/BagSoftDep.java	1868EEA92CD7B01CECECD59F9B9AAD158F565AFA2A6AE350470221518A5302A0
+fugu-villager-bridge/src/main/java/dev/fugu/villager/FuguVillagerBridgePlugin.java	3DBCAA31373B168A641A93B0E2C72E8B1308EE20E16E3C9FC8F7B9A15DFC2ACF
+fugu-villager-bridge/src/main/java/dev/fugu/villager/ShopCompanionBridge.java	8712A3CD80586FC7821E712E43AB375A2E9FD6623125B069651A6F471B5BAD62
+fugu-villager-bridge/src/main/java/dev/fugu/villager/VillagerPurchaseService.java	1DBA6712887E04BA5A0F6D64D2C6088FB14CC0CB42F5D79FC9EC1F3EB4DF2C41
+fugu-villager-bridge/src/test/java/dev/fugu/villager/ShopCompanionBridgeTest.java	1AF2837A6D22A738340BFAECB92CC79D163678B48E0BC9D9088E86C3B6A4000B
+fugu-bags/src/main/java/dev/fugu/bags/BagOperationJournal.java	3412F27E08A138387F60E113547CE5D77D1291307174AD706C0207AA952CDD10
+fugu-bags/src/main/java/dev/fugu/bags/BagWriteGuard.java	A34A9D06859637D6100D23F40C51EECDDD0F652FC3A17B1D76FC6AB30B567A14
+fugu-bags/src/test/java/dev/fugu/bags/BagOperationLifecycleTest.java	54C8976A2DA7C9D9DB65378AF4BC8D72B2B9C150E62C15133D60AAB5F3ECB860
+fugu-bags/src/test/java/dev/fugu/bags/BagStorePreservationTest.java	9470261D823F7110A36FBDF567C30E2B6A6C4FB7D64CF0D88983612479932E27
+fugu-cooking/src/main/java/dev/fugu/cooking/db/CookingOperationJournal.java	FDC66443B6CA2BAB4D50AB6AFF6BD1E1411EC7002B8560C5B3321F47849AA19E
+fugu-cooking/src/test/java/dev/fugu/cooking/db/CookingOperationJournalTest.java	3E1DB6ECB881837F6EC2368E90227471C70B772846E353F291E9032638380236
+fugu-cooking/src/test/java/dev/fugu/cooking/db/DurabilityJournalPreservationTest.java	0CED0E3EBA3A42BCB93CC3FDC30E804E280332C4C6B3F147D352BF36218DBB1A
+fugu-enchant-bridge/src/test/java/dev/fugu/enchant/B271VanishingBagPreservationTest.java	6975DA723FE98BC38B56F605DE393A9CDCE2BA770B86D9B5249A3FC590D1B824
+fugu-player-ux/src/main/java/dev/fugu/playerux/DeathEscrowOperationJournal.java	CA9AA973FF1F10538F81DF9E142FF3B9C6E8750C08B6804BDC305349AC6652C7
+fugu-player-ux/src/main/java/dev/fugu/playerux/PetOperationJournal.java	75567AE01CD1DF9593BF33F42A62B4817F31446A2AB47753824B995C710BB626
+fugu-player-ux/src/test/java/dev/fugu/playerux/DeathEscrowCallerGuardTest.java	2EA5F4BAEDE9D478C349894A05AD206B52E9622ACAB3CCC16319F66A1AA92D2A
+fugu-player-ux/src/test/java/dev/fugu/playerux/DeathKeepLifecycleTest.java	690B0E0106B1E9FAFC0596EED6C8C85B32A2E4657F79A579CD7B5D90E68D2A82
+fugu-player-ux/src/test/java/dev/fugu/playerux/PetOperationLifecycleTest.java	D4C5EB7291D91C987928C827357561EB0795EC1DF3367ADB7ED1F9B92D633A8E
+fugu-player-ux/src/test/java/dev/fugu/playerux/PetRegistryCallerGuardTest.java	903D0BBFA7852F461A8AAEF54780328355CA5C099B5C73E756EF6B794B245193
+fugu-player-ux/src/test/java/dev/fugu/playerux/PlayerUxStorePreservationTest.java	55CAC9D6704498160247DFECDCB9E14CDBBC7A7F09881632CCE4486B024DCFE9
+fugu-raid/src/test/java/dev/fugu/raid/RaidPublicationGateTest.java	967B6F620D661FB22BFDCFAE4610B444C980C98D21E46A2B9EC27DE56F4A672F
+fugu-villager-bridge/src/main/java/dev/fugu/villager/VillagerPurchaseJournal.java	2BCF424EFE1F97C78BF8F35A203706556F60D901D610673361518F58041548FF
+fugu-villager-bridge/src/test/java/dev/fugu/villager/B271BagPurchasePreflightTest.java	79F0D9FBCA5254E2EC15C986155EBC3D129F67444DCD5760FD044095606E1F60
+fugu-villager-bridge/src/test/java/dev/fugu/villager/B271PurchaseAcceptanceGateTest.java	72A49A32DA628D348AE91352EDA4511E674DC0E6B7334CB0BA8DB1CF55C91381
+fugu-villager-bridge/src/test/java/dev/fugu/villager/VillagerPurchaseJournalInitWalCleanupTest.java	D957729CCBA9F5878D123217450833A512B7E969037F6EB0C094AA044F1635DD
+fugu-villager-bridge/src/test/java/dev/fugu/villager/VillagerPurchaseJournalTest.java	7F94ED73D6E968104E41B20808E3F86C577CFDFABDAB4EEDFD595FF170E15E39

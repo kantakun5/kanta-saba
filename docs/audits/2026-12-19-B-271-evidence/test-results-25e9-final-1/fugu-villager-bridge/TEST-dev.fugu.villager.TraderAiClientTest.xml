@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderAiClientTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:25:07.105Z" hostname="DESKTOP-JNV844T" time="0.107">
+  <properties/>
+  <testcase name="buildRequestJsonEnforcesSarashinaAllowedFieldsAndThinkingRule()" classname="dev.fugu.villager.TraderAiClientTest" time="0.001"/>
+  <testcase name="resolveApiKeyFallsBackToEnvVarAndPrefersFileWhenPresent()" classname="dev.fugu.villager.TraderAiClientTest" time="0.01"/>
+  <testcase name="saturatesLongDeltasAndRejectsOversizedHttpResponses()" classname="dev.fugu.villager.TraderAiClientTest" time="0.045"/>
+  <testcase name="resolveApiKeyPrefersAiWorkerThenPluginDirThenEnv()" classname="dev.fugu.villager.TraderAiClientTest" time="0.013"/>
+  <testcase name="parseApiKeyTextHandlesTwoColumnConsoleCopyEnvFormatAndBearerPrefix()" classname="dev.fugu.villager.TraderAiClientTest" time="0.002"/>
+  <testcase name="fallsBackGracefullyOnHttpErrorMalformedJsonAndMissingKey()" classname="dev.fugu.villager.TraderAiClientTest" time="0.011"/>
+  <testcase name="callsMockHttpServerParsesFencedJsonAndClampsInjection()" classname="dev.fugu.villager.TraderAiClientTest" time="0.011"/>
+  <testcase name="fallsBackGracefullyOnHttp429AndLogsRetryAfterDigitsWithoutSecrets()" classname="dev.fugu.villager.TraderAiClientTest" time="0.01"/>
+  <testcase name="sarashinaConfigDefaultsAndFromConfigSanitizeEffortAndTokens()" classname="dev.fugu.villager.TraderAiClientTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 5:25:07 午前 dev.fugu.villager.TraderAiClient logInfo
+情報: trader ai fallback reason=io latencyMs=34
+12月 20, 2026 5:25:07 午前 dev.fugu.villager.TraderAiClient logInfo
+情報: trader ai fallback reason=bad-json latencyMs=4
+12月 20, 2026 5:25:07 午前 dev.fugu.villager.TraderAiClient logInfo
+情報: trader ai ok trader=general latencyMs=2
+]]></system-err>
+</testsuite>

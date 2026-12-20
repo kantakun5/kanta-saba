@@ -45,6 +45,20 @@ public interface CurrencyService {
         return CompletableFuture.completedFuture(postSinkCharge(request));
     }
 
+    /**
+     * Serialized-handoff capability proof version. An implementation returning a non-null version
+     * asserts that its async post entry points ({@code postSinkChargeAsync} /
+     * {@code postSourceRewardAsync}) complete their irreversible handoff synchronously before
+     * returning, so a caller holding its dispatch lock can serialize the handoff start against
+     * stop / generation revocation (cancelling the returned future cannot retract the handoff
+     * once the call has returned). {@code null} (the default) or an unrecognized version means
+     * the serialized handoff is unproven. Bump the returned version whenever that contract
+     * changes.
+     */
+    default String serializedHandoffProofVersion() {
+        return null;
+    }
+
     /** Move buyer funds into per-operation escrow; status {@link OperationStatus#HELD}. */
     default PostingResult holdFunds(HoldRequest request) {
         throw new UnsupportedOperationException("holdFunds");

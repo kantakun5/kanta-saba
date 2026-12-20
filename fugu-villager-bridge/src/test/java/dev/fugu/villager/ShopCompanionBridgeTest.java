@@ -2,6 +2,7 @@ package dev.fugu.villager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,11 +21,15 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -487,5 +492,110 @@ class ShopCompanionBridgeTest {
                 ShopCompanionBridge.staticCatalogHashMatches(
                         ShopCompanionBridge.staticCatalogHash(def),
                         ShopCompanionBridge.staticCatalogHash(def)));
+    }
+
+    private static Player gatePlayerProxy(UUID playerUuid) {
+        InvocationHandler handler =
+                (proxy, method, args) -> {
+                    String name = method.getName();
+                    if ("getUniqueId".equals(name)) {
+                        return playerUuid;
+                    }
+                    if ("isOnline".equals(name)) {
+                        return true;
+                    }
+                    if ("getListeningPluginChannels".equals(name)) {
+                        // Empty channels: pushSnapshot returns before any plugin access,
+                        // so the gate notice on the session is observable with plugin=null.
+                        return Set.of();
+                    }
+                    if ("toString".equals(name)) {
+                        return "gate-test-player";
+                    }
+                    if ("hashCode".equals(name)) {
+                        return System.identityHashCode(proxy);
+                    }
+                    if ("equals".equals(name)) {
+                        return proxy == (args == null ? null : args[0]);
+                    }
+                    Class<?> type = method.getReturnType();
+                    if (type == boolean.class) {
+                        return false;
+                    }
+                    if (type.isPrimitive()) {
+                        return 0;
+                    }
+                    return null;
+                };
+        return (Player)
+                Proxy.newProxyInstance(
+                        Player.class.getClassLoader(), new Class<?>[] {Player.class}, handler);
+    }
+
+    private static ShopAction strictEquipmentAction() {
+        return new ShopAction(
+                "BUY", "general", "", 0, 1, 2, "EQ:example:dummy", "", "quote-1", "order-op-1",
+                100L, 1L, 5L);
+    }
+
+    @Test
+    void companionEquipmentGateSeamIsClosedWithFixedNonIdentifyingNotice() {
+        assertTrue(ShopCompanionBridge.equipmentPurchaseBlocked(), "gate is always closed");
+        UUID player = UUID.randomUUID();
+        String notice = ShopCompanionBridge.equipmentPurchaseGateNotice(player);
+        assertEquals(VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE, notice);
+        assertTrue(notice.contains("購入受付を停止"), notice);
+        assertFalse(notice.contains(player.toString()), notice);
+        // Null UUID falls back to the same fixed notice and never embeds an identifier.
+        assertEquals(
+                VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE,
+                ShopCompanionBridge.equipmentPurchaseGateNotice(null));
+    }
+
+    @Test
+    void handleBuyRefusesStrictEquipmentAtAcceptanceGateBeforePermissionOrPluginAccess() {
+        // plugin=null: any permission/trader/coordinator access before the gate would NPE.
+        // The proxy also has no buy permission, proving the gate runs before that check.
+        ShopCompanionBridge bridge = new ShopCompanionBridge(null, null);
+        ShopCompanionBridge.SessionState st = new ShopCompanionBridge.SessionState();
+        UUID playerId = UUID.randomUUID();
+        Player player = gatePlayerProxy(playerId);
+
+        bridge.handleBuy(player, st, strictEquipmentAction());
+        assertEquals(VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE, st.notice);
+        assertFalse(st.notice.contains(playerId.toString()), st.notice);
+
+        // Same refusal through the wire-action dispatch route (handleAction -> BUY).
+        bridge.handleAction(player, strictEquipmentAction());
+    }
+
+    @Test
+    void handleEquipmentBuyRefusesAtAcceptanceGateBeforeCoordinatorAccess() {
+        ShopCompanionBridge bridge = new ShopCompanionBridge(null, null);
+        ShopCompanionBridge.SessionState st = new ShopCompanionBridge.SessionState();
+        UUID playerId = UUID.randomUUID();
+        Player player = gatePlayerProxy(playerId);
+
+        bridge.handleEquipmentBuy(player, st, strictEquipmentAction());
+        assertEquals(VillagerPurchaseService.PURCHASE_ACCEPTANCE_STOPPED_MESSAGE, st.notice);
+        assertFalse(st.notice.contains(playerId.toString()), st.notice);
+        assertTrue(st.equipmentQuotes.isEmpty(), "gate consumed/issued no equipment quote");
+    }
+
+    @Test
+    void ensureEquipmentStateIssuesNoQuoteWhileAcceptanceGateClosed() {
+        // plugin=null: quote issuance (or even unlocked-cache resolution) before the gate
+        // would NPE on plugin access; the gate must return first.
+        ShopCompanionBridge bridge = new ShopCompanionBridge(null, null);
+        ShopCompanionBridge.SessionState st = new ShopCompanionBridge.SessionState();
+        st.open = true;
+        st.view = "BUY";
+        st.traderId = "general";
+        Player player = gatePlayerProxy(UUID.randomUUID());
+
+        bridge.ensureEquipmentState(player, st);
+        assertTrue(st.equipmentQuotes.isEmpty(), "no quote cached while gate closed");
+        assertTrue(st.pendingEquipmentQuotes.isEmpty(), "no quote issuance started");
+        assertNull(st.unlockedCache, "gate returns before unlocked/quote resolution");
     }
 }

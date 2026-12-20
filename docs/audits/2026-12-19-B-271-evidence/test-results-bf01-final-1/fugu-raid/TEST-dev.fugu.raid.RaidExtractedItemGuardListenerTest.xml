@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidExtractedItemGuardListenerTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:18.248Z" hostname="DESKTOP-JNV844T" time="0.04">
+  <properties/>
+  <testcase name="inventoryClickDragAndHopperMovesIntoProcessingSlotsAreDeniedButRescueIsAllowed()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.005"/>
+  <testcase name="protectedHandStillOpensSafeStorageAndNormalBlocks()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.002"/>
+  <testcase name="sealedTomeRightClickIsLeftAloneAndTomeListenerStillOpensIt()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.002"/>
+  <testcase name="heldReturnMarkerCannotLeavePlayerInventoryButUnmarkedArtifactCanBeStored()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.0"/>
+  <testcase name="overworldDropOfProtectedItemsIsCancelledButStorageOpeningAndNormalDropsStayAllowed()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.001"/>
+  <testcase name="overworldInteractPlaceConsumeAndEntityUseAreDeniedWithPdcPreserved()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.017"/>
+  <testcase name="craftPrepareAnvilGrindstoneSmithingAndCrafterAreSuppressedForProtectedInputs()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.008"/>
+  <testcase name="protectedHandDeniedOnDangerousBlocksAirThrowAndSneakPlacement()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.002"/>
+  <testcase name="helperExceptionsFailClosedForSneakCrafterAndHotbarSwap()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.001"/>
+  <testcase name="raidWorldOperationsAreNeverGuarded()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.0"/>
+  <testcase name="allExtractedKindsAreIdentifiedAfterRaidLootIsStrippedAndPlainItemsAreNot()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.001"/>
+  <testcase name="playerScreenShiftClickWithinPlayerInventoryAllowedButCraftingGridPlacementDenied()" classname="dev.fugu.raid.RaidExtractedItemGuardListenerTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

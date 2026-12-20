@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetBuildAndArchiveTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:33.148Z" hostname="DESKTOP-JNV844T" time="0.026">
+  <properties/>
+  <testcase name="personalityDeterministicAndCoversAllSixTypes()" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.002"/>
+  <testcase name="buildNodesAndAccessoriesEnforceUnlocksAndComputeEffectiveBonuses()" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.001"/>
+  <testcase name="awakeningCostsAndLevelCapsMatchSpec()" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.0"/>
+  <testcase name="awakenedXpCurveExtendsCleanlyBeyondLevel20()" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.001"/>
+  <testcase name="wireCodecRoundTripsB201FieldsAndEmotePackets()" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.007"/>
+  <testcase name="archiveIsNonDestructiveAndPersistsAllGrowthFields(Path)" classname="dev.fugu.playerux.PetBuildAndArchiveTest" time="0.015"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 10:53:33 午後 dev.fugu.playerux.PetOperationJournal syncParentDirectoryBestEffort
+警告: Pet operation journal parent sync unavailable (AccessDeniedException)
+12月 19, 2026 10:53:33 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+]]></system-err>
+</testsuite>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.EnchantSoftCapsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:22.786Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="absoluteDefaultsWithoutEnchantRegistry()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="thornsMatchesProtectionScaleAlwaysReflects()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="fireProtectionMatchesProtectionScale()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="featherFallingMatchesProtectionScale()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="legacyProtectionSoftCap()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="nestedProtectionOverridesLegacy()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="blastProtectionMatchesProtectionScale()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="protectionEnchantOverrideReaches2048()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.0"/>
+  <testcase name="projectileProtectionMatchesProtectionScale()" classname="dev.fugu.enchant.EnchantSoftCapsTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

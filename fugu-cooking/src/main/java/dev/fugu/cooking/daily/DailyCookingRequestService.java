@@ -40,9 +40,24 @@ import org.bukkit.plugin.Plugin;
  * refund parks the row in {@code REFUND_PENDING} for re-query on the next claim. Completion
  * itself is one TX (COMPLETED mark + seed pending-delivery insert) after consumption, with
  * ingredient restore + clawback if that TX fails. No path double-credits or double-consumes.
+ * B-271 (Dot監査 e0986325): while the operation lifecycle is blocked, this service is a
+ * journal-dependent operation — claim entry, resumed-row re-query/reward posting and
+ * immediate seed delivery all refuse with a fixed NOT_AVAILABLE and issue no ledger
+ * posting, consumption, refund, DB row change or delivery (rows stay held untouched).
+ * A post-payment refund that would be newly issued while blocked is likewise held:
+ * no new clawback is posted and the row is parked in {@code REFUND_PENDING} so the
+ * next claim re-queries the same fixed refund key after repair.
  */
 public final class DailyCookingRequestService {
     private static final Logger LOGGER = Logger.getLogger(DailyCookingRequestService.class.getName());
+
+    /** B-271/Dot監査 e0986325: fixed player-facing refusal while journal-dependent operations are held. */
+    static final String LIFECYCLE_BLOCKED_MESSAGE =
+            "料理の台帳が保護状態のため、デイリー依頼は現在停止しています";
+
+    /** Fixed log line for every lifecycle-blocked refusal (no UUID / personal data / exception text). */
+    static final String LIFECYCLE_BLOCKED_LOG = "b271-daily reason=DEPENDENT_OPERATION_BLOCKED "
+            + "daily claim held; no ledger, consume, reward or delivery side effect";
 
     public enum ClaimStatus {
         SUCCESS,
@@ -122,6 +137,13 @@ public final class DailyCookingRequestService {
         @Override
         public void deliverSeed(Player player, CropType crop) {
             if (crop == null) {
+                return;
+            }
+            // B-271/Dot監査 e0986325: never hand seeds directly while dependent
+            // operations are held; queue durably for the gated delivery engine.
+            if (database.isOperationLifecycleBlocked()) {
+                logger.log(Level.WARNING, LIFECYCLE_BLOCKED_LOG);
+                queueItemB64(player, CookingItems.createSeed(crop, 1));
                 return;
             }
             if (player != null && player.isOnline() && !player.isDead()) {
@@ -377,6 +399,16 @@ public final class DailyCookingRequestService {
             return;
         }
         DailyCookingRequest request = todayRequest();
+        // B-271/Dot監査 e0986325 dependent-operation gate (claim entry): while the
+        // lifecycle is blocked, refuse before the inFlight reservation and before any
+        // DB read/write, ledger posting, consumption, refund, reward or delivery.
+        // No in-flight residue: inFlight.add below is never reached.
+        if (isLifecycleBlocked()) {
+            logLifecycleBlockedHeld();
+            safeCallback.accept(new ClaimOutcome(
+                    ClaimStatus.NOT_AVAILABLE, LIFECYCLE_BLOCKED_MESSAGE, request, null));
+            return;
+        }
         if (!isAvailable(player)) {
             safeCallback.accept(new ClaimOutcome(
                     ClaimStatus.NOT_AVAILABLE, "現在は依頼を納品できません", request, null));
@@ -425,6 +457,11 @@ public final class DailyCookingRequestService {
             if (!applyRowState(ctx, existing)) {
                 return;
             }
+            // B-271/Dot監査 e0986325: a blocked generation must not re-query a refund
+            // or re-post the reward for a resumed row; the row stays untouched.
+            if (finishIfLifecycleBlocked(ctx)) {
+                return;
+            }
             if (existing.refundPending()) {
                 requeryRefund(ctx);
             } else {
@@ -444,6 +481,11 @@ public final class DailyCookingRequestService {
             }
             rewardSeed = pickSeed();
             ctx.rewardSeed = rewardSeed;
+            // B-271/Dot監査 e0986325: if the lifecycle turned blocked mid-claim, do
+            // not create the reservation row (and never reach the reward posting).
+            if (finishIfLifecycleBlocked(ctx)) {
+                return;
+            }
             DailyRequestClaimRow row = new DailyRequestClaimRow(
                     dayKey, ctx.uuid.toString(), ctx.request.ingredientId(),
                     ctx.request.requiredCount(), ctx.request.rewardCoins(), rewardSeed.id(),
@@ -472,6 +514,11 @@ public final class DailyCookingRequestService {
                 }
                 if (raced != null) {
                     if (!applyRowState(ctx, raced)) {
+                        return;
+                    }
+                    // B-271/Dot監査 e0986325: same dependent-operation gate on the
+                    // raced-row resume path; the raced row stays untouched.
+                    if (finishIfLifecycleBlocked(ctx)) {
                         return;
                     }
                     if (raced.refundPending()) {
@@ -512,6 +559,11 @@ public final class DailyCookingRequestService {
      * to PENDING and resumes the normal completion flow.
      */
     private void requeryRefund(ClaimContext ctx) {
+        // B-271/Dot監査 e0986325: never issue a new refund (re-query) while blocked;
+        // the REFUND_PENDING row stays held exactly as-is for a repaired restart.
+        if (finishIfLifecycleBlocked(ctx)) {
+            return;
+        }
         java.util.concurrent.CompletableFuture<CookingEconomy.TxResult> future;
         try {
             future = economy.refundDailyRequestAsync(
@@ -549,6 +601,14 @@ public final class DailyCookingRequestService {
                         ctx.rewardSeed));
             case DEFINITIVE -> {
                 // Clawback never charged: revert to PENDING and resume the normal flow.
+                // B-271/Dot監査 e0986325: if the lifecycle turned blocked while the
+                // already-sent re-query was in flight, neither revert the row nor
+                // re-post the reward — the REFUND_PENDING row stays held untouched.
+                // (Verdicts for already-sent operations above keep their existing
+                // retained/non-deterministic handling.)
+                if (finishIfLifecycleBlocked(ctx)) {
+                    return;
+                }
                 markClaimPendingQuietly(ctx);
                 postReward(ctx);
             }
@@ -564,6 +624,11 @@ public final class DailyCookingRequestService {
     }
 
     private void postReward(ClaimContext ctx) {
+        // B-271/Dot監査 e0986325: never issue a new reward posting while blocked,
+        // including when the block turned during an async re-query boundary above.
+        if (finishIfLifecycleBlocked(ctx)) {
+            return;
+        }
         java.util.concurrent.CompletableFuture<CookingEconomy.TxResult> future;
         try {
             future = economy.rewardDailyRequestAsync(
@@ -672,6 +737,13 @@ public final class DailyCookingRequestService {
     }
 
     private void tryDeliverSeedNow(ClaimContext ctx) {
+        // B-271/Dot監査 e0986325: while dependent operations are held, never hand
+        // the seed over through the immediate deliverer; the COMPLETED seed row
+        // stays queued for the (also gated) pending-delivery engine.
+        if (isLifecycleBlocked()) {
+            logLifecycleBlockedHeld();
+            return;
+        }
         Consumer<Player> deliverer = immediateDeliverer;
         if (deliverer == null || !isAvailable(ctx.player)) {
             // Row stays queued; existing join/respawn delivery hands the seed over later.
@@ -731,6 +803,16 @@ public final class DailyCookingRequestService {
     }
 
     private void refundThenFinish(ClaimContext ctx, String refundedMessage) {
+        // B-271/Dot監査 e0986325 P3: never issue a new clawback while blocked, even
+        // after the reward already posted. Park the row in REFUND_PENDING (the fixed
+        // refund key is re-queried on the next claim after repair) and finish with
+        // the fixed lifecycle-blocked wording; doFinish keeps the callback once-only.
+        if (isLifecycleBlocked()) {
+            logLifecycleBlockedHeld();
+            markClaimRefundPendingQuietly(ctx);
+            finish(ctx, outcome(ctx, ClaimStatus.REFUND_FAILED, LIFECYCLE_BLOCKED_MESSAGE, ctx.rewardSeed));
+            return;
+        }
         java.util.concurrent.CompletableFuture<CookingEconomy.TxResult> future;
         try {
             future = economy.refundDailyRequestAsync(
@@ -775,6 +857,16 @@ public final class DailyCookingRequestService {
     }
 
     private void refundAfterDisable(ClaimContext ctx, String refundedMessage) {
+        // B-271/Dot監査 e0986325 P3: same new-clawback gate on the plugin-disabled
+        // path. While blocked, post no refund, park the row in REFUND_PENDING for
+        // re-query after repair, and finish quietly with fixed wording/log only.
+        if (isLifecycleBlocked()) {
+            logLifecycleBlockedHeld();
+            markClaimRefundPendingQuietly(ctx);
+            finishQuietly(ctx, outcome(ctx, ClaimStatus.REFUND_FAILED,
+                    LIFECYCLE_BLOCKED_MESSAGE, ctx.rewardSeed));
+            return;
+        }
         try {
             economy.refundDailyRequestAsync(ctx.uuid, ctx.request.dayKey(), ctx.request.rewardCoins())
                     .whenComplete((res, err) -> {
@@ -990,6 +1082,42 @@ public final class DailyCookingRequestService {
 
     private static boolean isAvailable(Player player) {
         return player != null && player.isOnline() && !player.isDead();
+    }
+
+    /**
+     * B-271/Dot監査 e0986325 dependent-operation gate: true while the operation
+     * lifecycle is blocked (legacy load incomplete or operation journal degraded).
+     * Fail-closed on any check failure so a blocked generation never issues a new
+     * charge/refund/reward/delivery from this service.
+     */
+    private boolean isLifecycleBlocked() {
+        try {
+            return database == null || database.isOperationLifecycleBlocked();
+        } catch (RuntimeException | LinkageError ex) {
+            return true;
+        }
+    }
+
+    private void logLifecycleBlockedHeld() {
+        try {
+            plugin.getLogger().log(Level.WARNING, LIFECYCLE_BLOCKED_LOG);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Finishes {@code ctx} as NOT_AVAILABLE without touching DB rows, the ledger,
+     * inventory or delivery when the lifecycle is (or turns) blocked mid-claim.
+     *
+     * @return true when the claim was finished by this gate
+     */
+    private boolean finishIfLifecycleBlocked(ClaimContext ctx) {
+        if (!isLifecycleBlocked()) {
+            return false;
+        }
+        logLifecycleBlockedHeld();
+        finish(ctx, outcome(ctx, ClaimStatus.NOT_AVAILABLE, LIFECYCLE_BLOCKED_MESSAGE, ctx.rewardSeed));
+        return true;
     }
 
     private ClaimOutcome outcome(ClaimContext ctx, ClaimStatus status, String message, CropType rewardSeed) {

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRunSessionTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:03:33.993Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="remainingSecondsUsesCeilingAndAMonotonicClock()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="finishingSnapshotOnlyCapturesRemainingActiveParticipants()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="activationRequiresStartingAndPositiveDuration()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="participantSnapshotsAreImmutable()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="startingActivationAndFinishingFollowTheLifecycle()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="rollbackIsRejectedOnceTheRunIsFinishing()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.001"/>
+  <testcase name="settlementRequiresMatchingRunIdAndActiveParticipant()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="sameTickExtractionAndTimeoutDoNotDoubleSettle()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="hasParticipatedTracksEverySeenUuidAcrossSettlement()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="rollbackSettlingToActiveOnlyRevertsSettlingParticipants()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="participantsSettleExactlyOnce()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="pendingStartersQueueOnlyWhileStartingAndDrainOnce()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="beginStartingRejectsBlankRunIds()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="endSpamDeathAndQuitRacesAreNoOps()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="finishToIdleClearsRunDataAndAllowsANewRun()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="terminalParticipantsCannotBeReAddedOrOverwritten()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <testcase name="nullArgumentsAreHandledWithoutCorruptingState()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.001"/>
+  <testcase name="initialStateIsIdle()" classname="dev.fugu.raid.RaidRunSessionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

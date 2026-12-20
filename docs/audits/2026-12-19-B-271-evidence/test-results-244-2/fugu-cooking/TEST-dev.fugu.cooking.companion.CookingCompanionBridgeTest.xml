@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.companion.CookingCompanionBridgeTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:54.359Z" hostname="DESKTOP-JNV844T" time="0.059">
+  <properties/>
+  <testcase name="aiPageClampedIntoRange()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="nonOpAdminPermissionHolderIsNotRejected()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="uploadBeginValidationRejectsShortChunkCountsAndLongNames()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.001"/>
+  <testcase name="classicFilterOnlyAllowsKnownCategories()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.001"/>
+  <testcase name="uploadCommitWithoutLiveSessionIsHarmlessNoOp()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="deletingSelectedStudioTargetClearsComboAndDoesNotResurrectOldAiKey()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="uploadBeginChunkCommitAtSameTimestampAllPassWithoutRefreshingRate()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="shopBuyDuplicateRejectedAndPaidOfflinePurchaseQueuedPending()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.022"/>
+  <testcase name="traderShopSuccessClosesCookingUiAndFailureKeepsItOpen()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.001"/>
+  <testcase name="studioTargetVisualKeyBlankUntilLiveRowExists()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="uploadCompletionRequiresExactBytes()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="uploadChunkGateIsStrictlySequentialAndBudgetExactWithoutDoubleCounting()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="studioSelectClearsStaleComboForCustomArt()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.003"/>
+  <testcase name="customSelectionClearsStaleAiComboAndStudioOutputsBlankCombo()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="classicDexDishesFollowBossDishGate()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.003"/>
+  <testcase name="requestVisualTokenBucketIsSeparatedFromUserActionRate()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.002"/>
+  <testcase name="strictEquipmentPurchaseRequestShapeIsEnforced()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.004"/>
+  <testcase name="aiDexVesselMappingCoversAllNineTypesAndVisualOverride()" classname="dev.fugu.cooking.companion.CookingCompanionBridgeTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

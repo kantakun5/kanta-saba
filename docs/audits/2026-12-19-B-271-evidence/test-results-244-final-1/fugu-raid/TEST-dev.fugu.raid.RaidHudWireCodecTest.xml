@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidHudWireCodecTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:25:09.885Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="validationRejectsOversizedStringsTrailingBytesWrongMagicAndBadCellCount()" classname="dev.fugu.raid.RaidHudWireCodecTest" time="0.0"/>
+  <testcase name="fullActiveSnapshotWithJapaneseUtf4PartyAnd64CellsRoundTripsWithin32KbLimit()" classname="dev.fugu.raid.RaidHudWireCodecTest" time="0.002"/>
+  <testcase name="inactivePayloadIsSixBytesAndRoundTrips()" classname="dev.fugu.raid.RaidHudWireCodecTest" time="0.0"/>
+  <testcase name="hudBridgeTracksVisitedCellsEstimatesLootAndEncodesInactiveOnLeave(Path)" classname="dev.fugu.raid.RaidHudWireCodecTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

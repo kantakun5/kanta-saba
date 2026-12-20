@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.AquaMiningTest" tests="37" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:25:15.449Z" hostname="DESKTOP-JNV844T" time="0.107">
+  <properties/>
+  <testcase name="efficiencyAoeUnlocksAt128ThenGrowsEvery64()" classname="dev.fugu.enchant.AquaMiningTest" time="0.009"/>
+  <testcase name="efficiencyAoeEnabledByDefaultWithQuarterScale()" classname="dev.fugu.enchant.AquaMiningTest" time="0.02"/>
+  <testcase name="powerMatchesSharpnessBonusShape()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="multishotScalesToSixtyFourAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="bindingZeroPdcIsTreatedAsUninitializedRequired()" classname="dev.fugu.enchant.AquaMiningTest" time="0.002"/>
+  <testcase name="soulSpeedGrowsPastTwo()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="quickChargeHitsOneTickAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.049"/>
+  <testcase name="windBurstSoftCap2048RemovesVanillaThreeClamp()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="tunnelDepthStepsEveryFiftyAfterInstant()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="smiteUnlimitedWithTrailingTimesTwo()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="respirationSoftCap2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="infinityFreePlaceRequiresRemainingBudget()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="depthStriderExceedsVanillaOne()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="efficiencyLikeMatchesEfficiencyShape()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="efficiencyConfigSoftCapAndBedrock()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="riptideKeepsFormulaWithoutLevelThreeCap()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="vanishingWipeHitsHundredPercentAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="densitySoftCap2048KeepsFallFormula()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="flameMatchesFireAspectTicks()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="lureHitsInstantWaitAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="efficiencyAoeQuarterScale()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="infinityBudgetIsSoftTimesFifty()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="punchMatchesKnockbackStrength()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="loyaltyThrowAndReturnScaleToMaxAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="frostWalkerRadiusGrowsPastEight()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="swiftSneakGrowsPastPointSeven()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="channelingScalesToSixtyFourBolts()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="silkChestProcHitsPointOnePercentAt100()" classname="dev.fugu.enchant.AquaMiningTest" time="0.002"/>
+  <testcase name="bindingDeathsAreHalfSoft()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="breachHitsThreeHundredPercentAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="unbreakingMaxIsBaseTimesOnePlusSoft()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="unbreakingResizePreservesFractionNotAbsoluteCount()" classname="dev.fugu.enchant.AquaMiningTest" time="0.001"/>
+  <testcase name="piercingScalesToSixteenMetersAt2048()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="sweepingScalesToEightMetersAndFullCircle()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="mendingRepairsSixTimesSoftPerXp()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="luckOfTheSeaExtrasScaleToThirtyTwo()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <testcase name="fortuneSoft2048UncapsRolls()" classname="dev.fugu.enchant.AquaMiningTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

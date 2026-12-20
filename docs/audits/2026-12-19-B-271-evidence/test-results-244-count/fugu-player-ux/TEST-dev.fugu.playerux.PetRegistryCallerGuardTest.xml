@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetRegistryCallerGuardTest" tests="31" skipped="1" failures="0" errors="0" timestamp="2026-12-19T13:19:23.448Z" hostname="DESKTOP-JNV844T" time="0.264">
+  <properties/>
+  <testcase name="tickRpgSkipsSnapshotAndAiWhenBlocked(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.012"/>
+  <testcase name="duplicateFieldKeyBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="duplicateEquippedAccessoryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="lowercaseSpeciesBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="commentOnlyFileBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.006"/>
+  <testcase name="preservationCopiesAreVerifiedAndNeverOverwritten(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="whitespaceOnlyFileBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.004"/>
+  <testcase name="soulGearTooManyEntriesBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="blockedStoreRejectsPutRemoveReplacePrefsAndSave(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="inSoulAndArchivedBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="atomicMoveFailureDoesNotFallBackToPlainOverwrite(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="publicVoidSignaturesMatchHeadAndResultLivesOnAliases(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.014"/>
+  <testcase name="numericKeyCollisionBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="nonStringOwnedAccessoryElementBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="nonFiniteHpBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="writableStoreStillAcceptsMutations(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.012"/>
+  <testcase name="negativeBondLevelBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="callerGuardsRejectBeforeSideEffects(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="awakeningStarsOutOfRangeBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="invalidBase64SoulGearEntryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="selectedNodePathMismatchBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.007"/>
+  <testcase name="blockedBridgeTogglesRejectWithoutChangingSettings(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.014"/>
+  <testcase name="blockedCloseAllDropsNothingAndLeavesPdcUnchanged(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.014"/>
+  <testcase name="blockedLedgerRefusalPrecedesUnprovenPaidGate(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="uuidCaseCollisionBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="unknownOwnedAccessoryBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.012"/>
+  <testcase name="airSoulGearEntryBlocksWhenHeadlessCodecAvailable(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR soul-gear row is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR soul-gear row is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.playerux.PetRegistryCallerGuardTest.airSoulGearEntryBlocksWhenHeadlessCodecAvailable(PetRegistryCallerGuardTest.java:279)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="duplicatePetKeyBlocksAndPreserves(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="fractionalBondLevelBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.009"/>
+  <testcase name="equippedAccessoryNotOwnedBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <testcase name="nonFiniteCoordinateBlocks(Path)" classname="dev.fugu.playerux.PetRegistryCallerGuardTest" time="0.008"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686363653)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: duplicate or colliding key in pets.yml (verified preserved copy: pets.yml.corrupt-1797686363661)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: duplicate or colliding key in pets.yml
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: duplicate or colliding key in pets.yml
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686363671)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: duplicate or colliding key in pets.yml (verified preserved copy: pets.yml.corrupt-1797686363684)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: duplicate or colliding key in pets.yml
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: duplicate or colliding key in pets.yml
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686363693)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686363701)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686363709)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:23 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+]]></system-err>
+</testsuite>

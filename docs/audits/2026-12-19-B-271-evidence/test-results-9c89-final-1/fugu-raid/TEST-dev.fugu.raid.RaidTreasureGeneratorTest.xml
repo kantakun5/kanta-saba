@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidTreasureGeneratorTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:10:18.978Z" hostname="DESKTOP-JNV844T" time="0.08">
+  <properties/>
+  <testcase name="tierWeightSumsAndAnalyticalExpectedChestValuesMatchSpec()" classname="dev.fugu.raid.RaidTreasureGeneratorTest" time="0.0"/>
+  <testcase name="allElevenMobArchetypesDropGuaranteedItemsDeterministicallyAndTriggerRareDrops()" classname="dev.fugu.raid.RaidTreasureGeneratorTest" time="0.069"/>
+  <testcase name="allEntriesAndRolledStacksStayWithinVanillaMaxStackSize()" classname="dev.fugu.raid.RaidTreasureGeneratorTest" time="0.008"/>
+  <testcase name="chestRollsAreDeterministicForSameSeed()" classname="dev.fugu.raid.RaidTreasureGeneratorTest" time="0.001"/>
+  <testcase name="rollsMultiplierClampsHandlesNaNAndGuaranteesAtLeastOneRoll()" classname="dev.fugu.raid.RaidTreasureGeneratorTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

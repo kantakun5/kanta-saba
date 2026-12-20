@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B271VanishingBagPreservationTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:50:56.984Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="reconcileReturnsUnconfirmedVanishedAndStrippedBags()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="stripKeepsRetainedBagsWhileNonBagVanishingStillStrips()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="deleteWipedBagsReturnsUnconfirmedIdsForRetention()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="throwingSpiIsUnconfirmedNotSuccess()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="legacyTypedDefaultsNeverConfirmOnFalseOrZero()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="wipeKeepsRetainedBagsAndResidueButWipesEverythingElse()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

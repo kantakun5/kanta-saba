@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.B262CookingGatheringTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:52:14.428Z" hostname="DESKTOP-JNV844T" time="0.437">
+  <properties/>
+  <testcase name="adminStatusDailyFragmentMatchesLiveTestFormat()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.029"/>
+  <testcase name="guideCatalogHas48EntriesInLegacyOrderWithConcreteSources()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.01"/>
+  <testcase name="pendingSeedRowsResolveSafelyAndReportAsShopPurchases()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.007"/>
+  <testcase name="guidePageParsingClampsToOneThroughThree()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="planTakesCoversZeroShortExactPartialAndMultiStack()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="tokenSourceTextsCoverFishTagsMaterialsAndSeasonings()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="dailyRequestClaimLifecycleSurvivesRestart()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.206"/>
+  <testcase name="seedAndIngredientSourceTextsAreSpecific()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="everyDishCatalogTokenHasConcreteSourceText()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="chargeSeedCharges100CoinsUnderSeedKeyAndNeverDoubleCharges()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.007"/>
+  <testcase name="seedPurchaseGateIsFailClosed()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.031"/>
+  <testcase name="configDefaultsAndYamlOverridesForB262Keys()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="dailySelectionIsDeterministicNonCropAndNeverRepeatsPreviousDay()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.116"/>
+  <testcase name="randomSeedCropCoversAllTwelveCrops()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <testcase name="dailyRequestRewardAndRefundAreIdempotentPerDay()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.004"/>
+  <testcase name="dailyStatusTextCoversCompletedReadyAndShortage()" classname="dev.fugu.cooking.B262CookingGatheringTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+]]></system-err>
+</testsuite>

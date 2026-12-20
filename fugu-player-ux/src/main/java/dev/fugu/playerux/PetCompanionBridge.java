@@ -429,7 +429,12 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
     }
 
     private void schedulePush(UUID playerId, SessionState st) {
-        if (playerId == null || st == null || !st.open || st.pushQueued || !plugin.isEnabled()) {
+        if (playerId == null
+                || st == null
+                || !st.open
+                || st.pushQueued
+                || plugin == null
+                || !plugin.isEnabled()) {
             return;
         }
         st.pushQueued = true;
@@ -1000,6 +1005,10 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
         }
     }
 
+    private boolean isLedgerBlocked() {
+        return rpgService != null && !rpgService.isLedgerWritable();
+    }
+
     private void handleAction(Player player, PetAction action) {
         UUID playerId = player.getUniqueId();
         RateBucket bucket = rateBuckets.computeIfAbsent(playerId, k -> new RateBucket());
@@ -1128,13 +1137,24 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                 pushHudNow(player);
             }
             case PetAction.TYPE_TOGGLE_HUD -> {
-                boolean current = rpgService.registry().isHudEnabled(playerId);
-                boolean target = resolveHudToggleTarget(current, action.arg());
-                boolean next = rpgService.registry().setHudEnabled(playerId, target);
-                st.notice = next ? "同行ペットミニHUDを ON にしました" : "同行ペットミニHUDを OFF にしました";
-                st.open = true;
-                pushHudNow(player);
-                schedulePush(playerId, st);
+                if (isLedgerBlocked()) {
+                    st.notice = PetRpgService.LEDGER_BLOCKED_MESSAGE;
+                    st.open = true;
+                    schedulePush(playerId, st);
+                } else {
+                    boolean current = rpgService.registry().isHudEnabled(playerId);
+                    boolean target = resolveHudToggleTarget(current, action.arg());
+                    // §8.5: explicit applied-and-saved result (never the current value as success).
+                    boolean applied = rpgService.registry().setHudEnabledWithResult(playerId, target);
+                    st.notice = !applied
+                            ? PetRpgService.LEDGER_BLOCKED_MESSAGE
+                            : (target ? "同行ペットミニHUDを ON にしました" : "同行ペットミニHUDを OFF にしました");
+                    st.open = true;
+                    if (applied) {
+                        pushHudNow(player);
+                    }
+                    schedulePush(playerId, st);
+                }
             }
             case PetAction.TYPE_AWAKEN_PET -> {
                 UUID petId = parseUuid(action.petId());
@@ -1235,15 +1255,24 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                 schedulePush(playerId, st);
             }
             case PetAction.TYPE_SWITCH_CLASSIC -> {
-                rpgService.registry().setClassicPreferred(playerId, true);
-                String prevTab = st.tab;
-                st.open = false;
-                sessions.remove(playerId);
-                sendClosedSnapshot(player, st);
-                if (petHubGui != null) {
-                    petHubGui.open(
-                            player,
-                            PetSnapshot.TAB_SOUL.equals(prevTab) ? PetHubGui.Tab.SOUL : PetHubGui.Tab.ACTIVE);
+                if (isLedgerBlocked()) {
+                    st.notice = PetRpgService.LEDGER_BLOCKED_MESSAGE;
+                    st.open = true;
+                    schedulePush(playerId, st);
+                } else if (!rpgService.registry().setClassicPreferredWithResult(playerId, true)) {
+                    st.notice = PetRpgService.LEDGER_BLOCKED_MESSAGE;
+                    st.open = true;
+                    schedulePush(playerId, st);
+                } else {
+                    String prevTab = st.tab;
+                    st.open = false;
+                    sessions.remove(playerId);
+                    sendClosedSnapshot(player, st);
+                    if (petHubGui != null) {
+                        petHubGui.open(
+                                player,
+                                PetSnapshot.TAB_SOUL.equals(prevTab) ? PetHubGui.Tab.SOUL : PetHubGui.Tab.ACTIVE);
+                    }
                 }
             }
             default -> {}

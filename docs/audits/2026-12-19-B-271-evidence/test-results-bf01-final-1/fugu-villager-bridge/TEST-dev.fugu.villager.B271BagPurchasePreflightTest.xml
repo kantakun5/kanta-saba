@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.B271BagPurchasePreflightTest" tests="34" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:14.102Z" hostname="DESKTOP-JNV844T" time="0.409">
+  <properties/>
+  <testcase name="dispatchSchedulerFailureHoldsAndNeverRunsHandlerOnCompletionThread()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.008"/>
+  <testcase name="completedSaveFailureWithRealJournalHoldsDeliveredPendingWithoutSideEffects()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.166"/>
+  <testcase name="dispatchUnknownCompletionHoldsAfterDrain()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="deliveredCompletionSuccessWithRealJournalRunsEffectsOnceAndClearsPending()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.047"/>
+  <testcase name="dispatchRejectedCompletionReleasesOnlyAfterDrain()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="potionAndCookingGenerationFailureShowRefundedOnlyOnConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeOutcomeUnknownForExceptionNullInternalCommitUnknownAndOtherCodes()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="generationFailureShowsRefundedOnlyOnConfirmedRefund()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundOutcomeDistinguishesConfirmedRejectedAndUnknown()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundDeliveryNeverRunsOnCompletionThreadWhenSchedulingFails()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="dispatchHeldNotificationFailureNeverPropagates()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="deliveredPendingSaveFailureWithRealJournalStaysUndeliveredConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.034"/>
+  <testcase name="companionPartialRefundUsesPreparedFixedKeyAndRemainingAmount()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="dispatchNullFutureAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundKeyIsDerivedDeterministicallyFromChargeKey()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="allAbsentWithoutApprovalNeverCreatesJournalAndChargeGateStaysClosed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.016"/>
+  <testcase name="ledgerPreflightFailsClosedUnlessWritable()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="deletedJournalFileNeverRecreatesAndChargeGateStaysClosed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.021"/>
+  <testcase name="dispatchCompletionRunsHandlerOnlyOnMainThread()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeOutcomeExplicitPreChargeRejectionsOnly()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="dispatchSyncExceptionAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="deliveredCompletionSequenceRunsEffectsOnlyAfterBothDurableRecords()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="journalPendingStatesBlockUntilTerminal()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="restoredPendingOrdersBlockOnlyTheirPlayer()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.043"/>
+  <testcase name="throwingOnDoneCannotPropagateOrDoubleNotifyAtZeroPrice()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="preSendFailureOnlyReleases()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeOutcomeConfirmsOnlyOnOkCommitted()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="chargeSendGateRejectsNullOrUnavailableJournal()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.014"/>
+  <testcase name="refundPendingSequenceReleasesAndPostsOnlyAfterDurableRecord()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="inFlightReleaseRequiresNoPendingOrderLeft()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeDispatchDecisionHoldsOnlyAfterSendCallReached()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="dispatchRegistrationFailureAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundCompletesOnlyOnConfirmedPlusTerminalJournalRecord()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="vanillaAndBarterFailureShowRefundCompleteOnlyOnConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+]]></system-err>
+</testsuite>

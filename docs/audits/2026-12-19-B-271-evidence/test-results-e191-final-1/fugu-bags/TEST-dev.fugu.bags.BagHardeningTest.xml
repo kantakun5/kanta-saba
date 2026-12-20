@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.bags.BagHardeningTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:52:47.993Z" hostname="DESKTOP-JNV844T" time="0.068">
+  <properties/>
+  <testcase name="sequencedWriterRejectsStaleSnapshotsAndConcurrentWritesConvergeToLatest(Path)" classname="dev.fugu.bags.BagHardeningTest" time="0.049"/>
+  <testcase name="snapshotRendersValidYamlAndWritesAtomicallyWithoutTmpLeftover(Path)" classname="dev.fugu.bags.BagHardeningTest" time="0.01"/>
+  <testcase name="viewOwnedOpenLockPreventsDoubleOpenAndIgnoresNonOwningClose()" classname="dev.fugu.bags.BagHardeningTest" time="0.0"/>
+  <testcase name="startupPurgeClearsPersistedPhantomAndEmptyBagsAcrossRestart(Path)" classname="dev.fugu.bags.BagHardeningTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

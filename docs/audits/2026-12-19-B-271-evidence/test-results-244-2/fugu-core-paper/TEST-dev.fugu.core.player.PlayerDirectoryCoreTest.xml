@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.player.PlayerDirectoryCoreTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:58:09.182Z" hostname="DESKTOP-JNV844T" time="0.757">
+  <properties/>
+  <testcase name="submittedWritesAreVisibleAfterTheWriterDrains()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.068"/>
+  <testcase name="timestampsNeverMoveBackwardsBelowFirstSeen()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.069"/>
+  <testcase name="quitNeverCreatesOrBackfillsAnEntry()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.068"/>
+  <testcase name="searchLimitIsClampedAndIllegalInputIsRejected()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.068"/>
+  <testcase name="underscoreIsLiteralNotAWildcard()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.069"/>
+  <testcase name="nameChangeKeepsTheUuidAndDoesNotResolveTheOldName()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.069"/>
+  <testcase name="exactNameWinsThenPrefixAmbiguityIsRejected()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.07"/>
+  <testcase name="uuidResolutionUsesTheIndexNotTheName()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.07"/>
+  <testcase name="freshDatabaseAppliesV16WithAnEmptyDirectory()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.068"/>
+  <testcase name="illegalNamesAreRefusedInsteadOfStored()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.068"/>
+  <testcase name="loginInsertsAndQuitOnlyMovesLastSeen()" classname="dev.fugu.core.player.PlayerDirectoryCoreTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.skill.BulkMiningGuardTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:13.077Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="reentryForSamePlayerIsDeniedButOtherPlayerIsIndependent()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.001"/>
+  <testcase name="leaseAndResultInvariants()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.001"/>
+  <testcase name="consumeSharesOneParentBudgetAndNeverExceedsIt()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.0"/>
+  <testcase name="acquireBuildsLeaseFromClock()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.0"/>
+  <testcase name="invalidArgumentsReturnInvalidArgument()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.001"/>
+  <testcase name="exactlyThreeNestedTypes()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.0"/>
+  <testcase name="expiryRequestsAbortButDoesNotFreeTheSlot()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.0"/>
+  <testcase name="releaseRequiresExactLeaseAndFreesOnlyThatLease()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.0"/>
+  <testcase name="concurrentAcquireAllowsExactlyOneWinner()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.002"/>
+  <testcase name="sharedIsSameInstanceAndCreateIsIsolated()" classname="dev.fugu.api.skill.BulkMiningGuardTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

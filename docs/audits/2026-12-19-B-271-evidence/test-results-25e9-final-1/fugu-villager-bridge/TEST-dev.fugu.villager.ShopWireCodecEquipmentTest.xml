@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.ShopWireCodecEquipmentTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:25:07.103Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="v2EquipmentActionRoundTripsAndLegacyDefaultsToZeroVersion()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.0"/>
+  <testcase name="normalBuyEntryBindsStableKeyAndViewEpochIntoSnapshotJson()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.001"/>
+  <testcase name="normalV2ActionShapeIsStrictAndNotAnEquipmentAttempt()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.0"/>
+  <testcase name="legacyPositionBuyAllowanceIsStrict()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.0"/>
+  <testcase name="strictVersionGuardAcceptsOnlyExactlyTwo()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.0"/>
+  <testcase name="snapshotRootCarriesEquipmentContractVersionTwoAndEntryFields()" classname="dev.fugu.villager.ShopWireCodecEquipmentTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

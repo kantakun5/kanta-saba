@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.db.DurabilityJournalPreservationTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:06:39.611Z" hostname="DESKTOP-JNV844T" time="0.487">
+  <properties/>
+  <testcase name="legacyDoneRepeatRowIsCleanupOnlyAndProgressRepeatResumesOnlyRecordedItems()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.074"/>
+  <testcase name="partialTailFreezesGenerationAppliesCompleteLinesAndRefusesAppends()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.008"/>
+  <testcase name="normalJournalCompactsAndRereadsAsBefore()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.02"/>
+  <testcase name="readFailureBlocksCompactAndAppendsAndLeavesPathUntouched()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.005"/>
+  <testcase name="replacementByMoveFreezesGenerationAndDoesNotAdoptNewContents()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.01"/>
+  <testcase name="voidEraApisFailWithoutUpdatingMemoryAndCleanResolutionsSucceed()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.029"/>
+  <testcase name="repairedJournalReadsCompletelyOnFreshInstanceAndCompactsAgain()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.017"/>
+  <testcase name="corruptOnlyJournalBlocksCompactAndKeepsOriginalBytes()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.008"/>
+  <testcase name="legalLegacyProgressAndCompletionRepeatsStayReadableAndCompactable()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.013"/>
+  <testcase name="cookingDatabaseReopenWithCorruptJournalKeepsJournalBytesUnchanged()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.043"/>
+  <testcase name="limitedAppendWhileIncompleteConvergesOnlyAndNeverLiftsTheBlock()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.041"/>
+  <testcase name="disappearanceFreezesGenerationAndAppendsDoNotRecreateFile()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.005"/>
+  <testcase name="startupGatePassesOnlyGenuineFirstRunAndBlocksSeededBadGenerations()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.066"/>
+  <testcase name="illegalDuplicatesAndUnknownVersionLinesBlockCompactionAndPreserveBytes()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.008"/>
+  <testcase name="nonCanonicalNumericEscapeAndNegativeLinesAreInvalid()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.008"/>
+  <testcase name="independentAppendAllowedWithCorruptLinesButResolutionRefused()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.016"/>
+  <testcase name="duplicateAndConflictingEntityLinesAreInvalidAndBlockCompaction()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.008"/>
+  <testcase name="appendReadbackMismatchLeavesAppendUnconfirmedAndMirrorUnadvanced()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.009"/>
+  <testcase name="shrinkFreezesGenerationAndRefusesAppendsAndCompact()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.01"/>
+  <testcase name="legacyCompactionNeverTouchesSiblingOperationJournalFile()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.009"/>
+  <testcase name="diskVerifyConfirmsProgressAndCompletionAgainstRealFile()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.01"/>
+  <testcase name="corruptLinesBlockCompactAndKeepOriginalBytesWhileValidLinesStayReadable()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.012"/>
+  <testcase name="legacyJournalWritesOnlyLegacyRecordTypesAndCompacts()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.02"/>
+  <testcase name="deliveryEngineHandsOverNothingWhenJournalLoadIsIncomplete()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.026"/>
+  <testcase name="operationLinesInLegacyJournalFreezeAndAreNeverCompactedAway()" classname="dev.fugu.cooking.db.DurabilityJournalPreservationTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal tail is not newline-closed); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=0; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=0; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendPendingDeliveryFallbackBatch
+警告: b271-durability-journal reason=FALLBACK_BATCH_FROZEN rows are NOT registered as durable
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal was replaced (consumed prefix changed)); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=0; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendPendingAiCharge
+警告: b271-durability-journal reason=AI_CHARGE_ALREADY_RESOLVED
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=1; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=2; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal tail is not newline-closed); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendPendingDeliveryFallbackBatch
+警告: b271-durability-journal reason=FALLBACK_BATCH_FROZEN rows are NOT registered as durable
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (verified durability journal disappeared); appends and compaction refused in this instance
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=0; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (truncated-tail); operation writes refused; preservation copy created
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=3 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=3; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=3 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=4 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=5 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=5; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=1; keeping the original journal unchanged
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=3 ex=IllegalArgumentException
+12月 20, 2026 2:06:39 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=3; keeping the original journal unchanged
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (append readback mismatch (size/hash/tail)); appends and compaction refused in this instance
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal shrank below the consumed offset); appends and compaction refused in this instance
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=0; keeping the original journal unchanged
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal was replaced with same-size different contents); appends and compaction refused in this instance
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=3 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=3; keeping the original journal unchanged
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:06:40 午後 dev.fugu.cooking.db.DurabilityJournal compact
+重大: b271-durability-journal reason=COMPACT_REFUSED_INCOMPLETE corruptLines=2; keeping the original journal unchanged
+]]></system-err>
+</testsuite>

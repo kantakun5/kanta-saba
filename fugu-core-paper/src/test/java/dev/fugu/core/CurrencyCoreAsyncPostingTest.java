@@ -29,6 +29,7 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -214,6 +215,246 @@ class CurrencyCoreAsyncPostingTest {
                             instanceof
                             dev.fugu.core.db.SingleWriterSqliteEngine.QueueFullException)) {
                 // blocker itself should succeed; ignore teardown noise
+            }
+        }
+    }
+
+    // ---------- Irreversible serialized-handoff proof (Dot audit e0986325 follow-up) ----------
+    // CurrencyCore.postSinkChargeAsync/postSourceRewardAsync are engine.submit(...).handle(...):
+    // SingleWriterSqliteEngine.submit synchronously offers the task to the writer queue (under
+    // submitLock) before returning, or fails QUEUE_FULL before any offer when the queue is full.
+    // Once offered, cancelling the returned handle-stage future cannot retract the queued task:
+    // the single writer thread still executes and COMMITs it. The tests below prove that against
+    // the real FuguCore + real SingleWriterSqliteEngine (not a fake), which is the evidence
+    // EconomyClient's production serialized-handoff capability now rests on.
+
+    @Test
+    void serializedHandoffProofVersionMatchesApprovedToken() throws Exception {
+        // The real CurrencyCore must report exactly the approved capability version token
+        // (literal pin, not only the constant): EconomyClient's runtime gate requires this
+        // exact version from the actually loaded/registered Core instance, on top of the
+        // registration/class/classloader checks. A candidate source SHA alone is never an
+        // activation approval — the token comes from the loaded implementation.
+        assertEquals("fugu-core-single-writer-enqueue-v1", CurrencyCore.SERIALIZED_HANDOFF_PROOF_VERSION);
+        try (FuguCore core = FuguCore.openInMemory()) {
+            assertEquals(
+                    "fugu-core-single-writer-enqueue-v1",
+                    ((CurrencyCore) core.currency()).serializedHandoffProofVersion());
+            assertEquals(
+                    CurrencyCore.SERIALIZED_HANDOFF_PROOF_VERSION,
+                    core.currency().serializedHandoffProofVersion());
+        }
+    }
+
+    @Test
+    void sinkChargeAsyncEnqueueIsIrreversibleWhileWriterBlockedAndCancelCannotRetract()
+            throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+            assertEquals(
+                    FuguErrorCode.OK,
+                    core.currency()
+                            .postSourceReward(
+                                    new PostingRequest(
+                                            new IdempotencyKey("handoff-fund-sink"),
+                                            PLAYER,
+                                            UNUSED_SINK,
+                                            Money.ofMinor(COIN, 500),
+                                            ctx,
+                                            "test_fund"))
+                            .errorCode());
+
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            try {
+                // Block the single writer thread so the posting below can only be enqueued,
+                // never executed, while we observe it.
+                var blocker =
+                        core.engine()
+                                .submit(
+                                        () -> {
+                                            started.countDown();
+                                            release.await(5, TimeUnit.SECONDS);
+                                            return null;
+                                        });
+                assertTrue(started.await(5, TimeUnit.SECONDS), "writer blocker must be running");
+
+                // Returns while the writer is still blocked: the synchronous enqueue inside
+                // engine.submit has already completed before this call returned.
+                CompletableFuture<PostingResult> future =
+                        core.currency()
+                                .postSinkChargeAsync(
+                                        new PostingRequest(
+                                                new IdempotencyKey("handoff-sink-1"),
+                                                PLAYER,
+                                                UNUSED_SINK,
+                                                Money.ofMinor(COIN, 120),
+                                                ctx,
+                                                "server_shop_buy"));
+                assertFalse(
+                        future.isDone(), "queued behind the blocked writer: enqueued but not COMMITted");
+
+                future.cancel(true);
+                assertTrue(
+                        future.isCancelled(),
+                        "the caller-visible future can be cancelled, but that must not retract the handoff");
+
+                release.countDown();
+                blocker.get(5, TimeUnit.SECONDS);
+                // FIFO barrier on the single writer: queued behind the posting task, so its
+                // return proves the cancelled posting task has already executed.
+                core.engine().submitAndJoin(() -> { return null; });
+
+                assertTrue(future.isCancelled(), "cancellation remains in force after the writer ran");
+                assertEquals(
+                        380L,
+                        core.currency()
+                                .getBalance(new CurrencyService.BalanceRequest(PLAYER, COIN, ctx))
+                                .balance()
+                                .orElseThrow()
+                                .amountMinor(),
+                        "cancelled-after-enqueue sink charge must still COMMIT (500 - 120)");
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    void sourceRewardAsyncEnqueueIsIrreversibleWhileWriterBlockedAndCancelCannotRetract()
+            throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            try {
+                var blocker =
+                        core.engine()
+                                .submit(
+                                        () -> {
+                                            started.countDown();
+                                            release.await(5, TimeUnit.SECONDS);
+                                            return null;
+                                        });
+                assertTrue(started.await(5, TimeUnit.SECONDS), "writer blocker must be running");
+
+                CompletableFuture<PostingResult> future =
+                        core.currency()
+                                .postSourceRewardAsync(
+                                        new PostingRequest(
+                                                new IdempotencyKey("handoff-source-1"),
+                                                PLAYER,
+                                                UNUSED_SINK,
+                                                Money.ofMinor(COIN, 77),
+                                                ctx,
+                                                "jobs_pay"));
+                assertFalse(
+                        future.isDone(), "queued behind the blocked writer: enqueued but not COMMITted");
+
+                future.cancel(true);
+                assertTrue(
+                        future.isCancelled(),
+                        "the caller-visible future can be cancelled, but that must not retract the handoff");
+
+                release.countDown();
+                blocker.get(5, TimeUnit.SECONDS);
+                core.engine().submitAndJoin(() -> { return null; });
+
+                assertTrue(future.isCancelled(), "cancellation remains in force after the writer ran");
+                assertEquals(
+                        77L,
+                        core.currency()
+                                .getBalance(new CurrencyService.BalanceRequest(PLAYER, COIN, ctx))
+                                .balance()
+                                .orElseThrow()
+                                .amountMinor(),
+                        "cancelled-after-enqueue source reward must still COMMIT (0 + 77)");
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    void asyncPostingFailsClosedWithQueueFullWhenWriterQueueIsFull() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory(1)) {
+            ControlContext ctx = activate(core, 1L);
+            assertEquals(
+                    FuguErrorCode.OK,
+                    core.currency()
+                            .postSourceReward(
+                                    new PostingRequest(
+                                            new IdempotencyKey("handoff-qf-fund"),
+                                            PLAYER,
+                                            UNUSED_SINK,
+                                            Money.ofMinor(COIN, 500),
+                                            ctx,
+                                            "test_fund"))
+                            .errorCode());
+
+            CountDownLatch started = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            try {
+                var blocker =
+                        core.engine()
+                                .submit(
+                                        () -> {
+                                            started.countDown();
+                                            release.await(5, TimeUnit.SECONDS);
+                                            return null;
+                                        });
+                assertTrue(started.await(5, TimeUnit.SECONDS), "writer blocker must be running");
+                // Occupy the sole queue slot (capacity 1) behind the blocked writer.
+                var occupying = core.engine().submit(() -> null);
+
+                // The next async postings fail before any offer: immediately done with
+                // QUEUE_FULL while the writer is still blocked, never enqueued.
+                CompletableFuture<PostingResult> sinkFuture =
+                        core.currency()
+                                .postSinkChargeAsync(
+                                        new PostingRequest(
+                                                new IdempotencyKey("handoff-qf-sink"),
+                                                PLAYER,
+                                                UNUSED_SINK,
+                                                Money.ofMinor(COIN, 120),
+                                                ctx,
+                                                "server_shop_buy"));
+                assertTrue(sinkFuture.isDone(), "queue-full sink rejection must be immediate");
+                assertEquals(
+                        FuguErrorCode.QUEUE_FULL,
+                        sinkFuture.get(5, TimeUnit.SECONDS).errorCode());
+
+                CompletableFuture<PostingResult> sourceFuture =
+                        core.currency()
+                                .postSourceRewardAsync(
+                                        new PostingRequest(
+                                                new IdempotencyKey("handoff-qf-source"),
+                                                PLAYER,
+                                                UNUSED_SINK,
+                                                Money.ofMinor(COIN, 30),
+                                                ctx,
+                                                "jobs_pay"));
+                assertTrue(sourceFuture.isDone(), "queue-full source rejection must be immediate");
+                assertEquals(
+                        FuguErrorCode.QUEUE_FULL,
+                        sourceFuture.get(5, TimeUnit.SECONDS).errorCode());
+
+                release.countDown();
+                blocker.get(5, TimeUnit.SECONDS);
+                occupying.get(5, TimeUnit.SECONDS);
+                core.engine().submitAndJoin(() -> { return null; });
+
+                assertEquals(
+                        500L,
+                        core.currency()
+                                .getBalance(new CurrencyService.BalanceRequest(PLAYER, COIN, ctx))
+                                .balance()
+                                .orElseThrow()
+                                .amountMinor(),
+                        "queue-full postings were never enqueued and must never COMMIT after drain");
+            } finally {
+                release.countDown();
             }
         }
     }

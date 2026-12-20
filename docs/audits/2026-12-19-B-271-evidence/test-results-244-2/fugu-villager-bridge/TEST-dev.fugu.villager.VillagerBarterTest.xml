@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerBarterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:25.678Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="nonPlainCustomItemsAreProtectedFromConsumption()" classname="dev.fugu.villager.VillagerBarterTest" time="0.001"/>
+  <testcase name="consumesExactPlainStacksAndLeavesCustomStacksUntouched()" classname="dev.fugu.villager.VillagerBarterTest" time="0.001"/>
+  <testcase name="duplicateMaterialRequirementsMergeBeforeChecking()" classname="dev.fugu.villager.VillagerBarterTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

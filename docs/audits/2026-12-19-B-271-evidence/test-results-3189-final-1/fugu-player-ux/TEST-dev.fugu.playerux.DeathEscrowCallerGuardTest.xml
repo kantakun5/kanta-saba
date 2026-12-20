@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.DeathEscrowCallerGuardTest" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:58:25.878Z" hostname="DESKTOP-JNV844T" time="0.356">
+  <properties/>
+  <testcase name="publicVoidSaveSignaturesPreservedBehindConfirmedBoundary()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.005"/>
+  <testcase name="twoNormalRowsAreNotBlockedByRawKeyScan(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.094"/>
+  <testcase name="escrowIdCaseCollisionBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.014"/>
+  <testcase name="nonFiniteCoordinateBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="bothItemsAndItemsBytesBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.01"/>
+  <testcase name="nestedLegacyItemTypeBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="blockedMutatorsHaveNoSideEffects(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.085"/>
+  <testcase name="commandDecisionOpensReadOnlyWhileBlocked()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.001"/>
+  <testcase name="commentOnlyExistingFileBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.01"/>
+  <testcase name="atomicMoveFailureDoesNotFallBackToNonAtomicOverwrite(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="rawKeyScannerDistinguishesDuplicatesFromRepeatedItemKeys()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.001"/>
+  <testcase name="guiListenerRefusesAllLedgerActionsWhileBlocked()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.001"/>
+  <testcase name="serviceBeginPayWhileBlockedChargesNothingAndStartsNothing(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.02"/>
+  <testcase name="duplicateOpenForSamePlayerBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.017"/>
+  <testcase name="exactDuplicateEscrowKeyBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="guiLoreMarksBlockedViewAsReadOnly()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.0"/>
+  <testcase name="preservedCopyIsVerifiedAndNeverOverwritten(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.013"/>
+  <testcase name="unconfirmedOpenIsInvisibleToCommandAndGui(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.02"/>
+  <testcase name="malformedUtf8BlocksWritesAndPreservesBytes(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.006"/>
+  <testcase name="servicePostChargeDecisionRefundsWhileBlocked()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.0"/>
+  <testcase name="fractionalExpiresBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="nestedItemsBytesElementBlocksWrites(Path)" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.009"/>
+  <testcase name="deathListenerDecisionsRefuseEscrowWhileBlocked()" classname="dev.fugu.playerux.DeathEscrowCallerGuardTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.blocks.CustomBlockServiceContractTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:51:47.669Z" hostname="DESKTOP-JNV844T" time="0.037">
+  <properties/>
+  <testcase name="lookupStatusSeparationAndInvariants()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.01"/>
+  <testcase name="transferEligibilityForcesRecheck()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.001"/>
+  <testcase name="transferQueryValidation()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.002"/>
+  <testcase name="serviceAdvisoryEligibilityAndRecheck()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.004"/>
+  <testcase name="summaryValidationAndPublicActive()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.001"/>
+  <testcase name="serviceFakeHonoursStateSeparationAndProjection()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.003"/>
+  <testcase name="placedSnapshotChunkConsistency()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.002"/>
+  <testcase name="spiIsPureJava()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.003"/>
+  <testcase name="publicCatalogViewRejectsNonPublicStructurally()" classname="dev.fugu.api.blocks.CustomBlockServiceContractTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidMailboxFallbackTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:37:06.924Z" hostname="DESKTOP-JNV844T" time="0.029">
+  <properties/>
+  <testcase name="walUnavailableOrConflictNeverSends()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.001"/>
+  <testcase name="sameKeyReplayIsIdempotentAtTheGatewayBoundary()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="deliverByKeyReturnsEveryGatewayOutcome()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="ownConfirmedDeliveryIsNeverResent()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.001"/>
+  <testcase name="invalidInputsRejectWithoutCallingTheGateway()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="blankRunIdAndSettlementTypeStillFailClosedOnInvalidInput()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="buildIdempotencyKeyUsesTheExactStableFormat()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="walIntentIsPersistedBeforeSendAndResultAfter()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="nullItemIsRejectedAndNeverAuthorisesSourceRemoval()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.001"/>
+  <testcase name="mapErrorCodeDistinguishesDeliveredUnknownAndExplicitRejection()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="nullGatewayOutcomeAndRuntimeExceptionsBecomeOutcomeUnknown()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="nullPlayerIsRejectedWithoutTouchingTheItem()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="nullPlayerOverloadFailsClosedBeforeAnyServerLookup()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="buildIdempotencyKeyNormalizesNullAndBlankFields()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.0"/>
+  <testcase name="deliveredButOwnResultNotRecordedIsReportedUnknown()" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.001"/>
+  <testcase name="fileWalRestartAfterConfirmedDeliveryDoesNotResend(Path)" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.012"/>
+  <testcase name="lostResponseReplaysSameKeyAndCommitsOnce(Path)" classname="dev.fugu.raid.RaidMailboxFallbackTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

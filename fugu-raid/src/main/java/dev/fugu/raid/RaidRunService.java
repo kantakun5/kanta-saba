@@ -179,6 +179,16 @@ public final class RaidRunService {
             new ConcurrentHashMap<>();
     /** STARTING-phase candidates (present before billing enqueues pending starters). */
     private final Set<UUID> startingCandidates = ConcurrentHashMap.newKeySet();
+    /**
+     * B-271 §8.4 (revised): stats generation captured at start acceptance for the pending
+     * build, keyed by runId. Build-complete and pre-teleport rechecks compare against this
+     * acceptance generation (not a generation recaptured at build-ready), so a reload
+     * between acceptance and build completion closes the entry gate. Manual/test sessions
+     * that never went through start/startPartyRun have no recorded pair for their runId and
+     * fall back to the current generation at build-ready.
+     */
+    private volatile long startingStatsGeneration = Long.MIN_VALUE;
+    private volatile String startingStatsGenerationRunId;
     /** Party members recorded at run start for /raid join validation; empty = none recorded. */
     private volatile List<UUID> runPartyMemberIds = List.of();
     private volatile UUID runPartyId;
@@ -191,6 +201,13 @@ public final class RaidRunService {
     private volatile Location pendingVolatileLoc;
     private volatile BukkitTask tickTask;
     private volatile boolean shuttingDown;
+    /**
+     * B-271 §8.1 (revised): serial boundary between entry-gate adjudication (shutdown flag,
+     * stats generation, session generation, billing dispatch token) and the actual teleport
+     * handover. {@link #shutdown()} sets {@code shuttingDown} under this lock; gate rechecks and
+     * the teleport call run inside it, so stop/generation invalidation and handover are ordered.
+     */
+    private final Object teleportHandoverLock = new Object();
 
     public RaidRunService(
             JavaPlugin plugin,
@@ -556,6 +573,105 @@ public final class RaidRunService {
         this.statsStore = statsStore;
     }
 
+    /** B-271 (CB210): stats-ledger degraded gate shared by every run-entry path. */
+    private boolean isStatsStoreDegraded() {
+        RaidStatsStore store = statsStore;
+        return store != null && store.isDegraded();
+    }
+
+    private static final String STATS_DEGRADED_MESSAGE =
+            "§c戦績ストアが異常なためレイドに入場できません（管理者へ連絡してください）。";
+
+    private static final String ENTRY_HELD_MESSAGE =
+            "§c入場記録の確定が保留されたため入場できません（管理者へ連絡してください）。";
+
+    /** B-271 §8.4: stats load generation captured at acceptance for async rechecks. */
+    private long currentStatsGeneration() {
+        RaidStatsStore store = statsStore;
+        return store == null ? -1L : store.loadGeneration();
+    }
+
+    /**
+     * B-271 §8.4 entry gate: not shutting down, stats ledger writable and on the same load
+     * generation as at acceptance, and the billing journal writable (probed once when
+     * degraded). Checked at acceptance, at async-callback return, after revalidation, and
+     * immediately before every teleport; a closed gate means no new teleport, charge, or
+     * success notification (confirmed charges refund through the existing WAL path).
+     */
+    private boolean entryGateOpen(long expectedStatsGeneration) {
+        if (shuttingDown) {
+            return false;
+        }
+        RaidStatsStore store = statsStore;
+        if (store != null
+                && (store.isDegraded() || store.loadGeneration() != expectedStatsGeneration)) {
+            return false;
+        }
+        RaidEntryBillingService billing = entryBillingService;
+        return billing == null || billing.isJournalWritable();
+    }
+
+    private String entryGateClosedMessage() {
+        return isStatsStoreDegraded() ? STATS_DEGRADED_MESSAGE : ENTRY_HELD_MESSAGE;
+    }
+
+    /** Outcome of one adjudicated entry-teleport handover (§8.1 serial boundary). */
+    private enum EntryTeleportOutcome {
+        TELEPORTED,
+        TELEPORT_FAILED,
+        /** Gate closed / dispatch not adjudicated: the teleport was definitively never attempted. */
+        GATE_CLOSED,
+        /** The teleport call threw: outcome unknown, held (no re-teleport, no refund). */
+        OUTCOME_UNKNOWN
+    }
+
+    /**
+     * B-271 §8.1/§8.4 (revised): the single serial boundary for an entry teleport. Under
+     * {@link #teleportHandoverLock} it rechecks shutdown/generation ({@code expectedStatsGeneration},
+     * optional session generation), wins the billing dispatch adjudication
+     * ({@code dispatch} token: durable {@code PROCESSING} marker + still-current attempt), and only
+     * then invokes {@code teleportAction} exactly once. {@link #shutdown()} flips the shutdown flag
+     * under the same lock, so stop/generation invalidation and handover cannot interleave.
+     * A billing-less fallback passes {@code dispatch == null} and is gated by the same lock.
+     */
+    private EntryTeleportOutcome teleportEntryHandover(
+            long expectedStatsGeneration,
+            Long expectedSessionGeneration,
+            RaidEntryBillingService.TeleportDispatch dispatch,
+            java.util.function.BooleanSupplier teleportAction) {
+        synchronized (teleportHandoverLock) {
+            if (shuttingDown
+                    || (expectedSessionGeneration != null
+                            && session.generationId() != expectedSessionGeneration.longValue())
+                    || !entryGateOpen(expectedStatsGeneration)) {
+                return EntryTeleportOutcome.GATE_CLOSED;
+            }
+            RaidEntryBillingService billing = entryBillingService;
+            if (billing != null) {
+                if (dispatch == null
+                        || !billing.tryHandoverTeleport(
+                                dispatch,
+                                () ->
+                                        !shuttingDown
+                                                && (expectedSessionGeneration == null
+                                                        || session.generationId()
+                                                                == expectedSessionGeneration.longValue())
+                                                && entryGateOpen(expectedStatsGeneration))) {
+                    return EntryTeleportOutcome.GATE_CLOSED;
+                }
+            }
+            try {
+                return teleportAction.getAsBoolean()
+                        ? EntryTeleportOutcome.TELEPORTED
+                        : EntryTeleportOutcome.TELEPORT_FAILED;
+            } catch (RuntimeException teleportEx) {
+                plugin.getLogger()
+                        .log(Level.WARNING, "Raid entry teleport outcome unknown; entry held", teleportEx);
+                return EntryTeleportOutcome.OUTCOME_UNKNOWN;
+            }
+        }
+    }
+
     public void bindEncounterService(RaidEncounterService encounterService) {
         this.encounterService = encounterService;
         if (encounterService != null) {
@@ -695,10 +811,67 @@ public final class RaidRunService {
 
     private void clearStartingRunState() {
         startingCandidates.clear();
+        startingStatsGeneration = Long.MIN_VALUE;
+        startingStatsGenerationRunId = null;
         runPartyMemberIds = List.of();
         runPartyId = null;
         runStartedSolo = false;
         deliveredExtractSlotSeq.clear();
+    }
+
+    /**
+     * B-271 §8.4 (revised): acceptance generation recorded at start; see field doc.
+     * P3-6: a missing/mismatched record returns the never-matching sentinel
+     * ({@code Long.MIN_VALUE}) so the gate closes — the current generation is never
+     * recaptured as a new baseline. Manual-session tests either bind no stats store
+     * (generation check skipped in {@link #entryGateOpen}) or expect a closed gate.
+     */
+    private long expectedStartingGeneration(String runId) {
+        return runId != null && runId.equals(startingStatsGenerationRunId)
+                ? startingStatsGeneration
+                : Long.MIN_VALUE;
+    }
+
+    /**
+     * B-271 P2-3: resolves a free (0-minor) {@code ENTERING} starter that was definitively
+     * never teleported at a known boundary (build failure, gate closure, STARTING abort,
+     * leave/quit during STARTING, pending-starter settlement) through
+     * {@code abortEntering} to {@code CANCELLED_NO_CHARGE}, so it does not linger in
+     * {@code pendingUnknownChargeCount}. Paid starters keep the existing
+     * refund/compensation path untouched; teleport-exception (outcome-unknown) attempts
+     * must never call this.
+     */
+    private void resolveFreeEnteringNotTeleported(String runId, UUID playerId, RaidTier tier) {
+        RaidEntryBillingService billing = entryBillingService;
+        if (billing == null || runId == null || playerId == null) {
+            return;
+        }
+        RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
+        if (billing.requiresCharge(effectiveTier)) {
+            return;
+        }
+        billing.abortEntering(runId, playerId);
+    }
+
+    /**
+     * B-271 §8.4 (442df3e2 revision): records durable authoritative non-entry proof for a
+     * paid starter at a boundary where the caller observed teleport was definitely never
+     * attempted for this participant in this entry op (offline at the teleport loop, gate
+     * closed before the teleport call, or ENTERING persist failure). Never call this from
+     * absence, a deadline, another participant's result, or a late/unknown teleport result
+     * (those stay held). Free starters are resolved by
+     * {@link #resolveFreeEnteringNotTeleported} instead.
+     */
+    private void recordPaidNonEntryProofNeverTeleported(String runId, UUID playerId, RaidTier tier) {
+        RaidEntryBillingService billing = entryBillingService;
+        if (billing == null || runId == null || playerId == null) {
+            return;
+        }
+        RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
+        if (!billing.requiresCharge(effectiveTier)) {
+            return;
+        }
+        billing.recordAuthoritativeNonEntry(runId, playerId);
     }
 
     /**
@@ -714,6 +887,9 @@ public final class RaidRunService {
         for (UUID candidate : List.copyOf(startingCandidates)) {
             try {
                 entryBillingService.requestCancellation(runId, candidate);
+                // P2-3: STARTING abort happens before any starter teleport; a free
+                // ENTERING intent resolves to CANCELLED_NO_CHARGE instead of lingering.
+                resolveFreeEnteringNotTeleported(runId, candidate, session.tier());
             } catch (RuntimeException ex) {
                 plugin.getLogger()
                         .log(
@@ -817,7 +993,19 @@ public final class RaidRunService {
             }
             Player p = Bukkit.getPlayer(contributorId);
             if (statsStore != null) {
-                statsStore.recordBossKill(contributorId, p != null ? p.getName() : RaidLobbyService.resolvePlayerName(contributorId));
+                // §8.4: the boss reward itself is combat-delivered (not stats-ledger
+                // dependent), so the tome grant below is unchanged; a failed stats save is
+                // held (write-held) and logged without re-recording.
+                boolean bossKillRecorded =
+                        statsStore.tryRecordBossKill(
+                                contributorId,
+                                p != null ? p.getName() : RaidLobbyService.resolvePlayerName(contributorId));
+                if (!bossKillRecorded) {
+                    plugin.getLogger()
+                            .log(
+                                    Level.SEVERE,
+                                    "Boss-kill stats recording held (save refused/failed) runId=" + runId);
+                }
             }
             if (p != null && p.isOnline()) {
                 int directGranted = 0;
@@ -1015,6 +1203,8 @@ public final class RaidRunService {
             notifyConfirmed(onConfirmed, false);
             return;
         }
+        // B-271 §8.4: acceptance generation for every later async/teleport recheck.
+        long acceptedStatsGeneration = currentStatsGeneration();
         if (worldService.isInRaid(initiator) || session.isParticipant(initiator.getUniqueId())) {
             initiator.sendMessage("§c既にレイド内にいるため開始できません。");
             notifyConfirmed(onConfirmed, false);
@@ -1046,6 +1236,13 @@ public final class RaidRunService {
                         + Long.toHexString(System.currentTimeMillis());
         RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
         UUID initiatorId = initiator.getUniqueId();
+        // B-271 (CB210): refuse before billing/build/entry-confirmation (also covers the
+        // no-billing-service path below, which would otherwise notify success).
+        if (isStatsStoreDegraded()) {
+            initiator.sendMessage(STATS_DEGRADED_MESSAGE);
+            notifyConfirmed(onConfirmed, false);
+            return;
+        }
         if (entryBillingService != null) {
             RaidEntryBillingService.ChargeResult localCheck =
                     entryBillingService.checkLocalCooldownAndEconomy(
@@ -1069,10 +1266,21 @@ public final class RaidRunService {
         }
         // B-230 G7-M40-09: candidate is tracked before billing so a STARTING leave during
         // charge/build can record cancellation intent and abort when nobody remains.
+        // B-271 §8.4 (revised): freeze the acceptance generation for build-ready rechecks.
+        startingStatsGeneration = acceptedStatsGeneration;
+        startingStatsGenerationRunId = runId;
         startingCandidates.clear();
         startingCandidates.add(initiatorId);
         recordRunPartyForJoinValidation(List.of(initiatorId), null, true);
         if (entryBillingService == null) {
+            // B-271 §8.4: the free-entry branch passes the same gate recheck before the build
+            // is enqueued and success is confirmed.
+            if (!entryGateOpen(acceptedStatsGeneration)) {
+                abortStartingRun(runId, "raid_start_gate_closed");
+                initiator.sendMessage(entryGateClosedMessage());
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
             session.enqueuePendingStarter(initiatorId);
             String tierLabel = tier != null ? " [" + tier.displayName() + "]" : "";
             initiator.sendMessage(
@@ -1099,6 +1307,16 @@ public final class RaidRunService {
                         return;
                     }
                     Player online = Bukkit.getPlayer(initiatorId);
+                    // B-271 §8.4: async-return gate recheck (same generation, writable
+                    // ledgers, not shutting down) before any build/success side effect.
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        abortStartingSession(runId);
+                        if (online != null && online.isOnline()) {
+                            online.sendMessage(entryGateClosedMessage());
+                        }
+                        notifyConfirmed(onConfirmed, false);
+                        return;
+                    }
                     if (!ok) {
                         abortStartingSession(runId);
                         if (online != null && online.isOnline()) {
@@ -1131,13 +1349,36 @@ public final class RaidRunService {
                                 online.sendMessage(
                                         !rev.heldUnknown().isEmpty() || !rev.heldInFlight().isEmpty()
                                                 ? "§e入場料の決済結果を確認中のため開始を中止しました。確定次第、返金または再挑戦が可能になります。"
-                                                : "§c入場条件を満たさないため開始を中止しました。決済済み分は返金手続きを行いました。");
+                                                : "§c入場条件を満たさないため開始を中止しました。決済分は返金手続き中です。");
                             }
                             notifyConfirmed(onConfirmed, false);
                             return;
                         }
                     } else if (online == null || !online.isOnline() || worldService.isInRaid(online)) {
                         abortStartingRun(runId, "raid_starter_unavailable");
+                        notifyConfirmed(onConfirmed, false);
+                        return;
+                    }
+                    // B-271 §8.4: recheck after revalidation, immediately before build enqueue
+                    // and the confirmed notification (charge + revalidation are durable by now).
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        abortStartingSession(runId);
+                        if (online != null && online.isOnline()) {
+                            online.sendMessage(entryGateClosedMessage());
+                        }
+                        notifyConfirmed(onConfirmed, false);
+                        return;
+                    }
+                    // B-271 §8.4 (revised): free entry also journals a durable per-participant
+                    // ENTERING intent before the build/teleport stage. Without it the run
+                    // aborts held — no build, no success confirmation.
+                    if (!entryBillingService.requiresCharge(effectiveTier)
+                            && !entryBillingService.beginFreeEntry(
+                                    runId, effectiveTier, initiatorId)) {
+                        abortStartingSession(runId);
+                        if (online != null && online.isOnline()) {
+                            online.sendMessage(entryGateClosedMessage());
+                        }
                         notifyConfirmed(onConfirmed, false);
                         return;
                     }
@@ -1256,6 +1497,8 @@ public final class RaidRunService {
             notifyConfirmed(onConfirmed, false);
             return false;
         }
+        // B-271 §8.4: acceptance generation for every later async/teleport recheck.
+        long acceptedStatsGeneration = currentStatsGeneration();
         RaidTier effectiveTier = tier != null ? tier : party.selectedTier();
         if (session.isBusy()) {
             for (UUID memberId : party.members()) {
@@ -1315,6 +1558,14 @@ public final class RaidRunService {
         for (Player m : onlineMembers) {
             memberIds.add(m.getUniqueId());
         }
+        // B-271 (CB210): refuse before billing/build/entry-confirmation.
+        if (isStatsStoreDegraded()) {
+            for (Player m : onlineMembers) {
+                m.sendMessage(STATS_DEGRADED_MESSAGE);
+            }
+            notifyConfirmed(onConfirmed, false);
+            return false;
+        }
         if (entryBillingService != null) {
             RaidEntryBillingService.ChargeResult localCheck =
                     entryBillingService.checkLocalCooldownAndEconomy(effectiveTier, memberIds);
@@ -1339,10 +1590,23 @@ public final class RaidRunService {
             return false;
         }
         // B-230 G7-M40-09: track candidates + starting party before billing.
+        // B-271 §8.4 (revised): freeze the acceptance generation for build-ready rechecks.
+        startingStatsGeneration = acceptedStatsGeneration;
+        startingStatsGenerationRunId = runId;
         startingCandidates.clear();
         startingCandidates.addAll(memberIds);
         recordRunPartyForJoinValidation(memberIds, party.partyId(), false);
         if (entryBillingService == null) {
+            // B-271 §8.4: the free-entry branch passes the same gate recheck before build
+            // enqueue and the confirmed notification.
+            if (!entryGateOpen(acceptedStatsGeneration)) {
+                abortStartingRun(runId, "raid_party_start_gate_closed");
+                for (Player m : onlineMembers) {
+                    m.sendMessage(entryGateClosedMessage());
+                }
+                notifyConfirmed(onConfirmed, false);
+                return false;
+            }
             enqueueAndBuildParty(onlineMembers, effectiveTier, runId, requestedSeed);
             notifyConfirmed(onConfirmed, true);
             return true;
@@ -1356,6 +1620,18 @@ public final class RaidRunService {
                             || session.state() != RaidRunState.STARTING
                             || !runId.equals(session.runId())) {
                         entryBillingService.refundRun(runId, "raid_party_start_cancelled_during_billing");
+                        notifyConfirmed(onConfirmed, false);
+                        return;
+                    }
+                    // B-271 §8.4: async-return gate recheck before any build/success effect.
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        abortStartingSession(runId);
+                        for (UUID id : memberIds) {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(entryGateClosedMessage());
+                            }
+                        }
                         notifyConfirmed(onConfirmed, false);
                         return;
                     }
@@ -1402,7 +1678,7 @@ public final class RaidRunService {
                                     remPlayer.sendMessage(
                                             held
                                                     ? "§e入場料の決済結果の確認待ちメンバーがいるため出撃を中止しました。確定次第、返金または再挑戦が可能になります。"
-                                                    : "§cメンバーが切断・状態変更したため出撃を中止し返金しました。");
+                                                    : "§cメンバーが切断・状態変更したため出撃を中止しました。返金手続き中です。");
                                 }
                             }
                             notifyConfirmed(onConfirmed, false);
@@ -1422,6 +1698,42 @@ public final class RaidRunService {
                                 notifyConfirmed(onConfirmed, false);
                                 return;
                             }
+                        }
+                    }
+                    // B-271 §8.4: recheck after revalidation, immediately before build enqueue
+                    // and the confirmed notification.
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        abortStartingSession(runId);
+                        for (UUID id : memberIds) {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p != null && p.isOnline()) {
+                                p.sendMessage(entryGateClosedMessage());
+                            }
+                        }
+                        notifyConfirmed(onConfirmed, false);
+                        return;
+                    }
+                    // B-271 §8.4 (revised): free entry journals a durable ENTERING intent
+                    // per participant before the build/teleport stage; any failure aborts
+                    // the whole start held (no build, no success).
+                    if (!entryBillingService.requiresCharge(effectiveTier)) {
+                        boolean freeIntentsOk = true;
+                        for (UUID id : memberIds) {
+                            if (!entryBillingService.beginFreeEntry(runId, effectiveTier, id)) {
+                                freeIntentsOk = false;
+                                break;
+                            }
+                        }
+                        if (!freeIntentsOk) {
+                            abortStartingSession(runId);
+                            for (UUID id : memberIds) {
+                                Player p = Bukkit.getPlayer(id);
+                                if (p != null && p.isOnline()) {
+                                    p.sendMessage(entryGateClosedMessage());
+                                }
+                            }
+                            notifyConfirmed(onConfirmed, false);
+                            return;
                         }
                     }
                     List<Player> readyMembers = new ArrayList<>(eligibleIds.size());
@@ -1523,6 +1835,8 @@ public final class RaidRunService {
             notifyConfirmed(onConfirmed, false);
             return;
         }
+        // B-271 §8.4: acceptance generation for the async callback and teleport rechecks.
+        long acceptedStatsGeneration = currentStatsGeneration();
         RaidRunState st = session.state();
         if (st == RaidRunState.STARTING) {
             // Strict anti-freeride lock: disallow non-starter /raid join during STARTING.
@@ -1559,19 +1873,64 @@ public final class RaidRunService {
             notifyConfirmed(onConfirmed, false);
             return;
         }
+        // B-271 (CB210): refuse before billing/teleport/entry-confirmation (also covers the
+        // no-billing-service free-entry branch below).
+        if (isStatsStoreDegraded()) {
+            player.sendMessage(STATS_DEGRADED_MESSAGE);
+            notifyConfirmed(onConfirmed, false);
+            return;
+        }
         if (entryBillingService == null) {
-            if (enterActiveRun(player)) {
-                long rem = session.remainingSeconds();
+            // B-271 §8.4: free-entry branch passes the same gate immediately before teleport.
+            // (No billing service is bound in production; this fallback still confirms the
+            // entered-stats save before reporting success, §8.4 revised.)
+            if (!entryGateOpen(acceptedStatsGeneration)) {
+                player.sendMessage(entryGateClosedMessage());
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
+            // §8.1 (revised): even without a billing service the teleport passes the same serial
+            // handover boundary (gate vs shutdown adjudicated under teleportHandoverLock).
+            EntryTeleportOutcome outcome =
+                    teleportEntryHandover(
+                            acceptedStatsGeneration, null, null, () -> enterActiveRun(player));
+            if (outcome == EntryTeleportOutcome.GATE_CLOSED) {
+                player.sendMessage(entryGateClosedMessage());
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
+            if (outcome == EntryTeleportOutcome.OUTCOME_UNKNOWN) {
                 player.sendMessage(
-                        "§aレイドランに参加しました！runId="
-                                + session.runId()
-                                + " 残り時間: "
-                                + formatDuration(rem));
-                notifyConfirmed(onConfirmed, true);
-            } else {
+                        "§e入場結果を確認中のため保留しました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
+            if (outcome == EntryTeleportOutcome.TELEPORT_FAILED) {
                 player.sendMessage("§cレイドへの移動に失敗しました。");
                 notifyConfirmed(onConfirmed, false);
+                return;
             }
+            boolean recorded =
+                    statsStore == null
+                            || statsStore.tryRecordRunStartedWithCooldown(
+                                    uuid,
+                                    player.getName(),
+                                    effectiveTier,
+                                    System.currentTimeMillis(),
+                                    config.entryCooldownEnabled());
+            if (!recorded) {
+                player.sendMessage(
+                        "§e入場しましたが入場記録の確定が保留されました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
+            long rem = session.remainingSeconds();
+            player.sendMessage(
+                    "§aレイドランに参加しました！runId="
+                            + session.runId()
+                            + " 残り時間: "
+                            + formatDuration(rem));
+            notifyConfirmed(onConfirmed, true);
             return;
         }
         if (!canStartNewRaidCurrencyTransaction()) {
@@ -1610,7 +1969,17 @@ public final class RaidRunService {
                             || session.hasParticipated(uuid)) {
                         entryBillingService.refundDirect(runId, uuid, effectiveTier, "raid_join_aborted_refund");
                         if (player.isOnline()) {
-                            player.sendMessage("§cレイド状態が変化したため参加を中止し返金しました。");
+                            player.sendMessage("§cレイド状態が変化したため参加を中止しました。決済分は返金手続き中です。");
+                        }
+                        return;
+                    }
+                    // B-271 §8.4: async-return gate recheck before revalidation/teleport.
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        entryBillingService.refundDirect(
+                                runId, uuid, effectiveTier, "raid_join_gate_closed_refund");
+                        if (player.isOnline()) {
+                            player.sendMessage(
+                                    entryGateClosedMessage() + "決済分は返金手続き中です。");
                         }
                         return;
                     }
@@ -1652,24 +2021,153 @@ public final class RaidRunService {
                                 player.sendMessage(
                                         !rev.heldUnknown().isEmpty() || !rev.heldInFlight().isEmpty()
                                                 ? "§e入場料の決済結果の確認待ちのため参加を中止しました。確定次第、返金または再挑戦が可能になります。"
-                                                : "§c参加条件を満たさないため参加を中止し、決済分は返金手続きを行いました。");
+                                                : "§c参加条件を満たさないため参加を中止しました。決済分は返金手続き中です。");
                             }
                             return;
                         }
                     }
-                    if (enterActiveRun(player)) {
-                        entryBillingService.recordJoinedPlayerEntered(uuid, player.getName(), effectiveTier);
-                        long rem = session.remainingSeconds();
-                        player.sendMessage(
-                                "§aレイドランに参加しました！runId="
-                                        + session.runId()
-                                        + " 残り時間: "
-                                        + formatDuration(rem));
-                        confirmed = true;
-                    } else {
-                        entryBillingService.refundDirect(runId, uuid, effectiveTier, "raid_join_teleport_failed");
-                        player.sendMessage("§cレイドへの移動に失敗したため参加料を返金しました。");
+                    // B-271 §8.4: final gate recheck immediately before the teleport side
+                    // effect (covers degradation/generation change during revalidation).
+                    if (!entryGateOpen(acceptedStatsGeneration)) {
+                        entryBillingService.refundDirect(
+                                runId, uuid, effectiveTier, "raid_join_gate_closed_refund");
+                        if (player.isOnline()) {
+                            player.sendMessage(
+                                    entryGateClosedMessage() + "決済分は返金手続き中です。");
+                        }
+                        return;
                     }
+                    // B-271 §8.1/§8.4 (revised): ENTERING is only the intent. Before any teleport
+                    // handover the stage's durable PROCESSING marker must be journaled
+                    // (beginTeleportDispatch), then gate vs handover is adjudicated in one serial
+                    // boundary (teleportEntryHandover). Only after the actual move may
+                    // tryRecordJoinedPlayerEntered persist ENTERED + stats, and only parent
+                    // confirmation (ENTERED + stats + dispatch, same attempt) allows success.
+                    // Free entry journals the same ENTERING intent (0-minor attempt).
+                    boolean paidEntry = entryBillingService.requiresCharge(effectiveTier);
+                    boolean enteringBegun = false;
+                    if (paidEntry) {
+                        enteringBegun = entryBillingService.beginEntering(runId, uuid);
+                        if (!enteringBegun) {
+                            entryBillingService.refundDirect(
+                                    runId, uuid, effectiveTier, "raid_join_entering_persist_failed");
+                            if (player.isOnline()) {
+                                player.sendMessage(
+                                        "§c入場記録を永続化できないため参加を中止しました。決済分は返金手続き中です。");
+                            }
+                            return;
+                        }
+                    } else {
+                        enteringBegun =
+                                entryBillingService.beginFreeEntry(runId, effectiveTier, uuid);
+                        if (!enteringBegun) {
+                            if (player.isOnline()) {
+                                player.sendMessage(
+                                        "§c入場記録を永続化できないため参加を中止しました。");
+                            }
+                            return;
+                        }
+                    }
+                    java.util.Optional<RaidEntryBillingService.TeleportDispatch> dispatch =
+                            entryBillingService.beginTeleportDispatch(runId, uuid);
+                    if (dispatch.isEmpty()) {
+                        // PROCESSING could not be journaled: teleport was definitively never
+                        // attempted. Roll the intent back so the existing compensation path
+                        // applies exactly once (paid) / cancels without charge (free).
+                        boolean rolledBack = entryBillingService.abortEntering(runId, uuid);
+                        if (rolledBack && paidEntry) {
+                            entryBillingService.refundDirect(
+                                    runId, uuid, effectiveTier, "raid_join_dispatch_persist_failed");
+                            if (player.isOnline()) {
+                                player.sendMessage(
+                                        "§c入場記録を永続化できないため参加を中止しました。決済分は返金手続き中です。");
+                            }
+                        } else if (rolledBack && player.isOnline()) {
+                            player.sendMessage("§c入場記録を永続化できないため参加を中止しました。");
+                        } else if (player.isOnline()) {
+                            player.sendMessage(
+                                    "§e入場結果が不明なため保留しました（自動返金は行いません）。管理者へ連絡してください。");
+                        }
+                        return;
+                    }
+                    EntryTeleportOutcome outcome =
+                            teleportEntryHandover(
+                                    acceptedStatsGeneration,
+                                    null,
+                                    dispatch.orElseThrow(),
+                                    () -> enterActiveRun(player));
+                    if (outcome == EntryTeleportOutcome.GATE_CLOSED) {
+                        // Handover lost the serial adjudication: never attempted. Same rollback
+                        // + existing compensation path as a definite teleport failure.
+                        boolean rolledBack = entryBillingService.abortEntering(runId, uuid);
+                        if (rolledBack && paidEntry) {
+                            entryBillingService.refundDirect(
+                                    runId, uuid, effectiveTier, "raid_join_gate_closed_refund");
+                            if (player.isOnline()) {
+                                player.sendMessage(
+                                        entryGateClosedMessage() + "決済分は返金手続き中です。");
+                            }
+                        } else if (rolledBack && player.isOnline()) {
+                            player.sendMessage(entryGateClosedMessage());
+                        } else if (player.isOnline()) {
+                            player.sendMessage(
+                                    "§e入場結果が不明なため保留しました（自動返金は行いません）。管理者へ連絡してください。");
+                        }
+                        return;
+                    }
+                    if (outcome == EntryTeleportOutcome.OUTCOME_UNKNOWN) {
+                        // Outcome unknown: ENTERING+PROCESSING stays held — no re-teleport,
+                        // no refund, no success confirmation.
+                        if (player.isOnline()) {
+                            player.sendMessage(
+                                    "§e入場結果を確認中のため保留しました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
+                        }
+                        return;
+                    }
+                    if (outcome == EntryTeleportOutcome.TELEPORT_FAILED) {
+                        // Definite teleport failure: roll ENTERING back (paid -> COMMITTED so
+                        // the compensation path applies exactly once; free -> cancelled-no-charge);
+                        // if the rollback itself did not persist, the attempt stays ENTERING
+                        // held with no refund claim.
+                        boolean rolledBack =
+                                !enteringBegun || entryBillingService.abortEntering(runId, uuid);
+                        if (rolledBack && paidEntry) {
+                            entryBillingService.refundDirect(
+                                    runId, uuid, effectiveTier, "raid_join_teleport_failed");
+                            if (player.isOnline()) {
+                                player.sendMessage("§cレイドへの移動に失敗しました。参加料は返金手続き中です。");
+                            }
+                        } else if (rolledBack && player.isOnline()) {
+                            player.sendMessage("§cレイドへの移動に失敗しました。");
+                        } else if (player.isOnline()) {
+                            player.sendMessage(
+                                    "§e入場結果が不明なため保留しました（自動返金は行いません）。管理者へ連絡してください。");
+                        }
+                        return;
+                    }
+                    boolean recorded =
+                            entryBillingService.tryRecordJoinedPlayerEntered(
+                                    session.runId(), uuid, player.getName(), effectiveTier);
+                    // §8.1 (revised): ENTERED alone is not success — the same attempt must also
+                    // carry durable stats confirmation and its teleport PROCESSING marker.
+                    boolean parentConfirmed =
+                            recorded && entryBillingService.isEntryParentConfirmed(runId, uuid);
+                    if (!parentConfirmed) {
+                        // Teleported, but ENTERED/stats confirmation is held: no success
+                        // notification or confirmation, and no automatic re-entry/refund.
+                        if (player.isOnline()) {
+                            player.sendMessage(
+                                    "§e入場しましたが入場記録の確定が保留されました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
+                        }
+                        return;
+                    }
+                    long rem = session.remainingSeconds();
+                    player.sendMessage(
+                            "§aレイドランに参加しました！runId="
+                                    + session.runId()
+                                    + " 残り時間: "
+                                    + formatDuration(rem));
+                    confirmed = true;
                 } catch (RuntimeException t) {
                     plugin.getLogger().log(Level.WARNING, "Unexpected /raid join completion failure for " + uuid, t);
                     if (!session.hasParticipated(uuid)) {
@@ -1733,6 +2231,8 @@ public final class RaidRunService {
             worldService.cancelWaiting(uuid);
             if (entryBillingService != null && startingRunId != null) {
                 entryBillingService.recordLeaveIntent(startingRunId, uuid);
+                // P2-3: leaving during STARTING is a definite non-teleport for a free intent.
+                resolveFreeEnteringNotTeleported(startingRunId, uuid, session.tier());
             }
             player.sendMessage("§aレイド開始の待機をキャンセルしました。");
             boolean nobodyLeft =
@@ -1934,37 +2434,123 @@ public final class RaidRunService {
                                 + "/"
                                 + plannedDisplays);
 
-        List<UUID> enteredIds = new ArrayList<>();
-        int entered = 0;
+        List<UUID> teleportedIds = new ArrayList<>();
         boolean enforcePaidStarter =
                 entryBillingService != null && entryBillingService.requiresCharge(effectiveTier);
+        // B-271 §8.4: build-complete boundary. Recheck against the stats generation
+        // captured at start acceptance (storage keyed by runId); every starter rechecks
+        // the gate (same generation, writable ledgers, not shutting down) immediately
+        // before its teleport, journals ENTERING (paid or free) for that participant, and
+        // only receives the start-success message after ENTERED + stats are durably
+        // confirmed below. B-271 §8.4 (revised): a generation change since acceptance
+        // therefore closes the gate here instead of being recaptured as the new baseline.
+        // Single run-id source for this whole build-ready boundary (billing calls, guards and
+        // messages below all use buildRunId; session.runId() remains only as the equality guard).
+        String buildRunId = session.runId();
+        long acceptedStatsGeneration = expectedStartingGeneration(buildRunId);
+        startingStatsGeneration = Long.MIN_VALUE;
+        startingStatsGenerationRunId = null;
         for (UUID uuid : starters) {
             Player player = Bukkit.getPlayer(uuid);
-            if (enforcePaidStarter && !entryBillingService.isChargedForRun(session.runId(), uuid)) {
+            if (enforcePaidStarter && !entryBillingService.isChargedForRun(buildRunId, uuid)) {
                 if (player != null && player.isOnline()) {
                     player.sendMessage("§c入場料の決済確認が取れなかったため突入をキャンセルしました。");
                 }
                 continue;
             }
-            if (player != null && player.isOnline()) {
-                if (enterActiveRun(player, world)) {
-                    entered++;
-                    enteredIds.add(uuid);
+            if (player == null || !player.isOnline()) {
+                // P2-3: this starter was never teleported in this op; resolve a free intent.
+                // §8.4 (442df3e2): paid starters record durable non-entry proof at this
+                // same observed boundary so a later confirmation may compensate them.
+                resolveFreeEnteringNotTeleported(buildRunId, uuid, effectiveTier);
+                recordPaidNonEntryProofNeverTeleported(buildRunId, uuid, effectiveTier);
+                continue;
+            }
+            if (!entryGateOpen(acceptedStatsGeneration)
+                    || session.generationId() != generationId
+                    || !buildRunId.equals(session.runId())) {
+                // P2-3: gate closed before any teleport attempt for this starter.
+                resolveFreeEnteringNotTeleported(buildRunId, uuid, effectiveTier);
+                recordPaidNonEntryProofNeverTeleported(buildRunId, uuid, effectiveTier);
+                player.sendMessage(entryGateClosedMessage());
+                continue;
+            }
+            boolean enteringBegun = false;
+            if (enforcePaidStarter) {
+                enteringBegun = entryBillingService.beginEntering(buildRunId, uuid);
+                if (!enteringBegun) {
+                    // §8.4 (442df3e2): teleport was not attempted (ENTERING not durable);
+                    // record this starter's durable non-entry proof for compensation.
+                    recordPaidNonEntryProofNeverTeleported(buildRunId, uuid, effectiveTier);
                     player.sendMessage(
-                            "§aレイドラン開始！runId="
-                                    + session.runId()
-                                    + " seed="
-                                    + seed
-                                    + " 制限時間: "
-                                    + formatDuration(durationSec)
-                                    + " 抽出ポイント: "
-                                    + extractCount
-                                    + "箇所");
-                } else {
-                    player.sendMessage("§cレイドへの移動に失敗しました。");
+                            "§c入場記録を永続化できないため突入を中止しました。決済分は返金手続き中です。");
+                    continue;
+                }
+            } else if (entryBillingService != null) {
+                // B-271 §8.4 (revised): free starters also journal ENTERING (idempotent if
+                // already registered at acceptance) immediately before their teleport.
+                enteringBegun =
+                        entryBillingService.beginFreeEntry(buildRunId, effectiveTier, uuid);
+                if (!enteringBegun) {
+                    player.sendMessage(
+                            "§c入場記録を永続化できないため突入を中止しました。");
+                    continue;
                 }
             }
+            // §8.1/§8.4 (revised): ENTERING is intent only. Journal this stage's durable
+            // PROCESSING marker, then adjudicate gate vs handover in the serial boundary and
+            // teleport exactly once inside it.
+            RaidEntryBillingService.TeleportDispatch dispatch = null;
+            if (entryBillingService != null && enteringBegun) {
+                java.util.Optional<RaidEntryBillingService.TeleportDispatch> begun =
+                        entryBillingService.beginTeleportDispatch(buildRunId, uuid);
+                if (begun.isEmpty()) {
+                    // Dispatch not durable: teleport definitively never attempted. Roll the
+                    // intent back (paid: COMMITTED + non-entry proof for the compensation
+                    // below; free: cancelled-no-charge).
+                    entryBillingService.abortEntering(buildRunId, uuid);
+                    player.sendMessage(
+                            enforcePaidStarter
+                                    ? "§c入場記録を永続化できないため突入を中止しました。決済分は返金手続き中です。"
+                                    : "§c入場記録を永続化できないため突入を中止しました。");
+                    continue;
+                }
+                dispatch = begun.orElseThrow();
+            }
+            EntryTeleportOutcome outcome =
+                    teleportEntryHandover(
+                            acceptedStatsGeneration,
+                            generationId,
+                            dispatch,
+                            () -> enterActiveRun(player, world));
+            if (outcome == EntryTeleportOutcome.TELEPORTED) {
+                teleportedIds.add(uuid);
+            } else if (outcome == EntryTeleportOutcome.OUTCOME_UNKNOWN) {
+                // Outcome unknown: ENTERING+PROCESSING stays held — no re-teleport, no refund.
+                player.sendMessage(
+                        "§e入場結果を確認中のため保留しました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
+                continue;
+            } else if (outcome == EntryTeleportOutcome.GATE_CLOSED) {
+                // Never attempted at the serial boundary: resolve the intent like the
+                // pre-teleport gate-closure boundary above.
+                resolveFreeEnteringNotTeleported(buildRunId, uuid, effectiveTier);
+                recordPaidNonEntryProofNeverTeleported(buildRunId, uuid, effectiveTier);
+                if (enteringBegun && entryBillingService != null) {
+                    entryBillingService.abortEntering(buildRunId, uuid);
+                }
+                player.sendMessage(entryGateClosedMessage());
+                continue;
+            } else {
+                // Definite failure: the durable rollback records this starter's
+                // authoritative non-entry proof, so the compensation below applies exactly
+                // once (if the rollback did not persist, ENTERING stays held, unproven).
+                if (enteringBegun) {
+                    entryBillingService.abortEntering(buildRunId, uuid);
+                }
+                player.sendMessage("§cレイドへの移動に失敗しました。");
+            }
         }
+        int entered = teleportedIds.size();
 
         if (entered == 0) {
             stopTickTask();
@@ -1978,12 +2564,59 @@ public final class RaidRunService {
             session.finishToIdle();
             return true;
         }
+        boolean entryConfirmed;
         if (entryBillingService != null) {
-            entryBillingService.confirmEnteredAndRefundAbsent(session.runId(), effectiveTier, enteredIds);
+            entryConfirmed =
+                    entryBillingService.tryConfirmEnteredAndRefundAbsent(
+                            buildRunId, effectiveTier, teleportedIds);
         } else if (statsStore != null) {
-            for (UUID id : enteredIds) {
+            // No billing service bound (fallback): confirm entered stats/CD for all
+            // teleported starters in one atomic batch before any start-success message.
+            Map<UUID, String> enteredNames = new LinkedHashMap<>(teleportedIds.size());
+            for (UUID id : teleportedIds) {
                 Player p = Bukkit.getPlayer(id);
-                statsStore.recordRunStarted(id, p != null ? p.getName() : RaidLobbyService.resolvePlayerName(id));
+                enteredNames.put(
+                        id, p != null ? p.getName() : RaidLobbyService.resolvePlayerName(id));
+            }
+            entryConfirmed =
+                    statsStore.tryRecordEnteredBatch(
+                            enteredNames,
+                            effectiveTier,
+                            System.currentTimeMillis(),
+                            config.entryCooldownEnabled());
+        } else {
+            entryConfirmed = true;
+        }
+        // B-271 §8.4 (442df3e2) + §8.1 (revised): the start-success message fires per participant
+        // only after that participant's own parent confirmation — durable ENTERED (WAL) + stats
+        // confirmation + teleport PROCESSING marker on the same attempt; ENTERED alone never
+        // grants it. Another participant's held/refunded state neither grants nor withholds this
+        // notice. Held entries get a held notice instead.
+        for (UUID uuid : teleportedIds) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            boolean thisConfirmed;
+            if (entryBillingService != null) {
+                thisConfirmed = entryBillingService.isEntryParentConfirmed(buildRunId, uuid);
+            } else {
+                thisConfirmed = entryConfirmed;
+            }
+            if (thisConfirmed) {
+                player.sendMessage(
+                        "§aレイドラン開始！runId="
+                                + buildRunId
+                                + " seed="
+                                + seed
+                                + " 制限時間: "
+                                + formatDuration(durationSec)
+                                + " 抽出ポイント: "
+                                + extractCount
+                                + "箇所");
+            } else {
+                player.sendMessage(
+                        "§e入場しましたが入場記録の確定が保留されました（自動再入場・自動返金は行いません）。管理者へ連絡してください。");
             }
         }
 
@@ -2017,7 +2650,18 @@ public final class RaidRunService {
         }
         stopMobDrops();
         clearWave3RunServices();
+        RaidTier buildTier = session.tier();
         RaidRunSession.FinishingSnapshot snap = session.tryBeginFinishing();
+        // P2-3: a failed build means no starter was ever teleported; resolve free
+        // ENTERING intents (pending starters + candidates) to CANCELLED_NO_CHARGE.
+        if (snap != null) {
+            java.util.LinkedHashSet<UUID> notTeleported =
+                    new java.util.LinkedHashSet<>(snap.pendingStarters());
+            notTeleported.addAll(startingCandidates);
+            for (UUID starterId : notTeleported) {
+                resolveFreeEnteringNotTeleported(snap.runId(), starterId, buildTier);
+            }
+        }
         try {
             if (entryBillingService != null && snap != null) {
                 entryBillingService.refundRun(snap.runId(), "raid_build_failed");
@@ -2137,8 +2781,13 @@ public final class RaidRunService {
             scheduleReturnTeleport(uuid, back);
 
             if (claimed) {
-                if (statsStore != null) {
-                    statsStore.recordDeath(uuid, player.getName());
+                if (statsStore != null && !statsStore.tryRecordDeath(uuid, player.getName())) {
+                    // §8.4: death settlement above is already WAL-confirmed; the stats row is
+                    // held (write-held) and never re-recorded automatically.
+                    plugin.getLogger()
+                            .log(
+                                    Level.SEVERE,
+                                    "Death stats recording held (save refused/failed) runId=" + effectiveRunId);
                 }
                 player.sendMessage(
                         "§cレイド内で死亡しました。戦利品 "
@@ -2210,6 +2859,8 @@ public final class RaidRunService {
             String startingRunId = session.runId();
             if (entryBillingService != null && startingRunId != null) {
                 entryBillingService.recordLeaveIntent(startingRunId, uuid);
+                // P2-3: quitting during STARTING is a definite non-teleport for a free intent.
+                resolveFreeEnteringNotTeleported(startingRunId, uuid, session.tier());
             }
             if (startingCandidates.isEmpty()
                     && session.pendingStartersSnapshot().isEmpty()
@@ -2312,6 +2963,12 @@ public final class RaidRunService {
         }
     }
 
+    /**
+     * Ledger-independent login rescue (safe while the B-271 publication gate is closed):
+     * pending-residue redelivery, non-participant raid-item stripping, and pending-recovery
+     * reconciliation to a safe location. It never touches the stats/billing ledgers and never
+     * starts a charge, entry, or entry-success notification.
+     */
     public void onPlayerJoin(Player player) {
         if (player == null || !plugin.isEnabled()) {
             return;
@@ -2368,7 +3025,11 @@ public final class RaidRunService {
         // 停止中に精算順序が崩れて二重付与・誤付与になるのを避けるため、基本付与もここでは行わない。
         // B-230統合: shutdown同期精算は finalizeTimeoutRun(shutdownContext=true) 経由となり、
         // そこでも特典付与は抑止される（未精算で再試行待ちの場合はそもそも確定しない）。
-        shuttingDown = true;
+        // §8.1 (revised): publish shutdown under the teleport handover lock so an entry teleport
+        // is either fully adjudicated+invoked before shutdown or refused as never-attempted.
+        synchronized (teleportHandoverLock) {
+            shuttingDown = true;
+        }
         stopMobDrops();
         stopTickTask();
         clearAllBossBars();
@@ -2381,6 +3042,8 @@ public final class RaidRunService {
                 entryBillingService.refundRun(finishing.runId(), "raid_shutdown_unentered");
             }
             for (UUID starter : finishing.pendingStarters()) {
+                // P2-3: pending starters were never teleported; resolve a free intent.
+                resolveFreeEnteringNotTeleported(finishing.runId(), starter, session.tier());
                 try {
                     worldService.cancelWaiting(starter);
                 } catch (Throwable ex) {
@@ -2758,9 +3421,20 @@ public final class RaidRunService {
             if (combatSoftDep != null) {
                 combatSoftDep.grantExtractionBonus(uuid, extractTier);
             }
+            boolean extractionRecorded = true;
             if (statsStore != null) {
                 int clearSec = (int) Math.max(1L, (System.nanoTime() - session.startNanos()) / 1_000_000_000L);
-                statsStore.recordExtraction(uuid, player.getName(), extractTier, clearSec, extractedCoins);
+                extractionRecorded =
+                        statsStore.tryRecordExtraction(
+                                uuid, player.getName(), extractTier, clearSec, extractedCoins);
+                if (!extractionRecorded) {
+                    // §8.4: extraction settlement was confirmed by the recovery WAL above
+                    // (order unchanged); only the stats row is held, never re-recorded.
+                    plugin.getLogger()
+                            .log(
+                                    Level.SEVERE,
+                                    "Extraction stats recording held (save refused/failed) runId=" + runId);
+                }
             }
             extractionTracker.reset(uuid);
             removeBossBar(uuid);
@@ -2785,6 +3459,9 @@ public final class RaidRunService {
                             + "）戦利品 "
                             + plan.lootUnits()
                             + " 個を持ち帰りました！");
+            if (!extractionRecorded) {
+                player.sendMessage("§e戦績の記録は保留されました（管理者へ連絡してください）。");
+            }
             grantResidueOnExtract(player, runId, extractTier);
             plugin.getLogger()
                     .info(
@@ -2893,6 +3570,8 @@ public final class RaidRunService {
             entryBillingService.refundRun(finishing.runId(), "raid_admin_or_timeout_cancel");
         }
         for (UUID starter : finishing.pendingStarters()) {
+            // P2-3: pending starters were never teleported; resolve a free intent.
+            resolveFreeEnteringNotTeleported(finishing.runId(), starter, session.tier());
             worldService.cancelWaiting(starter);
             Player p = Bukkit.getPlayer(starter);
             if (p != null && p.isOnline()) {
@@ -3411,8 +4090,18 @@ public final class RaidRunService {
         if (mvpTracker != null && keptCoins > 0L) {
             mvpTracker.recordExtractedCoins(uuid, player.getName(), keptCoins);
         }
+        boolean timeoutRecorded = true;
         if (statsStore != null && !alreadyApplied) {
-            statsStore.recordTimeout(uuid, player.getName(), keptCoins);
+            // §8.4: the retention/applied WAL above already confirmed this settlement
+            // (order unchanged); a failed stats save is held, never re-recorded.
+            timeoutRecorded = statsStore.tryRecordTimeout(uuid, player.getName(), keptCoins);
+            if (!timeoutRecorded) {
+                plugin.getLogger()
+                        .log(
+                                Level.SEVERE,
+                                "Timeout stats recording held (save refused/failed) runId=" + runId
+                                        + " settlement=" + settlementId);
+            }
         }
 
         if (online && (plan.mailedLootUnits() > 0 || plan.mailedOverworldUnits() > 0)) {
@@ -3433,6 +4122,9 @@ public final class RaidRunService {
                             + " 個はロスト）"
                             + (keptTomes > 0 ? "。一時保管封印書 " + keptTomes + " 個は郵便/回収ボックスへ送りました: /fugu claim" : "")
                             + "。");
+            if (!timeoutRecorded) {
+                player.sendMessage("§e戦績の記録は保留されました（管理者へ連絡してください）。");
+            }
         }
         plugin.getLogger()
                 .info(
@@ -3669,8 +4361,16 @@ public final class RaidRunService {
         pendingBossTomesByPlayer.remove(uuid);
         pendingQuitCaptures.remove(uuid);
         keptCoins += estimateTomeCoins(allTomes, retentionPlan);
-        if (statsStore != null) {
-            statsStore.recordTimeout(uuid, RaidLobbyService.resolvePlayerName(uuid), keptCoins);
+        if (statsStore != null
+                && !statsStore.tryRecordTimeout(
+                        uuid, RaidLobbyService.resolvePlayerName(uuid), keptCoins)) {
+            // §8.4: settlement is already applied-marker confirmed above; the stats row is
+            // held (write-held) and never re-recorded automatically.
+            plugin.getLogger()
+                    .log(
+                            Level.SEVERE,
+                            "Offline timeout stats recording held (save refused/failed) runId=" + runId
+                                    + " settlement=" + settlementId);
         }
         plugin.getLogger()
                 .info(

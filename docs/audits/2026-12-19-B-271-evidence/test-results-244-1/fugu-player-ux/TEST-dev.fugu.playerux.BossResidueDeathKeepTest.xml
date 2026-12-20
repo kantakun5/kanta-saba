@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.BossResidueDeathKeepTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:29:12.421Z" hostname="DESKTOP-JNV844T" time="0.014">
+  <properties/>
+  <testcase name="deathOwnerKeyMatchesContract()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="fallbackCopyGainsDeathOwnerAndPreservesExistingPdc()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <testcase name="containerWithResidueDirectChildIsKeptWholeNotEscrowed()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.003"/>
+  <testcase name="otherNamespacesAndEmptyPdcAreNotBossResidue()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="pdcNamespaceConstantIsFixed()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="residueIsKeptNotEscrowedNotDroppedWhileNormalItemsAreEscrowed()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <testcase name="bossResidueNamespaceMatchesAnyKeyInNamespace()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <testcase name="extractBossResiduePullsOnlyResidueAndLeavesOtherDropsUntouched()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="untaggableStackIsReturnedUnchanged()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <testcase name="residueNestedTwoLevelsDeepIsNotDetectedDepthOneLimit()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="legacyFiveArgFilterStillEscrowsNormalItemsAndDiscardsVanishing()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.0"/>
+  <testcase name="withDeathOwnerAllEarlyReturnsDoNotTouchBukkit()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <testcase name="distributeCollectsLeftoversForRestashWhenInventoryFull()" classname="dev.fugu.playerux.BossResidueDeathKeepTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

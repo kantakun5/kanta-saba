@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.MigrationV16Test" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:54:23.772Z" hostname="DESKTOP-JNV844T" time="1.211">
+  <properties/>
+  <testcase name="v16MissingPrimaryKeyIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.131"/>
+  <testcase name="v16HistoryDescriptionMismatchIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.132"/>
+  <testcase name="v15DatabaseUpgradesToV16AndReopenIsIdempotent()" classname="dev.fugu.core.MigrationV16Test" time="0.205"/>
+  <testcase name="v16MissingIndexIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.142"/>
+  <testcase name="v16IndexTargetingWrongColumnIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.13"/>
+  <testcase name="v15HistoryDescriptionMismatchIsStillRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.131"/>
+  <testcase name="newerUnknownSchemaVersionIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.129"/>
+  <testcase name="freshDatabaseHasV16TableHistoryIndexAndKeepsV15Contract()" classname="dev.fugu.core.MigrationV16Test" time="0.074"/>
+  <testcase name="partiallyAppliedV16MissingTableIsRejected()" classname="dev.fugu.core.MigrationV16Test" time="0.132"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

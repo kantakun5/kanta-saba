@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.MigrationV2UpgradeTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:13:38.353Z" hostname="DESKTOP-JNV844T" time="0.104">
+  <properties/>
+  <testcase name="fileBackedV1DatabaseUpgradesAndHolds()" classname="dev.fugu.core.MigrationV2UpgradeTest" time="0.104"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.bags.B154Lane3A3BagsCurseAndLoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:52:47.659Z" hostname="DESKTOP-JNV844T" time="0.333">
+  <properties/>
+  <testcase name="mergeBagLorePreservesBridgeAffixAndCustomLoreAndPlacesBagBeforeBridgeAffix()" classname="dev.fugu.bags.B154Lane3A3BagsCurseAndLoreTest" time="0.087"/>
+  <testcase name="listenerAnnotationsAndServiceContractMatchCurseProtectionRequirements()" classname="dev.fugu.bags.B154Lane3A3BagsCurseAndLoreTest" time="0.012"/>
+  <testcase name="bagCurseSpiInspectsStripsAndDeletesBagInstanceWithoutLeavingOrphanInStore()" classname="dev.fugu.bags.B154Lane3A3BagsCurseAndLoreTest" time="0.195"/>
+  <testcase name="bagCurseRulesDetectsAppliedStoredPerEnchantAndLegacyPdcPlusNestedContainers()" classname="dev.fugu.bags.B154Lane3A3BagsCurseAndLoreTest" time="0.019"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

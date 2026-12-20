@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PetWireCodecTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:25:45.822Z" hostname="DESKTOP-JNV844T" time="0.035">
+  <properties/>
+  <testcase name="hudRoundTripsCapsAtThreeAndRejectsMalformedPayloads()" classname="dev.fugu.playerux.PetWireCodecTest" time="0.002"/>
+  <testcase name="bridgeCapabilityAndRateLimiterWorkCorrectly()" classname="dev.fugu.playerux.PetWireCodecTest" time="0.001"/>
+  <testcase name="snapshotRoundTripsAndMatchesFrozenWireSchema()" classname="dev.fugu.playerux.PetWireCodecTest" time="0.003"/>
+  <testcase name="allSixteenActionsRoundTripAndValidateStrictly()" classname="dev.fugu.playerux.PetWireCodecTest" time="0.001"/>
+  <testcase name="backAccessoryFpb1RoundTripsCapsAndRejectsMalformedPayloads()" classname="dev.fugu.playerux.PetWireCodecTest" time="0.028"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

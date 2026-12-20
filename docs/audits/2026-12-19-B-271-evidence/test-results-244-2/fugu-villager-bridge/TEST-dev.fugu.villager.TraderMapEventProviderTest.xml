@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderMapEventProviderTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:25.367Z" hostname="DESKTOP-JNV844T" time="0.052">
+  <properties/>
+  <testcase name="handlesUnknownTraderIdsAndLookupExceptionsSafely()" classname="dev.fugu.villager.TraderMapEventProviderTest" time="0.013"/>
+  <testcase name="emitsAllNineTradersSortedWithCatalogTitlesAndDescriptions()" classname="dev.fugu.villager.TraderMapEventProviderTest" time="0.03"/>
+  <testcase name="pluginEntrypointDoesNotDirectlyExposeMapEventProviderTypes()" classname="dev.fugu.villager.TraderMapEventProviderTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

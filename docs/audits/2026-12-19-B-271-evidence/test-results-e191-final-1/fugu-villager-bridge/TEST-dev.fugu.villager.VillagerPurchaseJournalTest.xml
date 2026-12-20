@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerPurchaseJournalTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:52:40.012Z" hostname="DESKTOP-JNV844T" time="0.251">
+  <properties/>
+  <testcase name="preparedIsDurablyStoredAndReadableFromNewInstance()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.018"/>
+  <testcase name="refundPendingLocksFirstKeyAndPriceAgainstRebinding()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.045"/>
+  <testcase name="transitionsAreDurableAndTerminalOrdersNeverMove()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.037"/>
+  <testcase name="nonTerminalStatesRemainPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.042"/>
+  <testcase name="refundPendingBindsOriginalChargeKeyAndFixedRefundKey()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.025"/>
+  <testcase name="doubleCreationAndRestartAreIdempotent()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.03"/>
+  <testcase name="terminalStatesClearPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.052"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

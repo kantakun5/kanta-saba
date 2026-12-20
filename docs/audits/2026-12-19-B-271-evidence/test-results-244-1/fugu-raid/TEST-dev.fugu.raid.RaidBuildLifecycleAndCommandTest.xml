@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" tests="39" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:28:37.201Z" hostname="DESKTOP-JNV844T" time="0.019">
+  <properties/>
+  <testcase name="leaveOfUnrelatedPlayerChangesNothing()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="parseSeedRejectsGarbageAndOverflow()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.005"/>
+  <testcase name="buildPlanP5DeepCopiesMobSpawnsAndUniqueTemplateIds()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="doubleSupersedeKeepsOnlyCompatibleWaits()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="cancelWaitRemovesSingleEntry()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="leaveFromRaidReturnsAndDeletesSavedLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="commandP5FormatHelpersMatchStructuredOutputContract()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="parseFloorFilterConvertsOneBasedToZeroBased()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="lateJoinDuringPlacingLeavesStateUntouchedOnTeleportFailure()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="parseSeedReportsAbsentValues()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="saveReturnIfAbsentKeepsTheFirstLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="leaveFromRaidWithoutSavedLocationReturnsNull()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="removeReturnIfMatchesRollsBackOnlyTheNewLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="clearReturnsEmptiesOnlyReturnLocations()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="evacuationPromotesPendingAndDropsRequestedSeed()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="leaveFromRaidAlsoCancelsPendingWait()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="lateJoinDuringPlacingEvacuatesWhenTeleportSucceeds()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="entranceTeleportFailureRollsBackOnlyNewlySavedLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="enqueueStoresAndOverwritesPendingTeleport()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="leaveOutsideRaidCancelsPlainWaitButKeepsReturn()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="respawnDuringPlacingReturnsNullWithoutSavedLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="parseFloorFilterDefaultsToAllFloors()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="onBuildFailedReleasesOnlyEvacuatedReturnsAndReopensQueue()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="layoutDefaultsForUnknownCells()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="snapshotIsIndependentOfLaterMutations()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="drainAllEmptiesQueue()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="evacuationStopsAtFirstFailureAndPreservesReturns()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="respawnDuringPlacingQueuesReturnAndReusesSavedLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="evacuationSkipsNullEntriesAndHandlesEmptyInput()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="leaveOutsideRaidCancelsEvacuatedWaitAndDeletesReturn()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="quitOfRaidPlayerKeepsReturnLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="buildPlanDeepCopiesEditsAndChests()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="parseSeedAcceptsPositiveNegativeAndZero()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="quitOfEvacuatedWaiterClearsWaitAndReturn()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="parseFloorFilterRejectsInvalidFloors()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="evacuationSucceedsForEveryone()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="layoutDeepCopiesConnectionsAndCells()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.001"/>
+  <testcase name="onSupersedeKeepsNullMatchingAndEvacuatedWaits()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <testcase name="quitOfPlainWaiterKeepsReturnLocation()" classname="dev.fugu.raid.RaidBuildLifecycleAndCommandTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

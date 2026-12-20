@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRunServiceL6Test" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:57:40.701Z" hostname="DESKTOP-JNV844T" time="1.618">
+  <properties/>
+  <testcase name="doubleFailureKeepsEverythingUnsettledThenRetryPreserves(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.017"/>
+  <testcase name="shutdownSettlesLikeTimeoutWithTomesAndOfflineParity(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.025"/>
+  <testcase name="recoveryPersistFailureKeepsSettlementRetryableWithoutLoss(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.016"/>
+  <testcase name="companionStartFailureKeepsUiOpenWithNotice(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.004"/>
+  <testcase name="timeoutSettlesOnlineAndOfflineWithSameDurablePlanAndTomes(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.028"/>
+  <testcase name="companionPartyFailureOnlyNotifiesCurrentlyOpenViewers(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.004"/>
+  <testcase name="unknownChargeStartAbortThenReconcileRefundsExactlyOnce(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.003"/>
+  <testcase name="retentionStorePrunesAppliedPlansButNeverUnapplied(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="1.413"/>
+  <testcase name="markAppliedFailureRollsBackUntilPersistSucceeds(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.005"/>
+  <testcase name="retentionPersistFailurePreservesAllOnlineAndOffline(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.008"/>
+  <testcase name="shutdownSyncRetryFailureKeepsMapsAndState(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.006"/>
+  <testcase name="billingNullGateFailsClosedOnlyWhenChargingEnabled(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.002"/>
+  <testcase name="companionJoinNonMemberKeepsUiOpenWithNotice(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.003"/>
+  <testcase name="shutdownSynchronouslyRetriesPreExistingFinishingUnsettled(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.022"/>
+  <testcase name="retryWindowQuitIsCapturedAndDeliveredOnceOnRetry(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.021"/>
+  <testcase name="retryWindowDeathIsCapturedAndDeliveredOnceOnRetry(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.017"/>
+  <testcase name="allDisconnectEndsRunWithoutTimeoutDraw(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.005"/>
+  <testcase name="quitCaptureFeedsTimeoutDrawExactlyOnce(Path)" classname="dev.fugu.raid.RaidRunServiceL6Test" time="0.019"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

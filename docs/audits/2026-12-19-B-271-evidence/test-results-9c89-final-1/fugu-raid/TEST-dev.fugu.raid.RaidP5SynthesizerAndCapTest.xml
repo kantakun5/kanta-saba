@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidP5SynthesizerAndCapTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:10:00.714Z" hostname="DESKTOP-JNV844T" time="1.497">
+  <properties/>
+  <testcase name="twoStageMobCapPrioritizesBothEliteSlotZerosDeterministicallyAndClampsBounds()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.001"/>
+  <testcase name="tierAwareSynthesisExcludesEliteVaultForT1T2AndKeepsT3T4Mobs()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.509"/>
+  <testcase name="fairMobCapIsSeedDeterministicCoversAllCellsWhenBudgetAllowsAndHasNoFixedRegionBias()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.001"/>
+  <testcase name="workerOneAndWorkerFourPlansMatchExactlyWithoutCoordinateDuplicates()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.936"/>
+  <testcase name="twoStageMobCapDoesNotSkipThirdOrMoreElitesInStageTwoAndIsOrderInvariant()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.001"/>
+  <testcase name="endToEndSynthesizerHonorsZeroDefaultAndClampedMaxPerFloorCaps()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.026"/>
+  <testcase name="fairMobCapWithCapEqualToCellCountCoversEliteReservedCellsAndEveryPlainCell()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.001"/>
+  <testcase name="singleFloorLegacyRemainsUntouchedWithoutThemesTemplatesLootTiersOrMobs()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.02"/>
+  <testcase name="floorThemeAssignmentsMatchTwoThreeAndFourFloorSpecs()" classname="dev.fugu.raid.RaidP5SynthesizerAndCapTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

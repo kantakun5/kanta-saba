@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.EquipmentOrderStoreTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:13:03.771Z" hostname="DESKTOP-JNV844T" time="0.272">
+  <properties/>
+  <testcase name="orderInsertConsumesQuoteAtomicallyAndRejectsSecondConsume()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.032"/>
+  <testcase name="reservedOrderIdIsUniqueAtQuoteInsert()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.018"/>
+  <testcase name="npcRegistryAndRevocationRoundTrip()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.022"/>
+  <testcase name="manualReviewIsInvisibleToRecoveryButBlocksInFlight()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.023"/>
+  <testcase name="transitionOrderStateRequiresExpectedOwnerEpoch()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.033"/>
+  <testcase name="everyConnectionSetsSynchronousFull()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.016"/>
+  <testcase name="recoveryClaimMovesRecoverableStatesToReconcilingOnly()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.025"/>
+  <testcase name="sellOrderProvenInsertWithoutShaViolatesConstraint()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.014"/>
+  <testcase name="sellOrderPromotionRequires64CharSavedDatSha()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.023"/>
+  <testcase name="quoteRoundTripsWithNullConsumed()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.017"/>
+  <testcase name="inFlightUniqueIndexBlocksSecondOrderForSamePlayerSku()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.024"/>
+  <testcase name="encounterUnknownKeepsNullOutcomeAndCompletedIsImmutable()" classname="dev.fugu.villager.EquipmentOrderStoreTest" time="0.023"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

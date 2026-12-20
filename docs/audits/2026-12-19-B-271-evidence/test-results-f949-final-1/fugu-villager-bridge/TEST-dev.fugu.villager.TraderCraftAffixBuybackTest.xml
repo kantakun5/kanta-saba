@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderCraftAffixBuybackTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:02:12.347Z" hostname="DESKTOP-JNV844T" time="0.061">
+  <properties/>
+  <testcase name="nonBuybackAllTradersRejectAffixedItemsWithGuidanceMessage()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="blackmarketCombinesBaseEnchantAndAffixAndBlocksAntiArbitrageCases()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.006"/>
+  <testcase name="configYamlDefaultsAndCatalogGettersClampBoundsSafely()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="shouldRecordVanillaSaleLogReturnsFalseForAllAffixedItems()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="shopCompanionBridgeFingerprintDetectsAffixSwapAndSellEntryShowsSummaryAndTotalBonus()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="allFiveRaritiesBonusMathAndCapClampingAndEdgeCases()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="rawMaterialCraftingBuybackArbitrageAndRerollEvAreStrictlyNegative()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.048"/>
+  <testcase name="craftLv5ExpectedSellReturnIsStrictlyBelowOracleBuyFloorZeroArbitrage()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.001"/>
+  <testcase name="pdcConstantsAndCraftAffixHelpersParseNormalizeAndFormatSummaryLines()" classname="dev.fugu.villager.TraderCraftAffixBuybackTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

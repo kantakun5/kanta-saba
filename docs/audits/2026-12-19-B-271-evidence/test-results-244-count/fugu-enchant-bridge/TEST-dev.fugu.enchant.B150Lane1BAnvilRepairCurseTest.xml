@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:17:48.883Z" hostname="DESKTOP-JNV844T" time="0.026">
+  <properties/>
+  <testcase name="infinityExpectedPostPlaceCountBlocksSameTickDupeAndMissingSingle()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.001"/>
+  <testcase name="resetToBaseMetaIgnoresNonBridgeCustomMaxDamageAndResetsExpandedBridgePools()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.011"/>
+  <testcase name="bindingKeepInventoryHelperAndConstructorExist()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.001"/>
+  <testcase name="anvilMathMergesTrueLevelsAbove255AndRelaxesRepairCost()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.001"/>
+  <testcase name="vanilla40LevelCapEnforcedOnlyForNormalItemsOutsideCreative()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.0"/>
+  <testcase name="listenerEventPrioritiesMatchWave1Spec()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.01"/>
+  <testcase name="unbreakingDamageAfterResizeNeverFullHealsWhenRemainingBelowBase()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.0"/>
+  <testcase name="markGachaPrizeHandlesMalformedNonBytePdcSafely()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.001"/>
+  <testcase name="enchantTrueLevelsDetectsOverVanillaStoredBooksAndTruePdcOffline()" classname="dev.fugu.enchant.B150Lane1BAnvilRepairCurseTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.economy.CashTopCoreTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:45.250Z" hostname="DESKTOP-JNV844T" time="0.407">
+  <properties/>
+  <testcase name="excludesTreasuryAndMarketEscrowByDefaultEvenWithEmptyExcludeSet()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.07"/>
+  <testcase name="emptyLedgerIsAnEmptyBoard()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.067"/>
+  <testcase name="ranksPlayersAndDropsSystemTreasuryAndHidden()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.068"/>
+  <testcase name="copiesExcludeBeforeTheReadStarts()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.068"/>
+  <testcase name="rejectsBlankCurrency()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.066"/>
+  <testcase name="readRunsOnTheSqliteWriterAndDoesNotBlockTheCaller()" classname="dev.fugu.core.economy.CashTopCoreTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

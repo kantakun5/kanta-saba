@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidB197TelegraphAndVfxTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:12:41.992Z" hostname="DESKTOP-JNV844T" time="0.435">
+  <properties/>
+  <testcase name="voidBlinkTargetsNearestPlayerWithDeterministicUuidTieBreak()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.088"/>
+  <testcase name="titanOverheatGrantsOnlyAfterImpactAndPhase2MultiplierAppliesOnceToSkillDamage()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.08"/>
+  <testcase name="centeredSlabAndAnchoredLineTransformsMatchMinecraftMatrixOrder()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.001"/>
+  <testcase name="patrolR1P2_1_resolveGroundYSnapsToSolidFloorAndFallsBackCleanlyOnMocks()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.001"/>
+  <testcase name="allFourBossesDeliverTierScaledDodgeableHeavyTelegraphsAndEyeSafeVfx()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.071"/>
+  <testcase name="patrolR1P1_1_schedulerDrivenTelegraphIgnoresWallClockJumpsAndDoesNotDoubleAdvance()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.037"/>
+  <testcase name="groundAoEEnforcesBudgetPdcTagsInterpolationDodgeContainmentAndHeadlessSafety()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.046"/>
+  <testcase name="tierScaledWindupDefaultsFrenzyFloorAndConfigClamping()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.01"/>
+  <testcase name="patrolR1P1_2_longWindupBlocksMeleeClipAndFreezesAndRestoresBossMovement()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.051"/>
+  <testcase name="bossDeathPurgeAndEntitiesLoadSweepRemoveAllTelegraphAndVfxDisplays()" classname="dev.fugu.raid.RaidB197TelegraphAndVfxTest" time="0.042"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

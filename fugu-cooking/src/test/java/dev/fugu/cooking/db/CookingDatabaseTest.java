@@ -403,7 +403,11 @@ class CookingDatabaseTest {
                       3, 6, 6, '', '', '', '', '[]', 1000)
                     """);
         }
+        // Dot監査 4482520f rationale: this raw-JDBC fixture predates the operation journal
+        // (existing DB, no ops journal/marker), so startup correctly ops-degrades as
+        // missing-journal; this test pins only schema migration + DB reads below.
         try (CookingDatabase migrated = new CookingDatabase(legacyDb)) {
+            assertTrue(migrated.operationJournal().isDegraded());
             CookingDatabase.PlacedFeastRow row = migrated.findFeast("old-1").orElseThrow();
             assertTrue(row.buffs().isEmpty());
             assertFalse(row.satiety());
@@ -427,7 +431,10 @@ class CookingDatabaseTest {
             st.execute("INSERT INTO cook_profile VALUES('"
                     + legacyPlayer + "', 650, 4, 1, 'dex_10', '', '', 1000)");
         }
+        // Dot監査 4482520f rationale: pre-operation-journal DB fixture (see placed-feasts
+        // migration above) — ops-degraded by design; assertions cover DB migration only.
         try (CookingDatabase migrated = new CookingDatabase(legacyDb)) {
+            assertTrue(migrated.operationJournal().isDegraded());
             CookingDatabase.ProfileRow profile = migrated.getOrCreateProfile(legacyPlayer, 2_000L);
             assertEquals(650L, profile.xp(), "legacy xp preserved through migration");
             assertEquals(0, profile.threeStarCooks(), "new column defaults to 0");
@@ -438,6 +445,34 @@ class CookingDatabaseTest {
             CookingDatabase.ProfileRow after = migrated.recordThreeStarCook(legacyPlayer, DishStation.CAULDRON, 3_000L);
             assertEquals(1, after.threeStarCooks());
             assertEquals(Set.of("CAULDRON"), after.masteredStations());
+        }
+    }
+
+    @Test
+    void compactTmpSiblingTraceAloneDegradesMissingOpsJournalWithoutRecreatingIt() throws Exception {
+        // Dot 受付c2181385 (P2): DurabilityJournal compaction writes
+        // cooking-durability-journal.jsonl.compact.tmp (not ...jsonl.tmp). With no DB, no
+        // ops journal and no legacy journal, that lone trace is history evidence: startup
+        // must degrade the ops journal as missing-journal instead of proving a true first
+        // run, and must not recreate an empty ops journal.
+        Path dir = temp.resolve("compact-tmp-only");
+        Files.createDirectories(dir);
+        Path dbPath = dir.resolve("cooking.db");
+        Path opsPath = dir.resolve(CookingOperationJournal.FILE_NAME);
+        Path compactTmp = dir.resolve("cooking-durability-journal.jsonl.compact.tmp");
+        Files.writeString(compactTmp, "partial-compact\n", StandardCharsets.UTF_8);
+        assertFalse(Files.exists(dbPath));
+        assertFalse(Files.exists(opsPath));
+        assertFalse(Files.exists(dir.resolve("cooking-durability-journal.jsonl")));
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            assertTrue(db.operationJournal().isDegraded());
+            assertEquals("missing-journal", db.operationJournal().issue());
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertFalse(Files.exists(opsPath),
+                    "missing-journal degrade must not recreate an empty ops journal");
+            assertEquals("partial-compact\n", Files.readString(compactTmp, StandardCharsets.UTF_8),
+                    "the compaction trace itself is left untouched while blocked");
         }
     }
 
@@ -692,32 +727,43 @@ class CookingDatabaseTest {
         CookingDatabase.PendingAiChargeRow charge = new CookingDatabase.PendingAiChargeRow(
                 "cook-sink-ai_overflow-x", "cook-refund-ai_overflow-x",
                 player.toString(), 100L, "cooking_ai_overflow_refund", now);
-        journal.appendPendingAiCharge(charge);
-        // Duplicate append of the same charge key is deduplicated.
-        journal.appendPendingAiCharge(charge);
+        assertTrue(journal.appendPendingAiCharge(charge));
+        // Duplicate append of the same charge key is deduplicated (no second entity line).
+        assertTrue(journal.appendPendingAiCharge(charge));
         assertEquals(1, journal.readUnresolvedAiCharges().size());
-        journal.markAiChargeResolved("cook-sink-ai_overflow-x");
+        // Clean-journal resolution succeeds and is fsynced before memory changes (B-271 §3.2).
+        assertTrue(journal.markAiChargeResolved("cook-sink-ai_overflow-x"));
         assertTrue(journal.readUnresolvedAiCharges().isEmpty());
 
         CookingDatabase.PendingRefundRow refund = new CookingDatabase.PendingRefundRow(
                 "cook-refund-ai_overflow-y", player.toString(), 100L,
                 "cooking_ai_overflow_refund", now + 1);
-        journal.appendPendingRefund(refund);
+        assertTrue(journal.appendPendingRefund(refund));
 
-        // Corrupt lines must be skipped with a warning, never fail the load.
+        // Corrupt lines must be skipped with a warning and readable lines stay readable,
+        // but the load is incomplete from here on (B-271 fail-closed generation freeze).
         Files.writeString(journalPath, "GARBAGE\tNaN\tzzz\nDELIVERY_PROG\tNaN\t1\n{\"broken\"\n",
                 StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.APPEND);
 
         DurabilityJournal reopened = new DurabilityJournal(journalPath);
         assertEquals(journalPath.toAbsolutePath(), reopened.journalPath());
+        assertTrue(reopened.isLoadIncomplete(), "corrupt lines mark the load incomplete");
         assertEquals(3, reopened.readDeliveryProgress().get(42L), "max progress wins across restart");
         assertEquals(Set.of(42L, 43L), reopened.readCompletedDeliveryIds());
         assertTrue(reopened.readUnresolvedAiCharges().isEmpty(), "resolved charge stays resolved");
         assertEquals(List.of(refund), reopened.readUnresolvedRefunds());
 
-        reopened.markRefundResolved("cook-refund-ai_overflow-y");
+        // B-271 revised contract (supersedes the pre-B-271 expectation that a resolution
+        // marker could still be appended after corrupt lines): while corrupt lines exist,
+        // the resolution stamp is refused, memory stays unresolved, and nothing is written.
+        assertFalse(reopened.markRefundResolved("cook-refund-ai_overflow-y"),
+                "resolution markers are refused while the journal load is incomplete");
+        assertEquals(List.of(refund), reopened.readUnresolvedRefunds(),
+                "a refused resolution must not change unresolved memory");
         DurabilityJournal reopenedAgain = new DurabilityJournal(journalPath);
-        assertTrue(reopenedAgain.readUnresolvedRefunds().isEmpty(), "resolved refund stays resolved");
+        assertTrue(reopenedAgain.isLoadIncomplete());
+        assertEquals(List.of(refund), reopenedAgain.readUnresolvedRefunds(),
+                "the refused resolution was never persisted");
     }
 
     @Test
@@ -735,7 +781,10 @@ class CookingDatabaseTest {
             st.execute("INSERT INTO pending_deliveries VALUES('legacy-1', '" + player
                     + "', 'custom', 'thing', 3, 0, 1000)");
         }
+        // Dot監査 4482520f rationale: pre-operation-journal DB fixture (see placed-feasts
+        // migration above) — ops-degraded by design; assertions cover DB migration only.
         try (CookingDatabase migrated = new CookingDatabase(legacyDb)) {
+            assertTrue(migrated.operationJournal().isDegraded());
             List<CookingDatabase.PendingDeliveryRow> rows = migrated.listPendingDeliveries(player);
             assertEquals(1, rows.size());
             assertEquals("legacy-1", rows.get(0).id());
@@ -1195,6 +1244,127 @@ class CookingDatabaseTest {
         // High-water mark must not be advanced by any failed append.
         assertEquals(0L, journal.maxNumericDeliveryId(),
                 "failed PROGRESS/DONE appends must not advance maxNumericDeliveryId");
+    }
+
+    @Test
+    void incompleteJournalBlocksPendingDeletesProgressAndCompaction() throws Exception {
+        // B-271 §8.3/§8.7: with a corrupt (incomplete) journal generation the DB store
+        // neither deletes/confirms pending rows nor updates progress mirrors; startup
+        // compaction is refused and the original journal bytes stay untouched.
+        Path dbDir = temp.resolve("incomplete-deletes");
+        Files.createDirectories(dbDir);
+        Path journalPath = dbDir.resolve("cooking-durability-journal.jsonl");
+        Files.writeString(journalPath, "UNKNOWN_TYPE\tfoo\n", StandardCharsets.UTF_8);
+        byte[] journalBefore = Files.readAllBytes(journalPath);
+        UUID player = UUID.randomUUID();
+        long now = 1_700_001_000_000L;
+
+        try (CookingDatabase db = new CookingDatabase(dbDir.resolve("cooking.db"))) {
+            assertTrue(db.durabilityJournal().isLoadIncomplete());
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    "row-keep", player.toString(), "custom", "thing", 1, 0L, now));
+            db.insertPendingRefund(new CookingDatabase.PendingRefundRow(
+                    "cook-refund-keep", player.toString(), 100L, "reason", now));
+            db.insertPendingAiCharge(new CookingDatabase.PendingAiChargeRow(
+                    "cook-sink-keep", "cook-refund-keep", player.toString(), 100L, "reason", now));
+
+            assertFalse(db.deletePendingDelivery("row-keep"), "delivery delete refused while incomplete");
+            assertFalse(db.updatePendingDeliveryProgress("row-keep", 1), "progress mirror refused");
+            assertFalse(db.deletePendingRefund("cook-refund-keep"), "refund delete refused");
+            assertFalse(db.deletePendingAiCharge("cook-sink-keep"), "charge delete refused");
+            assertFalse(db.compactDurabilityJournal(), "compaction refused while incomplete");
+
+            assertTrue(db.findPendingDelivery("row-keep").isPresent());
+            assertEquals(0, db.findPendingDelivery("row-keep").orElseThrow().deliveredCount());
+            assertEquals(1, db.listAllPendingRefunds().size());
+            assertEquals(1, db.listAllPendingAiCharges().size());
+            assertArrayEquals(journalBefore, Files.readAllBytes(journalPath));
+        }
+    }
+
+    @Test
+    void deleteFeastDeletesWhenHealthyAndRefusesWhileLifecycleBlocked() throws Exception {
+        // B-271 (Dot監査 c2181385): startup/periodic/direct feast-row deletion must be
+        // refused while the operation lifecycle is blocked — the DELETE is never
+        // prepared and the row survives verbatim; healthy deletes keep working.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_003_400_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("feast-delete-blocked.db"))) {
+            db.insertFeast(new CookingDatabase.PlacedFeastRow(
+                    "feast-drop", "world", 10, 65, -20, 90.0f, owner.toString(), "Chef",
+                    "fugu_nabe_party", "ふぐ鍋パーティー", 3, 6, 6,
+                    "feast_fugu_nabe_party_full", "", "OVERWORLD",
+                    "", List.of(), now, List.of(), false, false, ""));
+            db.insertFeast(new CookingDatabase.PlacedFeastRow(
+                    "feast-keep", "world", 11, 65, -20, 90.0f, owner.toString(), "Chef",
+                    "fugu_nabe_party", "ふぐ鍋パーティー", 3, 6, 6,
+                    "feast_fugu_nabe_party_full", "", "OVERWORLD",
+                    "", List.of(), now, List.of(), false, false, ""));
+
+            assertFalse(db.isOperationLifecycleBlocked());
+            assertTrue(db.deleteFeast("feast-drop"), "healthy delete removes the row");
+            assertTrue(db.findFeast("feast-drop").isEmpty());
+            assertFalse(db.deleteFeast("feast-drop"), "healthy delete of a missing row answers false");
+
+            db.operationJournal().degradeWithReason("test-blocked");
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertFalse(db.deleteFeast("feast-keep"),
+                    "blocked delete must refuse before executing DELETE");
+            CookingDatabase.PlacedFeastRow kept = db.findFeast("feast-keep").orElseThrow();
+            assertEquals(6, kept.servingsLeft(), "blocked delete leaves the row untouched");
+            assertEquals(1, db.listAllFeasts().size(), "only the healthy-deleted row is gone");
+        }
+    }
+
+    @Test
+    void tryUpdateAndTryInsertFeastReportRefusalsWhileLifecycleBlocked() throws Exception {
+        // B-271 (受付244d64ef): the feast DB boundaries must report application truth —
+        // healthy writes land, missing rows answer false, and while the operation
+        // lifecycle is blocked no feast row is inserted/updated/deleted at all.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_003_500_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("feast-boundaries.db"))) {
+            CookingDatabase.PlacedFeastRow row = new CookingDatabase.PlacedFeastRow(
+                    "feast-boundary", "world", 10, 65, -20, 90.0f, owner.toString(), "Chef",
+                    "fugu_nabe_party", "ふぐ鍋パーティー", 3, 6, 6,
+                    "feast_fugu_nabe_party_full", "", "OVERWORLD",
+                    "", List.of(), now, List.of(), false, false, "");
+            assertTrue(db.tryInsertFeast(row), "healthy insert reports applied");
+            assertThrows(SQLException.class, () -> db.tryInsertFeast(row),
+                    "duplicate primary key surfaces as SQLException");
+            assertTrue(db.tryUpdateFeastServings("feast-boundary", 4, List.of(owner.toString())),
+                    "healthy servings update reports applied");
+            assertEquals(4, db.findFeast("feast-boundary").orElseThrow().servingsLeft());
+            assertFalse(db.tryUpdateFeastServings("feast-missing", 1, List.of()),
+                    "missing row updates nothing and answers false");
+            assertTrue(db.updatePlacedFeastVisualId("feast-boundary", "visual-v1"));
+            assertEquals("visual-v1", db.findFeast("feast-boundary").orElseThrow().visualId());
+
+            db.operationJournal().degradeWithReason("test-blocked");
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertFalse(db.tryUpdateFeastServings("feast-boundary", 1, List.of()),
+                    "blocked servings update refuses before touching the row");
+            CookingDatabase.PlacedFeastRow kept = db.findFeast("feast-boundary").orElseThrow();
+            assertEquals(4, kept.servingsLeft(), "blocked update leaves servings untouched");
+            assertEquals(List.of(owner.toString()), kept.eaters(), "blocked update leaves eaters untouched");
+
+            CookingDatabase.PlacedFeastRow blockedRow = new CookingDatabase.PlacedFeastRow(
+                    "feast-blocked-insert", "world", 11, 65, -20, 90.0f, owner.toString(), "Chef",
+                    "fugu_nabe_party", "ふぐ鍋パーティー", 3, 6, 6,
+                    "feast_fugu_nabe_party_full", "", "OVERWORLD",
+                    "", List.of(), now, List.of(), false, false, "");
+            assertFalse(db.tryInsertFeast(blockedRow), "blocked insert refuses");
+            db.insertFeast(blockedRow);
+            assertTrue(db.findFeast("feast-blocked-insert").isEmpty(),
+                    "void insertFeast delegates to the same refusing boundary");
+
+            assertFalse(db.updatePlacedFeastVisualId("feast-boundary", ""),
+                    "blocked visual-id update refuses");
+            assertEquals("visual-v1", db.findFeast("feast-boundary").orElseThrow().visualId(),
+                    "blocked visual-id update leaves the row untouched");
+            assertFalse(db.deleteFeast("feast-boundary"), "blocked delete keeps refusing");
+            assertTrue(db.findFeast("feast-boundary").isPresent());
+        }
     }
 
     private static void insertStationAndJob(CookingDatabase db, String stationId, UUID owner, long now)

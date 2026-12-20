@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.CookingEquipmentProviderTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:24:19.596Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="serviceHelpersFailClosedWithoutLiveServices()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.003"/>
+  <testcase name="catalogIsExactlyFiveUtensilsAtCanonicalPrices()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.001"/>
+  <testcase name="priceMinorIsConfigCoinsTimes100Once()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.0"/>
+  <testcase name="shopCatalogImplDelegatesToCanonicalProviderSource()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.001"/>
+  <testcase name="eligibilityAndBuildRejectUnknownSkuAndOptionArg()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.002"/>
+  <testcase name="stableKeyMappingCoversOnlyTheFiveUtensils()" classname="dev.fugu.cooking.CookingEquipmentProviderTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidUiWireCodecTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:14:51.461Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="rejectsInvalidActionLengthMagicVersionAndCorruptPayloads()" classname="dev.fugu.raid.RaidUiWireCodecTest" time="0.001"/>
+  <testcase name="nonAdminSnapshotStripsAdminFieldsAndClampsAdminTab()" classname="dev.fugu.raid.RaidUiWireCodecTest" time="0.0"/>
+  <testcase name="s2cSnapshotRoundTripPreservesAllFields()" classname="dev.fugu.raid.RaidUiWireCodecTest" time="0.001"/>
+  <testcase name="c2sSupportsEveryAllowedActionAndStripsControlChars()" classname="dev.fugu.raid.RaidUiWireCodecTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

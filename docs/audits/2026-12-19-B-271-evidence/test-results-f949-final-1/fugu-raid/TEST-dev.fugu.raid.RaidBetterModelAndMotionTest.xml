@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidBetterModelAndMotionTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:03:08.637Z" hostname="DESKTOP-JNV844T" time="0.164">
+  <properties/>
+  <testcase name="patrolR1RegressionsDeathStopsLocomotionOrphanAndVanishDetachAndAbilityWindow()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.037"/>
+  <testcase name="allFourArchetypesExposeExpectedModelIdScaleAndB190Clips()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.0"/>
+  <testcase name="wardenLichAndForgeTitanDispatchExpectedAttachAbilityMeleeAndStunClips()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.039"/>
+  <testcase name="allArchetypeClipsExistInDistributionBbmodelAssets()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.044"/>
+  <testcase name="voidSovereignDispatchesPhase2BlinkSnapResyncPullDeathHoldLastAndShutdownDetach()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.041"/>
+  <testcase name="raidBetterModelGracefullyNoOpsWhenServerNullOrBetterModelMissing()" classname="dev.fugu.raid.RaidBetterModelAndMotionTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

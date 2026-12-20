@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidMobServiceTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:14:27.473Z" hostname="DESKTOP-JNV844T" time="0.101">
+  <properties/>
+  <testcase name="raidTestLeavePurgesOwnedTestMobsWhenLastTestPlayerLeavesAndPreservesSentinels(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.004"/>
+  <testcase name="clampedPaperMaxHealthAt1024ScalesHighTierEliteDamageSafely(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.003"/>
+  <testcase name="friendlyFireDirectAndArrowTargetSunburnAndProjectileCleanupWork(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.021"/>
+  <testcase name="primaryExtractReleasesOnlyItsExitSafeZoneUntilLastAttemptEnds(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.004"/>
+  <testcase name="entityDeathDropsTaggedLootOncePerActiveRunAndSuppressesStaleInactiveAndStopped(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.003"/>
+  <testcase name="onEnableStartupSweepRemovesAlreadyLoadedResidualsWithoutWaitingForChunkLoad(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.007"/>
+  <testcase name="spawnPlannedMobsConfiguresAllElevenArchetypesWithCustomReasonTagsPdcFlagsAndDropChances(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.03"/>
+  <testcase name="alarmReinforcementsSpawnInsideReleasedExitZone(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.004"/>
+  <testcase name="cloudOwnershipTaggingOnlyMarksCloudsFromOwnedRaidMobsOrProjectiles(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.012"/>
+  <testcase name="purgeOwnedEntitiesRemovesOwnedOnlyAndPreservesSentinelsArmorStandsAndPendingSelfDrops(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.004"/>
+  <testcase name="mobHpScaleUsesFinalDamageSoArmorReductionSurvives(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.002"/>
+  <testcase name="safeZonesBlockTargetAndAttackAcrossAllFourRoomTypesAndReturnIntruderToHome(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.002"/>
+  <testcase name="defenseWavesSpawnPerAttemptNearExitAndCleanupOnAttemptEnd(Path)" classname="dev.fugu.raid.RaidMobServiceTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -16,6 +16,7 @@ import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
 import dev.fugu.cooking.core.DailySpecial;
 import dev.fugu.cooking.db.CookingDatabase;
+import dev.fugu.cooking.db.CookingOperationJournal;
 import dev.fugu.cooking.db.CookingDatabase.DexEntry;
 import dev.fugu.cooking.db.CookingDatabase.ProfileRow;
 import dev.fugu.cooking.economy.CookingEconomy;
@@ -115,6 +116,58 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private final UnpersistedRemainderBuffer<ItemStack> unpersistedRemainders =
             new UnpersistedRemainderBuffer<>();
 
+    /**
+     * B-271 revised §8.1/§8.7-2 startup lifecycle gate (Dot監査 e0986325 retained
+     * judgement, user decision 2026-12-19): {@code true} when journal-dependent
+     * operations must be held — the legacy durability load is incomplete/frozen or
+     * the operation journal is degraded. This is NOT a whole-plugin publication
+     * stop: non-dependent normal cooking features (managers, listeners, commands,
+     * services) are still published by {@link #onEnable()}, and only dependent
+     * paths (charges, rewards, refunds, daily claims, pending deliveries, startup
+     * refund retry) refuse individually via {@code database.isOperationLifecycleBlocked()}.
+     * Retained for compatibility ({@link CookingDatabase}'s constructor has already
+     * strictly loaded both journals and refused startup compaction while blocked);
+     * a genuine first run passes. Public static so headless tests can pin the gate
+     * without Bukkit. See {@link #isDependentOperationBlocked(CookingDatabase)}.
+     */
+    public static boolean isStartupPublicationBlocked(CookingDatabase database) {
+        return database == null || database.isOperationLifecycleBlocked();
+    }
+
+    /**
+     * User decision 2026-12-19 (Dot監査 e0986325): when the startup lifecycle gate
+     * is closed, hold journal-dependent operations only — do not stop the plugin.
+     * Alias of {@link #isStartupPublicationBlocked(CookingDatabase)} under the
+     * dependent-operation-only semantics. Retained UNKNOWN/PROCESSING ops in a
+     * healthy journal do not block by themselves: the retained-first refund-retry
+     * trigger in {@link #onEnable()} fires before any periodic/user path starts,
+     * and every dependent path re-checks the lifecycle gate before its own
+     * side effect.
+     */
+    public static boolean isDependentOperationBlocked(CookingDatabase database) {
+        return isStartupPublicationBlocked(database);
+    }
+
+    /**
+     * Publication decision for non-dependent cooking features: published whenever
+     * a database was constructed, regardless of the lifecycle gate. Headless-testable
+     * pin for the Dot監査 e0986325 judgement (blocked startup must not early-return
+     * {@code onEnable}, so commands/listeners/services/delivery publication proceed).
+     */
+    public static boolean shouldPublishNormalCooking(CookingDatabase database) {
+        return database != null;
+    }
+
+    /**
+     * Startup pending-refund retry decision: fired on enable only while dependent
+     * operations are not blocked. While blocked, held refund rows stay untouched
+     * until a repaired restart (the per-player retry path likewise re-checks the
+     * lifecycle gate inside {@code CookingEconomy}). Headless-testable without Bukkit.
+     */
+    public static boolean shouldRetryPendingRefundsOnEnable(CookingDatabase database) {
+        return database != null && !isDependentOperationBlocked(database);
+    }
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
@@ -130,10 +183,44 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             return;
         }
 
+        // B-271 revised §8.1/§8.7-2 + Dot監査 e0986325 (user decision 2026-12-19):
+        // the lifecycle gate holds JOURNAL-DEPENDENT operations only, it does not
+        // stop publication. When blocked, log the fixed reason and fall through:
+        // resource pack, managers, listeners, commands and services below are
+        // published as usual, while dependent paths (the startup refund retry here,
+        // and charges/rewards/refunds/daily claims/deliveries in their own paths)
+        // refuse via database.isOperationLifecycleBlocked(). The blocked journal
+        // generation stays untouched for a repaired restart.
+        // shouldPublishNormalCooking(database) is true on this path (a database
+        // exists); shouldRetryPendingRefundsOnEnable(database) is false.
+        boolean dependentOperationsBlocked = isDependentOperationBlocked(database);
+        if (dependentOperationsBlocked) {
+            getLogger().log(Level.SEVERE, "b271-startup reason=STARTUP_LIFECYCLE_BLOCKED "
+                    + "dependent operations held; normal cooking published");
+        }
+
         resourcePackService = new CookingResourcePackService(this, config);
         resourcePackService.start();
 
         economy = new CookingEconomy(config);
+        // B-271 revised §8.1/§8.7-2: retained-first trigger. Reconciling pending charges
+        // and retrying pending refunds is fired BEFORE buff/crop/feast/station manager
+        // timers, listeners, commands and any join delivery are published, so held rows
+        // are applied before dependent periodic/user paths start. The retry is
+        // asynchronous; every row re-checks the lifecycle gate immediately before its
+        // send, so a generation that turns blocked mid-start still sends nothing.
+        // Dot監査 e0986325: while dependent operations are blocked the startup retry
+        // is skipped entirely (held rows stay untouched for a repaired restart);
+        // normal cooking publication below still proceeds.
+        if (economy != null && shouldRetryPendingRefundsOnEnable(database)) {
+            economy.retryPendingRefundsAsync(database).whenComplete((count, err) -> {
+                if (err != null) {
+                    getLogger().log(Level.WARNING, "pending refund retry on enable failed", err);
+                } else if (count != null && count > 0) {
+                    getLogger().info("retried pending AI-overflow refunds: " + count);
+                }
+            });
+        }
         aiClient = new CookingAiClient(config, getDataFolder().toPath(), getLogger());
         aiRecipeService = new AiRecipeService(config, database, aiClient, economy);
 
@@ -260,16 +347,12 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             cookCommand.setTabCompleter(command);
         }
 
-        // B-222 durability: re-issue any persisted AI-overflow refunds under their original keys.
-        if (economy != null && database != null) {
-            economy.retryPendingRefundsAsync(database).whenComplete((count, err) -> {
-                if (err != null) {
-                    getLogger().log(Level.WARNING, "pending refund retry on enable failed", err);
-                } else if (count != null && count > 0) {
-                    getLogger().info("retried pending AI-overflow refunds: " + count);
-                }
-            });
-        }
+        // B-271 revised §8.1: the startup refund-retry trigger lives right after
+        // CookingEconomy creation (above), before manager/listener publication, and
+        // is skipped entirely while dependent operations are blocked
+        // (Dot監査 e0986325). It is intentionally not repeated here — a second
+        // trigger could re-enter the same pending rows before the first pass has
+        // retained them UNKNOWN.
 
         getLogger().info("FuguCooking enabled: dishes=" + DishCatalog.allDishes().size()
                 + " pack=" + resourcePackService.enabled() + ":" + resourcePackService.boundPort()
@@ -530,6 +613,14 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             return;
         }
         try {
+            // B-271 revised §8.3: never hand over items while the operation lifecycle is
+            // blocked (legacy durability load incomplete or operation journal degraded);
+            // the delivery engine enforces the same guard for direct callers.
+            if (database.isOperationLifecycleBlocked()) {
+                getLogger().log(Level.SEVERE, "b271-delivery reason=PENDING_DELIVERIES_BLOCKED "
+                        + "lifecycle blocked; no pending delivery attempted");
+                return;
+            }
             Map<String, String> labelsByRowId = new HashMap<>();
             // R3-P1-1: recipient-side idempotency receipts live in the player's
             // own PDC (saved atomically with playerdata/inventory), and the
@@ -630,6 +721,60 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
 
         Set<String> readCompletedDeliveryIds();
 
+        /**
+         * B-271 (LCO01): true when the backing durability journal load is incomplete, in
+         * which case the delivery engine must hand over nothing and send no success
+         * notification. Legacy/test stores keep the {@code false} default.
+         */
+        default boolean isDurabilityJournalIncomplete() {
+            return false;
+        }
+
+        /**
+         * B-271 §8.3: begins (or replays) the durable delivery operation for one row and
+         * returns its opId, or {@code null} when this store does not track operations
+         * (legacy/test stores keep the previous untracked behavior). The production store
+         * derives a deterministic opId from the delivery id, so the same operation is
+         * retained across restarts instead of a fresh attempt being minted per run.
+         */
+        default String beginDeliveryOperation(CookingDatabase.PendingDeliveryRow row) {
+            return null;
+        }
+
+        /** B-271 §8.3: fsyncs PROCESSING before the first handover of a run. */
+        default boolean markDeliveryProcessing(String opId) {
+            return true;
+        }
+
+        /** B-271 §8.3: fsyncs CONFIRMED after DELIVERY_DONE; only then may the engine notify. */
+        default boolean markDeliveryConfirmed(String opId) {
+            return true;
+        }
+
+        /** B-271 §8.3: records UNKNOWN after a post-handover journal failure (retained, never auto-retried blindly). */
+        default boolean markDeliveryUnknown(String opId, String reasonCode) {
+            return true;
+        }
+
+        /** B-271 §8.3: true only when an OP_UNKNOWN line was recorded for the op. */
+        default boolean isDeliveryOperationUnknown(String opId) {
+            return false;
+        }
+
+        /**
+         * B-271 P2-1: confirms the delivery progress readback against the actual on-disk
+         * durability journal (not only an in-memory mirror). Legacy/test stores keep the
+         * {@code true} default; the production store re-reads and re-verifies the file.
+         */
+        default boolean verifyDeliveryProgressOnDisk(String deliveryId, int deliveredCount) {
+            return true;
+        }
+
+        /** B-271 P2-1: completion counterpart of {@link #verifyDeliveryProgressOnDisk}. */
+        default boolean verifyDeliveryCompletedOnDisk(String deliveryId) {
+            return true;
+        }
+
         /** Default store backed by a real database (and its durability journal). */
         static DeliveryStore wrapping(CookingDatabase db) {
             Objects.requireNonNull(db, "db");
@@ -658,11 +803,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                         persisted = db.durabilityJournal().appendDeliveryProgress(deliveryId, deliveredCount);
                     } catch (Exception ex) {
                         throw new IllegalStateException(
-                                "durability journal appendDeliveryProgress failed delivery=" + deliveryId, ex);
+                                "durability journal appendDeliveryProgress failed", ex);
                     }
                     if (!persisted) {
                         throw new IllegalStateException(
-                                "durability journal appendDeliveryProgress disk fsync failed delivery=" + deliveryId);
+                                "durability journal appendDeliveryProgress disk fsync failed");
                     }
                 }
 
@@ -673,11 +818,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                         persisted = db.durabilityJournal().appendDeliveryCompleted(deliveryId);
                     } catch (Exception ex) {
                         throw new IllegalStateException(
-                                "durability journal appendDeliveryCompleted failed delivery=" + deliveryId, ex);
+                                "durability journal appendDeliveryCompleted failed", ex);
                     }
                     if (!persisted) {
                         throw new IllegalStateException(
-                                "durability journal appendDeliveryCompleted disk fsync failed delivery=" + deliveryId);
+                                "durability journal appendDeliveryCompleted disk fsync failed");
                     }
                 }
 
@@ -699,6 +844,75 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                     } catch (Exception ex) {
                         throw new IllegalStateException("durability journal readCompletedDeliveryKeys failed", ex);
                     }
+                }
+
+                @Override
+                public boolean verifyDeliveryProgressOnDisk(String deliveryId, int deliveredCount) {
+                    // B-271 P2-1: re-reads the actual journal file (size + SHA-256 +
+                    // identity over the consumed prefix) instead of trusting the mirror.
+                    return db.durabilityJournal()
+                            .verifyDeliveryProgressPersistedOnDisk(deliveryId, deliveredCount);
+                }
+
+                @Override
+                public boolean verifyDeliveryCompletedOnDisk(String deliveryId) {
+                    return db.durabilityJournal().verifyDeliveryCompletedPersistedOnDisk(deliveryId);
+                }
+
+                @Override
+                public boolean isDurabilityJournalIncomplete() {
+                    // B-271 revised §8.3: the delivery guard now means "operation lifecycle
+                    // blocked" (legacy load incomplete OR operation journal degraded).
+                    try {
+                        return db.isOperationLifecycleBlocked();
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("operation lifecycle check failed", ex);
+                    }
+                }
+
+                @Override
+                public String beginDeliveryOperation(CookingDatabase.PendingDeliveryRow row) {
+                    // B-271 revised §8.3: deterministic per-delivery opId (the existing
+                    // delivery id is the stable unit key) in the SEPARATE operation journal;
+                    // BEGIN is fsynced + read back before any handover and replaying BEGIN
+                    // for the same row is idempotent there. The legacy durability journal
+                    // never carries OP_* lines, so its compaction cannot erase this state.
+                    String opId = deliveryOperationId(row.id());
+                    boolean begun;
+                    CookingOperationJournal opsJournal = db.operationJournal();
+                    try {
+                        begun = opsJournal.beginOperation(opId, "-", "DELIVERY",
+                                "DELIVERY", "-", "-", row.id(),
+                                row.playerUuid(), row.id(), Math.max(0L, row.coinsPaid()),
+                                Math.max(0L, row.createdAtMs()));
+                    } catch (Exception ex) {
+                        throw new IllegalStateException("operation journal beginDeliveryOperation failed", ex);
+                    }
+                    if (!begun) {
+                        throw new IllegalStateException(
+                                "operation journal beginDeliveryOperation disk fsync failed");
+                    }
+                    return opId;
+                }
+
+                @Override
+                public boolean markDeliveryProcessing(String opId) {
+                    return opId != null && db.operationJournal().markOperationProcessing(opId);
+                }
+
+                @Override
+                public boolean markDeliveryConfirmed(String opId) {
+                    return opId != null && db.operationJournal().markOperationConfirmed(opId);
+                }
+
+                @Override
+                public boolean markDeliveryUnknown(String opId, String reasonCode) {
+                    return opId != null && db.operationJournal().markOperationUnknown(opId, reasonCode);
+                }
+
+                @Override
+                public boolean isDeliveryOperationUnknown(String opId) {
+                    return opId != null && db.operationJournal().isOperationUnknownRecorded(opId);
                 }
             };
         }
@@ -730,6 +944,18 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
 
         /** R4-P1-2: drops every receipt for one delivery once it is journal-completed. */
         default void releaseDelivery(String deliveryId) {
+        }
+
+        /**
+         * B-271 revised §8.3: {@code true} when this store is real confirmation evidence —
+         * the delivery engine then requires, per item, an actual handover AND a present
+         * receipt (save/readback verified by the store) at the same op/item before any
+         * progress/completion is persisted, and readback-verifies that progress/completion.
+         * A receipt alone never confirms an operation. The legacy no-op store returns
+         * {@code false} (pre-R3 contract: journal progress remains the evidence there).
+         */
+        default boolean isReceiptEvidenceRequired() {
+            return false;
         }
 
         /** R4-P1-2: {@code true} when no NEW receipt can be recorded without evicting an uncompleted one. */
@@ -777,6 +1003,17 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
      * RELEASED — they are never FIFO-evicted while still uncompleted.
      */
     public static final int MAX_RECEIPT_RING_SIZE = 256;
+
+    /**
+     * B-271 §8.3: deterministic durable operation id for one pending-delivery row. The same
+     * row always maps to the same opId across runs/restarts, so OP_BEGIN is written once and
+     * its UNKNOWN retention cannot be bypassed by minting a fresh operation per attempt.
+     */
+    public static String deliveryOperationId(String deliveryId) {
+        return UUID.nameUUIDFromBytes(
+                ("fugu-cooking-delivery:" + (deliveryId == null ? "" : deliveryId))
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
 
     /** Raw receipt token for one handed-over item: {@code deliveryId + "#" + itemIndex}. */
     public static String receiptToken(String deliveryId, int itemIndex) {
@@ -918,6 +1155,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         }
 
         @Override
+        public boolean isReceiptEvidenceRequired() {
+            return true;
+        }
+
+        @Override
         public synchronized void recordReceipt(String deliveryId, int itemIndex) {
             String token = receiptToken(deliveryId, itemIndex);
             if (tokens.contains(token)) {
@@ -1029,6 +1271,18 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         public synchronized void recordReceipt(String deliveryId, int itemIndex) {
             store.recordReceipt(deliveryId, itemIndex);
             saveToPdc();
+            // B-271 revised §8.3: a receipt counts as recipient-side durable confirmation
+            // only after its PDC save is read back and verified byte-identical.
+            String readBack = player.getPersistentDataContainer()
+                    .get(key, PersistentDataType.STRING);
+            if (!store.encode().equals(readBack)) {
+                throw new IllegalStateException("recipient receipt PDC readback mismatch");
+            }
+        }
+
+        @Override
+        public boolean isReceiptEvidenceRequired() {
+            return true;
         }
 
         @Override
@@ -1150,16 +1404,14 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             String deliveryId,
             int itemIndex) {
         if (persistRemainders == null) {
-            warnLog.accept("No remainder persister for pending delivery " + deliveryId + " item "
-                    + itemIndex + " (remainders kept uncompleted): " + batchKey);
+            warnLog.accept("b271-delivery reason=NO_REMAINDER_PERSISTER remainders kept uncompleted");
             return false;
         }
         try {
             return persistRemainders.persistRemainders(batchKey, remaining);
         } catch (RuntimeException ex) {
-            warnLog.accept("Failed to persist overflow remainders " + batchKey
-                    + " for pending delivery " + deliveryId + " (remainders kept uncompleted): "
-                    + ex.getMessage());
+            warnLog.accept("b271-delivery reason=REMAINDER_PERSIST_FAILED ex="
+                    + ex.getClass().getSimpleName() + " remainders kept uncompleted");
             return false;
         }
     }
@@ -1224,9 +1476,9 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                         }
                         return true;
                     }
-                    warnLog.accept("SEVERE overflow remainders for pending delivery " + deliveryId
-                            + " item " + itemIndex + " are still unpersisted (no receipt recorded;"
-                            + " source row kept uncompleted): " + ex.getMessage());
+                    warnLog.accept("b271-delivery reason=REMAINDER_UNPERSISTED ex="
+                            + ex.getClass().getSimpleName()
+                            + " no receipt recorded; source row kept uncompleted");
                     unpersistedBuffer.put(deliveryId, itemIndex, remaining);
                     return false;
                 }
@@ -1241,13 +1493,12 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         try {
             result = addToInventory == null ? null : addToInventory.apply(stack);
         } catch (RuntimeException ex) {
-            warnLog.accept("Failed to add pending delivery " + deliveryId + " item " + itemIndex
-                    + " to inventory (no receipt recorded; safe to retry): " + ex.getMessage());
+            warnLog.accept("b271-delivery reason=INVENTORY_ADD_FAILED ex="
+                    + ex.getClass().getSimpleName() + " no receipt recorded; safe to retry");
             return false;
         }
         if (result == null) {
-            warnLog.accept("Inventory add for pending delivery " + deliveryId + " item " + itemIndex
-                    + " returned no result (no receipt recorded; safe to retry)");
+            warnLog.accept("b271-delivery reason=INVENTORY_ADD_NO_RESULT no receipt recorded; safe to retry");
             return false;
         }
         boolean anySideEffect = result.acceptedCount() > 0;
@@ -1261,9 +1512,8 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 anySideEffect = true;
             } catch (RuntimeException ex) {
                 if (!anySideEffect) {
-                    warnLog.accept("Failed to hand over pending delivery " + deliveryId + " item " + itemIndex
-                            + ": nothing reached the inventory and the overflow drop failed"
-                            + " (no receipt recorded; safe to retry): " + ex.getMessage());
+                    warnLog.accept("b271-delivery reason=HANDOVER_FAILED ex="
+                            + ex.getClass().getSimpleName() + " no receipt recorded; safe to retry");
                     return false;
                 }
                 // Some units are already with the recipient: NEVER retry the
@@ -1279,9 +1529,9 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                     }
                     return true;
                 }
-                warnLog.accept("SEVERE overflow remainders " + remBatchKey + " for pending delivery "
-                        + deliveryId + " item " + itemIndex + " failed to persist (no receipt recorded;"
-                        + " source row kept uncompleted; remainder buffered for retry): " + ex.getMessage());
+                warnLog.accept("b271-delivery reason=REMAINDER_PERSIST_FAILED ex="
+                        + ex.getClass().getSimpleName()
+                        + " no receipt recorded; source row kept uncompleted; remainder buffered for retry");
                 if (unpersistedBuffer != null) {
                     unpersistedBuffer.put(deliveryId, itemIndex, remaining);
                 }
@@ -1450,11 +1700,27 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         RecipientReceiptStore effectiveReceipts =
                 receipts == null ? RecipientReceiptStore.none() : receipts;
         Consumer<String> warn = warnLogger == null ? message -> {} : warnLogger;
+        // B-271 (LCO01): with an incomplete durability journal, stop before any handover,
+        // DB delete, or success notification — adopted progress/completion state cannot be
+        // trusted from a partially read journal. Rows stay pending for a repaired restart.
+        boolean journalIncomplete;
+        try {
+            journalIncomplete = store.isDurabilityJournalIncomplete();
+        } catch (RuntimeException ex) {
+            warn.accept("b271-delivery reason=COMPLETENESS_CHECK_FAILED ex="
+                    + ex.getClass().getSimpleName() + " no handover attempted");
+            return 0;
+        }
+        if (journalIncomplete) {
+            warn.accept("b271-delivery reason=DURABILITY_INCOMPLETE incomplete load; "
+                    + "no handover attempted; rows kept for retry");
+            return 0;
+        }
         List<CookingDatabase.PendingDeliveryRow> pending;
         try {
             pending = store.listPendingDeliveries(playerUuid);
         } catch (SQLException ex) {
-            warn.accept("Failed to list pending deliveries for " + playerUuid + ": " + ex.getMessage());
+            warn.accept("b271-delivery reason=LIST_DELIVERIES_FAILED ex=" + ex.getClass().getSimpleName());
             return 0;
         }
         if (pending == null || pending.isEmpty()) {
@@ -1475,8 +1741,8 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 effectiveReceipts.pruneReceiptsToDeliveries(pendingDeliveryIds);
             }
         } catch (RuntimeException ex) {
-            warn.accept("Failed to prune stale recipient receipts for " + playerUuid
-                    + " (pending deliveries kept for resume): " + ex.getMessage());
+            warn.accept("b271-delivery reason=RECEIPT_PRUNE_FAILED ex="
+                    + ex.getClass().getSimpleName() + " pending deliveries kept for resume");
         }
         int completedRows = 0;
         for (CookingDatabase.PendingDeliveryRow row : pending) {
@@ -1485,6 +1751,22 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             }
             String deliveryId = row.id();
 
+            // B-271: re-check per row so a journal that turned incomplete mid-run stops
+            // before this row's handover (the entry guard above covers the common case).
+            boolean journalIncompleteNow;
+            try {
+                journalIncompleteNow = store.isDurabilityJournalIncomplete();
+            } catch (RuntimeException ex) {
+                warn.accept("b271-delivery reason=COMPLETENESS_CHECK_FAILED ex="
+                        + ex.getClass().getSimpleName() + " no handover attempted");
+                break;
+            }
+            if (journalIncompleteNow) {
+                warn.accept("b271-delivery reason=DURABILITY_INCOMPLETE incomplete load; "
+                        + "no handover attempted");
+                break;
+            }
+
             // Fresh journal snapshot per row: completed replay + partial progress.
             Set<String> completedIds;
             Map<String, Integer> journalProgress;
@@ -1492,8 +1774,8 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 completedIds = store.readCompletedDeliveryIds();
                 journalProgress = store.readDeliveryProgress();
             } catch (RuntimeException ex) {
-                warn.accept("Failed to read durability journal for pending delivery " + deliveryId
-                        + " (row kept for retry): " + ex.getMessage());
+                warn.accept("b271-delivery reason=JOURNAL_READ_FAILED ex="
+                        + ex.getClass().getSimpleName() + " row kept for retry");
                 continue;
             }
             if (completedIds == null) {
@@ -1509,21 +1791,19 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 try {
                     boolean deleted = store.deletePendingDelivery(deliveryId);
                     if (!deleted) {
-                        warn.accept("Pending delivery " + deliveryId
-                                + " is journal-completed but DB delete returned false (cleanup deferred)");
+                        warn.accept("b271-delivery reason=COMPLETED_DELETE_DEFERRED cleanup deferred");
                     }
                 } catch (SQLException ex) {
-                    warn.accept("Pending delivery " + deliveryId
-                            + " is journal-completed but DB cleanup failed (cleanup deferred): "
-                            + ex.getMessage());
+                    warn.accept("b271-delivery reason=COMPLETED_DELETE_FAILED ex="
+                            + ex.getClass().getSimpleName() + " cleanup deferred");
                 }
                 // R4-P1-2: completion is already durable in the journal, so this
                 // delivery's receipts are no longer needed to prevent redelivery.
                 try {
                     effectiveReceipts.releaseDelivery(deliveryId);
                 } catch (RuntimeException ex) {
-                    warn.accept("Failed to release receipts for journal-completed pending delivery "
-                            + deliveryId + " (completion is durable; no redelivery): " + ex.getMessage());
+                    warn.accept("b271-delivery reason=RECEIPT_RELEASE_FAILED ex="
+                            + ex.getClass().getSimpleName() + " completion is durable; no redelivery");
                 }
                 completedRows++;
                 continue;
@@ -1533,35 +1813,94 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             try {
                 resolved = resolver.apply(row);
             } catch (RuntimeException ex) {
-                warn.accept("Failed to resolve pending delivery " + deliveryId
-                        + " kind=" + row.itemKind() + " id=" + row.itemId()
-                        + " (row kept for retry): " + ex.getMessage());
+                warn.accept("b271-delivery reason=RESOLVE_FAILED ex="
+                        + ex.getClass().getSimpleName() + " row kept for retry");
                 continue;
             }
             if (resolved == null || resolved.isEmpty() || resolved.get().isEmpty()) {
-                warn.accept("Could not restore pending delivery " + deliveryId
-                        + " kind=" + row.itemKind() + " id=" + row.itemId() + " (row kept for retry)");
+                warn.accept("b271-delivery reason=RESOLVE_EMPTY row kept for retry");
                 continue;
             }
             List<T> items = resolved.get();
             boolean anyDeliverable = items.stream().anyMatch(item -> item != null);
             if (!anyDeliverable) {
-                warn.accept("Pending delivery " + deliveryId + " resolved to no items (row kept for retry)");
+                warn.accept("b271-delivery reason=RESOLVE_NO_ITEMS row kept for retry");
                 continue;
             }
 
             int alreadyDelivered = Math.max(row.deliveredCount(), journalProgress.getOrDefault(deliveryId, 0));
-            if (alreadyDelivered >= items.size()) {
-                // Every item was handed over previously; only finalization was cut off.
-                if (!finalizeCompletedDelivery(store, deliveryId, warn)) {
+
+            // B-271 §8.3: durable per-delivery operation (deterministic opId from the
+            // delivery id). OP_BEGIN is fsynced before any handover of this run; the
+            // per-item PDC receipts/progress remain the authority for what was already
+            // handed over (recorded by the handover immediately after its side effect,
+            // before journal progress — the R3 contract). A recorded OP_UNKNOWN (a
+            // post-handover journal failure) is only reconciled when progress/receipts
+            // cover every remaining item; otherwise the row is retained untouched.
+            // A merely loaded PROCESSING record (crash) resumes through those same
+            // durable per-item records, never re-handing a progressed/receipted item.
+            String deliveryOpId = null;
+            boolean deliveryOpUnknown = false;
+            try {
+                deliveryOpId = store.beginDeliveryOperation(row);
+                deliveryOpUnknown = deliveryOpId != null
+                        && store.isDeliveryOperationUnknown(deliveryOpId);
+            } catch (RuntimeException ex) {
+                warn.accept("b271-delivery reason=BEGIN_OP_FAILED ex="
+                        + ex.getClass().getSimpleName() + " no handover attempted; row kept for retry");
+                continue;
+            }
+            if (deliveryOpUnknown) {
+                boolean allCovered = true;
+                try {
+                    for (int itemIndex = 0; itemIndex < items.size(); itemIndex++) {
+                        if (items.get(itemIndex) != null && itemIndex >= alreadyDelivered
+                                && !effectiveReceipts.hasReceipt(deliveryId, itemIndex)) {
+                            allCovered = false;
+                            break;
+                        }
+                    }
+                } catch (RuntimeException ex) {
+                    warn.accept("b271-delivery reason=RECEIPT_VERIFY_FAILED ex="
+                            + ex.getClass().getSimpleName() + " row kept; no handover attempted");
                     continue;
                 }
+                if (!allCovered) {
+                    warn.accept("b271-delivery reason=OP_UNKNOWN_HELD row kept pending; "
+                            + "no re-handover and no success notification");
+                    continue;
+                }
+                // Fully covered: fall through without re-entering PROCESSING. The loop
+                // below only appends progress for receipted items (never hands over),
+                // then finalizes and confirms the operation.
+            } else if (deliveryOpId != null) {
+                boolean processingMarked;
+                try {
+                    processingMarked = store.markDeliveryProcessing(deliveryOpId);
+                } catch (RuntimeException ex) {
+                    warn.accept("b271-delivery reason=MARK_PROCESSING_FAILED ex="
+                            + ex.getClass().getSimpleName() + " no handover attempted; row kept for retry");
+                    continue;
+                }
+                if (!processingMarked) {
+                    warn.accept("b271-delivery reason=PROCESSING_REFUSED "
+                            + "no handover attempted; row kept for retry");
+                    continue;
+                }
+            }
+
+            if (alreadyDelivered >= items.size()) {
+                // Every item was handed over previously; only finalization was cut off.
+                if (!finalizeCompletedDelivery(store, deliveryId, warn, deliveryOpId)) {
+                    continue;
+                }
+                confirmDeliveryOperationQuietly(store, deliveryOpId, warn);
                 // R4-P1-2: finalize fsynced DELIVERY_DONE — release every receipt.
                 try {
                     effectiveReceipts.releaseDelivery(deliveryId);
                 } catch (RuntimeException ex) {
-                    warn.accept("Failed to release receipts for completed pending delivery "
-                            + deliveryId + " (completion is durable; no redelivery): " + ex.getMessage());
+                    warn.accept("b271-delivery reason=RECEIPT_RELEASE_FAILED ex="
+                            + ex.getClass().getSimpleName() + " completion is durable; no redelivery");
                 }
                 completedRows++;
                 continue;
@@ -1575,8 +1914,8 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                     try {
                         alreadyReceipted = effectiveReceipts.hasReceipt(deliveryId, i);
                     } catch (RuntimeException ex) {
-                        warn.accept("Failed to read recipient receipt for pending delivery " + deliveryId
-                                + " at item " + i + " (row kept for resume): " + ex.getMessage());
+                        warn.accept("b271-delivery reason=RECEIPT_READ_FAILED ex="
+                                + ex.getClass().getSimpleName() + " row kept for resume");
                         handoverFailed = true;
                         break;
                     }
@@ -1589,16 +1928,36 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                         try {
                             atCapacity = effectiveReceipts.isAtCapacity();
                         } catch (RuntimeException ex) {
-                            warn.accept("Failed to check recipient receipt capacity for pending delivery "
-                                    + deliveryId + " at item " + i + " (row kept for resume): "
-                                    + ex.getMessage());
+                            warn.accept("b271-delivery reason=RECEIPT_CAPACITY_CHECK_FAILED ex="
+                                    + ex.getClass().getSimpleName() + " row kept for resume");
                             handoverFailed = true;
                             break;
                         }
                         if (atCapacity) {
-                            warn.accept("Recipient receipt store is at capacity for pending delivery "
-                                    + deliveryId + " at item " + i
-                                    + " (row kept for resume; existing uncompleted receipts are never evicted)");
+                            warn.accept("b271-delivery reason=RECEIPT_CAPACITY_FULL "
+                                    + "row kept for resume; uncompleted receipts are never evicted");
+                            handoverFailed = true;
+                            break;
+                        }
+                        // B-271 P2-5: re-confirm the lifecycle immediately before THIS
+                        // item's handover (generation / shutdown block / ops degradation
+                        // signalled by the store). A closed line retains the operation
+                        // UNKNOWN and hands over nothing further in this run.
+                        boolean lifecycleBlockedNow;
+                        try {
+                            lifecycleBlockedNow = store.isDurabilityJournalIncomplete();
+                        } catch (RuntimeException ex) {
+                            warn.accept("b271-delivery reason=DELIVERY_BLOCKED ex="
+                                    + ex.getClass().getSimpleName()
+                                    + " lifecycle unverified before handover; row kept");
+                            markDeliveryUnknownQuietly(store, deliveryOpId, "DELIVERY_BLOCKED", warn);
+                            handoverFailed = true;
+                            break;
+                        }
+                        if (lifecycleBlockedNow) {
+                            warn.accept("b271-delivery reason=DELIVERY_BLOCKED "
+                                    + "lifecycle blocked before handover; row kept; operation retained UNKNOWN");
+                            markDeliveryUnknownQuietly(store, deliveryOpId, "DELIVERY_BLOCKED", warn);
                             handoverFailed = true;
                             break;
                         }
@@ -1610,15 +1969,27 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                             // effect; if one is already recorded, the next run skips this item
                             // entirely and only advances progress (R3-P1-1).
                             // Progress for items [0, i) is already journaled; resume restarts at i.
-                            warn.accept("Failed to hand over pending delivery " + deliveryId
-                                    + " at item " + i + " (progress " + i + " persisted; row kept for resume): "
-                                    + ex.getMessage());
+                            // B-271 revised §8.3: a receipt present after a throwing handover
+                            // means the side effect may have landed — retain UNKNOWN instead
+                            // of treating the exception as a clean no-effect retry.
+                            warn.accept("b271-delivery reason=HANDOVER_FAILED ex="
+                                    + ex.getClass().getSimpleName() + " row kept for resume");
+                            if (effectiveReceipts.isReceiptEvidenceRequired()) {
+                                boolean receiptAfterFailure = false;
+                                try {
+                                    receiptAfterFailure = effectiveReceipts.hasReceipt(deliveryId, i);
+                                } catch (RuntimeException ignored) {
+                                }
+                                if (receiptAfterFailure) {
+                                    markDeliveryUnknownQuietly(store, deliveryOpId,
+                                            "HANDOVER_UNKNOWN", warn);
+                                }
+                            }
                             handoverFailed = true;
                             break;
                         }
                         if (!handedOver) {
-                            warn.accept("Handover returned false for pending delivery " + deliveryId
-                                    + " at item " + i + " (progress " + i + " persisted; row kept for resume)");
+                            warn.accept("b271-delivery reason=HANDOVER_RETURNED_FALSE row kept for resume");
                             handoverFailed = true;
                             break;
                         }
@@ -1627,11 +1998,64 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 if (beforeProgressAppendHook != null) {
                     beforeProgressAppendHook.run();
                 }
+                // B-271 revised §8.3: progress is persisted only after BOTH the actual
+                // handover (this run, or a receipt recorded immediately after it in an
+                // earlier run) AND the recipient receipt's save/readback are verified for
+                // this same delivery/item. A pre-written receipt alone (no handover in
+                // this run and no earlier post-handover receipt) can never advance
+                // progress here: receipt-required stores re-verify presence at this point,
+                // and an absent receipt retains the operation UNKNOWN with no progress,
+                // no completion, and no success notification.
+                if (item != null && effectiveReceipts.isReceiptEvidenceRequired()) {
+                    boolean receiptPresent;
+                    try {
+                        receiptPresent = effectiveReceipts.hasReceipt(deliveryId, i);
+                    } catch (RuntimeException ex) {
+                        warn.accept("b271-delivery reason=RECEIPT_VERIFY_FAILED ex="
+                                + ex.getClass().getSimpleName() + " row kept; no progress persisted");
+                        markDeliveryUnknownQuietly(store, deliveryOpId, "RECEIPT_UNVERIFIED", warn);
+                        handoverFailed = true;
+                        break;
+                    }
+                    if (!receiptPresent) {
+                        warn.accept("b271-delivery reason=RECEIPT_MISSING row kept; "
+                                + "no progress persisted; operation retained UNKNOWN");
+                        markDeliveryUnknownQuietly(store, deliveryOpId, "RECEIPT_MISSING", warn);
+                        handoverFailed = true;
+                        break;
+                    }
+                }
                 try {
                     store.appendDeliveryProgress(deliveryId, i + 1);
                 } catch (RuntimeException ex) {
-                    warn.accept("Failed to persist delivery progress for " + deliveryId
-                            + " at " + (i + 1) + " (row kept; next item not handed over): " + ex.getMessage());
+                    warn.accept("b271-delivery reason=PROGRESS_PERSIST_FAILED ex="
+                            + ex.getClass().getSimpleName() + " row kept; next item not handed over");
+                    // B-271 revised §8.3: the handover already happened but its journal progress
+                    // did not persist — retain the operation as UNKNOWN instead of letting
+                    // an exception retry re-hand the item. The receipt/progress records
+                    // govern the later reconciliation run.
+                    markDeliveryUnknownQuietly(store, deliveryOpId, "JOURNAL_PROGRESS_FAILED", warn);
+                    handoverFailed = true;
+                    break;
+                }
+                // B-271 revised §8.3 + P2-1: read the progress back before advancing to
+                // the next item or finalizing — first the mirror, then the actual
+                // on-disk journal; an unverified progress write retains UNKNOWN.
+                try {
+                    int persistedProgress = store.readDeliveryProgress()
+                            .getOrDefault(deliveryId, 0);
+                    if (persistedProgress < i + 1) {
+                        throw new IllegalStateException(
+                                "delivery progress readback is behind the handed-over item");
+                    }
+                    if (!store.verifyDeliveryProgressOnDisk(deliveryId, i + 1)) {
+                        throw new IllegalStateException(
+                                "delivery progress disk readback is behind the handed-over item");
+                    }
+                } catch (RuntimeException ex) {
+                    warn.accept("b271-delivery reason=PROGRESS_READBACK_FAILED ex="
+                            + ex.getClass().getSimpleName() + " row kept; operation retained UNKNOWN");
+                    markDeliveryUnknownQuietly(store, deliveryOpId, "JOURNAL_PROGRESS_FAILED", warn);
                     handoverFailed = true;
                     break;
                 }
@@ -1646,39 +2070,52 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                     try {
                         effectiveReceipts.releaseReceipt(deliveryId, i);
                     } catch (RuntimeException ex) {
-                        warn.accept("Failed to release recipient receipt for pending delivery " + deliveryId
-                                + " at item " + i + " (journal progress is durable; resume is safe): "
-                                + ex.getMessage());
+                        warn.accept("b271-delivery reason=RECEIPT_RELEASE_FAILED ex="
+                                + ex.getClass().getSimpleName() + " journal progress is durable; resume is safe");
                     }
                 }
                 try {
                     store.updatePendingDeliveryProgress(deliveryId, i + 1);
                 } catch (SQLException | RuntimeException ex) {
                     // Journal already recorded i+1; the DB progress write is best-effort mirror.
-                    warn.accept("Failed to persist DB delivery progress for " + deliveryId
-                            + " at " + (i + 1) + " (journal recorded; resume is safe): " + ex.getMessage());
+                    warn.accept("b271-delivery reason=DB_PROGRESS_FAILED ex="
+                            + ex.getClass().getSimpleName() + " journal recorded; resume is safe");
                 }
             }
             if (handoverFailed) {
                 continue;
             }
 
-            if (!finalizeCompletedDelivery(store, deliveryId, warn)) {
+            if (!finalizeCompletedDelivery(store, deliveryId, warn, deliveryOpId)) {
+                continue;
+            }
+            // B-271 §8.3: OP_CONFIRMED must be durable before the success notification
+            // below. DELIVERY_DONE is already fsynced, so a confirm failure still releases
+            // receipts and counts the row (it can never be redelivered), but it sends no
+            // success notification and retains the operation as UNKNOWN.
+            if (!confirmDeliveryOperationQuietly(store, deliveryOpId, warn)) {
+                try {
+                    effectiveReceipts.releaseDelivery(deliveryId);
+                } catch (RuntimeException ex) {
+                    warn.accept("b271-delivery reason=RECEIPT_RELEASE_FAILED ex="
+                            + ex.getClass().getSimpleName() + " completion is durable; no redelivery");
+                }
+                completedRows++;
                 continue;
             }
             // R4-P1-2: finalize fsynced DELIVERY_DONE — release every receipt.
             try {
                 effectiveReceipts.releaseDelivery(deliveryId);
             } catch (RuntimeException ex) {
-                warn.accept("Failed to release receipts for completed pending delivery "
-                        + deliveryId + " (completion is durable; no redelivery): " + ex.getMessage());
+                warn.accept("b271-delivery reason=RECEIPT_RELEASE_FAILED ex="
+                        + ex.getClass().getSimpleName() + " completion is durable; no redelivery");
             }
             completedRows++;
             if (onDelivered != null) {
                 try {
                     onDelivered.accept(row);
                 } catch (RuntimeException ex) {
-                    warn.accept("Post-delivery notification failed for " + deliveryId + ": " + ex.getMessage());
+                    warn.accept("b271-delivery reason=NOTIFICATION_FAILED ex=" + ex.getClass().getSimpleName());
                 }
             }
         }
@@ -1693,27 +2130,126 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
      * {@link DeliveryStore#wrapping}, returns false immediately here — the DB
      * delete is never reached and the final receipt stays held by the caller).
      */
+    /** Default {@code false} for {@code null} (untracked legacy stores); never throws. */
+    private static boolean confirmDeliveryOperationQuietly(
+            DeliveryStore store, String operationId, Consumer<String> warn) {
+        if (operationId == null) {
+            return true;
+        }
+        boolean confirmed;
+        try {
+            confirmed = store.markDeliveryConfirmed(operationId);
+        } catch (RuntimeException ex) {
+            warn.accept("b271-delivery reason=CONFIRM_PERSIST_FAILED ex="
+                    + ex.getClass().getSimpleName()
+                    + " completion is durable; success notification suppressed");
+            markDeliveryUnknownQuietly(store, operationId, "CONFIRM_FAILED", warn);
+            return false;
+        }
+        if (!confirmed) {
+            warn.accept("b271-delivery reason=CONFIRM_PERSIST_FAILED "
+                    + "completion is durable; success notification suppressed");
+            markDeliveryUnknownQuietly(store, operationId, "CONFIRM_FAILED", warn);
+        }
+        return confirmed;
+    }
+
+    /** Best-effort UNKNOWN retention for a delivery operation; never throws. */
+    private static void markDeliveryUnknownQuietly(
+            DeliveryStore store, String operationId, String reasonCode, Consumer<String> warn) {
+        if (operationId == null) {
+            return;
+        }
+        try {
+            if (!store.markDeliveryUnknown(operationId, reasonCode)) {
+                warn.accept("Failed to record unknown delivery operation outcome (reason="
+                        + reasonCode + "); pending row and receipts are kept");
+            }
+        } catch (RuntimeException ex) {
+            warn.accept("b271-delivery reason=UNKNOWN_RECORD_FAILED opReason=" + reasonCode
+                    + " ex=" + ex.getClass().getSimpleName() + "; pending row and receipts are kept");
+        }
+    }
+
     private static boolean finalizeCompletedDelivery(
-            DeliveryStore store, String deliveryId, Consumer<String> warn) {
+            DeliveryStore store, String deliveryId, Consumer<String> warn, String operationId) {
         try {
             store.appendDeliveryCompleted(deliveryId);
         } catch (RuntimeException ex) {
-            warn.accept("Failed to persist delivery completion for " + deliveryId
-                    + " (row kept; retry resumes from progress without redelivery): " + ex.getMessage());
+            warn.accept("b271-delivery reason=DONE_PERSIST_FAILED disk fsync failed ex="
+                    + ex.getClass().getSimpleName()
+                    + " row kept; retry resumes from progress without redelivery");
+            // B-271 revised §8.3: handed over but completion could not be journaled — retain UNKNOWN.
+            markDeliveryUnknownQuietly(store, operationId, "JOURNAL_DONE_FAILED", warn);
+            return false;
+        }
+        // B-271 revised §8.3 + P2-1: read completion back (mirror, then the actual
+        // on-disk journal) before the DB delete and before any operation CONFIRMED /
+        // success notification; an unverified completion retains UNKNOWN.
+        try {
+            if (!store.readCompletedDeliveryIds().contains(deliveryId)) {
+                throw new IllegalStateException("delivery completion readback missing");
+            }
+            if (!store.verifyDeliveryCompletedOnDisk(deliveryId)) {
+                throw new IllegalStateException("delivery completion disk readback missing");
+            }
+        } catch (RuntimeException ex) {
+            warn.accept("b271-delivery reason=DONE_READBACK_FAILED ex="
+                    + ex.getClass().getSimpleName() + " row kept; operation retained UNKNOWN");
+            markDeliveryUnknownQuietly(store, operationId, "JOURNAL_DONE_FAILED", warn);
             return false;
         }
         try {
             boolean deleted = store.deletePendingDelivery(deliveryId);
             if (!deleted) {
-                warn.accept("Pending delivery " + deliveryId
-                        + " completed in journal but DB delete returned false (cleanup deferred; no redelivery)");
+                warn.accept("b271-delivery reason=COMPLETED_DELETE_DEFERRED cleanup deferred; no redelivery");
             }
         } catch (SQLException ex) {
-            warn.accept("Pending delivery " + deliveryId
-                    + " completed in journal but DB delete failed (cleanup deferred; no redelivery): "
-                    + ex.getMessage());
+            warn.accept("b271-delivery reason=COMPLETED_DELETE_FAILED ex="
+                    + ex.getClass().getSimpleName() + " cleanup deferred; no redelivery");
         }
         return true;
+    }
+
+    /**
+     * B-271 P2-5: runs one online-purchase handover (inventory add / overflow drop / item
+     * creation). A throwing handover records UNKNOWN on both the DELIVERY child op and the
+     * charge parent op and returns {@code false}, so the caller falls back to the pending
+     * confirmation notice instead of stranding PROCESSING ops or claiming success. The
+     * side effect may have partially landed, so no pending-delivery row is queued here
+     * (that would redeliver); the retained UNKNOWN ops are the reconciliation basis. The
+     * log carries only the fixed reason code and the exception type name.
+     */
+    public static boolean handoverOnlinePurchaseOrUnknown(
+            Runnable handover,
+            CookingOperationJournal journal,
+            String deliveryOpId,
+            String parentOpId,
+            java.util.logging.Logger logger) {
+        try {
+            if (handover != null) {
+                handover.run();
+            }
+            return true;
+        } catch (RuntimeException ex) {
+            if (logger != null) {
+                logger.log(Level.WARNING, "b271-online-delivery reason=HANDOVER_FAILED ex="
+                        + ex.getClass().getSimpleName());
+            }
+            try {
+                if (journal != null && deliveryOpId != null) {
+                    journal.markOperationUnknown(deliveryOpId, "HANDOVER_FAILED");
+                }
+            } catch (RuntimeException ignored) {
+            }
+            try {
+                if (journal != null && parentOpId != null) {
+                    journal.markOperationUnknown(parentOpId, "HANDOVER_FAILED");
+                }
+            } catch (RuntimeException ignored) {
+            }
+            return false;
+        }
     }
 
     /** Decodes a bare Base64 payload or an {@code item_b64:...} value; empty on any failure. */

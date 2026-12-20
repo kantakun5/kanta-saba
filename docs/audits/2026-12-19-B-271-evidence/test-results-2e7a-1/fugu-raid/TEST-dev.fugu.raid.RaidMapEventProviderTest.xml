@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidMapEventProviderTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:04.045Z" hostname="DESKTOP-JNV844T" time="0.01">
+  <properties/>
+  <testcase name="expiredSnapshotReturnsEmptyListAndNegativeTimestampsAreClamped()" classname="dev.fugu.raid.RaidMapEventProviderTest" time="0.004"/>
+  <testcase name="nonActiveStatesReturnEmptySnapshotAndEmptyMarkerList()" classname="dev.fugu.raid.RaidMapEventProviderTest" time="0.003"/>
+  <testcase name="activeRaidEmitsHiddenLocationBannerWithImmutableList()" classname="dev.fugu.raid.RaidMapEventProviderTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

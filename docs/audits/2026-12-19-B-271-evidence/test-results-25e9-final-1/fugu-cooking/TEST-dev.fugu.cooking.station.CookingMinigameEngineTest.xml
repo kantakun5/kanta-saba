@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.station.CookingMinigameEngineTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:25:49.787Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="cafeCounterThreeStepsAndScoring()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="skilletPitchFlickDetectsUpwardFlickOnly()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="actionBarStringsUsePureBmpCharactersOnly()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="smokerAgingStagesBoundariesAndThreeStarForce()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="potStateEnforcesCapsAndTenSecondFishGuard()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="airborneArcComputesParabolicHeightAndFullFlip()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="cauldronSessionHitsAndZeroBurnGuarantee()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="stoneOvenGoldenAndGoodBandsWithNoBurnLoss()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="cafeCounterPitchFlickOnlyAcceptedOnFirstStep()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="cuttingBoardThreeBeatWindowsAndScoring()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="cafeCounterRightClickAllThreeStepsSucceed()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="cauldronCursorFollowsTriangleWaveWithinUnitRange()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <testcase name="cauldronSweetSpotWidens25PercentOnSoulCampfire()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.0"/>
+  <testcase name="skilletSessionThreeTossWindowsSoulWideningAndScoring()" classname="dev.fugu.cooking.station.CookingMinigameEngineTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

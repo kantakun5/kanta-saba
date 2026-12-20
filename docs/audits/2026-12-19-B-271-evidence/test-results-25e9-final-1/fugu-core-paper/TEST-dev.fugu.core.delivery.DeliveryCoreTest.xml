@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.delivery.DeliveryCoreTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:26:50.920Z" hostname="DESKTOP-JNV844T" time="0.94">
+  <properties/>
+  <testcase name="nullControlContextUsesAssignedContext()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.12"/>
+  <testcase name="claimingAndCompleteClaimFulfilsEntitlement()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.068"/>
+  <testcase name="cancelUnstartedAttemptDeletesRowAndKeepsAvailableThenAllowsRetry()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.07"/>
+  <testcase name="resumeExistingAttemptReturnsIntent()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.067"/>
+  <testcase name="partialRestoreLiveEvidenceIsRejectedWithoutRow()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.069"/>
+  <testcase name="restoreLedgerFailureBlocksForwardSteps()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.068"/>
+  <testcase name="syncClaimPathsAreClosed()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.067"/>
+  <testcase name="completeClaimEnforcesAvailableEntitlementGuard()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.069"/>
+  <testcase name="grantAfterGrantCannotCancelAndDisconnectedCancelStillWorks()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.135"/>
+  <testcase name="completeRequiresProofTokenAndProofIsSingleUse()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.069"/>
+  <testcase name="quarantinedEntitlementCannotBeClaimedAgain()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.069"/>
+  <testcase name="resumePathStillEnforcesRestoreAndLiveEvidenceGuards()" classname="dev.fugu.core.delivery.DeliveryCoreTest" time="0.068"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

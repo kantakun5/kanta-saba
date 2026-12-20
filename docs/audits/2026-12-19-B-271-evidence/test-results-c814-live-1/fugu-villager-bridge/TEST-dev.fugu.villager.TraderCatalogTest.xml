@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderCatalogTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:05:52.322Z" hostname="DESKTOP-JNV844T" time="0.125">
+  <properties/>
+  <testcase name="priceUsesCeilAndExplicitOverride()" classname="dev.fugu.villager.TraderCatalogTest" time="0.002"/>
+  <testcase name="sellPriceUsesConfiguredSpread()" classname="dev.fugu.villager.TraderCatalogTest" time="0.002"/>
+  <testcase name="parsesPotionAndEnchantedBookFields()" classname="dev.fugu.villager.TraderCatalogTest" time="0.036"/>
+  <testcase name="enchantedBookRoutesToStoredEnchantmentAndMatchesStoredMap()" classname="dev.fugu.villager.TraderCatalogTest" time="0.002"/>
+  <testcase name="fixedTraderQuoteFailsClosedWhenOracleMissing()" classname="dev.fugu.villager.TraderCatalogTest" time="0.016"/>
+  <testcase name="progressionDefaultsAndBasicProfileMatchApprovedNumbers()" classname="dev.fugu.villager.TraderCatalogTest" time="0.013"/>
+  <testcase name="parsesAllNineTraders()" classname="dev.fugu.villager.TraderCatalogTest" time="0.02"/>
+  <testcase name="unlockedFallbackRunsOffCallingThreadAndFailsClosed()" classname="dev.fugu.villager.TraderCatalogTest" time="0.004"/>
+  <testcase name="noRoundTripArbitrageAcrossAllNineTradersWithBaseOracle()" classname="dev.fugu.villager.TraderCatalogTest" time="0.023"/>
+  <testcase name="rejectsZeroOrNegativeExplicitPriceMinor()" classname="dev.fugu.villager.TraderCatalogTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:05:52 午後 dev.fugu.villager.TraderCatalog parseItem
+警告: trader test_trader item DIAMOND has non-positive price-minor 0
+12月 20, 2026 2:05:52 午後 dev.fugu.villager.TraderCatalog parseItem
+警告: trader test_trader item EMERALD has non-positive price-minor -50
+]]></system-err>
+</testsuite>

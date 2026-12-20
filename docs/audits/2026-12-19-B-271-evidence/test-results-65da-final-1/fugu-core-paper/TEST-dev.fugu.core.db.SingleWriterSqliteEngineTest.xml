@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.db.SingleWriterSqliteEngineTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:06:23.393Z" hostname="DESKTOP-JNV844T" time="0.202">
+  <properties/>
+  <testcase name="submitAfterCloseFailsImmediately()" classname="dev.fugu.core.db.SingleWriterSqliteEngineTest" time="0.003"/>
+  <testcase name="closeDrainsQueuedTasksBeforeClosing()" classname="dev.fugu.core.db.SingleWriterSqliteEngineTest" time="0.071"/>
+  <testcase name="afterCommitClearsThreadLocalBeforeRunningHooksAndIgnoresHookErrors()" classname="dev.fugu.core.db.SingleWriterSqliteEngineTest" time="0.063"/>
+  <testcase name="afterCommitRunsOnlyAfterCommitAndDiscardsOnRollback()" classname="dev.fugu.core.db.SingleWriterSqliteEngineTest" time="0.065"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 1:06:23 午前 dev.fugu.core.db.SingleWriterSqliteEngine runPostCommitHooks
+警告: post-commit hook failed
+java.lang.AssertionError: observer error must not fail committed tx
+	at dev.fugu.core.db.SingleWriterSqliteEngineTest.lambda$afterCommitClearsThreadLocalBeforeRunningHooksAndIgnoresHookErrors$4(SingleWriterSqliteEngineTest.java:161)
+	at dev.fugu.core.db.SingleWriterSqliteEngine.runPostCommitHooks(SingleWriterSqliteEngine.java:151)
+	at dev.fugu.core.db.SingleWriterSqliteEngine.executeTask(SingleWriterSqliteEngine.java:132)
+	at dev.fugu.core.db.SingleWriterSqliteEngine.runLoop(SingleWriterSqliteEngine.java:110)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+
+]]></system-err>
+</testsuite>

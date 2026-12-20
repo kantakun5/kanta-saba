@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.B271VanishingBagPreservationTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:57:03.322Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="reconcileReturnsUnconfirmedVanishedAndStrippedBags()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="stripKeepsRetainedBagsWhileNonBagVanishingStillStrips()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="deleteWipedBagsReturnsUnconfirmedIdsForRetention()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="throwingSpiIsUnconfirmedNotSuccess()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.001"/>
+  <testcase name="legacyTypedDefaultsNeverConfirmOnFalseOrZero()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="wipeInsideContainerKeepsOnlyRetainedBagAndResidue()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="decomposeWipeContainerIsANoOpWithoutRetainedBags()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <testcase name="wipeKeepsRetainedBagsAndResidueButWipesEverythingElse()" classname="dev.fugu.enchant.B271VanishingBagPreservationTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

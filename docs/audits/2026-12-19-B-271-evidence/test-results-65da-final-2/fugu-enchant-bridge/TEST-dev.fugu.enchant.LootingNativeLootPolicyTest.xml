@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.LootingNativeLootPolicyTest" tests="25" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:12:26.941Z" hostname="DESKTOP-JNV844T" time="0.213">
+  <properties/>
+  <testcase name="mobLootRuleOffFails()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.204"/>
+  <testcase name="pickedUpLootIsNeverDuplicated()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="zeroRollsGrantNothingEvenWhenEligible()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="unregisteredMobGrantsNothing()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="shearedSheepLosesOnlyWool()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="eligibleZombieGeneratesNativeFleshAndXp()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="rollExtrasUsesFiftyPercent()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="breedingBabyCowExcludedButBreedingAdultPasses()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="nullSnapshotIsIneligible()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="burningSwapsCookableDrops()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="excludedScoreboardTagsFail()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="playerNonMobAndTamedFail()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="worldAllowListAndPrefixes()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="unspecifiedSheepColorDefaultsToWhiteWool()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="slimeSizeGate()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="failedRollsStillGrantXpButIneligibleGrantsNeither()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="lootTableGate()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="allWhitelistedSpawnReasonsPass()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="closedTableCoversEveryDesignEntry()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.001"/>
+  <testcase name="babyZombieAgeGateIndependentNegativeControl()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="everyDyeColorMapsToMatchingWool()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="shearedColouredSheepLosesOnlyWoolKeepsMuttonAndXp()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="nonNaturalSpawnReasonsFail()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="excludedPdcKeysFail()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <testcase name="colouredUnshearedSheepDropsMatchingWoolAndMutton()" classname="dev.fugu.enchant.LootingNativeLootPolicyTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

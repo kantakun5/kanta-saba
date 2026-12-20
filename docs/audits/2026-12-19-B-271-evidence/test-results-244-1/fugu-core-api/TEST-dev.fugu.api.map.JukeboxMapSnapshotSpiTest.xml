@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:50:39.755Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="sessionValidatesRangesAndNulls()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.001"/>
+  <testcase name="vizSample8IsDefensivelyCopiedBothWays()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.0"/>
+  <testcase name="vizSample8LengthBoundariesAndNull()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.0"/>
+  <testcase name="readTokenResultNullChecksAndSpiStub()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.001"/>
+  <testcase name="enumShapeAndVanillaDiscAllowsEmptyHashes()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.0"/>
+  <testcase name="readTokenResultCouplesAllowedFlagWithTokenPresence()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.001"/>
+  <testcase name="sessionEqualsHashCodeCoverVizContent()" classname="dev.fugu.api.map.JukeboxMapSnapshotSpiTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -102,55 +102,358 @@ public final class DeathKeepListener implements Listener {
         var loc = player.getLocation();
         String display = DeathCoordMessages.worldDisplayName(loc.getWorld());
         String worldKey = loc.getWorld() == null ? "world" : loc.getWorld().getName();
+        // §3.4/§7.3 independence: the death-coordinate record is unconditional and runs before
+        // every escrow gate/return below, so an escrow refusal never suppresses it (identical
+        // to the escrow-disabled control). Boss residue likewise keeps its solo path on every
+        // refusal branch (extractAndStashResidueOnly / residueStashed handling below).
         deaths.record(player.getUniqueId(), worldKey, display, loc.getX(), loc.getY(), loc.getZ());
 
         if (event.getKeepInventory()) {
             return;
         }
-        List<ItemStack> captured = new ArrayList<>();
-        List<ItemStack> keptResidue = new ArrayList<>();
-        if (enabled) {
-            BagCurseSpi spi = loadBagCurseSpi();
-            filterDeathDrops(
-                    event.getDrops(),
-                    captured,
-                    keptResidue,
-                    DeathKeepPricing::isEmpty,
-                    stack -> shouldExcludeFromDeathEscrow(stack, spi),
-                    DeathKeepListener::containsBossResidue,
-                    ItemStack::clone);
-        } else {
-            // Death-keep off: only boss residue is pulled from the vanilla drops (never vanishes).
-            extractBossResidue(
-                    event.getDrops(),
-                    keptResidue,
-                    DeathKeepPricing::isEmpty,
-                    DeathKeepListener::containsBossResidue,
-                    ItemStack::clone);
-        }
-        // Encode/save-failure fallback (P11): residue that could not be persisted goes back into
-        // the vanilla drops instead of vanishing with the already-removed filter copies. Each such
-        // stack gets fugu_bosslife:death_owner = the dead player's UUID so the pickup guard
-        // (C1) lets only that player re-acquire it from the ground.
-        List<ItemStack> unstashable = stashPendingBossResidue(player.getUniqueId(), keptResidue);
-        if (!unstashable.isEmpty()) {
-            event.getDrops().addAll(withDeathOwnerAll(unstashable, player.getUniqueId()));
-        }
-        if (!enabled || captured.isEmpty()) {
+        UUID playerId = player.getUniqueId();
+        if (!enabled) {
+            extractAndStashResidueOnly(event, playerId);
             return;
         }
-        DeathEscrow escrow = escrowStore.create(player, loc, captured);
-        notifyEscrowCreated(event, player, escrow, captured);
-        BagSoftDep.lockEscrow(captured);
-        player.sendMessage(Component.text(
-                "アイテム "
-                        + countItems(escrow.items())
-                        + " 個を escrow しました — /deathkeep で選択・買い戻し",
-                NamedTextColor.GOLD));
-        if (BagSoftDep.containsBag(captured)) {
+        // B-271 §8.5 (revised) death-time flow: select candidates NON-destructively first (the
+        // drops list and keepInventory are untouched), preflight BOTH ledgers and the bag
+        // result-typed link capability, then run the confirmed operation. Before any destructive
+        // step the captured stacks are durably journaled as recovery evidence (RECOV, fsynced +
+        // read back); failure refuses escrow with drops untouched. PREPARED is held in
+        // the operation journal only (durable PROCESSING intent, fsynced + read back) and in
+        // memory — death-escrow.yml keeps its OPEN/CLOSED-only format and gains no PREPARED row.
+        // Only after the journal PREPARED intent, bags are confirmed locked through the
+        // result-typed entry, and the classified stacks are verifiably removed from
+        // event.getDrops() (the effective death-side result / ownership transfer) under the
+        // same op is the row published OPEN into yml, saved/read back, parent CONFIRMED and
+        // only then notified. Any partial/unverifiable step quarantines the PREPARED row
+        // (existing OPEN untouched, no auto-release/collect/expire) and leaves the vanilla
+        // death processing in charge of whatever drops remain; an OPEN row that landed on one
+        // side before an interrupt is re-isolated at load by its unconfirmed DEATH_CREATE op.
+        BagCurseSpi spi = loadBagCurseSpi();
+        DeathDropSelection<ItemStack> selection =
+                selectDeathDrops(
+                        event.getDrops(),
+                        DeathKeepPricing::isEmpty,
+                        stack -> isVanishingForSelection(stack, spi),
+                        DeathKeepListener::containsBossResidue,
+                        ItemStack::clone);
+        boolean escrowWritable = escrowStore != null && escrowStore.isLedgerWritable();
+        boolean bagWritable =
+                BagSoftDep.ledgerWritableFor(selection.captured())
+                        && BagSoftDep.deathKeepLinkReadyFor(selection.captured());
+        boolean existingOpen =
+                escrowStore != null && escrowStore.hasActiveEscrowFor(playerId);
+        if (!canEscrowOnDeath(true, escrowWritable, bagWritable, existingOpen)
+                || selection.captured().isEmpty()) {
+            // Refused before any side effect: candidates and keepInventory stay exactly as the
+            // vanilla death left them; only boss residue follows its usual extraction path.
+            extractAndStashResidueOnly(event, playerId);
+            return;
+        }
+        List<ItemStack> captured = selection.captured();
+        UUID escrowId = UUID.randomUUID();
+        UUID opId =
+                escrowStore.beginOperation(
+                        "DEATH_CREATE",
+                        escrowId,
+                        null,
+                        null,
+                        DeathEscrowStore.hashEscrowItems(captured));
+        if (opId == null) {
+            extractAndStashResidueOnly(event, playerId);
+            return;
+        }
+        boolean dropsMutated = false;
+        boolean residueStashed = false;
+        try {
+            // Dot audit follow-up: durable recovery evidence first. The serialized captured
+            // stacks (slot order/empties preserved) are force-appended + read back as a journal
+            // RECOV line under this op BEFORE vanishing-bag resolution, registration, bag lock
+            // or drop removal. If that durable save fails, no destructive effect starts: drops
+            // stay vanilla, the op is held UNKNOWN, and only the independent boss-residue solo
+            // path runs — an interrupt after removal can then always reconcile from the journal.
+            if (!escrowStore.attachDeathCreateRecovery(
+                    opId, captured, playerId, worldKey, loc.getX(), loc.getY(), loc.getZ())) {
+                escrowStore.unknownOperation(opId, "RECOVERY_FAILED");
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            // §8.5 revised: the PREPARED intent is this durable journal PROCESSING row (reason
+            // PREPARED) — fsynced and read back inside the append — before any bag/death-side
+            // effect. No PREPARED row is ever written to death-escrow.yml.
+            if (!escrowStore.markOperationProcessing(opId, "PREPARED")) {
+                escrowStore.unknownOperation(opId, "PROCESSING_FAILED");
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            if (!escrowStore.operationGenerationUnchanged(opId)) {
+                escrowStore.unknownOperation(opId, "GENERATION_CHANGED");
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            // B-271 additional fix: register the PREPARED row FIRST (memory/journal-only,
+            // no yml write), before any destructive vanishing-bag resolution. A refused
+            // registration therefore leaves zero curse side effects behind (the old order
+            // stripped/deleted bag contents and only then discovered the refusal). The
+            // gate runs the typed curse resolutions next and stops at the first
+            // UNKNOWN/unsupported outcome: the parent op is held UNKNOWN and no later
+            // death-side effect (bag lock, drop removal, publication) runs.
+            List<VanishingBagRef> vanishingBags = new ArrayList<>();
+            for (ItemStack vanishing : selection.vanishingOriginals()) {
+                UUID bagId = extractBagInstanceId(vanishing);
+                if (bagId != null) {
+                    vanishingBags.add(new VanishingBagRef(bagId, hasShellVanishing(vanishing)));
+                }
+            }
+            DeathEscrow[] escrowHolder = new DeathEscrow[1];
+            VanishingGateOutcome gateOutcome =
+                    runVanishingGateAfterRegistration(
+                            () -> {
+                                escrowHolder[0] =
+                                        escrowStore.registerPreparedEscrow(
+                                                player, loc, captured, escrowId);
+                                return escrowHolder[0] != null;
+                            },
+                            vanishingBags,
+                            spi);
+            if (gateOutcome == VanishingGateOutcome.REGISTER_REFUSED) {
+                escrowStore.denyOperation(opId, "REGISTER_REFUSED");
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            if (gateOutcome == VanishingGateOutcome.VANISHING_UNKNOWN) {
+                escrowStore.unknownOperation(opId, "VANISHING_UNKNOWN");
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            DeathEscrow escrow = escrowHolder[0];
+            // No yml save for PREPARED (§8.5 revised): the row stays memory/journal-only until
+            // publication below writes it as OPEN. Drops stay vanilla on every failure path.
+            BagSoftDep.BagLinkOutcome bagLock =
+                    BagSoftDep.lockEscrowForDeathKeep(
+                            escrow.items(), opId.toString(), escrowStore.operationGenerationOf(opId));
+            if (!bagLock.confirmed()) {
+                // Mid-sequence bag failure: parent op held with per-stage evidence preserved in
+                // the outcome; never auto-unlock or retry (§8.5 bag link).
+                plugin.getLogger().warning(
+                        "death escrow bag lock unconfirmed (" + bagLock.result().name() + ")");
+                escrowStore.unknownOperation(
+                        opId, DeathEscrowStore.bagLinkFailureReason("BAG_LOCK", bagLock));
+                extractAndStashResidueOnly(event, playerId);
+                return;
+            }
+            removeByIdentity(event.getDrops(), selection.removableOriginals());
+            dropsMutated = true;
+            if (!allRemovedByIdentity(event.getDrops(), selection.removableOriginals())) {
+                // Removal cannot be proven: items may coexist as normal drops. The PREPARED row
+                // stays quarantined (never collectible), so no double-claim is possible here.
+                // §3.4/§8.5 independence: boss residue is NOT escrow-dependent, so it still goes
+                // through its solo path even on this refusal — stash the residue clones, then
+                // discard any residue originals that survived removal (their clones now stand
+                // for them: stashed, or back in drops when unstashable, so keeping the originals
+                // too would duplicate the residue).
+                // Discard surviving residue originals first (their clones are stashed below);
+                // adding unstashable clones back afterwards keeps exactly one copy either way.
+                extractBossResidue(
+                        event.getDrops(),
+                        new ArrayList<>(),
+                        DeathKeepPricing::isEmpty,
+                        DeathKeepListener::containsBossResidue,
+                        ItemStack::clone);
+                List<ItemStack> unstashableResidue =
+                        stashPendingBossResidue(playerId, selection.keptResidue());
+                residueStashed = true;
+                if (!unstashableResidue.isEmpty()) {
+                    event.getDrops().addAll(withDeathOwnerAll(unstashableResidue, playerId));
+                }
+                escrowStore.unknownOperation(opId, "DROP_REMOVAL_UNVERIFIED");
+                return;
+            }
+            List<ItemStack> unstashable =
+                    stashPendingBossResidue(playerId, selection.keptResidue());
+            residueStashed = true;
+            if (!unstashable.isEmpty()) {
+                event.getDrops().addAll(withDeathOwnerAll(unstashable, playerId));
+            }
+            if (!escrowStore.publishPreparedAsOpen(escrowId, opId)) {
+                escrowStore.unknownOperation(opId, "PUBLISH_FAILED");
+                return;
+            }
+            if (!escrowStore.confirmOperation(opId)) {
+                // OPEN is durable in yml but the parent never CONFIRMED: quarantine it in
+                // memory now (never listed/collected/expired); load re-isolates it the same way.
+                escrowStore.demoteOpenToPrepared(escrowId);
+                escrowStore.unknownOperation(opId, "CONFIRM_FAILED");
+                return;
+            }
+            notifyEscrowCreated(event, player, escrow, captured);
             player.sendMessage(Component.text(
-                    "バッグは中身ごと袋単位です。デスキープでは袋をクリックして買い戻してください",
-                    NamedTextColor.AQUA));
+                    "アイテム "
+                            + countItems(escrow.items())
+                            + " 個を escrow しました — /deathkeep で選択・買い戻し",
+                    NamedTextColor.GOLD));
+            if (BagSoftDep.containsBag(captured)) {
+                player.sendMessage(Component.text(
+                        "バッグは中身ごと袋単位です。デスキープでは袋をクリックして買い戻してください",
+                        NamedTextColor.AQUA));
+            }
+        } catch (RuntimeException ex) {
+            // Mid-operation failure: keep the drops untouched when possible and hold the op as
+            // UNKNOWN (never auto re-executed, no success notification). Generic log only.
+            // A row already published OPEN before the failure is quarantined in memory too
+            // (demote is a no-op unless the row is currently OPEN and the op never CONFIRMED).
+            if (escrowStore.operationState(opId)
+                    != DeathEscrowOperationJournal.State.CONFIRMED) {
+                escrowStore.demoteOpenToPrepared(escrowId);
+            }
+            try {
+                escrowStore.unknownOperation(opId, "EXCEPTION");
+            } catch (RuntimeException ignored) {
+                // The store hold is applied inside unknownOperation before journaling can fail.
+            }
+            plugin.getLogger().warning(
+                    "death escrow creation failed (" + ex.getClass().getSimpleName() + ")");
+            if (!dropsMutated) {
+                extractAndStashResidueOnly(event, playerId);
+            } else if (!residueStashed) {
+                // §3.4 independence: drops were already mutated (residue originals removed), so
+                // the solo extraction-from-drops path can no longer see them. Stash the selected
+                // residue clones instead — exactly once — so an escrow failure mid-operation
+                // still matches the residue-only control for the residue stacks.
+                try {
+                    List<ItemStack> unstashableResidue =
+                            stashPendingBossResidue(playerId, selection.keptResidue());
+                    if (!unstashableResidue.isEmpty()) {
+                        event.getDrops().addAll(withDeathOwnerAll(unstashableResidue, playerId));
+                    }
+                } catch (RuntimeException stashEx) {
+                    plugin.getLogger().warning(
+                            "death-kept residue stash failed after escrow error ("
+                                    + stashEx.getClass().getSimpleName()
+                                    + ")");
+                }
+            }
+        }
+    }
+
+    /**
+     * Read-only vanishing classification for candidate selection: bag contents are only queried
+     * ({@code bagHasVanishingContents}), never stripped/deleted, so selection has no side effects.
+     */
+    private boolean isVanishingForSelection(ItemStack stack, BagCurseSpi spi) {
+        UUID bagId = extractBagInstanceId(stack);
+        if (bagId == null) {
+            return hasVanishing(stack);
+        }
+        if (hasShellVanishing(stack)) {
+            return true;
+        }
+        if (spi == null) {
+            return false;
+        }
+        try {
+            return spi.bagHasVanishingContents(bagId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    /** Outcome of {@link #selectDeathDrops}: clones for escrow/residue plus originals to remove. */
+    record DeathDropSelection<T>(
+            List<T> captured,
+            List<T> keptResidue,
+            List<T> vanishingOriginals,
+            List<T> removableOriginals) {}
+
+    /**
+     * Non-destructive three-way death-drop classification behind {@link #onDeath}: mirrors {@link
+     * #filterDeathDrops} partitioning (boss residue first, then vanishing, then escrow candidates)
+     * but never mutates {@code drops}; the caller removes {@code removableOriginals} by identity
+     * only after its operation is confirmed.
+     */
+    static <T> DeathDropSelection<T> selectDeathDrops(
+            List<T> drops,
+            Predicate<T> isEmpty,
+            Predicate<T> isVanishing,
+            Predicate<T> isBossResidue,
+            UnaryOperator<T> cloneFn) {
+        List<T> captured = new ArrayList<>();
+        List<T> kept = new ArrayList<>();
+        List<T> vanishing = new ArrayList<>();
+        List<T> removable = new ArrayList<>();
+        if (drops != null) {
+            for (T stack : drops) {
+                if (stack == null || isEmpty.test(stack)) {
+                    continue;
+                }
+                removable.add(stack);
+                if (isBossResidue != null && isBossResidue.test(stack)) {
+                    kept.add(cloneFn.apply(stack));
+                } else if (isVanishing != null && isVanishing.test(stack)) {
+                    vanishing.add(stack);
+                } else {
+                    captured.add(cloneFn.apply(stack));
+                }
+            }
+        }
+        return new DeathDropSelection<>(
+                List.copyOf(captured), List.copyOf(kept), List.copyOf(vanishing), List.copyOf(removable));
+    }
+
+    /**
+     * Effective-removal proof for {@link #removeByIdentity}: true only when none of the given
+     * original references remain in {@code drops}. B-271 §8.5: the death-side ownership transfer
+     * must be proven this way before a PREPARED escrow may be published OPEN; if any captured
+     * original still coexists in the vanilla drops, publication is refused and the row stays
+     * quarantined.
+     */
+    static <T> boolean allRemovedByIdentity(List<T> drops, List<T> originals) {
+        if (originals == null || originals.isEmpty()) {
+            return true;
+        }
+        if (drops == null || drops.isEmpty()) {
+            return true;
+        }
+        java.util.Set<T> present =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        present.addAll(drops);
+        for (T original : originals) {
+            if (original != null && present.contains(original)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Removes exactly the given object references (identity, not equality) from {@code drops}. */
+    static <T> void removeByIdentity(List<T> drops, List<T> originals) {
+        if (drops == null || originals == null || originals.isEmpty()) {
+            return;
+        }
+        java.util.Set<T> targets =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        targets.addAll(originals);
+        drops.removeIf(targets::contains);
+    }
+
+    /**
+     * Boss-residue-only path used when escrow is disabled or refused: residue is extracted and
+     * stashed (unstashable residue falls back to owner-tagged ground drops); every other stack —
+     * and keepInventory — is left exactly as vanilla produced it.
+     */
+    private void extractAndStashResidueOnly(PlayerDeathEvent event, UUID playerId) {
+        List<ItemStack> keptResidue = new ArrayList<>();
+        extractBossResidue(
+                event.getDrops(),
+                keptResidue,
+                DeathKeepPricing::isEmpty,
+                DeathKeepListener::containsBossResidue,
+                ItemStack::clone);
+        List<ItemStack> unstashable = stashPendingBossResidue(playerId, keptResidue);
+        if (!unstashable.isEmpty()) {
+            event.getDrops().addAll(withDeathOwnerAll(unstashable, playerId));
         }
     }
 
@@ -170,6 +473,12 @@ public final class DeathKeepListener implements Listener {
         if (!enabled) {
             return;
         }
+        // B-271 UX04: while the escrow ledger is blocked, do not auto-open the escrow GUI
+        // (no drop/expiry/notification side effects); the player may still open the read-only
+        // view explicitly via /deathkeep, where operations are refused.
+        if (!shouldOpenEscrowGuiOnRespawn(enabled, escrowStore != null && escrowStore.isWriteBlocked())) {
+            return;
+        }
         escrowStore.openFor(player.getUniqueId()).ifPresent(escrow -> {
             PluginTasks.runLater(
                     plugin,
@@ -177,10 +486,34 @@ public final class DeathKeepListener implements Listener {
                         if (!player.isOnline()) {
                             return;
                         }
+                        if (!shouldOpenEscrowGuiOnRespawn(
+                                enabled, escrowStore != null && escrowStore.isWriteBlocked())) {
+                            return;
+                        }
                         gui.open(player, escrow);
                     },
                     20L);
         });
+    }
+
+    /** Death-time escrow decision: escrow only when enabled and the ledger is not blocked. */
+    static boolean shouldEscrowOnDeath(boolean enabled, boolean writeBlocked) {
+        return enabled && !writeBlocked;
+    }
+
+    /**
+     * B-271 §8.5 cross-ledger preflight: escrow on death only when enabled, the death-escrow
+     * ledger is writable, the bag ledger can participate for the selected items, and no OPEN
+     * escrow exists yet (an existing OPEN is never touched by a new death).
+     */
+    static boolean canEscrowOnDeath(
+            boolean enabled, boolean escrowWritable, boolean bagWritable, boolean existingOpenPresent) {
+        return enabled && escrowWritable && bagWritable && !existingOpenPresent;
+    }
+
+    /** Respawn-time auto-open decision: never auto-open while the escrow ledger is blocked. */
+    static boolean shouldOpenEscrowGuiOnRespawn(boolean enabled, boolean writeBlocked) {
+        return enabled && !writeBlocked;
     }
 
     /** Safety net: a player who disconnected on the death screen still gets residue on rejoin. */
@@ -642,29 +975,137 @@ public final class DeathKeepListener implements Listener {
         return resolveDeathBagVanishing(bagId, hasShellVanishing(stack), spi);
     }
 
-    static boolean resolveDeathBagVanishing(
-            UUID bagId, boolean shellHasVanishing, BagCurseSpi spi) {
-        if (shellHasVanishing) {
-            if (spi != null && bagId != null) {
-                try {
-                    spi.deleteBagInstance(bagId);
-                } catch (RuntimeException | LinkageError ignored) {
-                    // Fail-safe: still exclude vanishing bag shell from escrow.
+    /** One vanishing-classified bag awaiting typed curse resolution on death. */
+    record VanishingBagRef(UUID bagId, boolean shellHasVanishing) {}
+
+    /** Typed outcome of one bag's death-time vanishing resolution. */
+    enum VanishingResolution {
+        /** The bag is excluded from escrow (shell deleted / already gone); continue. */
+        SKIP_EXCLUDED,
+        /** The bag may stay escrowed (clean, or vanishing contents confirmed stripped). */
+        PROCEED_KEPT,
+        /** The curse effect is unproven: hold the parent UNKNOWN, stop all later effects. */
+        UNKNOWN_HELD
+    }
+
+    /** Outcome of the registration-first vanishing gate in {@link #onDeath}. */
+    enum VanishingGateOutcome {
+        PROCEED,
+        REGISTER_REFUSED,
+        VANISHING_UNKNOWN
+    }
+
+    /**
+     * Registration-first vanishing gate (B-271 additional fix): {@code registerFirst} runs
+     * before any curse side effect; a refused registration returns {@link
+     * VanishingGateOutcome#REGISTER_REFUSED} with zero SPI mutations. Each bag is then
+     * resolved typed in order; the first {@link VanishingResolution#UNKNOWN_HELD} stops the
+     * gate immediately (later bags untouched) so the caller can hold the parent op UNKNOWN
+     * with drops untouched.
+     */
+    static VanishingGateOutcome runVanishingGateAfterRegistration(
+            Supplier<Boolean> registerFirst, List<VanishingBagRef> bags, BagCurseSpi spi) {
+        Boolean registered;
+        try {
+            registered = registerFirst == null ? null : registerFirst.get();
+        } catch (RuntimeException | LinkageError ex) {
+            return VanishingGateOutcome.REGISTER_REFUSED;
+        }
+        if (!Boolean.TRUE.equals(registered)) {
+            return VanishingGateOutcome.REGISTER_REFUSED;
+        }
+        if (bags != null) {
+            for (VanishingBagRef bag : bags) {
+                if (bag == null || bag.bagId() == null) {
+                    continue;
+                }
+                VanishingResolution resolution =
+                        resolveDeathBagVanishingTyped(bag.bagId(), bag.shellHasVanishing(), spi);
+                if (resolution == VanishingResolution.UNKNOWN_HELD) {
+                    return VanishingGateOutcome.VANISHING_UNKNOWN;
                 }
             }
-            return true;
         }
-        if (spi == null || bagId == null) {
-            return false;
+        return VanishingGateOutcome.PROCEED;
+    }
+
+    /**
+     * Typed death-time vanishing resolution for one bag. Shell-vanishing bags are deleted
+     * through {@code tryDeleteBagInstance}: {@code CONFIRMED}/{@code NOT_APPLIED} excludes
+     * the bag, {@code UNKNOWN}/{@code UNSUPPORTED}/null/throw holds. Clean-shell bags are
+     * stripped through {@code tryStripVanishingItemsInBag} only when contents are present,
+     * then re-checked: contents still present (or any unproven outcome) holds. A missing
+     * SPI holds for clean-shell bags (their contents are being captured, so ambiguity
+     * matters); a shell-vanishing bag needs no SPI verdict to stay excluded since the shell
+     * curse itself keeps it out of escrow.
+     */
+    static VanishingResolution resolveDeathBagVanishingTyped(
+            UUID bagId, boolean shellHasVanishing, BagCurseSpi spi) {
+        if (bagId == null) {
+            return shellHasVanishing
+                    ? VanishingResolution.SKIP_EXCLUDED
+                    : VanishingResolution.UNKNOWN_HELD;
+        }
+        if (shellHasVanishing) {
+            if (spi == null) {
+                return VanishingResolution.SKIP_EXCLUDED;
+            }
+            BagCurseSpi.CurseOpResult result;
+            try {
+                result = spi.tryDeleteBagInstance(bagId);
+            } catch (RuntimeException | LinkageError ex) {
+                return VanishingResolution.UNKNOWN_HELD;
+            }
+            if (result == BagCurseSpi.CurseOpResult.CONFIRMED
+                    || result == BagCurseSpi.CurseOpResult.NOT_APPLIED) {
+                return VanishingResolution.SKIP_EXCLUDED;
+            }
+            return VanishingResolution.UNKNOWN_HELD;
+        }
+        if (spi == null) {
+            return VanishingResolution.UNKNOWN_HELD;
+        }
+        boolean hasContents;
+        try {
+            hasContents = spi.bagHasVanishingContents(bagId);
+        } catch (RuntimeException | LinkageError ex) {
+            return VanishingResolution.UNKNOWN_HELD;
+        }
+        if (!hasContents) {
+            return VanishingResolution.PROCEED_KEPT;
+        }
+        BagCurseSpi.CurseOpResult result;
+        try {
+            result = spi.tryStripVanishingItemsInBag(bagId);
+        } catch (RuntimeException | LinkageError ex) {
+            return VanishingResolution.UNKNOWN_HELD;
+        }
+        if (result != BagCurseSpi.CurseOpResult.CONFIRMED
+                && result != BagCurseSpi.CurseOpResult.NOT_APPLIED) {
+            return VanishingResolution.UNKNOWN_HELD;
         }
         try {
-            if (spi.bagHasVanishingContents(bagId)) {
-                spi.stripVanishingItemsInBag(bagId);
-            }
-            return spi.bagHasVanishingContents(bagId);
-        } catch (RuntimeException | LinkageError ignored) {
-            return false;
+            // A strip that claims success but leaves contents behind is unproven.
+            return spi.bagHasVanishingContents(bagId)
+                    ? VanishingResolution.UNKNOWN_HELD
+                    : VanishingResolution.PROCEED_KEPT;
+        } catch (RuntimeException | LinkageError ex) {
+            return VanishingResolution.UNKNOWN_HELD;
         }
+    }
+
+    /**
+     * Boolean adapter retained for existing callers/tests: {@code true} = exclude from
+     * escrow. Unlike the typed core this cannot hold an operation, so an UNKNOWN outcome
+     * fails safe by excluding the bag (never escrowing unproven cursed contents). The
+     * {@link #onDeath} flow uses {@link #resolveDeathBagVanishingTyped} via {@link
+     * #runVanishingGateAfterRegistration} instead and holds the parent UNKNOWN.
+     */
+    static boolean resolveDeathBagVanishing(
+            UUID bagId, boolean shellHasVanishing, BagCurseSpi spi) {
+        VanishingResolution resolution =
+                resolveDeathBagVanishingTyped(bagId, shellHasVanishing, spi);
+        return resolution != VanishingResolution.PROCEED_KEPT;
     }
 
     static boolean hasVanishing(int vanillaVanishingLevel, PersistentDataContainerView pdc) {

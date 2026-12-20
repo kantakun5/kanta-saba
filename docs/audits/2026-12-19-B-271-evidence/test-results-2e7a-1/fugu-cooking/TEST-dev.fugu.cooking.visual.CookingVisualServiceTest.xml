@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.visual.CookingVisualServiceTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:52:43.182Z" hostname="DESKTOP-JNV844T" time="0.91">
+  <properties/>
+  <testcase name="customVisualLimitIsAtomicAndDishNameSanitized()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.082"/>
+  <testcase name="dailyLimit10AndCooldown30EnforcedWithZeroConsumeOnCacheHit()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.061"/>
+  <testcase name="cooldownTimestampSampledAfterAiCall()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.029"/>
+  <testcase name="freeRerollOnceAndFailureConsumesNothing()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.08"/>
+  <testcase name="externalUserImageGridIsRefused()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.233"/>
+  <testcase name="setVesselRegroundsStoredVoxelsAcrossVesselsAndLeavesEmptyVoxelJsonEmpty()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.03"/>
+  <testcase name="nonCreatorCannotOverwriteButOpCanReroll()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.037"/>
+  <testcase name="tombstoneBlocksLateSaveAndRegeneration()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.095"/>
+  <testcase name="opFirstGenerationForOtherRecipeUsesDiscovererName()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.055"/>
+  <testcase name="customArtsCappedAt30PerOwner()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.112"/>
+  <testcase name="undiscoveredComboRejectedForNonOpButAllowedForOp()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.03"/>
+  <testcase name="cooldownSurvivesJstDayRollover()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.035"/>
+  <testcase name="deleteVisualRejectsArbitraryKeyForNonOpAndBadFormatForOp()" classname="dev.fugu.cooking.visual.CookingVisualServiceTest" time="0.031"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

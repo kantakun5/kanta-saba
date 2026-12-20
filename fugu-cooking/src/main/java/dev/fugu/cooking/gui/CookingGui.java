@@ -22,7 +22,9 @@ import dev.fugu.cooking.core.CookingRank;
 import dev.fugu.cooking.core.DailyCookingRequest;
 import dev.fugu.cooking.core.DailySpecial;
 import dev.fugu.cooking.daily.DailyCookingRequestService;
+import dev.fugu.cooking.FuguCookingPlugin;
 import dev.fugu.cooking.db.CookingDatabase;
+import dev.fugu.cooking.db.CookingOperationJournal;
 import dev.fugu.cooking.db.CookingDatabase.DexEntry;
 import dev.fugu.cooking.db.CookingDatabase.ProfileRow;
 import dev.fugu.cooking.economy.CookingEconomy;
@@ -927,11 +929,18 @@ public final class CookingGui implements Listener {
     private void chargeSeed(Player player, UUID uuid, CropType crop) {
         UUID nonce = UUID.randomUUID();
         long coins = config.seedCoins();
+        if (!beginOnlinePurchaseOperation(uuid, nonce, "seed", crop.id(), coins)) {
+            inFlightPurchases.remove(uuid);
+            if (player.isOnline()) {
+                CookingTexts.sendError(player, "購入処理に失敗しました (ERROR)");
+            }
+            return;
+        }
         try {
             economy.chargeSeedAsync(uuid, crop, nonce).whenComplete((res, err) ->
                     handlePurchaseComplete(
                             player, uuid, nonce, "seed", crop.id(), crop.seedDisplayName(), coins,
-                            () -> CookingItems.createSeed(crop, 1), res, err));
+                            () -> CookingItems.createSeed(crop, 1), res, err, nonce.toString()));
         } catch (RuntimeException | LinkageError ex) {
             inFlightPurchases.remove(uuid);
             if (player.isOnline()) {
@@ -1297,10 +1306,17 @@ public final class CookingGui implements Listener {
             case GOLD_LEAF -> config.goldLeafCoins();
         };
         UUID nonce = UUID.randomUUID();
+        if (!beginOnlinePurchaseOperation(uuid, nonce, "seasoning", type.id(), coins)) {
+            inFlightPurchases.remove(uuid);
+            if (player.isOnline()) {
+                CookingTexts.sendError(player, "購入処理に失敗しました (ERROR)");
+            }
+            return;
+        }
         economy.chargeSeasoningAsync(uuid, type, nonce).whenComplete((res, err) ->
                 handlePurchaseComplete(
                         player, uuid, nonce, "seasoning", type.id(), type.displayName(), coins,
-                        () -> CookingItems.createSeasoning(type, 1), res, err));
+                        () -> CookingItems.createSeasoning(type, 1), res, err, nonce.toString()));
     }
 
     /**
@@ -1379,11 +1395,18 @@ public final class CookingGui implements Listener {
             long coins,
             java.util.function.Supplier<ItemStack> itemFactory,
             CookingEconomy.TxResult res,
-            Throwable err) {
+            Throwable err,
+            String operationId) {
         boolean paidOk = err == null && res != null && res.ok();
+        boolean commitUnknown = err != null || (res != null && res.isCommitUnknown());
         if (!plugin.isEnabled()) {
             if (paidOk) {
                 queuePendingDeliverySafe(uuid, nonce, itemKind, itemId, coins);
+                markOnlinePurchaseUnknown(operationId, "PLUGIN_DISABLED");
+            } else if (commitUnknown) {
+                markOnlinePurchaseUnknown(operationId, "COMMIT_UNKNOWN");
+            } else {
+                markOnlinePurchaseDenied(operationId, res);
             }
             inFlightPurchases.remove(uuid);
             return;
@@ -1393,17 +1416,77 @@ public final class CookingGui implements Listener {
                 if (paidOk) {
                     if (!plugin.isEnabled() || !player.isOnline() || player.isDead()) {
                         queuePendingDeliverySafe(uuid, nonce, itemKind, itemId, coins);
+                        markOnlinePurchaseUnknown(operationId, "NOT_DELIVERED_ONLINE");
                         return;
                     }
-                    giveOrDrop(player, itemFactory.get());
+                    // B-271 revised §8.3 async-return re-check: never give directly while
+                    // the operation lifecycle is blocked; queue durably for the delivery
+                    // engine (which itself refuses while blocked) instead.
+                    if (database.isOperationLifecycleBlocked()) {
+                        queuePendingDeliverySafe(uuid, nonce, itemKind, itemId, coins);
+                        markOnlinePurchaseUnknown(operationId, "JOURNAL_INCOMPLETE");
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                        return;
+                    }
+                    // B-271 revised §8.3: staged DELIVERY child (own durable op + fixed
+                    // key) is PROCESSING before the actual handover; the charge parent is
+                    // confirmed only after handover AND the recipient receipt (save +
+                    // readback verified) are confirmed under the same delivery op/item.
+                    // Charge-commit-unknown never reaches here (retained UNKNOWN above).
+                    CookingOperationJournal opsJournal = database.operationJournal();
+                    String deliveryOpId = CookingOperationJournal.stageOpId(operationId, "DELIVERY");
+                    boolean deliveryBegun = opsJournal.beginOperation(deliveryOpId, operationId,
+                            "DELIVERY", "DELIVERY", "-", "-", "cook-deliver-" + nonce,
+                            uuid.toString(), itemKind + "_" + itemId, coins,
+                            System.currentTimeMillis())
+                            && opsJournal.markOperationProcessing(deliveryOpId);
+                    if (!deliveryBegun) {
+                        queuePendingDeliverySafe(uuid, nonce, itemKind, itemId, coins);
+                        markOnlinePurchaseUnknown(operationId, "DELIVERY_INTENT_FAILED");
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                        return;
+                    }
+                    // B-271 P2-5: a throwing handover records UNKNOWN on the DELIVERY
+                    // child + charge parent and falls back to the pending notice below;
+                    // it must never strand PROCESSING ops or claim success.
+                    boolean handedOver = FuguCookingPlugin.handoverOnlinePurchaseOrUnknown(
+                            () -> giveOrDrop(player, itemFactory.get()), opsJournal, deliveryOpId,
+                            operationId, plugin.getLogger());
+                    if (!handedOver) {
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                        return;
+                    }
+                    boolean receiptVerified = recordOnlinePurchaseReceipt(player, nonce)
+                            && verifyOnlinePurchaseReceipt(player, nonce);
+                    if (!receiptVerified) {
+                        opsJournal.markOperationUnknown(deliveryOpId, "RECEIPT_FAILED");
+                        markOnlinePurchaseUnknown(operationId, "RECEIPT_FAILED");
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                        return;
+                    }
+                    boolean confirmed = opsJournal.markOperationConfirmed(deliveryOpId)
+                            && opsJournal.markOperationConfirmed(operationId);
+                    if (!confirmed) {
+                        markOnlinePurchaseUnknown(operationId, "CONFIRM_FAILED");
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                        return;
+                    }
+                    releaseOnlinePurchaseReceipt(player, nonce);
                     player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.25f);
                     CookingTexts.sendSuccess(
                             player,
                             "「" + displayName + "」を購入しました（-" + CookingTexts.formatCoins(coins) + "）");
                 } else if (player.isOnline()) {
-                    if (res != null && res.nsf()) {
+                    if (commitUnknown) {
+                        // B-271 §8.3: COMMIT_UNKNOWN is retained as OP_UNKNOWN; neither a
+                        // success nor a definitive failure is shown for it.
+                        markOnlinePurchaseUnknown(operationId, "COMMIT_UNKNOWN");
+                        CookingTexts.sendWarn(player, "購入結果を確認中です。時間をおいて確認してください");
+                    } else if (res != null && res.nsf()) {
+                        markOnlinePurchaseDenied(operationId, res);
                         CookingTexts.sendError(player, "コインが不足しています（必要: " + CookingTexts.formatCoins(coins) + "）");
                     } else {
+                        markOnlinePurchaseDenied(operationId, res);
                         String code = res != null ? res.errorCode().name() : "ERROR";
                         CookingTexts.sendError(player, "購入処理に失敗しました (" + code + ")");
                     }
@@ -1413,6 +1496,81 @@ public final class CookingGui implements Listener {
                 inFlightPurchases.remove(uuid);
             }
         });
+    }
+
+    /**
+     * B-271 revised §8.3: fsyncs + reads back OP_BEGIN (fixed charge key derived exactly as
+     * {@link CookingEconomy#chargeSinkAsync} derives it) and OP_PROCESSING in the separate
+     * operation journal before the charge call. Refuses with no charge attempted while the
+     * lifecycle is blocked (legacy load incomplete or ops journal degraded).
+     */
+    private boolean beginOnlinePurchaseOperation(
+            UUID uuid, UUID nonce, String itemKind, String itemId, long coins) {
+        if (database.isOperationLifecycleBlocked()) {
+            plugin.getLogger().log(Level.SEVERE, "Refusing online purchase because the "
+                    + "operation lifecycle is blocked; no charge was attempted");
+            return false;
+        }
+        String chargeKey = "cook-sink-" + itemKind + "_" + itemId + "-" + nonce;
+        CookingOperationJournal journal = database.operationJournal();
+        return journal.beginOperation(nonce.toString(), "ONLINE_PURCHASE", chargeKey, "-",
+                uuid.toString(), itemKind + "_" + itemId, coins, System.currentTimeMillis())
+                && journal.markOperationProcessing(nonce.toString());
+    }
+
+    private void markOnlinePurchaseUnknown(String operationId, String reasonCode) {
+        if (operationId == null) {
+            return;
+        }
+        try {
+            database.operationJournal().markOperationUnknown(operationId, reasonCode);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void markOnlinePurchaseDenied(String operationId, CookingEconomy.TxResult res) {
+        if (operationId == null) {
+            return;
+        }
+        String reason = res != null && res.errorCode() != null
+                ? res.errorCode().name() : "VALIDATION_FAILED";
+        try {
+            database.operationJournal().markOperationDenied(operationId, reason);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Fresh-store readback: the receipt must be present when re-read from the player's PDC. */
+    private boolean verifyOnlinePurchaseReceipt(Player player, UUID nonce) {
+        try {
+            return new FuguCookingPlugin.PlayerPdcReceiptStore(
+                    player, new NamespacedKey(plugin, "delivery_receipts"))
+                    .hasReceipt(nonce.toString(), 0);
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to verify online purchase receipt");
+            return false;
+        }
+    }
+
+    private boolean recordOnlinePurchaseReceipt(Player player, UUID nonce) {
+        try {
+            new FuguCookingPlugin.PlayerPdcReceiptStore(
+                    player, new NamespacedKey(plugin, "delivery_receipts"))
+                    .recordReceipt(nonce.toString(), 0);
+            return true;
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(Level.WARNING, "Failed to record online purchase receipt");
+            return false;
+        }
+    }
+
+    private void releaseOnlinePurchaseReceipt(Player player, UUID nonce) {
+        try {
+            new FuguCookingPlugin.PlayerPdcReceiptStore(
+                    player, new NamespacedKey(plugin, "delivery_receipts"))
+                    .releaseReceipt(nonce.toString(), 0);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
     }
 
     public void awaitPendingPurchases(long maxWaitMs) {
@@ -1431,8 +1589,7 @@ public final class CookingGui implements Listener {
             UUID playerUuid, UUID nonce, String itemKind, String itemId, long coins) {
         if (database.isClosed()) {
             plugin.getLogger().warning(
-                    "Skipping pending shop delivery insert because cooking.db is already closed (player="
-                            + playerUuid + ", item=" + itemId + ", nonce=" + nonce + ")");
+                    "b271-online-delivery reason=QUEUE_SKIPPED_DB_CLOSED pending shop delivery not queued");
             return;
         }
         try {
@@ -1445,7 +1602,8 @@ public final class CookingGui implements Listener {
                     coins,
                     System.currentTimeMillis()));
         } catch (SQLException ex) {
-            plugin.getLogger().log(Level.WARNING, "Failed to queue pending shop delivery for " + playerUuid, ex);
+            plugin.getLogger().log(Level.WARNING, "b271-online-delivery reason=QUEUE_DELIVERY_FAILED ex="
+                    + ex.getClass().getSimpleName());
         }
     }
 

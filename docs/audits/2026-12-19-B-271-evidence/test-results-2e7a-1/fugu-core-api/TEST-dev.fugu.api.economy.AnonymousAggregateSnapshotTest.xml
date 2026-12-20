@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.economy.AnonymousAggregateSnapshotTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:51:47.740Z" hostname="DESKTOP-JNV844T" time="0.004">
+  <properties/>
+  <testcase name="schemaVersionIsFour()" classname="dev.fugu.api.economy.AnonymousAggregateSnapshotTest" time="0.0"/>
+  <testcase name="toJsonKeepsV3FieldsAndAppendsItemHoldings()" classname="dev.fugu.api.economy.AnonymousAggregateSnapshotTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.B271BagPurchasePreflightTest" tests="37" skipped="2" failures="0" errors="0" timestamp="2026-12-19T20:25:05.783Z" hostname="DESKTOP-JNV844T" time="0.618">
+  <properties/>
+  <testcase name="materialReturnThrowsWhenUnreturnableInsteadOfSilentSuccess()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.012">
+    <skipped message="org.opentest4j.TestAbortedException: ItemStack unavailable without a Bukkit server: java.lang.ExceptionInInitializerError" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: ItemStack unavailable without a Bukkit server: java.lang.ExceptionInInitializerError
+	at org.junit.jupiter.api.Assumptions.abort(Assumptions.java:300)
+	at dev.fugu.villager.B271BagPurchasePreflightTest.materialReturnThrowsWhenUnreturnableInsteadOfSilentSuccess(B271BagPurchasePreflightTest.java:1383)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="dispatchSchedulerFailureHoldsAndNeverRunsHandlerOnCompletionThread()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.004"/>
+  <testcase name="completedSaveFailureWithRealJournalHoldsDeliveredPendingWithoutSideEffects()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.196"/>
+  <testcase name="dispatchUnknownCompletionHoldsAfterDrain()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="deliveredCompletionSuccessWithRealJournalRunsEffectsOnceAndClearsPending()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.072"/>
+  <testcase name="dispatchRejectedCompletionReleasesOnlyAfterDrain()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="potionAndCookingGenerationFailureShowRefundedOnlyOnConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeOutcomeUnknownForExceptionNullInternalCommitUnknownAndOtherCodes()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="journalCommitUnknownIsHeldNeverPreSendReleased()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="generationFailureShowsRefundedOnlyOnConfirmedRefund()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundOutcomeDistinguishesConfirmedRejectedAndUnknown()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundDeliveryNeverRunsOnCompletionThreadWhenSchedulingFails()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="dispatchHeldNotificationFailureNeverPropagates()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="deliveredPendingSaveFailureWithRealJournalStaysUndeliveredConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.057"/>
+  <testcase name="companionPartialRefundUsesPreparedFixedKeyAndRemainingAmount()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="dispatchNullFutureAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundKeyIsDerivedDeterministicallyFromChargeKey()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="allAbsentWithoutApprovalNeverCreatesJournalAndChargeGateStaysClosed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.036"/>
+  <testcase name="ledgerPreflightFailsClosedUnlessWritable()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="deletedJournalFileNeverRecreatesAndChargeGateStaysClosed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.039"/>
+  <testcase name="dispatchCompletionRunsHandlerOnlyOnMainThread()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeOutcomeExplicitPreChargeRejectionsOnly()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="dispatchSyncExceptionAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="deliveredCompletionSequenceRunsEffectsOnlyAfterBothDurableRecords()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="journalPendingStatesBlockUntilTerminal()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="restoredPendingOrdersBlockOnlyTheirPlayer()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.076"/>
+  <testcase name="barterMaterialSnapshotEncodingIsFailClosed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.004">
+    <skipped message="org.opentest4j.TestAbortedException: ItemStack serialization unavailable without a Bukkit server: java.lang.NoClassDefFoundError: Could not initialize class org.bukkit.Registry" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: ItemStack serialization unavailable without a Bukkit server: java.lang.NoClassDefFoundError: Could not initialize class org.bukkit.Registry
+	at org.junit.jupiter.api.Assumptions.abort(Assumptions.java:300)
+	at dev.fugu.villager.B271BagPurchasePreflightTest.barterMaterialSnapshotEncodingIsFailClosed(B271BagPurchasePreflightTest.java:1368)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="throwingOnDoneCannotPropagateOrDoubleNotifyAtZeroPrice()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="preSendFailureOnlyReleases()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="chargeOutcomeConfirmsOnlyOnOkCommitted()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="chargeSendGateRejectsNullOrUnavailableJournal()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.051"/>
+  <testcase name="refundPendingSequenceReleasesAndPostsOnlyAfterDurableRecord()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.005"/>
+  <testcase name="inFlightReleaseRequiresNoPendingOrderLeft()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="chargeDispatchDecisionHoldsOnlyAfterSendCallReached()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="dispatchRegistrationFailureAfterSendHoldsEverything()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <testcase name="refundCompletesOnlyOnConfirmedPlusTerminalJournalRecord()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.003"/>
+  <testcase name="vanillaAndBarterFailureShowRefundCompleteOnlyOnConfirmed()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+]]></system-err>
+</testsuite>

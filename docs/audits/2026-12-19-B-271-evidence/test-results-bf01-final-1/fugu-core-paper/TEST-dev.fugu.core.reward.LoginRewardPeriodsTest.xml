@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.reward.LoginRewardPeriodsTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:23:10.581Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="consecutiveBreaksOnTwoDayGap()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.0"/>
+  <testcase name="rollsAtTwoAmTokyo()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.0"/>
+  <testcase name="consecutiveWithCurrentPeriodResetsWhenGapExceedsTwoDays()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.001"/>
+  <testcase name="periodIdIsIsoDate()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.0"/>
+  <testcase name="backlogWindowOldestFirst()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.0"/>
+  <testcase name="consecutiveGraceSkipsOneGap()" classname="dev.fugu.core.reward.LoginRewardPeriodsTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

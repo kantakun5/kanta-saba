@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.companion.MiniJsonTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:53:11.985Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="fractionalAndNonFiniteRejectedByIntAccessors()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="stringifyRoundTripWithEscapes()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="integerPrecisionBeyond53BitPreserved()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="onlyRfc8259WhitespaceAccepted()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="unicodeEscapeStrictHexAndRawControlRejected()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="strictNumberGrammar()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <testcase name="deepNestingBeyondMaxDepthRejected()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.001"/>
+  <testcase name="getStringNonStringReturnsFallback()" classname="dev.fugu.cooking.companion.MiniJsonTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

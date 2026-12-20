@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidStatsStoreTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:14:51.101Z" hostname="DESKTOP-JNV844T" time="0.245">
+  <properties/>
+  <testcase name="headVoidRecordSignaturesArePreservedByReflection()" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.0"/>
+  <testcase name="atomicSaveReloadPreservesStatsRankingsAndCooldowns(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.115"/>
+  <testcase name="recordMethodsReturnTrueAndPersistOnSuccessfulSave(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.014"/>
+  <testcase name="statsGuiAndLobbyGuiWave4SlotsRenderWithoutItalics(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.013"/>
+  <testcase name="saveReadBackMismatchHoldsStoreAndRollsBackMutation(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.008"/>
+  <testcase name="saveFailureRollsBackAndWriteHoldsWithoutAutoReRecord(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.006"/>
+  <testcase name="preservationCopyMismatchIsNotTreatedAsPreserved(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.007"/>
+  <testcase name="degradedStoreRejectsEveryRecordingMutation(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.005"/>
+  <testcase name="rankEvaluationTransitionsAcrossAllTiers()" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.0"/>
+  <testcase name="preservationCopyFailureKeepsDegradedWithNullQuarantine(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.003"/>
+  <testcase name="voidRecordEntryPointStillRollsBackAndWriteHoldsOnFailedSave(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.004"/>
+  <testcase name="mixedRowsKeepValidStatsAndPreserveOriginalCopy(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.013"/>
+  <testcase name="partialLoadCopyFailureKeepsRowsInMemoryButRefusesSaves(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.003"/>
+  <testcase name="allRowsRejectedIsDegradedAndUntouched(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.007"/>
+  <testcase name="existingBlankOrZeroByteFileIsDegradedButCanonicalEmptyAndMissingAreNormal(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.01"/>
+  <testcase name="recordEnteredBatchSaveFailureRollsBackEveryRow(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.003"/>
+  <testcase name="missingPlayersSectionVersionOnlyIsDegradedAndRefusesSave(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.006"/>
+  <testcase name="syntaxCorruptStoreIsDegradedAndRefusesSaveUntilRepaired(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.009"/>
+  <testcase name="clearCooldownsSaveFailureReturnsFalseAndKeepsCooldown(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.006"/>
+  <testcase name="missingPlayersSectionOtherKeysOnlyIsDegradedAndRefusesSave(Path)" classname="dev.fugu.raid.RaidStatsStoreTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

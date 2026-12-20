@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidPublicationGateTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:22:22.385Z" hostname="DESKTOP-JNV844T" time="0.032">
+  <properties/>
+  <testcase name="deferredRetrySchedulerStartsOnlyOnExplicitStart(Path)" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.003"/>
+  <testcase name="onDisableIsSafeWithPartialInitialization()" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.0"/>
+  <testcase name="sessionGuardRegisteredInBothGateStatesWhileLedgerSurfacesStayGated()" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.0"/>
+  <testcase name="publicationGateClosedWhileStatsDegraded(Path)" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.007"/>
+  <testcase name="gateClosedJoinRescueResidueAndStripBranchesHaveNoLedgerSideEffects(Path)" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.016"/>
+  <testcase name="gateClosedJoinRescueRunsWithoutLedgerSideEffects(Path)" classname="dev.fugu.raid.RaidPublicationGateTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

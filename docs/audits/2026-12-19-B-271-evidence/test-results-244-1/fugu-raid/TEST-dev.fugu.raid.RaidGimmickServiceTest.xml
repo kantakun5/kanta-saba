@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidGimmickServiceTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:28:39.658Z" hostname="DESKTOP-JNV844T" time="0.03">
+  <properties/>
+  <testcase name="deterministicGimmickPlacementKeyUnlockBreakerAltarCurseAndAmbushClearWorkEndToEnd()" classname="dev.fugu.raid.RaidGimmickServiceTest" time="0.03"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

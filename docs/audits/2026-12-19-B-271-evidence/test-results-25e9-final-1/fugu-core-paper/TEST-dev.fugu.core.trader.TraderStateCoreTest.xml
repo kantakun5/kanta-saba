@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.trader.TraderStateCoreTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:26:57.799Z" hostname="DESKTOP-JNV844T" time="0.533">
+  <properties/>
+  <testcase name="reputationAccumulatesAndClampsAtZero()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.066"/>
+  <testcase name="globalStockReservesAtomicallyReleasesAndResets()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.067"/>
+  <testcase name="traderUnlockIsIdempotentAndIsolatedPerPlayer()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.066"/>
+  <testcase name="purchaseLimitIsPerItemAndPeriod()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.066"/>
+  <testcase name="deliveryIsIdempotentPerPeriodAndOrder()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.067"/>
+  <testcase name="releasePurchaseRollsBackCountWithoutGoingNegative()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.066"/>
+  <testcase name="saleRepCapIsSeparateFromPurchases()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.066"/>
+  <testcase name="addReputationSaturatesOnOverflowAndUnderflow()" classname="dev.fugu.core.trader.TraderStateCoreTest" time="0.068"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

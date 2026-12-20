@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:19:36.732Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="expiredClaimProofSealsSweptOnNextSealConsumedLiveSealRetained()" classname="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" time="0.001"/>
+  <testcase name="expiredReservationRecordsSweptOnNextIssueConsumedLiveRecordRetained()" classname="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" time="0.002"/>
+  <testcase name="principalRegisterRevokeStressCompletesWithoutDeadlockAndStaysConsistent()" classname="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" time="0.004"/>
+  <testcase name="expiredIssuedOperationTokenIsSweptOnNextIssueLiveTokenRetained()" classname="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" time="0.004"/>
+  <testcase name="revokePathsCleanBothPrincipalMapsSoSameInstanceCanReregister()" classname="dev.fugu.core.operation.CoreOperationControlRegistryP2RegressionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

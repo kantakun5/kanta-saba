@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.bags.BagStorePreservationTest" tests="51" skipped="2" failures="0" errors="0" timestamp="2026-12-19T22:39:32.902Z" hostname="DESKTOP-JNV844T" time="0.676">
+  <properties/>
+  <testcase name="unknownLockBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.013"/>
+  <testcase name="syntaxCorruptYamlBlocksWritesAndPreservesOriginalWithCopy()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.01"/>
+  <testcase name="atomicMoveUnsupportedFailsWithoutNonAtomicFallback()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="nonIntegerRevisionBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.01"/>
+  <testcase name="preservationCopiesAreNeverOverwrittenAcrossLoads()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.01"/>
+  <testcase name="blockedStoreMutationsRefuseWithoutStateChange()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.01"/>
+  <testcase name="blankItemBytesBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.014"/>
+  <testcase name="unknownRootKeyAlongsideBagsBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.011"/>
+  <testcase name="missingFileIsNormalAndSaveSyncPersists()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.05"/>
+  <testcase name="normalExistingBagWithSlotItemsReloadsWhenHeadlessCodecAvailable()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.003">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; slot-item reload is covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; slot-item reload is covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagStorePreservationTest.normalExistingBagWithSlotItemsReloadsWhenHeadlessCodecAvailable(BagStorePreservationTest.java:583)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="allBagRowsInvalidBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.009"/>
+  <testcase name="partiallyValidBagsAreReadableButWritesStayBlocked()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.006"/>
+  <testcase name="missingRarityBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="nonPositiveCountBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="blockedStoreRechecksAtWriteSnapshotExecution()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.006"/>
+  <testcase name="airItemRowBlocksWritesAndRejectsBagWhenHeadlessCodecAvailable()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.004">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR row covered on a live server" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless ItemStack codec unavailable; AIR row covered on a live server
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagStorePreservationTest.airItemRowBlocksWritesAndRejectsBagWhenHeadlessCodecAvailable(BagStorePreservationTest.java:850)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="emptyBagsSectionFileIsNormalAndWritable()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.049"/>
+  <testcase name="writeGuardBlocksSideEffectsExactlyOnceWhenBlocked()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.009"/>
+  <testcase name="undecodableItemBytesBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.009"/>
+  <testcase name="commentOnlyExistingFileBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="unknownSlotKeyBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="atomicWriteForcesCompleteTempFileBeforeAtomicMove()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="slotsNonSectionBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.009"/>
+  <testcase name="existingEmptyOrBlankFileBlocksWritesAndPreservesOriginalWithCopy()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="blockedSaveAsyncDoesNotSubmitAsyncTask()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.006"/>
+  <testcase name="nonIntegerSlotKeyBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="missingSlotCountBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="normalizedSlotKeyCollisionBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="flowDuplicateKeyBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="duplicateBagFieldKeyBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="duplicateExactBagKeyBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="normalizedUuidCaseCollisionBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="duplicateSlotFieldKeyBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="unknownRarityBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="blockedCommandOpenRefusesBeforeInventoryAccess()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="publicSaveApiKeepsOriginalVoidSignatures()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.002"/>
+  <testcase name="normalExistingBagsReloadAndCanSaveUpdates()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.051"/>
+  <testcase name="staleGenerationSnapshotIsRefusedAtWriteTime()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="unknownRootKeyWithoutBagsBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="missingFileIsNormalAndSaveAsyncSubmitsTaskThatPersists()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.05"/>
+  <testcase name="cleanStoreMutationsStillWork()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.079"/>
+  <testcase name="bagsNonSectionBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="duplicateRootBagsKeyBlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="emptyBracesFileIsNormalAndWritable()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.045"/>
+  <testcase name="invalidUtf8BlocksWrites()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.004"/>
+  <testcase name="blockedServiceRefusesCreationDeletionStrippingDepositAndOpen()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.005"/>
+  <testcase name="outOfRangeSlotBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.008"/>
+  <testcase name="storeFileBeingADirectoryBlocksWritesAndStaysUntouched()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.004"/>
+  <testcase name="unknownBagKeyBlocksWritesAndRejectsBag()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.007"/>
+  <testcase name="blockedCommandAuditStaysReadOnlyButReportsBlocked()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.009"/>
+  <testcase name="blockedCommandGiveRefusesBeforeAnyItemOrLookup()" classname="dev.fugu.bags.BagStorePreservationTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.delivery.DeliveryServiceContractTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:52:30.078Z" hostname="DESKTOP-JNV844T" time="0.019">
+  <properties/>
+  <testcase name="claimResultFactoriesUnchanged()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.001"/>
+  <testcase name="reservationTokenBindsAndExpires()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.001"/>
+  <testcase name="intentEnforcesGenerationAndCountArithmetic()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.001"/>
+  <testcase name="journalReaderDatasetFingerprintMatchesDesignFormula()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.002"/>
+  <testcase name="legacySyncPathsAreClosedByDefault()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.003"/>
+  <testcase name="startClaimRequestKeepsLegacyThreeArgShape()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.0"/>
+  <testcase name="completeClaimRequestKeepsLegacySixArgAccessorsAndDesignFiveArgForm()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.001"/>
+  <testcase name="startClaimResultFactoriesSeparateStartedResumedAndRejected()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.002"/>
+  <testcase name="snapshotReaderDefaultsFailClosedAndRecordsNormalize()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.002"/>
+  <testcase name="asyncDefaultsAllThrowUnsupported()" classname="dev.fugu.api.delivery.DeliveryServiceContractTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

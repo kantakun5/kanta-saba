@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.CraftEnchantRulesTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:50:12.874Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="allowsSingleStackGearToolsWeaponsAndShulkersAtAmountOne()" classname="dev.fugu.enchant.CraftEnchantRulesTest" time="0.0"/>
+  <testcase name="rejectsMultiOutputRecipes()" classname="dev.fugu.enchant.CraftEnchantRulesTest" time="0.0"/>
+  <testcase name="rejectsCompressionAndMaterialRecipesEvenAtAmountOne()" classname="dev.fugu.enchant.CraftEnchantRulesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

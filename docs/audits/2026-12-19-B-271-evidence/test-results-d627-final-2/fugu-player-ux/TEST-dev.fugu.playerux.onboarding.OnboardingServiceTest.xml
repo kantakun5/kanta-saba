@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.onboarding.OnboardingServiceTest" tests="20" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:51:49.267Z" hostname="DESKTOP-JNV844T" time="0.235">
+  <properties/>
+  <testcase name="completingAllStepsIssuesRewardExactlyOnceWithPendingPersistedFirst(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.024"/>
+  <testcase name="permanentValidationFailureStopsTransientRetriesWithBackoff(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.022"/>
+  <testcase name="toastTextsAndGatesAreTheConfirmedCatalog()" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.001"/>
+  <testcase name="rewardStartsWhenCapabilityRecoversAfterStepsComplete(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.014"/>
+  <testcase name="hudHiddenRoundTripsThroughStore(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.007"/>
+  <testcase name="offlineAnnouncementsAreNotLostAndResendOnceOnJoin(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.022"/>
+  <testcase name="pendingRewardResumesAfterRestartWithSameKey(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.02"/>
+  <testcase name="traderStepRequiresAvailabilityAndUnlock(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.005"/>
+  <testcase name="traderCheckIsSingleFlightAndNeverTouchesCombatProbe(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.006"/>
+  <testcase name="combatStepRequiresSelectedClassAndCombatModeFailClosed(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.005"/>
+  <testcase name="pendingToastIsNeverOverwrittenAndExpiresAfter15Seconds(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.008"/>
+  <testcase name="digestGateSixHourBoundary(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.005"/>
+  <testcase name="celebratePartialDeliveryChatBeforeChannelRegistration(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.022"/>
+  <testcase name="missingCapabilityStartsNeitherStep23NorReward(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.013"/>
+  <testcase name="toastLifecycleAckSuppressResendAndLifetimeBit(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.012"/>
+  <testcase name="newVersusExistingPlayerClassification(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.007"/>
+  <testcase name="rewriteReplayStillIssuesOnce(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.013"/>
+  <testcase name="stepMenuOnlyViaHubShownAck(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.005"/>
+  <testcase name="concurrentAnnouncementDeliverySendsIssuedChatOnce(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.012"/>
+  <testcase name="idempotencyConflictStopsWithoutRetry(Path)" classname="dev.fugu.playerux.onboarding.OnboardingServiceTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 7:51:49 午前 dev.fugu.playerux.onboarding.OnboardingService stopReward
+警告: Onboarding reward stopped (FAILED_STOP) player=ef9d0052-76ad-4873-8663-98d21a70db4e code=VALIDATION_FAILED idem=onboarding-v1-ef9d0052-76ad-4873-8663-98d21a70db4e
+12月 20, 2026 7:51:49 午前 dev.fugu.playerux.onboarding.OnboardingService stopReward
+警告: Onboarding reward stopped (FAILED_STOP) player=bb0e47d9-06b1-47dd-bc5e-45ce4577a7d6 code=IDEMPOTENCY_CONFLICT idem=onboarding-v1-bb0e47d9-06b1-47dd-bc5e-45ce4577a7d6
+]]></system-err>
+</testsuite>

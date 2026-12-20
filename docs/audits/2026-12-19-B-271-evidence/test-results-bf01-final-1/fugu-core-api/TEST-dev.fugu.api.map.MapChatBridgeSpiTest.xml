@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.map.MapChatBridgeSpiTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:05.235Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="webChatSendResultFactories()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.001"/>
+  <testcase name="chatRelayEventToleratesNulls()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.001"/>
+  <testcase name="listenersAreFunctionalAndSpiStubIsUsable()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.001"/>
+  <testcase name="emojiMetaRejectsInvalidIdNameAndAlias()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.0"/>
+  <testcase name="constantsAndPatternsMatchWireContract()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.001"/>
+  <testcase name="emojiMetaAcceptsValidAndDefaultsBlankAliasToName()" classname="dev.fugu.api.map.MapChatBridgeSpiTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

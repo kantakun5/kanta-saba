@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.catalog.FishBonusLogicTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:18:17.379Z" hostname="DESKTOP-JNV844T" time="0.002">
+  <properties/>
+  <testcase name="catalogContainsAll67SpeciesAcross5Rarities()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="everyDishPreferredFishIdExistsInCatalog()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="catcherNameAndMultiFishPriorityChooseBestFish()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="newSpeciesDisplayNamesComeFromSharedCatalog()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="goldKantaFishAndStarlightWhaleGrantEndBuffs()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.001"/>
+  <testcase name="magmaMaguroGrantsNetherLavaBuff()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="preferredFishAndBigCatchGrantExpectedBonuses()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="netherLavaAndEndHabitatsGrantSpecialBuffs()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <testcase name="epicAndLegendaryTriggerGuardAndLegendaryForcesThreeStars()" classname="dev.fugu.cooking.catalog.FishBonusLogicTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

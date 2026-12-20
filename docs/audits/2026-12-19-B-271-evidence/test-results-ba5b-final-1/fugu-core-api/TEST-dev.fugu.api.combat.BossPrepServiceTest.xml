@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.combat.BossPrepServiceTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:11:04.380Z" hostname="DESKTOP-JNV844T" time="0.012">
+  <properties/>
+  <testcase name="Kindは10種で順序固定()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.002"/>
+  <testcase name="Kindの所属Family()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.001"/>
+  <testcase name="Snapshotの等価性()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.005"/>
+  <testcase name="NEUTRALの全倍率は1_0()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.001"/>
+  <testcase name="applyFamily既定実装は有効と無効が混在したら何も適用しない()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.001"/>
+  <testcase name="FamilyはDISHとPOTIONの2種で順序固定()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.001"/>
+  <testcase name="clearKindのdefault実装は旧実装を壊さず何もしない()" classname="dev.fugu.api.combat.BossPrepServiceTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

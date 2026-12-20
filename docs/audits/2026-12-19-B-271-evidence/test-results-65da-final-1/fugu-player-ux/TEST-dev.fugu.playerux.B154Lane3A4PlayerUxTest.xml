@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.B154Lane3A4PlayerUxTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:06:06.657Z" hostname="DESKTOP-JNV844T" time="0.125">
+  <properties/>
+  <testcase name="petGearItemsAndWeaponMathCapLv2048AndExtremeLevelsSafely()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.023"/>
+  <testcase name="deathKeepListenerOnDeathBagHelperStripsVanishingContentsAndDeletesVanishingShell()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.004"/>
+  <testcase name="petGearGuiStripOnlyRemovesPetGearLineAndProtectsBridgeAffixBag()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.029"/>
+  <testcase name="deathKeepGuiAndListenerInspectPdcAndBagCurseSpi()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.004"/>
+  <testcase name="deathKeepGuiPreservesLoreAndRendersTrueLevelsAndCurses()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.005"/>
+  <testcase name="deathKeepPricingContainerWithNullSlotsDoesNotThrowAndQuotesContents()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.04"/>
+  <testcase name="petGearListenerRejectsVanishingCurseAndFiltersOnRemove()" classname="dev.fugu.playerux.B154Lane3A4PlayerUxTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -2,6 +2,7 @@ package dev.fugu.villager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.entitlement.MailboxItemPayloadVerifier;
@@ -28,6 +29,10 @@ import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.OperationStatus;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +41,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -301,6 +307,12 @@ class EquipmentOrderCoordinatorTest {
             boolean[] space) {}
 
     private Harness newHarness(List<FakeProvider> providers) {
+        // Existing Phase A-E tests run behind the test-only gate-off seam so the internal
+        // logic stays exercisable while purchase acceptance is permanently stopped.
+        return newHarness(providers, false);
+    }
+
+    private Harness newHarness(List<FakeProvider> providers, boolean gateEnforced) {
         EquipmentOrderStore store =
                 new EquipmentOrderStore(tempDir.resolve("equipment-orders.db"));
         TraderEquipmentRegistry registry = new TraderEquipmentRegistry();
@@ -316,30 +328,67 @@ class EquipmentOrderCoordinatorTest {
         @SuppressWarnings("unchecked")
         Set<String>[] scannerOrigins = new Set[] {Set.of()};
         boolean[] space = {true};
-        EquipmentOrderCoordinator coordinator =
-                new EquipmentOrderCoordinator(
-                        store,
-                        registry,
-                        "fugu_coin",
-                        () -> auth.handle,
-                        () -> state,
-                        () -> auth,
-                        () -> ops,
-                        () -> verifier,
-                        () ->
-                                new TrainingDummyLedgerService() {
-                                    @Override
-                                    public CompletableFuture<
-                                                    TrainingDummyLedgerService.PlacedDummySnapshot>
-                                            inspectPlacedDummyOriginsAsync(UUID playerUuid) {
-                                        return CompletableFuture.completedFuture(ledgerSnapshot[0]);
-                                    }
-                                },
-                        uuid -> scannerOrigins[0],
-                        uuid -> space[0],
-                        () -> CTX,
-                        false,
-                        null);
+        Supplier<PrincipalHandle> principalSupplier = () -> auth.handle;
+        Supplier<TraderStateService> stateSupplier = () -> state;
+        Supplier<OperationAuthorizationService> authorizationSupplier = () -> auth;
+        Supplier<OperationService> operationSupplier = () -> ops;
+        Supplier<MailboxItemPayloadVerifier> verifierSupplier = () -> verifier;
+        Supplier<TrainingDummyLedgerService> dummyLedgerSupplier =
+                () ->
+                        new TrainingDummyLedgerService() {
+                            @Override
+                            public CompletableFuture<
+                                            TrainingDummyLedgerService.PlacedDummySnapshot>
+                                    inspectPlacedDummyOriginsAsync(UUID playerUuid) {
+                                return CompletableFuture.completedFuture(ledgerSnapshot[0]);
+                            }
+                        };
+        EquipmentOrderCoordinator.DummyOriginInventoryScanner inventoryScanner =
+                uuid -> scannerOrigins[0];
+        EquipmentOrderCoordinator.InventorySpaceChecker inventorySpaceChecker = uuid -> space[0];
+        Supplier<ControlContext> controlContextSupplier = () -> CTX;
+        EquipmentOrderCoordinator coordinator;
+        if (gateEnforced) {
+            // Production path (patrol P2-1): the public 14-arg constructor always enforces
+            // the purchase-acceptance gate, so gated tests verify the gate via production
+            // construction rather than the test-only seam.
+            coordinator =
+                    new EquipmentOrderCoordinator(
+                            store,
+                            registry,
+                            "fugu_coin",
+                            principalSupplier,
+                            stateSupplier,
+                            authorizationSupplier,
+                            operationSupplier,
+                            verifierSupplier,
+                            dummyLedgerSupplier,
+                            inventoryScanner,
+                            inventorySpaceChecker,
+                            controlContextSupplier,
+                            false,
+                            null);
+        } else {
+            // Test-only seam: the package-private 15-arg constructor with the gate explicitly
+            // off, so existing Phase A-E internal logic stays exercisable.
+            coordinator =
+                    new EquipmentOrderCoordinator(
+                            store,
+                            registry,
+                            "fugu_coin",
+                            principalSupplier,
+                            stateSupplier,
+                            authorizationSupplier,
+                            operationSupplier,
+                            verifierSupplier,
+                            dummyLedgerSupplier,
+                            inventoryScanner,
+                            inventorySpaceChecker,
+                            controlContextSupplier,
+                            false,
+                            null,
+                            false);
+        }
         return new Harness(coordinator, store, state, auth, ops, verifier, ledgerSnapshot, scannerOrigins, space);
     }
 
@@ -798,6 +847,181 @@ class EquipmentOrderCoordinatorTest {
         }
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // 受付ba5b2cabc: purchase-acceptance gate on the shared equipment service
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void gatedQuoteIsRejectedBeforeAnySideEffect() throws Exception {
+        FakeProvider combat = combatProvider();
+        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
+        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        Harness h = newHarness(List.of(combat), true);
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            long quotesBefore = countTableRows(h.store(), "equipment_quotes");
+            long ordersBefore = countTableRows(h.store(), "equipment_orders");
+            var quote =
+                    quote(h.coordinator(), player, "fugu-combat", "EQ:fugu-combat:training_dummy");
+            assertFalse(quote.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, quote.rejectReasonOrNull());
+            assertNull(quote.quoteIdOrNull());
+            assertEquals(0L, quote.priceMinor());
+            assertEquals(7L, quote.viewEpoch());
+            assertEquals(
+                    "",
+                    combat.lastOrigin.get(),
+                    "no provider item build may run behind the gate");
+            assertEquals(quotesBefore, countTableRows(h.store(), "equipment_quotes"));
+            assertEquals(ordersBefore, countTableRows(h.store(), "equipment_orders"));
+            assertNull(h.auth().lastIssued, "no auth token may be issued behind the gate");
+            assertEquals(0, h.ops().execCalls);
+        }
+    }
+
+    @Test
+    void gatedCommitIsRejectedAndPreservesQuoteAndExistingOrder() throws Exception {
+        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
+        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        Harness h = newHarness(List.of(loungeProvider()), true);
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            // A valid, unconsumed, sealed quote planted directly in the store.
+            String quoteId = UUID.randomUUID().toString();
+            insertDirectQuote(
+                    h.store(), quoteId, UUID.randomUUID().toString(), player,
+                    "EQ:fugu-lounge:billiards", 150_000L);
+            // An existing MANUAL_REVIEW order (different SKU slot) with its consumed quote.
+            String existingQuoteId = UUID.randomUUID().toString();
+            String existingOrderId = UUID.randomUUID().toString();
+            insertDirectQuote(
+                    h.store(), existingQuoteId, existingOrderId, player,
+                    "EQ:fugu-lounge:darts", 500_000L);
+            h.store()
+                    .insertOrderWithQuoteConsumption(
+                            manualOrder(
+                                    existingOrderId,
+                                    existingQuoteId,
+                                    player,
+                                    "MANUAL_REVIEW",
+                                    999L,
+                                    "EQ:fugu-lounge:darts",
+                                    500_000L),
+                            System.currentTimeMillis());
+            var existingOrderBefore = h.store().findOrderById(existingOrderId).orElseThrow();
+            var existingQuoteBefore = h.store().findQuote(existingQuoteId).orElseThrow();
+            long ordersBefore = countTableRows(h.store(), "equipment_orders");
+
+            // Valid quoteId: gate refuses before consumption/order/charge/delivery.
+            var result =
+                    h.coordinator()
+                            .commitEquipmentPurchaseAsync(
+                                    new TraderEquipmentService.EquipmentPurchaseRequest(
+                                            player,
+                                            quoteId,
+                                            "op-gated-1",
+                                            "",
+                                            "test",
+                                            150_000L,
+                                            1L,
+                                            7L,
+                                            CONN_EPOCH,
+                                            CTX))
+                            .join();
+            assertFalse(result.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, result.rejectReasonOrNull());
+            assertEquals("PURCHASES_DISABLED", result.outcomeCode());
+            assertNull(result.orderIdOrNull());
+
+            // Unknown quoteId: same gate refusal (never QUOTE_REQUIRED_OR_EXPIRED).
+            var bogus =
+                    h.coordinator()
+                            .commitEquipmentPurchaseAsync(
+                                    new TraderEquipmentService.EquipmentPurchaseRequest(
+                                            player, "nonexistent-quote", "op-gated-2", "", "test",
+                                            150_000L, 1L, 7L, CONN_EPOCH, CTX))
+                            .join();
+            assertFalse(bogus.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, bogus.rejectReasonOrNull());
+            assertEquals("PURCHASES_DISABLED", bogus.outcomeCode());
+
+            // Existing order's quoteId: gate refuses before replay lookup; row stays untouched.
+            var replay =
+                    h.coordinator()
+                            .commitEquipmentPurchaseAsync(
+                                    new TraderEquipmentService.EquipmentPurchaseRequest(
+                                            player,
+                                            existingQuoteId,
+                                            "client-" + existingOrderId,
+                                            "",
+                                            "test",
+                                            500_000L,
+                                            1L,
+                                            7L,
+                                            CONN_EPOCH,
+                                            CTX))
+                            .join();
+            assertFalse(replay.ok());
+            assertEquals(EquipmentRejectReason.PURCHASES_DISABLED, replay.rejectReasonOrNull());
+
+            var quoteAfter = h.store().findQuote(quoteId).orElseThrow();
+            assertNull(quoteAfter.consumedAtMsOrNull(), "valid quote must stay unconsumed");
+            assertFalse(quoteAfter.revoked());
+            assertTrue(h.store().findOrderByQuoteId(quoteId).isEmpty());
+            assertEquals(ordersBefore, countTableRows(h.store(), "equipment_orders"));
+            assertEquals(
+                    existingOrderBefore, h.store().findOrderById(existingOrderId).orElseThrow());
+            assertEquals(existingQuoteBefore, h.store().findQuote(existingQuoteId).orElseThrow());
+            assertNull(h.auth().lastIssued, "no auth token may be issued behind the gate");
+            assertEquals(0, h.ops().execCalls);
+        }
+    }
+
+    @Test
+    void gatedRecoveryStillCompletesAndNeverTouchesManualReview() {
+        // gateEnforced=true -> production public 14-arg constructor (gate always enforced),
+        // not the test-only 15-arg seam: this test verifies the gate on the production path.
+        Harness h = newHarness(List.of(loungeProvider()), true);
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            String quote1 = UUID.randomUUID().toString();
+            String order1 = UUID.randomUUID().toString();
+            insertDirectQuote(
+                    h.store(), quote1, order1, player, "EQ:fugu-lounge:billiards", 150_000L);
+            h.store()
+                    .insertOrderWithQuoteConsumption(
+                            manualOrder(order1, quote1, player, "CORE_IN_FLIGHT", 999L),
+                            System.currentTimeMillis());
+            String quote2 = UUID.randomUUID().toString();
+            String order2 = UUID.randomUUID().toString();
+            insertDirectQuote(
+                    h.store(), quote2, order2, player, "EQ:fugu-lounge:darts", 500_000L);
+            h.store()
+                    .insertOrder(
+                            manualOrder(
+                                    order2,
+                                    quote2,
+                                    player,
+                                    "MANUAL_REVIEW",
+                                    999L,
+                                    "EQ:fugu-lounge:darts",
+                                    500_000L));
+            var manualBefore = h.store().findOrderById(order2).orElseThrow();
+
+            h.ops().inspectStatus =
+                    OperationInspectionResult.OperationLedgerStatus.COMMITTED_VERIFIED;
+            h.coordinator().recoverPendingOnStartupAsync().join();
+
+            var recovered = h.store().findOrderById(order1).orElseThrow();
+            assertEquals("COMPLETED", recovered.state());
+            assertEquals("op-9", recovered.coreOperationIdOrNull());
+            assertEquals(manualBefore, h.store().findOrderById(order2).orElseThrow());
+        }
+    }
+
     @Test
     void genericRecursiveCollectorWalksNestedContainers() {
         // Tokens stand in for ItemStacks: root:a contains b (dummy, origin o-1) and c (container
@@ -820,6 +1044,53 @@ class EquipmentOrderCoordinatorTest {
         assertEquals(2, origins.size());
         assertTrue(origins.contains("o-1"));
         assertTrue(origins.stream().anyMatch(o -> o.startsWith("legacy-item:")));
+    }
+
+    private static long countTableRows(EquipmentOrderStore store, String table) throws Exception {
+        // {@code table} is always a fixed literal at the call sites below.
+        try (Connection conn =
+                        DriverManager.getConnection(
+                                "jdbc:sqlite:" + store.dbFile().toAbsolutePath());
+                Statement statement = conn.createStatement();
+                ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            assertTrue(rs.next());
+            return rs.getLong(1);
+        }
+    }
+
+    private static void insertDirectQuote(
+            EquipmentOrderStore store,
+            String quoteId,
+            String orderId,
+            UUID player,
+            String skuKey,
+            long priceMinor) {
+        long now = System.currentTimeMillis();
+        store.insertQuote(
+                new EquipmentOrderStore.QuoteRow(
+                        quoteId,
+                        player.toString(),
+                        CONN_EPOCH,
+                        "blocks",
+                        "fugu-lounge",
+                        1L,
+                        1L,
+                        7L,
+                        skuKey,
+                        "",
+                        priceMinor,
+                        1,
+                        1,
+                        priceMinor,
+                        orderId,
+                        "{\"id\":\"minecraft:stone\",\"count\":1}",
+                        "a".repeat(64),
+                        3955,
+                        now,
+                        now + 60_000L,
+                        false,
+                        null,
+                        "test-item-seal"));
     }
 
     private EquipmentOrderStore.OrderRow manualOrder(

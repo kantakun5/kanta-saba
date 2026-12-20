@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.B271PurchaseAcceptanceGateTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:05:51.093Z" hostname="DESKTOP-JNV844T" time="0.324">
+  <properties/>
+  <testcase name="restoredCoinConfirmedPendingShowsConfirmedCoinAndMaterialWaitingAtGate()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.122"/>
+  <testcase name="legacyReturnConfirmedIsNeverPresentedAsDurableReceipt()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="refundPendingWithoutMaterialObligationShowsCoinUnknown()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="tryBuyRefusesEveryKindBeforeAnySideEffect()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.066"/>
+  <testcase name="effectiveRefundOutcomeSeparatesCoinConfirmationFromMaterialHold()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="acceptanceGateIsPermanentlyStoppedAndNoPendingUsesFixedStoppedNotice()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="mixedCoinConfirmedAndCoinUnknownShowsBothCoinStatesAndMaterialWaiting()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="materialObligationNoticesDistinguishCoinConfirmedUnknownAndCoinZero()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.001"/>
+  <testcase name="mixedAcquisitionUnknownAndCoinConfirmedShowsBothStates()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="restoredLegacyReturnConfirmedRowShowsNotConfirmedAtGate()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.065"/>
+  <testcase name="mixedLegacyReturnConfirmedAndCoinConfirmedShowsBothStates()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="otherPendingNoticeUsesTransactionWaitingWording()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="tryCompanionBuyRefusesBeforeResolutionAndNotifiesExactlyOnce()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.047"/>
+  <testcase name="mixedLegacyAcquisitionAndCoinStatesShowsEveryDimension()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="unresolvedAcquisitionNoticeStatesUnknownAndMaterialPending()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.002"/>
+  <testcase name="gateMessageHelperKeepsExistingMaterialReturnMessageCompatible()" classname="dev.fugu.villager.B271PurchaseAcceptanceGateTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

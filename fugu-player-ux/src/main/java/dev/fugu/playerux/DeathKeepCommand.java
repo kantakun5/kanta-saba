@@ -18,6 +18,23 @@ public final class DeathKeepCommand implements CommandExecutor {
         this.gui = gui;
     }
 
+    enum OpenDecision {
+        NO_ESCROW,
+        OPEN_NORMAL,
+        OPEN_READ_ONLY
+    }
+
+    /**
+     * B-271 UX04: while the escrow ledger is blocked, an existing escrow may still be displayed
+     * read-only (explicitly marked as inoperable); it is never opened as fully operable.
+     */
+    static OpenDecision decideOpen(boolean hasEscrow, boolean writeBlocked) {
+        if (!hasEscrow) {
+            return OpenDecision.NO_ESCROW;
+        }
+        return writeBlocked ? OpenDecision.OPEN_READ_ONLY : OpenDecision.OPEN_NORMAL;
+    }
+
     @Override
     public boolean onCommand(
             @NotNull CommandSender sender,
@@ -33,11 +50,21 @@ public final class DeathKeepCommand implements CommandExecutor {
             return true;
         }
         var escrow = store.openFor(player.getUniqueId());
-        if (escrow.isEmpty()) {
-            player.sendMessage(Component.text("未処理の死亡 escrow がありません", NamedTextColor.RED));
-            return true;
+        boolean writeBlocked = store != null && store.isWriteBlocked();
+        switch (decideOpen(escrow.isPresent(), writeBlocked)) {
+            case NO_ESCROW -> {
+                player.sendMessage(Component.text("未処理の死亡 escrow がありません", NamedTextColor.RED));
+                return true;
+            }
+            case OPEN_READ_ONLY -> {
+                String blockedMessage = DeathKeepService.blockedMessageFor(store);
+                player.sendMessage(Component.text(
+                        blockedMessage + "（表示のみ可能です）", NamedTextColor.RED));
+                gui.open(player, escrow.get(), true, blockedMessage);
+                return true;
+            }
+            case OPEN_NORMAL -> gui.open(player, escrow.get(), false);
         }
-        gui.open(player, escrow.get());
         return true;
     }
 }

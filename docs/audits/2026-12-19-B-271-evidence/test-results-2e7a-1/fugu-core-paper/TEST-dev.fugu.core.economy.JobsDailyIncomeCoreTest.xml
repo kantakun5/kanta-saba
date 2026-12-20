@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.economy.JobsDailyIncomeCoreTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:53:46.754Z" hostname="DESKTOP-JNV844T" time="0.345">
+  <properties/>
+  <testcase name="dayKeyRollsAtTwoAmTokyo()" classname="dev.fugu.core.economy.JobsDailyIncomeCoreTest" time="0.067"/>
+  <testcase name="applySeesPreviousGrossAndSurvivesReopen(Path)" classname="dev.fugu.core.economy.JobsDailyIncomeCoreTest" time="0.142"/>
+  <testcase name="rejectedTaxDoesNotWrite()" classname="dev.fugu.core.economy.JobsDailyIncomeCoreTest" time="0.067"/>
+  <testcase name="migrationCreatesJobsDailyIncome()" classname="dev.fugu.core.economy.JobsDailyIncomeCoreTest" time="0.067"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

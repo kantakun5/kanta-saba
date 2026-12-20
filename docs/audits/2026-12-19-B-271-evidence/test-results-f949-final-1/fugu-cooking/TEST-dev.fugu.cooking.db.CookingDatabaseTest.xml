@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.db.CookingDatabaseTest" tests="31" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:02:43.595Z" hostname="DESKTOP-JNV844T" time="3.568">
+  <properties/>
+  <testcase name="durabilityJournalCompactionBoundsHistoryWhilePreservingActiveReplayAndHighWater()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="2.814"/>
+  <testcase name="placedStationsCrudAndCountOwnedByType()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.021"/>
+  <testcase name="incompleteJournalBlocksPendingDeletesProgressAndCompaction()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.027"/>
+  <testcase name="pendingDeliveryJournalFallbackSurvivesStartupCompactionAndDeliversOnce()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.065"/>
+  <testcase name="countAiDiscoveriesExcludesBizarreRecipes()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.02"/>
+  <testcase name="durabilityJournalIncrementalReloadAvoidsFullReparseAndPicksUpExternalAppends()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.018"/>
+  <testcase name="pendingDeliveryProgressIsMonotonicAndFindableByNumericId()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.022"/>
+  <testcase name="deliveryProgressAndCompletedReturnFalseAndDoNotPolluteMemoryWhenJournalWriteFails()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.004"/>
+  <testcase name="deleteStationAndSmokerJobDeletesBothAtomicallyAndPersists()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.031"/>
+  <testcase name="pendingDeliveryJournalFallbackReturnsFalseWhenJournalDiskWriteFails()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.004"/>
+  <testcase name="outboxAndDeleteZeroRowContractsWriteNothing()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.021"/>
+  <testcase name="pendingAiChargesCrudInsertListFilterAndDelete()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.021"/>
+  <testcase name="pendingRefundsCrudInsertListFilterAndDelete()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.021"/>
+  <testcase name="insertPendingDeliveriesAtomicRollsBackPrefixOnTriggerAndRuntimeFailureAndIsIdempotent()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.035"/>
+  <testcase name="removeStationAndJobToOutboxRollsBackEverythingOnSecondStatementSqlFailure()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.033"/>
+  <testcase name="smokerJobsCrudAndFastForward()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.022"/>
+  <testcase name="migratesLegacyCookProfileSchemaWithoutJournalColumns()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.019"/>
+  <testcase name="pendingDeliveryProgressAndJournalSupportUuidStringIds()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.039"/>
+  <testcase name="migratesLegacyPlacedFeastsSchemaWithoutBuffColumns()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.019"/>
+  <testcase name="deleteStationAndSmokerJobRollsBackFirstDeleteOnSecondStatementSqlFailure()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.033"/>
+  <testcase name="chefJournalCountersTitlesAndPaidAiUsage()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.022"/>
+  <testcase name="singleTxRollsBackOnRuntimeExceptionFromTxHookAndRestoresAutoCommit()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.022"/>
+  <testcase name="migratesLegacyPendingDeliveriesSchemaWithoutDeliveredCount()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.018"/>
+  <testcase name="durabilityJournalSurvivesRestartSkipsCorruptLinesAndTracksResolution()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.036"/>
+  <testcase name="deleteFeastDeletesWhenHealthyAndRefusesWhileLifecycleBlocked()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.022"/>
+  <testcase name="compactTmpSiblingTraceAloneDegradesMissingOpsJournalWithoutRecreatingIt()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.019"/>
+  <testcase name="outboxIdsAreStrictlyMonotonicEvenAfterPendingDeliveriesAreEmptied()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.036"/>
+  <testcase name="tryReservePaidOverflowReservesAtomicallyAndReleaseRestoresConditionally()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.021"/>
+  <testcase name="roundtripAllSevenTablesAcrossCloseAndReopen()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.034"/>
+  <testcase name="outboxCancelClaimAndRemoveCommitJobDeletionAndEntriesAtomically()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.024"/>
+  <testcase name="tryUpdateAndTryInsertFeastReportRefusalsWhileLifecycleBlocked()" classname="dev.fugu.cooking.db.CookingDatabaseTest" time="0.023"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase deletePendingDelivery
+重大: b271-cooking-db reason=DELETE_DELIVERY_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase updatePendingDeliveryProgress
+重大: b271-cooking-db reason=PROGRESS_UPDATE_REFUSED_BLOCKED progress kept
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase deletePendingRefund
+重大: b271-cooking-db reason=DELETE_REFUND_REFUSED_BLOCKED row kept
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase deletePendingAiCharge
+重大: b271-cooking-db reason=DELETE_CHARGE_REFUSED_BLOCKED row kept
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase persistPendingDeliveriesAtomicWithJournalFallback
+重大: b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex=SQLiteException count=2; falling back to durability journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase persistPendingDeliveriesAtomicWithJournalFallback
+重大: b271-cooking-db reason=ATOMIC_DELIVERY_INSERT_FAILED ex=SQLiteException count=2; falling back to durability journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendPendingDeliveryFallbackBatch
+警告: b271-durability-journal reason=FALLBACK_BATCH_FROZEN rows are NOT registered as durable
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendPendingDeliveryFallbackBatch
+警告: b271-durability-journal reason=FALLBACK_BATCH_FROZEN rows are NOT registered as durable
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_RESOLUTION_REFUSED_INCOMPLETE
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 2:02:46 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=2 ex=IllegalArgumentException
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (test-blocked); operation writes refused
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase deleteFeast
+重大: b271-cooking-db reason=FEAST_DELETE_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase reconcileOperationJournalWithCanonical
+重大: b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (missing-journal); operation writes refused
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (test-blocked); operation writes refused
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase tryUpdateFeastServings
+重大: b271-cooking-db reason=FEAST_UPDATE_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase tryInsertFeast
+重大: b271-cooking-db reason=FEAST_INSERT_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase tryInsertFeast
+重大: b271-cooking-db reason=FEAST_INSERT_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase updatePlacedFeastVisualId
+重大: b271-cooking-db reason=FEAST_VISUAL_ID_UPDATE_REFUSED_BLOCKED rows kept
+12月 20, 2026 2:02:47 午前 dev.fugu.cooking.db.CookingDatabase deleteFeast
+重大: b271-cooking-db reason=FEAST_DELETE_REFUSED_BLOCKED rows kept
+]]></system-err>
+</testsuite>

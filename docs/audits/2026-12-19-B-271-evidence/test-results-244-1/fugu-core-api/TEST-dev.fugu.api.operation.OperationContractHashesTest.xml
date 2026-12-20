@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.api.operation.OperationContractHashesTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:50:39.785Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="expectedContractComputesSameHashesAsStandaloneFunctions()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.004"/>
+  <testcase name="abortHashMatchesCanonicalFormula()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.0"/>
+  <testcase name="migrationHashIsCanonicalJsonAndPerturbs()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.001"/>
+  <testcase name="equipmentSinkHashPerturbsWithEveryBoundField()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.0"/>
+  <testcase name="legacyRefundAndSellSourcesMatchCurrencyCoreFormulaExactly()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.001"/>
+  <testcase name="hashEntryPointsRejectMalformedKeysAndBlankFields()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.0"/>
+  <testcase name="legacySinkMatchesCurrencyCoreFormulaExactly()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.0"/>
+  <testcase name="keyFormatsAcceptCanonicalAndRejectForeignShapes()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.001"/>
+  <testcase name="equipmentSinkHashIsCanonicalJsonOverAllBoundFields()" classname="dev.fugu.api.operation.OperationContractHashesTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

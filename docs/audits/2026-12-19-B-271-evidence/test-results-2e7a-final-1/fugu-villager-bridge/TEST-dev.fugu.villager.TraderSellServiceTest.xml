@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderSellServiceTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:13:04.979Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="excludesRaidArtifactsAndBagsFromVanillaItemTradeLog()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.001"/>
+  <testcase name="blackmarketAppraisesExtractedArtifactExactlyWithoutOracleOrEnchantBonus()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.0"/>
+  <testcase name="bossResidueAppraisalsRejectWithDedicatedMessageWhileOtherSpecialsKeepGenericMessage()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.0"/>
+  <testcase name="blackmarketPreservesEnchantAppraisalGachaZeroBonusAndEmptyBagEightyPercent()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.001"/>
+  <testcase name="nonBlackmarketAndBlackmarketBagRoutesRejectRaidTaggedEmptyBags()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.0"/>
+  <testcase name="blackmarketStrictlyRejectsUnextractedRaidLootSealedSkillAndRaidKey()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.001"/>
+  <testcase name="isPlainMetaRejectsBundleMetaEvenWhenNonEmpty()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.004"/>
+  <testcase name="isPlainMetaRejectsChargedCrossbowOnly()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.003"/>
+  <testcase name="blackmarketRejectsInvalidArtifactWithoutFallingBackToOracle()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.0"/>
+  <testcase name="partialReturnProofRequiresChangedSlotFingerprintsAndDatReadBack()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.001"/>
+  <testcase name="isPlainMetaRejectsNonEmptyPdcSoFixedTradersRejectRaidArtifacts()" classname="dev.fugu.villager.TraderSellServiceTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

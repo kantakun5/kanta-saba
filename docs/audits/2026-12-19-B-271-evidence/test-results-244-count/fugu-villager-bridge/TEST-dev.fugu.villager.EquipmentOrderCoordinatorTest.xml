@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.EquipmentOrderCoordinatorTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:17:37.326Z" hostname="DESKTOP-JNV844T" time="0.673">
+  <properties/>
+  <testcase name="genericRecursiveCollectorWalksNestedContainers()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.014"/>
+  <testcase name="missingItemSealFencesWithoutCoreSubmission()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.221"/>
+  <testcase name="dummyUnionAtCapRejectsQuote()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.019"/>
+  <testcase name="phaseAQuoteThenPhaseBCommitCompletes()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.057"/>
+  <testcase name="insufficientFundsFencesOrder()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.041"/>
+  <testcase name="nonDummyNonTvQuoteKeepsEmptyOrigin()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.039"/>
+  <testcase name="phaseARejectsLockedTrader()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.012"/>
+  <testcase name="phaseCFullInventoryAbortsToFenced()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.041"/>
+  <testcase name="dummyQuoteBakesReservedOrderOriginAndUnionCapsAtTwo()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.054"/>
+  <testcase name="commitReplayReturnsExistingOrderAndConflictOnMismatch()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.048"/>
+  <testcase name="tvQuoteBakesReservedOrderOriginWithoutDummyUnionCheck()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.062"/>
+  <testcase name="recoveryCompletesCommittedAndNeverTouchesManualReview()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.05"/>
+  <testcase name="dummyMailDecodeFailureFailsClosed()" classname="dev.fugu.villager.EquipmentOrderCoordinatorTest" time="0.011"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+12月 19, 2026 10:17:37 午後 dev.fugu.villager.EquipmentOrderCoordinator doCommitPurchase
+警告: verified item seal missing for order=160b56f0-508d-4f74-baa4-e216e462e3b1
+java.lang.IllegalStateException: verified item seal missing for quote=9267df28-7be4-40b8-9e67-78262ffaec14
+	at dev.fugu.villager.EquipmentOrderCoordinator.verifiedFromQuote(EquipmentOrderCoordinator.java:1029)
+	at dev.fugu.villager.EquipmentOrderCoordinator.doCommitPurchase(EquipmentOrderCoordinator.java:577)
+	at dev.fugu.villager.EquipmentOrderCoordinator.lambda$commitEquipmentPurchaseAsync$0(EquipmentOrderCoordinator.java:217)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+
+]]></system-err>
+</testsuite>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.MigrationV15Test" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:41:39.621Z" hostname="DESKTOP-JNV844T" time="0.828">
+  <properties/>
+  <testcase name="v15HistoryDescriptionMismatchIsRejected()" classname="dev.fugu.core.MigrationV15Test" time="0.149"/>
+  <testcase name="v14DatabaseUpgradesToV15()" classname="dev.fugu.core.MigrationV15Test" time="0.163"/>
+  <testcase name="partiallyAppliedV15IsRejected()" classname="dev.fugu.core.MigrationV15Test" time="0.142"/>
+  <testcase name="missingSchemaHistoryVersionIsRejected()" classname="dev.fugu.core.MigrationV15Test" time="0.142"/>
+  <testcase name="newerUnknownSchemaVersionIsRejected()" classname="dev.fugu.core.MigrationV15Test" time="0.145"/>
+  <testcase name="freshDatabaseHasV15TablesHistoryAndColumns()" classname="dev.fugu.core.MigrationV15Test" time="0.084"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

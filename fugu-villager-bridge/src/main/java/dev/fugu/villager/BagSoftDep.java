@@ -3,6 +3,7 @@ package dev.fugu.villager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -19,6 +20,33 @@ final class BagSoftDep {
     static boolean available() {
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguBags");
         return plugin != null && plugin.isEnabled();
+    }
+
+    /**
+     * B-271 §8.2 preflight: {@code true} only when a bag service is registered and its ledger is
+     * writable right now. Unregistered/unavailable, a legacy implementation (default {@code
+     * false}), a blocked ledger, or any failure to even ask all fail closed ({@code false}), so
+     * bag purchases must be refused before any charge or stock/purchase reservation.
+     */
+    static boolean isLedgerWritable() {
+        dev.fugu.bags.BagQueryService svc;
+        try {
+            svc = service();
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+        return isLedgerWritable(() -> svc != null && svc.isLedgerWritable());
+    }
+
+    static boolean isLedgerWritable(BooleanSupplier writable) {
+        if (writable == null) {
+            return false;
+        }
+        try {
+            return writable.getAsBoolean();
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
     }
 
     static boolean isBag(ItemStack stack) {

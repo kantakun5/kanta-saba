@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.B271BagPurchasePreflightTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:13:03.209Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="generationFailureShowsRefundedOnlyOnConfirmedRefund()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="refundOutcomeDistinguishesConfirmedRejectedAndUnknown()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="refundKeyIsDerivedDeterministicallyFromChargeKey()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <testcase name="ledgerPreflightFailsClosedUnlessWritable()" classname="dev.fugu.villager.B271BagPurchasePreflightTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.economy.CookingEconomyTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:18:24.455Z" hostname="DESKTOP-JNV844T" time="1.08">
+  <properties/>
+  <testcase name="retryPendingRefundsDeletesOnlyOnSuccessAndKeepsRowOnFailure()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.114"/>
+  <testcase name="reconcileCommittedChargeRefundsAndDeletesPendingRow()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.072"/>
+  <testcase name="sinkChargesForSeasoningsSkilletAndAllFiveUtensils()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.004"/>
+  <testcase name="reconcileUnknownChargeRetainsOperationUnknownAcrossRestartThenDeniesUncharged()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.076"/>
+  <testcase name="txResultClassifiesCommitUnknownAndDefinitiveUncharged()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.002"/>
+  <testcase name="deprecatedMilestoneMethodsEmitZeroCoins()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.029"/>
+  <testcase name="reconcileAndRetryRefuseBeforeAnyLedgerSideEffectWhenJournalIncomplete()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.034"/>
+  <testcase name="aiOverflowChargeAndIdempotentRefund()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.002"/>
+  <testcase name="retryRefundsHoldsCommitUnknownButRetriesDefinitiveFailure()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.125"/>
+  <testcase name="reconcileDoubleFailureFallsBackToJournalThenRetryRecovers()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.112"/>
+  <testcase name="reconcileCommitUnknownKeepsPendingRowForNextRetry()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.024"/>
+  <testcase name="reconcileDefinitivelyUnchargedDeletesWithoutRefund()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.033"/>
+  <testcase name="reconcileRefundCommitUnknownMigratesToPendingAndHoldsOperationUnknown()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.094"/>
+  <testcase name="reconcileCompensatedHeldUnknownWhileRelatedGenerateStageUnresolved()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.149"/>
+  <testcase name="reconcileCommittedChargeWithFailingRefundMigratesToPendingRefunds()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.098"/>
+  <testcase name="balanceMinorReturnsLedgerBalanceAndZeroWhenDisconnected()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.002"/>
+  <testcase name="reconcileConfirmedChargeRefundsViaCompensationChildAndCompensatesParent()" classname="dev.fugu.cooking.economy.CookingEconomyTest" time="0.103"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 10:18:24 午後 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy reconcilePendingChargesInternal
+重大: b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy reconcilePendingChargesInternal
+重大: b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy retryPendingRefundsOnlyAsync
+重大: b271-economy reason=REFUND_RETRY_BLOCKED lifecycle blocked; no refund attempted
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 19, 2026 10:18:24 午後 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$4
+重大: b271-economy reason=MIGRATE_REFUND_FAILED ex=SQLiteException; journal fallback attempted
+12月 19, 2026 10:18:25 午後 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 19, 2026 10:18:25 午後 dev.fugu.cooking.db.CookingOperationJournal markCompensated
+警告: Refusing to record COMPENSATED while a related stage remains unresolved; parent retained UNKNOWN
+12月 19, 2026 10:18:25 午後 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$4
+重大: b271-economy reason=OPERATION_CONFIRM_PERSIST_FAILED row kept for retry
+12月 19, 2026 10:18:25 午後 dev.fugu.cooking.db.CookingOperationJournal markCompensated
+警告: Refusing to record COMPENSATED while a related stage remains unresolved; parent retained UNKNOWN
+12月 19, 2026 10:18:25 午後 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$4
+重大: b271-economy reason=OPERATION_CONFIRM_PERSIST_FAILED row kept for retry
+]]></system-err>
+</testsuite>

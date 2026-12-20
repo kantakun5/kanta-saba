@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRecoveryStoreTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:13:21.368Z" hostname="DESKTOP-JNV844T" time="0.068">
+  <properties/>
+  <testcase name="saveAndReloadFromANewStorePreservesEveryField(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.004"/>
+  <testcase name="mixedRowsKeepValidEntriesAndPreserveOriginalCopyBeforeAnySave(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.014"/>
+  <testcase name="savingAnEmptyMapDeletesTheFileAndReloadsEmpty(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.003"/>
+  <testcase name="savingEmptyMapWhenNoFileExistsIsSafe(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.002"/>
+  <testcase name="deleteFailureOnEmptySaveReturnsFalse(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.004"/>
+  <testcase name="partialLoadCopyFailureKeepsValidRowsInMemoryButRefusesSaves(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.003"/>
+  <testcase name="syntaxCorruptYamlIsUnreadableDegradedAndLeavesOriginalUntouched(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.005"/>
+  <testcase name="missingFileLoadsAsAnEmptyMapOnFirstBoot(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.002"/>
+  <testcase name="moveFailureReturnsFalseAndKeepsTheExistingFile(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.005"/>
+  <testcase name="writeFailureReturnsFalseAndKeepsTheExistingFile(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.004"/>
+  <testcase name="blankAndEmptyPlayersSectionAreNormalEmpty(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.005"/>
+  <testcase name="invalidRootSchemaIsUnreadableDegraded(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.006"/>
+  <testcase name="readFailureIsUnreadableDegradedAndRefusesEverySave(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.004"/>
+  <testcase name="allRowsRejectedIsDegradedAndLeavesOriginalUntouchedAcrossRestart(Path)" classname="dev.fugu.raid.RaidRecoveryStoreTest" time="0.006"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

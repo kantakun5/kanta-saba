@@ -59,18 +59,41 @@ public final class DeathKeepGui {
     }
 
     public void open(Player player, DeathEscrow escrow) {
+        open(player, escrow, false);
+    }
+
+    /**
+     * Opens the escrow view. When {@code writeBlocked} is set (incomplete ledger load, B-271
+     * UX04) the view is read-only: items are displayed but every operation is refused by the
+     * click listener/service/store, and the pay button says so explicitly.
+     */
+    public void open(Player player, DeathEscrow escrow, boolean writeBlocked) {
+        open(player, escrow, writeBlocked, DeathKeepService.BLOCKED_MESSAGE);
+    }
+
+    /**
+     * Read-only variant with an explicit refusal reason (incomplete load vs held vs ops-degraded,
+     * B-271 §8.5): the pay button shows why operations are unavailable while the view itself
+     * stays display-only.
+     */
+    public void open(Player player, DeathEscrow escrow, boolean writeBlocked, String blockedMessage) {
         Holder holder = new Holder(escrow);
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
-        fill(player, escrow, inv);
+        fill(player, escrow, inv, writeBlocked, blockedMessage);
         player.openInventory(inv);
     }
 
     public void refresh(Player player, DeathEscrow escrow, Inventory inv) {
-        fill(player, escrow, inv);
+        refresh(player, escrow, inv, false);
     }
 
-    private void fill(Player player, DeathEscrow escrow, Inventory inv) {
+    public void refresh(Player player, DeathEscrow escrow, Inventory inv, boolean writeBlocked) {
+        fill(player, escrow, inv, writeBlocked, DeathKeepService.BLOCKED_MESSAGE);
+    }
+
+    private void fill(
+            Player player, DeathEscrow escrow, Inventory inv, boolean writeBlocked, String blockedMessage) {
         inv.clear();
         List<ItemStack> items = escrow.items();
         for (int i = 0; i < Math.min(MAX_ITEMS, items.size()); i++) {
@@ -96,7 +119,8 @@ public final class DeathKeepGui {
                             selected,
                             pricing.formatMinor(quote.totalMinor()),
                             pricing.formatMinor(keepFee),
-                            keepPercent);
+                            keepPercent,
+                            writeBlocked);
             BagSoftDep.appendKeepPreview(display, lore);
             meta.lore(lore);
             if (selected) {
@@ -143,7 +167,7 @@ public final class DeathKeepGui {
                         List.of(
                                 Component.text("選択をすべて解除します", NamedTextColor.DARK_GRAY)
                                         .decoration(TextDecoration.ITALIC, false))));
-        inv.setItem(PAY_SLOT, payItem(total, balance, canAfford));
+        inv.setItem(PAY_SLOT, payItem(total, balance, canAfford, writeBlocked, blockedMessage));
         inv.setItem(50, filler());
         inv.setItem(
                 LATER_SLOT,
@@ -216,7 +240,30 @@ public final class DeathKeepGui {
                                 .decoration(TextDecoration.ITALIC, false)));
     }
 
-    private ItemStack payItem(DeathKeepPricing.SelectionQuote total, long balance, boolean canAfford) {
+    private ItemStack payItem(
+            DeathKeepPricing.SelectionQuote total,
+            long balance,
+            boolean canAfford,
+            boolean writeBlocked,
+            String blockedMessage) {
+        if (writeBlocked) {
+            return actionItem(
+                    Material.BARRIER,
+                    "pay",
+                    "操作できません（読込不完全）",
+                    NamedTextColor.RED,
+                    List.of(
+                            Component.text(
+                                            blockedMessage != null
+                                                    ? blockedMessage
+                                                    : DeathKeepService.BLOCKED_MESSAGE,
+                                            NamedTextColor.RED)
+                                    .decoration(TextDecoration.ITALIC, false),
+                            Component.text("支払い・受け取り・ドロップはできません", NamedTextColor.GRAY)
+                                    .decoration(TextDecoration.ITALIC, false),
+                            Component.text("この画面は表示のみ可能です", NamedTextColor.DARK_GRAY)
+                                    .decoration(TextDecoration.ITALIC, false)));
+        }
         if (total.itemCount() <= 0) {
             return actionItem(
                     Material.GRAY_CONCRETE,
@@ -308,6 +355,24 @@ public final class DeathKeepGui {
             String valueFormatted,
             String feeFormatted,
             String keepPercentLabel) {
+        return buildDisplayLore(
+                existingLore,
+                effectiveEnchants,
+                selected,
+                valueFormatted,
+                feeFormatted,
+                keepPercentLabel,
+                false);
+    }
+
+    static List<Component> buildDisplayLore(
+            List<Component> existingLore,
+            Map<String, Integer> effectiveEnchants,
+            boolean selected,
+            String valueFormatted,
+            String feeFormatted,
+            String keepPercentLabel,
+            boolean writeBlocked) {
         List<Component> lore = new ArrayList<>();
         boolean hasBridgeLore = false;
         if (existingLore != null && !existingLore.isEmpty()) {
@@ -373,7 +438,10 @@ public final class DeathKeepGui {
                             TextDecoration.BOLD)
                     .decoration(TextDecoration.ITALIC, false));
         }
-        if (selected) {
+        if (writeBlocked) {
+            lore.add(Component.text("読込不完全のため操作できません（表示のみ）", NamedTextColor.RED, TextDecoration.BOLD)
+                    .decoration(TextDecoration.ITALIC, false));
+        } else if (selected) {
             lore.add(Component.text("✔ 買い戻す（選択中）", NamedTextColor.GREEN, TextDecoration.BOLD)
                     .decoration(TextDecoration.ITALIC, false));
             lore.add(Component.text("クリックで解除", NamedTextColor.DARK_GREEN)

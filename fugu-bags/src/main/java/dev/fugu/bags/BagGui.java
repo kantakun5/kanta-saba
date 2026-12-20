@@ -13,6 +13,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 public final class BagGui {
+    private final BagStore store;
+
+    public BagGui() {
+        this(null);
+    }
+
+    public BagGui(BagStore store) {
+        this.store = store;
+    }
+
     public Inventory createInventory(BagInstance instance, ItemStack shell) {
         Holder holder = new Holder(instance.id(), shell);
         Inventory inv = Bukkit.createInventory(
@@ -26,17 +36,34 @@ public final class BagGui {
         return inv;
     }
 
+    /** A GUI constructed without a store fails closed, never open. */
+    private boolean isBlocked() {
+        return store == null || BagWriteGuard.isBlocked(store);
+    }
+
     public boolean openInventory(Player player, Inventory inv) {
+        if (isBlocked()) {
+            return false;
+        }
         player.openInventory(inv);
         return player.isOnline() && inv.equals(player.getOpenInventory().getTopInventory());
     }
 
     public void open(Player player, BagInstance instance, ItemStack shell) {
+        // B-271 §8.2: held/degraded stores refuse with the matching message; the view (and the
+        // item movement it enables) never opens behind an unconfirmed ledger.
+        if (isBlocked()) {
+            player.sendMessage(BagWriteGuard.messageFor(store));
+            return;
+        }
         Inventory inv = createInventory(instance, shell);
         openInventory(player, inv);
     }
 
     public void refresh(BagInstance instance, Inventory inv) {
+        if (isBlocked()) {
+            return;
+        }
         fill(instance, inv);
     }
 

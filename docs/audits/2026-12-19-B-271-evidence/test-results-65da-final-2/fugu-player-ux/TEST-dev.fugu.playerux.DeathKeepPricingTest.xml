@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.DeathKeepPricingTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:13:47.852Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="overflowIsClampedWithoutWrappingNegativeOrZero()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.001"/>
+  <testcase name="extremePotionsAndGachaTicketsUseBaselineNotMaterialPrice()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.001"/>
+  <testcase name="resolveFallbackMinorRespectsLegacyConfigWhenDefaultsPresent()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="oracleStoppedUsesSafeFallbackFloorNotEightyCents()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.001"/>
+  <testcase name="trySettleOnlyOnce()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="relativeAgoFormats()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.001"/>
+  <testcase name="deathCoordLineFormat()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="keepFeeHonoursFractionalRateAndCurrencyScale()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="enchantValuationCoversPerKeyLegacyAndGachaPrize()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="decodeItemsPrefersBytesKeyPresence()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <testcase name="keepFeeIsEightyPercentWithFallbackUnit()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.001"/>
+  <testcase name="recursiveShulkerAndBundleValuationAppliesDepthLimit()" classname="dev.fugu.playerux.DeathKeepPricingTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

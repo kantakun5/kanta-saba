@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PlayerUxStorePreservationTest" tests="34" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:19:23.785Z" hostname="DESKTOP-JNV844T" time="0.383">
+  <properties/>
+  <testcase name="deathSyntaxDamageBlocksWritesAndPreservesOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petMissingYmlWithNoHistoryIsNormalFirstRun(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.01"/>
+  <testcase name="petMissingYmlWithOnlyCorruptSiblingBlocksAndNeverRegenerates(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.004"/>
+  <testcase name="petOwnersOnlyFileIsNormal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.015"/>
+  <testcase name="deathMissingRequiredWorldBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="deathMissingEscrowsSectionWithOtherKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathClosedRowWithUnknownKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petUnknownRootKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="petOwnerRowInvalidBlocksWritesButGoodOwnerRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathEmptyFileBlocksWritesAndPreservesOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.004"/>
+  <testcase name="deathAllRowsInvalidBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathUnknownRowKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petRowUnknownKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathMissingFileCreateSavesAndReloads(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.04"/>
+  <testcase name="deathClosedRowWithUndecodableItemsBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petNormalEmptyBracesIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.011"/>
+  <testcase name="petMissingYmlWithConfirmedJournalHistoryBlocksAndNeverRegenerates(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.017"/>
+  <testcase name="deathUndecodableItemsBytesBlocksWritesAndKeepsOriginal(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petSyntaxDamageBlocksWritesPreservesOriginalAndCopies(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="petPetsNonSectionBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathPartialRowsBlockWritesButNormalRowRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.016"/>
+  <testcase name="petExistingLedgerWithoutJournalDegradesAndIsNotRecreated(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.003"/>
+  <testcase name="petAllRowsInvalidBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="deathExistingLedgerWithoutJournalDegradesAndIsNotRecreated(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathUnknownRootKeyBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="petPartialRowsBlockWritesButNormalRowRemainsReadable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.009"/>
+  <testcase name="petOwnersNonSectionBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathNormalOpenPlusClosedIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.028"/>
+  <testcase name="petMissingFileNormalSaveAndReload(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.016"/>
+  <testcase name="deathClosedRowWithInvalidPlayerBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.007"/>
+  <testcase name="petEmptyFileBlocksWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.005"/>
+  <testcase name="deathNormalEmptyBracesIsSaveable(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.043"/>
+  <testcase name="deathEscrowsNonSectionBlockWrites(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.008"/>
+  <testcase name="deathClosedRowTiedToUnconfirmedCreateIsRetainedNotExcluded(Path)" classname="dev.fugu.playerux.PlayerUxStorePreservationTest" time="0.013"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore loadInternal
+警告: Skipping corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException) (verified preserved copy: pets.yml.corrupt-1797686364036)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=corrupt pet record (IllegalArgumentException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: incomplete pets load: rejected=1 first=owners is not a section (verified preserved copy: pets.yml.corrupt-1797686364043)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: incomplete pets load: rejected=1 first=owners is not a section
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetOperationJournal syncParentDirectoryBestEffort
+警告: Pet operation journal parent sync unavailable (AccessDeniedException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetOperationJournal markDegraded
+重大: Pet operation journal degraded; ledger-dependent writes are refused: existing ledger without operation journal (no verified preserved copy)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore markLoadBlocked
+重大: Blocking pets registry writes after incomplete load of pets.yml: existing pets.yml is empty (verified preserved copy: pets.yml.corrupt-1797686364102)
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore saveSyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: existing pets.yml is empty
+12月 19, 2026 10:19:24 午後 dev.fugu.playerux.PetRegistryStore saveAsyncWithResult
+警告: Refusing to save pets registry; ledger is not writable: existing pets.yml is empty
+]]></system-err>
+</testsuite>

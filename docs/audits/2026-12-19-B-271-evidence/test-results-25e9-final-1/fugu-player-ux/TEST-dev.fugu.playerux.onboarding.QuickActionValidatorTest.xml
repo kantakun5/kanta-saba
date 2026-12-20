@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.onboarding.QuickActionValidatorTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:26:43.816Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="traderSyncFallbackContinuesPastPerTraderFailures()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <testcase name="identityAndVisibilityRejectionsAreUnavailable()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <testcase name="fixedCommandTableAndPayRefusal()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.0"/>
+  <testcase name="restrictedWorldNames()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.0"/>
+  <testcase name="initialSyncGuardIsOneShotUntilCleared()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.0"/>
+  <testcase name="restrictedCombatRidingDeadAndLosRejections()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <testcase name="combatQueryFactsFailClosedOnExceptions()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <testcase name="happyPathAndDistanceBoundary()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.0"/>
+  <testcase name="sessionsTtlSingleConsumptionReplacementAndRateLimit()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <testcase name="capabilitiesNeverIncludePay()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.0"/>
+  <testcase name="lineOfSightEitherSegmentBlockedAndTightTolerance()" classname="dev.fugu.playerux.onboarding.QuickActionValidatorTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

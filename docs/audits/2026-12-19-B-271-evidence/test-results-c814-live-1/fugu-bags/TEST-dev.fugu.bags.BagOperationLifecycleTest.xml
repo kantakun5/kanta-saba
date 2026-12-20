@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.bags.BagOperationLifecycleTest" tests="52" skipped="3" failures="0" errors="0" timestamp="2026-12-20T05:06:06.243Z" hostname="DESKTOP-JNV844T" time="3.695">
+  <properties/>
+  <testcase name="externalWriterLockExcludesJournalAppend()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.007"/>
+  <testcase name="partialMultiBagAutoDepositMismatchStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.197"/>
+  <testcase name="journalRecordsWithoutCanonicalDegradesWithoutRecreatingEitherSide()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.01"/>
+  <testcase name="createBagShellFailureOrRegistrationLossStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.097"/>
+  <testcase name="unknownAppendFailureKeepsLastDurableProcessingAndRestartHolds()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.055"/>
+  <testcase name="journalCompensationAndEvidenceResolutionLifecycle()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.104"/>
+  <testcase name="createBagIssuesNoItemWhenOutcomeUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.053"/>
+  <testcase name="tryEscrowLinkStaleAppliesNothing()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.043"/>
+  <testcase name="guiDepositWithdrawConfirmedOnlyWithSideEffectCounters()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.006">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeHeadlessRegistryUsable(BagOperationLifecycleTest.java:2530)
+	at dev.fugu.bags.BagOperationLifecycleTest.guiDepositWithdrawConfirmedOnlyWithSideEffectCounters(BagOperationLifecycleTest.java:545)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="journalCorruptTruncatedAndBadHeaderAllDegradeWithPreservation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.026"/>
+  <testcase name="sharedOpLocksEachBagAndUnlocksUnderSameSharedOp()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.27"/>
+  <testcase name="guiWithdrawPartialRoomCapsRequestToAvailableRoom()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeHeadlessRegistryUsable(BagOperationLifecycleTest.java:2530)
+	at dev.fugu.bags.BagOperationLifecycleTest.guiWithdrawPartialRoomCapsRequestToAvailableRoom(BagOperationLifecycleTest.java:669)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="heldAfterEffectBeforeConfirmMarksUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.035"/>
+  <testcase name="autoDepositReturnsTakenOnlyOnConfirmed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.19"/>
+  <testcase name="startupHoldIsAppliedByConstructionBeforeAnyOperationOrQueue()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.061"/>
+  <testcase name="journalFsyncFailureAtAcceptDeniesWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.011"/>
+  <testcase name="runtimeMarkerDeletionOrCorruptionRefusesAppendWithoutRecreatingMarker()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.094"/>
+  <testcase name="autoDepositGroundReductionReconcilesBothSides()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.189"/>
+  <testcase name="escrowLinkDefaultsUnsupportedAndVoidSignaturesPreserved()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002"/>
+  <testcase name="journalFsyncFailureAtProcessingDeniesWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.013"/>
+  <testcase name="markerOnlyCutoverInterruptedDegradesWithoutRecreatingJournal()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.003"/>
+  <testcase name="depositWithSourceNotRemovedStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.002">
+    <skipped message="org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class" type="org.opentest4j.TestAbortedException">org.opentest4j.TestAbortedException: Assumption failed: headless org.bukkit.Registry already poisoned by an earlier test class
+	at org.junit.jupiter.api.Assumptions.throwAssumptionFailed(Assumptions.java:321)
+	at org.junit.jupiter.api.Assumptions.assumeTrue(Assumptions.java:120)
+	at dev.fugu.bags.BagOperationLifecycleTest.assumeHeadlessRegistryUsable(BagOperationLifecycleTest.java:2530)
+	at dev.fugu.bags.BagOperationLifecycleTest.depositWithSourceNotRemovedStaysUnknown(BagOperationLifecycleTest.java:1127)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+</skipped>
+  </testcase>
+  <testcase name="tryLockEscrowConfirmedRecordsSharedOpAndBothGenerationsIdempotently()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.129"/>
+  <testcase name="confirmedCreateJournalsFullLifecycleAndReloadsClean()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="autoDepositGroundRemovalFailureStaysUnknownWithoutConfirmation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.167"/>
+  <testcase name="runtimeJournalDeletionWithMarkerRetainedRefusesAppendAndNeverRecreates()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.044"/>
+  <testcase name="runtimeJournalSameSizeReplacementRefusesAppendByDigest()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.052"/>
+  <testcase name="unestablishedAppendRefusedButTrueFirstInitializeThenAppendsSucceed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.016"/>
+  <testcase name="escrowLinkVoidRestoredAndTypedResultConfirmedOnly()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.324"/>
+  <testcase name="runtimeDeletionOfJournalAndMarkerBothRefusedAndNeverRecreated()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.044"/>
+  <testcase name="saveFailureAfterEffectMarksUnknownHoldsAndRestartRetainsUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.083"/>
+  <testcase name="grantBagConfirmsOnlyWithShellRegistrationAndInventoryReceipt()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.063"/>
+  <testcase name="journalGenerationMismatchWithCanonicalDegradesWithoutTouchingOriginals()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.011"/>
+  <testcase name="readBackFailureAfterForceDoesNotConfirm()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.008"/>
+  <testcase name="trueFirstRunInitializesJournalAndMarkerDurablyAndDetectsLaterLoss()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.044"/>
+  <testcase name="grantBagFullInventoryRefusedBeforeRegistrationWithoutUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.006"/>
+  <testcase name="escrowRetryWithChangedCurrentLockStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.153"/>
+  <testcase name="deleteAndStripSaveFailureReportNoSuccessAndStayUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.166"/>
+  <testcase name="runtimeJournalTruncateToEmptyRefusesAppendAndWritesNothing()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.043"/>
+  <testcase name="canonicalOnlyWithoutJournalOrMarkerDegradesWithoutRecreation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.006"/>
+  <testcase name="deleteAndStripOutcomesAreConfirmedOnly()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.162"/>
+  <testcase name="compensationRequiresLinkedCompensateOpAndSettledStages()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.142"/>
+  <testcase name="danglingProcessingOpRestartsAsUnknownWithoutAutoReexecution()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.05"/>
+  <testcase name="sharedOpSecondBagFailureStaysUnknownFirstStaysConfirmed()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.149"/>
+  <testcase name="legacyFubagops1JournalFailsClosedWithPreservation()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.009"/>
+  <testcase name="existingJournalWithoutMarkerDegradesWithoutBackfillOrAdoption()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.013"/>
+  <testcase name="autoDepositWithoutCandidateOrRoomDeniesWithoutJournalOrSave()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="readBackMismatchAfterSaveStaysUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.074"/>
+  <testcase name="heldAfterAcceptAndAfterProcessingDenyWithoutEffect()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.03"/>
+  <testcase name="dispatchInvalidationDuringEffectSerializesExactlyOnceToUnknown()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.044"/>
+  <testcase name="asyncSaveQueueIsNotSuccessAndLateHoldRefusesWrite()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <testcase name="guiWithdrawFullInventoryDeniedWithoutJournalSaveOrSideEffects()" classname="dev.fugu.bags.BagOperationLifecycleTest" time="0.042"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

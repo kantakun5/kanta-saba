@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidRoomHeightTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-19T23:13:10.497Z" hostname="DESKTOP-JNV844T" time="0.065">
+  <properties/>
+  <testcase name="synthesizedMultiFloorPlanEmitsPerRoomCeilingHeightAndClearsUpToHeightNine()" classname="dev.fugu.raid.RaidRoomHeightTest" time="0.064"/>
+  <testcase name="roomHeightsMatchPerTypeSpecification()" classname="dev.fugu.raid.RaidRoomHeightTest" time="0.0"/>
+  <testcase name="legacySingleFloorKeepsFallbackWhileMultiFloorUsesVariableHeights()" classname="dev.fugu.raid.RaidRoomHeightTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

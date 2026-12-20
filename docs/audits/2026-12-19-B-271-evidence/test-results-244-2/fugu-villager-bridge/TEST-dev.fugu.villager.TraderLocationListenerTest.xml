@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.TraderLocationListenerTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:56:25.066Z" hostname="DESKTOP-JNV844T" time="0.247">
+  <properties/>
+  <testcase name="keepsLocationOnUnloadAndRemovesMatchingUuidOnDeathOrPluginRemoval()" classname="dev.fugu.villager.TraderLocationListenerTest" time="0.166"/>
+  <testcase name="locationCacheGateFailsClosedWhenAuthorityStoreAbsent()" classname="dev.fugu.villager.TraderLocationListenerTest" time="0.037"/>
+  <testcase name="ignoresOldDuplicateVillagerWhenStorePointsToNewUuidAndIgnoresNonTraders()" classname="dev.fugu.villager.TraderLocationListenerTest" time="0.029"/>
+  <testcase name="removeLookedAtHelperMatchesUuidAndOnlyFallsBackWhenStoredUuidIsNull()" classname="dev.fugu.villager.TraderLocationListenerTest" time="0.014"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

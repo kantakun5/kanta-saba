@@ -12,6 +12,7 @@ import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.state.CoreLocalState;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
@@ -49,6 +50,7 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
     private TraderEquipmentRegistry equipmentRegistry;
     private EquipmentOrderCoordinator equipmentCoordinator;
     private TraderUnlockVerifier traderUnlockVerifier;
+    private VillagerPurchaseJournal purchaseJournal;
 
     @Override
     public void onEnable() {
@@ -68,7 +70,11 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
         traders.setHaggleService(haggleService);
         tradeGui = new VillagerTradeGui(this);
         shopHubGui = new ShopHubGui(this);
-        purchaseService = new VillagerPurchaseService(this);
+        purchaseJournal = createPurchaseJournal();
+        // The service restores non-terminal journal orders into its pending set at construction,
+        // so unknown purchases after a restart keep blocking those players (no auto re-charge,
+        // guessed refund, or auto-grant). A null journal fails every charge path closed.
+        purchaseService = new VillagerPurchaseService(this, purchaseJournal);
         betterModel = new BetterModelHook(this);
         locationStore =
                 new TraderLocationStore(
@@ -195,6 +201,71 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
                         ServicePriority.Normal);
         getServer().getPluginManager().registerEvents(equipmentRegistry, this);
         equipmentRegistry.refreshFromServicesManager(getServer().getServicesManager());
+    }
+
+    /**
+     * Durable purchase journal ({@code purchase-orders.db}, WAL + synchronous=FULL). Normal
+     * startup only ever opens an existing, fully validated journal ({@code openExisting}) and
+     * never creates a DB — even when the DB, its generation marker, its init-consumption ledger,
+     * and both WAL sidecars are all absent, because an operated folder whose files were all
+     * deleted (or an empty/switched save destination) is indistinguishable from a genuine first
+     * run. The sole initialization path is this plugin startup: {@code openExisting} failed
+     * <em>and</em> all five files are provably absent <em>and</em> a valid bound one-time operator
+     * approval file ({@code purchase-orders.init-approval}: regular file in the exact V2 format
+     * of {@link VillagerPurchaseJournal#formatInitApproval(Path, String)}, bound to this DB's
+     * canonical environment, the fixed init purpose, and a fresh nonce) is present, then {@code
+     * initializeNew(dbPath, approvalPath)} runs its durable sequence (DB {@code PENDING} meta →
+     * marker → independent consumption ledger → meta {@code CONSUMED} → re-validation → approval
+     * deletion) and returns the consumed journal. An existing DB opens normally and never
+     * consumes a leftover approval file; a half-initialised journal (PENDING meta, missing or
+     * mismatched ledger, or a leftover approval bearing the consumed nonce) never opens. A
+     * schema-v4 (or older) journal is a foreign generation for the v5 journal: it fails closed
+     * here with no migration attempted (purchases stay refused until an operator reconciles
+     * provisioned a v5 journal). Every
+     * other state — no approval, invalid/symlink/foreign-environment approval, a marker or ledger
+     * whose DB was deleted, a foreign/corrupt DB, an isolated WAL sidecar — returns {@code null}
+     * without creating or repairing anything (originals, including any approval file, untouched):
+     * the purchase service then fails every charge path closed before sending, while the rest of
+     * the plugin stays up, pending operator-approved recovery / original-transaction
+     * reconciliation.
+     */
+    private VillagerPurchaseJournal createPurchaseJournal() {
+        Path dbPath = getDataFolder().toPath().resolve("purchase-orders.db");
+        Path approvalPath = VillagerPurchaseJournal.initApprovalFileFor(dbPath);
+        try {
+            // Existing journal: normal openExisting success; any approval file stays untouched.
+            return VillagerPurchaseJournal.openExisting(dbPath);
+        } catch (RuntimeException openEx) {
+            if (!VillagerPurchaseJournal.isUninitialized(dbPath)) {
+                getLogger()
+                        .severe(
+                                "purchase-orders.db unavailable; purchases fail closed: "
+                                        + openEx.getMessage());
+                return null;
+            }
+            if (!VillagerPurchaseJournal.isValidInitApproval(dbPath, approvalPath)) {
+                // All-absent without a valid operator approval: never create an empty journal.
+                getLogger()
+                        .severe(
+                                "purchase-orders.db absent without a valid init approval;"
+                                        + " purchases fail closed (no database created): "
+                                        + openEx.getMessage());
+                return null;
+            }
+            try {
+                VillagerPurchaseJournal journal =
+                        VillagerPurchaseJournal.initializeNew(dbPath, approvalPath);
+                getLogger()
+                        .info("purchase-orders.db initialized (operator-approved first run)");
+                return journal;
+            } catch (RuntimeException initEx) {
+                getLogger()
+                        .severe(
+                                "purchase-orders.db initialization failed; purchases fail closed: "
+                                        + initEx.getMessage());
+                return null;
+            }
+        }
     }
 
     private void scheduleEquipmentRecovery() {
@@ -353,6 +424,13 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
             }
             equipmentOrderStore = null;
         }
+        if (purchaseJournal != null) {
+            try {
+                purchaseJournal.close();
+            } catch (RuntimeException ignored) {
+            }
+            purchaseJournal = null;
+        }
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();
@@ -405,6 +483,10 @@ public final class FuguVillagerBridgePlugin extends JavaPlugin {
 
     public VillagerPurchaseService purchaseService() {
         return purchaseService;
+    }
+
+    public VillagerPurchaseJournal purchaseJournal() {
+        return purchaseJournal;
     }
 
     public VillagerTradeGui tradeGui() {

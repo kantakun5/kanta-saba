@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.companion.CookingShopUnlockGateTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:13:45.825Z" hostname="DESKTOP-JNV844T" time="0.012">
+  <properties/>
+  <testcase name="serviceExceptionFailsClosed()" classname="dev.fugu.cooking.companion.CookingShopUnlockGateTest" time="0.011"/>
+  <testcase name="seasoningNeverLocked()" classname="dev.fugu.cooking.companion.CookingShopUnlockGateTest" time="0.0"/>
+  <testcase name="utensilLockedWhenFoodTraderNotUnlocked()" classname="dev.fugu.cooking.companion.CookingShopUnlockGateTest" time="0.0"/>
+  <testcase name="missingServiceFailsClosedAndGateFlagGrantsNoUnlockBypass()" classname="dev.fugu.cooking.companion.CookingShopUnlockGateTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

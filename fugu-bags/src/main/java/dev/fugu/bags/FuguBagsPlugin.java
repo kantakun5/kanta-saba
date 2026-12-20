@@ -12,8 +12,13 @@ public final class FuguBagsPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // B-271 Dot改訂 §8.1 startup gate: the store is constructed first — canonical +
+        // operation-journal reconciliation and any unresolved-op hold are applied inside the
+        // BagStore constructor — and only then are services, listeners, the command, and the
+        // periodic holdings task registered below. No dependent listener, periodic task, old
+        // queue, or user operation can start before the gate has been applied.
         store = new BagStore(this);
-        BagGui gui = new BagGui();
+        BagGui gui = new BagGui(store);
         service = new BagService(store, gui);
         getServer()
                 .getServicesManager()
@@ -54,7 +59,20 @@ public final class FuguBagsPlugin extends JavaPlugin {
             holdingsReporter.saveKnownSync();
         }
         if (store != null) {
-            store.saveSync();
+            // B-271 §8.2: shutdown save respects load-blocked, journal-degraded, and write-held
+            // states — it never force-saves over an unconfirmed ledger. A refused/failed final
+            // save is logged with fixed text only (no ids, names, paths, or item data).
+            if (store.isWriteBlocked()) {
+                getLogger()
+                        .warning(
+                                "Skipping final bags.yml save at shutdown: ledger not writable"
+                                        + " (load blocked, operation journal degraded, or write held)");
+            } else if (!store.saveSyncForOperation()) {
+                getLogger()
+                        .warning(
+                                "Final bags.yml save failed at shutdown; ledger held for manual"
+                                        + " reconciliation");
+            }
         }
     }
 

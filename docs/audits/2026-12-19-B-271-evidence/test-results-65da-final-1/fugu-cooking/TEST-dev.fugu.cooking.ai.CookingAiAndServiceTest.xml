@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.ai.CookingAiAndServiceTest" tests="26" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:05:06.692Z" hostname="DESKTOP-JNV844T" time="2.261">
+  <properties/>
+  <testcase name="paidOverflowRefundCommitUnknownHoldsPendingWithoutSecondRefundAttempt()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.133"/>
+  <testcase name="b271_paidUsageRuntimeThrowRetainsPendingChargeAndUnknown()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.093"/>
+  <testcase name="fallbackRecipeGeneratorCoversAllSixStations()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.003"/>
+  <testcase name="http429AndMalformedJsonTriggerFallbackAndBizarreForcesSafeGagOnly()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.022"/>
+  <testcase name="paidOverflowRefusedBeforeChargeWhenJournalIncomplete()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.031"/>
+  <testcase name="b271_paidGenerationChainExceptionDoesNotPersistRefund()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.138"/>
+  <testcase name="parallelPaidOverflowRequestsOnlyFirstChargesWhileChargeFutureIsHeld()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.11"/>
+  <testcase name="chefConsultEnforcesDailyLimitAndCooldownAndDisabledAiSkipsQuota()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.053"/>
+  <testcase name="mockHttpSuccessCachesAndRespectsQuotaAndCooldown()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.024"/>
+  <testcase name="persistPendingObligationsReturnFalseWhenDbAndJournalBothFail()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.022"/>
+  <testcase name="b271_paidSyncGenerationThrowRetainsPendingChargeAndUnknown()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.136"/>
+  <testcase name="vesselTypesAndPlatterDecayModels()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.002"/>
+  <testcase name="paidOverflowReleaseFailureStillReturnsFallbackSafely()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.076"/>
+  <testcase name="apiKeyParserAndThinkingModelGuard()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.004"/>
+  <testcase name="paidOverflowCommitUnknownAfterCommitRequeriesSameKeyAndSucceeds()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.093"/>
+  <testcase name="daily30LimitEnforcedAtomically()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.032"/>
+  <testcase name="pendingRefundInsertFailureFallsBackToJournalThenRetryDrains()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.182"/>
+  <testcase name="b271_paidGenerationConfirmFailureRetainsPendingChargeAndUnknownEffective()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.088"/>
+  <testcase name="paidOverflowAiFailureAutomaticallyRefunds()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.133"/>
+  <testcase name="paidOverflowAfterFreeQuotaCharges100AndCacheHitIsFree()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.097"/>
+  <testcase name="pendingChargeInsertFailureFallsBackToJournalThenReconcilesAfterRestart()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.179"/>
+  <testcase name="b271_persistFailureLogsCarryNoIdentifiers()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.03"/>
+  <testcase name="paidOverflowDoubleCommitUnknownPersistsPendingChargeThenReconcileRefunds()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.148"/>
+  <testcase name="paidOverflowInsufficientBalanceAndCooldownGateFallBackWithoutCharge()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.124"/>
+  <testcase name="paidOverflowRefundFailurePersistsPendingRefundForRetry()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.164"/>
+  <testcase name="paidOverflowChargeUnknownSurvivesRestartAndReconcilesBySameKeyOnly()" classname="dev.fugu.cooking.ai.CookingAiAndServiceTest" time="0.138"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 1:05:06 午前 dev.fugu.cooking.economy.CookingEconomy lambda$retryPendingRefundsOnlyAsync$0
+重大: b271-economy reason=REFUND_UNKNOWN_HELD row kept for same-key reconciliation
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.ai.AiRecipeService proceedAfterChargeConfirmed
+警告: b271-ai reason=USAGE_RECORD_FAILED ex=IllegalStateException; charge retained UNKNOWN; no generation attempted
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.db.DurabilityJournal applySegmentLocked
+警告: b271-durability-journal reason=CORRUPT_LINE corruptLines=1 ex=IllegalArgumentException
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 1:05:06 午前 dev.fugu.cooking.ai.AiRecipeService generatePaidOverflowAsync
+重大: b271-ai reason=PAID_GENERATION_BLOCKED lifecycle blocked; no reservation, charge, or AI generation attempted
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService lambda$proceedAfterChargeConfirmed$2
+警告: b271-ai reason=AI_PATH_FAILED ex=CompletionException; charge retained UNKNOWN; no refund on this path
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.DurabilityJournal freezeGenerationLocked
+重大: b271-durability-journal reason=GENERATION_FROZEN (durability journal path is not a regular file); appends and compaction refused in this instance
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingRefund
+重大: b271-ai reason=PENDING_REFUND_PERSIST_FAILED ex=SQLException; journal fallback attempted
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingRefund
+重大: b271-ai reason=PENDING_REFUND_UNPERSISTED the obligation is NOT durable
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingAiCharge
+重大: b271-ai reason=PENDING_CHARGE_PERSIST_FAILED ex=SQLException; journal fallback attempted
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.DurabilityJournal appendLine
+警告: b271-durability-journal reason=APPEND_REFUSED_FROZEN
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingAiCharge
+重大: b271-ai reason=PENDING_CHARGE_UNPERSISTED the obligation is NOT durable
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService proceedAfterChargeConfirmed
+警告: b271-ai reason=GENERATION_SYNC_FAILED ex=IllegalStateException; charge retained UNKNOWN
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService releaseReservation
+警告: b271-ai reason=RESERVATION_RELEASE_FAILED ex=SQLiteException; reservation remains until cooldown expiry
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingRefund
+重大: b271-ai reason=PENDING_REFUND_PERSIST_FAILED ex=SQLiteException; journal fallback attempted
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.db.CookingOperationJournal degradeLocked
+重大: Cooking operation journal is degraded (test-confirm-failed); operation writes refused
+12月 20, 2026 1:05:07 午前 dev.fugu.cooking.ai.AiRecipeService lambda$proceedAfterChargeConfirmed$1
+重大: b271-ai reason=GENERATION_CONFIRM_PERSIST_FAILED charge retained for same-key reconciliation; success not reported
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.ai.AiRecipeService persistPendingAiCharge
+重大: b271-ai reason=PENDING_CHARGE_PERSIST_FAILED ex=SQLiteException; journal fallback attempted
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournal
+重大: b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.db.CookingDatabase compactDurabilityJournalSafe
+警告: b271-cooking-db reason=COMPACT_DID_NOT_RUN incomplete load or failed rewrite; keeping the original journal
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+12月 20, 2026 1:05:08 午前 dev.fugu.cooking.economy.CookingEconomy lambda$reconcilePendingChargesInternal$2
+重大: b271-economy reason=GENERATION_UNKNOWN_HELD charge confirmed but generation not proven absent; row kept UNKNOWN; no refund sent
+]]></system-err>
+</testsuite>

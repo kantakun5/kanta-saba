@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.ToolFortuneFilterTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T22:50:13.135Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="placedBlockTrackerPacksNegativeCoordinatesAndHandlesEvictionAndRemoval()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <testcase name="formedGeneratorBlockTracksOnlyCobbleStoneObsidianBasaltAndDeepslate()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <testcase name="silkChestProcBlocksCropsFrostedIceAndSelfPlacedBlocks()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.001"/>
+  <testcase name="deathPriorityOrderRunsBindingBeforeVanishingBeforeMonitor()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <testcase name="rejectsSeaPicklePlayerPlacedBlocksAndSelfDrops()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <testcase name="rejectsUnripeAgeableCropsAndAllowsMatureCrops()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <testcase name="pairedHalfExcludesStairsTrapDoorsAndMismatchedNeighbors()" classname="dev.fugu.enchant.ToolFortuneFilterTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

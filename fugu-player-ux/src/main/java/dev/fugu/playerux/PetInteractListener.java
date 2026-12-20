@@ -46,6 +46,15 @@ public final class PetInteractListener implements Listener {
         this.bridge = bridge;
     }
 
+    private boolean isLedgerBlocked() {
+        return rpgService != null && !rpgService.isLedgerWritable();
+    }
+
+    private void sendLedgerBlocked(Player player) {
+        player.sendMessage(
+                PetGearTexts.plain(PetRpgService.LEDGER_BLOCKED_MESSAGE, NamedTextColor.RED));
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onInteract(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) {
@@ -73,6 +82,11 @@ public final class PetInteractListener implements Listener {
                 && PetSpecies.isContractPet(clicked.getType())
                 && !PetOwnership.isOwnedByAnyone(clicked, ownerKey)
                 && PetSpecies.isContractTameMaterial(clicked.getType(), hand.getType())) {
+            if (isLedgerBlocked()) {
+                event.setCancelled(true);
+                sendLedgerBlocked(player);
+                return;
+            }
             if (rpgService.tryContractTame(player, clicked, hand)) {
                 event.setCancelled(true);
                 if (bridge != null) {
@@ -125,6 +139,10 @@ public final class PetInteractListener implements Listener {
                 return;
             }
             event.setCancelled(true);
+            if (isLedgerBlocked()) {
+                sendLedgerBlocked(player);
+                return;
+            }
             if (clicked instanceof LivingEntity living) {
                 rpgService.ensureRegistered(living, player.getUniqueId());
             }
@@ -156,6 +174,10 @@ public final class PetInteractListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
         if (rpgService != null) {
             var res = rpgService.dismountAll(player);
             player.sendMessage(PetGearTexts.plain(res.message(), NamedTextColor.WHITE));

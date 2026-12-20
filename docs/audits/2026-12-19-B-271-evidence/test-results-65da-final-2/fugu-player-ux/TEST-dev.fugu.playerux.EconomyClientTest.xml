@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.EconomyClientTest" tests="38" skipped="0" failures="0" errors="0" timestamp="2026-12-19T16:13:47.980Z" hostname="DESKTOP-JNV844T" time="1.317">
+  <properties/>
+  <testcase name="unprovenSeamsDefaultFalseAndProductionCapabilityConstantIsProven()" classname="dev.fugu.playerux.EconomyClientTest" time="0.002"/>
+  <testcase name="provenCoreRegistrationMatchesOnlyExactCoreFromFuguCoreOnSameClassLoader()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="chargeOutcomeClassificationTruthTable()" classname="dev.fugu.playerux.EconomyClientTest" time="0.002"/>
+  <testcase name="postChargeDecisionsTriggerRefundOnAbnormalStates()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="capabilityFlippedFalseAfterEntryFastPathRejectsGatedChargeAndRefundInsideBoundary()" classname="dev.fugu.playerux.EconomyClientTest" time="0.002"/>
+  <testcase name="inFlightChargeCompletingAfterStopDispatchesNoShutdownRefundOrCallback()" classname="dev.fugu.playerux.EconomyClientTest" time="0.002"/>
+  <testcase name="legacyOutcomeChargeTruthTableGateStopInvalidAndNoShutdownRefund()" classname="dev.fugu.playerux.EconomyClientTest" time="0.002"/>
+  <testcase name="stopOnAnotherInstanceWaitsForPostStartedOnFirstInstance()" classname="dev.fugu.playerux.EconomyClientTest" time="0.255"/>
+  <testcase name="capabilityFlippedFalseBeforeEntryRejectsGatedChargeAndRefundAtEntryFastPath()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="gatedOutcomeChargeClassifiesPostedResults()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="requireProvenCoreWithMissingOrWrongProofVersionRejectsSerializedHandoffWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="gatedChargeAndOutcomeSendNoShutdownRefundWhenPluginDisabledOrStoppedAfterDispatch()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="provenRegistrationTrueButNonCoreFakeStillRejectsSerializedHandoffWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="requireProvenCoreWithUnprovenFlagRejectsSerializedHandoffEntriesWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="chargeCallbackRunsOutsideDispatchLockSoStopInsideCallbackDoesNotDeadlock()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="dispatchGateRejectionPostsNothingForChargeAndRefund()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="gatedOutcomeChargeBoundaryRejectionsPostNothingAndDeliverExplicitRejected()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="chargeCompletionTriggersShutdownRefundWhenPluginDisabledAndClassifiesCost()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="registrationSwappedToUnprovenAdapterAfterEntryCheckIsRejectedAtBoundaryWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="stopWaitsForChargePostStartedInsideDispatchLockThenBlocksNewPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.252"/>
+  <testcase name="inFlightChargeCompletingAfterStopWithPluginDisabledDispatchesNoShutdownRefund()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="generationLoadWaitsForChargePostStartedAtBoundaryThenStaleGatePostsNothing(Path)" classname="dev.fugu.playerux.EconomyClientTest" time="0.266"/>
+  <testcase name="legacyPathsWorkWhenStrictSameGenerationFailsButGatedPathsReject()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="requireProvenCoreWithNoActiveEconomyFailsClosed()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="refundPostsSourceRewardAndLogsWarningOnFailure()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="sameGenerationCoreRegistrationMatchesOnlySamePluginSameClassLoadersCoreControlUnchangedRefetchAndNonBlankVersion()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="unprovenHandoffRejectsGatedChargeRefundAndOutcomeChargeWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="requireProvenCoreWithNonCoreFakeRejectsSerializedHandoffEntriesWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="stopWaitsForRefundPostStartedInsideDispatchLock()" classname="dev.fugu.playerux.EconomyClientTest" time="0.253"/>
+  <testcase name="legacyUngatedChargeAndRefundStillPostOnceWhenHandoffUnproven()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="sinkChargePostsDirectSinkAndRejectsInvalidAmount()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="generationLoadWaitsForRefundPostStartedAtBoundary(Path)" classname="dev.fugu.playerux.EconomyClientTest" time="0.262"/>
+  <testcase name="stoppedChargeCompletionDropsDeliveryShutdownRefundAndCallback()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="unprovenRegistrationRejectsSerializedHandoffWithZeroPosts()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="sameGenerationMismatchViaSupplierSeamPostsNothingForGatedChargeRefundAndOutcomeCharge()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <testcase name="economyStopClosesChargeAndRefundDispatch()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="holdAndCaptureSafeReleasesHoldWheneverCaptureFailsOrThrows()" classname="dev.fugu.playerux.EconomyClientTest" time="0.001"/>
+  <testcase name="provenAdapterClassNameMatchesOnlyExactCurrencyCore()" classname="dev.fugu.playerux.EconomyClientTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 1:13:48 午前 dev.fugu.playerux.PetOperationJournal syncParentDirectoryBestEffort
+警告: Pet operation journal parent sync unavailable (AccessDeniedException)
+12月 20, 2026 1:13:48 午前 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+12月 20, 2026 1:13:49 午前 dev.fugu.playerux.PetOperationJournal syncParentDirectoryBestEffort
+警告: Pet operation journal parent sync unavailable (AccessDeniedException)
+12月 20, 2026 1:13:49 午前 dev.fugu.playerux.PetRegistryStore syncParentDirectoryBestEffort
+警告: Pet registry parent sync unavailable (AccessDeniedException)
+]]></system-err>
+</testsuite>

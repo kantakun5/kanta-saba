@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.cooking.buff.BossDishPrepApplierTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:48.808Z" hostname="DESKTOP-JNV844T" time="0.005">
+  <properties/>
+  <testcase name="clearDishFamilyClearsOnlyTheFiveDishKinds()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.001"/>
+  <testcase name="applyFamilyIsCalledOnceWithDishFamilyTwoEffectsAndTenMinutes()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <testcase name="standardDishAndUnknownDishNeverCallBossPrep()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <testcase name="applyOnConsumeBossDishWithGateOffClearsWithoutApplying()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <testcase name="formatBossPrepDescribesEffectsInJapanese()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.001"/>
+  <testcase name="missingServiceOrEmptyPrepIsQuietNoOp()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <testcase name="applyOnConsumeStandardDishClearsDishFamily()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <testcase name="applyFamilyExceptionIsCaughtAndReturnsFalse()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.001"/>
+  <testcase name="applyOnConsumeBossDishAppliesFamilyWithoutClearing()" classname="dev.fugu.cooking.buff.BossDishPrepApplierTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

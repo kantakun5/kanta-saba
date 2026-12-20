@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.enchant.SilkChestProcGateTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:57:03.580Z" hostname="DESKTOP-JNV844T" time="0.001">
+  <properties/>
+  <testcase name="zeroChanceNeverProcs()" classname="dev.fugu.enchant.SilkChestProcGateTest" time="0.0"/>
+  <testcase name="failedOrBoundaryRollMintsNothing()" classname="dev.fugu.enchant.SilkChestProcGateTest" time="0.001"/>
+  <testcase name="nonProcBreaksAreRejectedAtEveryGate()" classname="dev.fugu.enchant.SilkChestProcGateTest" time="0.0"/>
+  <testcase name="eachProcMintsADistinctId()" classname="dev.fugu.enchant.SilkChestProcGateTest" time="0.0"/>
+  <testcase name="passedProbabilityMintsExactlyOneAttemptId()" classname="dev.fugu.enchant.SilkChestProcGateTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

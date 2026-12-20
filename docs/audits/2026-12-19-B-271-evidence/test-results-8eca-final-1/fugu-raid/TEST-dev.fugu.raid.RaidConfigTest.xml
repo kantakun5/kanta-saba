@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidConfigTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:37:04.428Z" hostname="DESKTOP-JNV844T" time="0.012">
+  <properties/>
+  <testcase name="p5LootAndMobConfigKeysHonorDefaultsOverridesAndClamps()" classname="dev.fugu.raid.RaidConfigTest" time="0.001"/>
+  <testcase name="primaryExtractSecondsIgnoresLegacyExtractSecondsFallback()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="defaultsMatchTheP4Design()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="timeoutKeepRatioClampsAndRejectsNonFiniteValues()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="booleanFlagsHonourExplicitFalse()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="currencyScaleIsCanonicalNormalizedForNewTransactions()" classname="dev.fugu.raid.RaidConfigTest" time="0.008"/>
+  <testcase name="extractSecondsClampsTo1Through60()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="allowedCommandsAreNormalizedAndFallBackToTheDefaults()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="roomSizeKeysClampAndNeverInvert()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="blankWorldNameFallsBackToTheRaidWorld()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="deadModuleKeysAreIgnored()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <testcase name="legacyDurationAndFloorAccessorsRetainedForCompatibilityButDeadInShippedConfig()" classname="dev.fugu.raid.RaidConfigTest" time="0.001"/>
+  <testcase name="extractRadiusClampsAndRejectsNonFiniteValues()" classname="dev.fugu.raid.RaidConfigTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[12月 20, 2026 3:37:04 午前 dev.fugu.raid.RaidConfig warnCurrencyScaleMismatchOnce
+警告: [FuguRaid] raid.entry.currency-scale=0 is not canonical scale 2. New raid transactions use canonical 100 minor/coin and must be gated via canStartNewCurrencyTransaction(coreScale); legacy unresolved operations keep their stored unit.
+12月 20, 2026 3:37:04 午前 dev.fugu.raid.RaidConfig warnCurrencyScaleMismatchOnce
+警告: [FuguRaid] raid.entry.currency-scale=1 is not canonical scale 2. New raid transactions use canonical 100 minor/coin and must be gated via canStartNewCurrencyTransaction(coreScale); legacy unresolved operations keep their stored unit.
+12月 20, 2026 3:37:04 午前 dev.fugu.raid.RaidConfig warnCurrencyScaleMismatchOnce
+警告: [FuguRaid] raid.entry.currency-scale=3 is not canonical scale 2. New raid transactions use canonical 100 minor/coin and must be gated via canStartNewCurrencyTransaction(coreScale); legacy unresolved operations keep their stored unit.
+12月 20, 2026 3:37:04 午前 dev.fugu.raid.RaidConfig warnCurrencyScaleMismatchOnce
+警告: [FuguRaid] raid.entry.currency-scale=4 is not canonical scale 2. New raid transactions use canonical 100 minor/coin and must be gated via canStartNewCurrencyTransaction(coreScale); legacy unresolved operations keep their stored unit.
+12月 20, 2026 3:37:04 午前 dev.fugu.raid.RaidConfig warnCurrencyScaleMismatchOnce
+警告: [FuguRaid] raid.entry.currency-scale=6 is not canonical scale 2. New raid transactions use canonical 100 minor/coin and must be gated via canStartNewCurrencyTransaction(coreScale); legacy unresolved operations keep their stored unit.
+]]></system-err>
+</testsuite>

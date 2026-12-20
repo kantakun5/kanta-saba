@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidLootSettlementTest" tests="15" skipped="0" failures="0" errors="0" timestamp="2026-12-19T21:09:58.934Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="splitSnapshotsAtFullRatioConsolidatesIntoStackLimits()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.002"/>
+  <testcase name="consolidateMergesMatchingKeysAndKeepsDistinctKeys()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="timeoutSplitDefaultsNullMapAndReportsMissingSlotsAsZero()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="invalidRatiosAreRejectedInsteadOfSilentlyCorruptingTotals()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="ratioBoundariesKeepNoneOrEverything()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.001"/>
+  <testcase name="multiSlotAmountsKeepExactlyFloorOfTheRatioPerUnit()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="splitSnapshotsPreservesKeysStackLimitsAndTotals()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="totalsAboveIntegerMaxAreRejected()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="consolidateIgnoresNullAndEmptySnapshots()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.001"/>
+  <testcase name="everyIndividualUnitCanBeSelectedAcrossSeeds()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.002"/>
+  <testcase name="sameSeedIsDeterministic()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.001"/>
+  <testcase name="itemSnapshotsValidateTheirInvariants()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="zeroOneTwoThreeTenAndOverSixtyFourUnitsAreConserved()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.001"/>
+  <testcase name="lootSlotRejectsNegativeAmounts()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <testcase name="duplicateSlotIndicesStayWithinTheirCombinedAmount()" classname="dev.fugu.raid.RaidLootSettlementTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

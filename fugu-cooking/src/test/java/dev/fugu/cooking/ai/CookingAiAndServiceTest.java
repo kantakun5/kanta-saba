@@ -16,8 +16,11 @@ import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.DailySpecial;
 import dev.fugu.cooking.db.CookingDatabase;
+import dev.fugu.cooking.db.CookingOperationJournal;
 import dev.fugu.cooking.db.DurabilityJournal;
 import dev.fugu.cooking.economy.CookingEconomy;
+import java.io.IOException;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -295,12 +299,15 @@ class CookingAiAndServiceTest {
 
     @Test
     void paidOverflowAiFailureAutomaticallyRefunds() throws Exception {
+        // 受付e1916442: 自動返金は権威的なNOT_GENERATED（未送信証明済み）の場合のみ。
+        // 従来このテストが使っていた非2xx=AI_FAILED返金の期待は新契約ではUNKNOWN（返金なし）であり、
+        // 非2xxの有料チェーンは b271_paidNon2xxGenerationRetainsChargeUnknownWithoutRefund で固定する。
         Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
         CookingConfig cfg = CookingConfig.defaults();
         AtomicInteger calls = new AtomicInteger();
         CookingAiClient.Transport transport = (url, bearer, body, timeout) -> {
             calls.incrementAndGet();
-            return new CookingAiClient.Result(500, "boom");
+            return new CookingAiClient.Result(200, SUCCESS_JSON);
         };
         FakeCurrencyService currency = new FakeCurrencyService(100_000L);
         CookingEconomy economy = economyWith(currency, cfg);
@@ -310,6 +317,11 @@ class CookingAiAndServiceTest {
         try (CookingDatabase db = new CookingDatabase(temp.resolve("paid-refund.db"));
              CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
             AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            service.setPaidGenerationForTest(req -> {
+                calls.incrementAndGet();
+                return CompletableFuture.completedFuture(
+                        CookingAiClient.GenerationResult.notGenerated("NOT_CONFIGURED"));
+            });
             exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
             clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
 
@@ -327,15 +339,32 @@ class CookingAiAndServiceTest {
             assertTrue(currency.ops.stream().anyMatch(k -> k.startsWith("cook-sink-ai_overflow-")));
             assertTrue(currency.ops.stream().anyMatch(k -> k.startsWith("cook-refund-ai_overflow-")));
             assertTrue(db.listAllPendingRefunds().isEmpty(), "successful refund leaves no pending row");
+            // B-271 revised §8.3: the REFUND compensation sub-operation is CONFIRMED and
+            // the parent charge op records COMPENSATED (§8.1) before the fallback record
+            // is returned. Expectation updated from "both CONFIRMED" on those grounds:
+            // COMPENSATED marks the parent result without erasing the original charge.
+            String refundKey = currency.ops.stream()
+                    .filter(k -> k.startsWith("cook-refund-ai_overflow-"))
+                    .findFirst().orElseThrow();
+            var refundOps = db.operationJournal().findOperationsByRefundKey(refundKey);
+            assertEquals(2, refundOps.size(), "charge op + refund sub-op share the refund key");
+            assertTrue(refundOps.stream().anyMatch(op ->
+                    op.status() == dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.CONFIRMED),
+                    "refund compensation child is CONFIRMED: " + refundOps);
+            assertTrue(refundOps.stream().anyMatch(op ->
+                    op.status() == dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.COMPENSATED),
+                    "parent charge op records COMPENSATED after the child confirms: " + refundOps);
         }
     }
 
     @Test
     void paidOverflowRefundFailurePersistsPendingRefundForRetry() throws Exception {
+        // 受付e1916442: pendingRefundはNOT_GENERATED（未送信証明済み）でのみ書かれる。
+        // 非2xxはUNKNOWNとなりpendingRefundを書かないため、返金リトライ経路はシームで駆動する。
         Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
         CookingConfig cfg = CookingConfig.defaults();
         CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
-                new CookingAiClient.Result(500, "boom");
+                new CookingAiClient.Result(200, SUCCESS_JSON);
         FakeCurrencyService currency = new FakeCurrencyService(100_000L);
         currency.failSource = true; // refunds fail, sink charges still succeed
         CookingEconomy economy = economyWith(currency, cfg);
@@ -345,6 +374,8 @@ class CookingAiAndServiceTest {
         try (CookingDatabase db = new CookingDatabase(temp.resolve("paid-pending.db"));
              CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
             AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            service.setPaidGenerationForTest(req -> CompletableFuture.completedFuture(
+                    CookingAiClient.GenerationResult.notGenerated("NOT_CONFIGURED")));
             exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
             clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
 
@@ -579,10 +610,29 @@ class CookingAiAndServiceTest {
             assertEquals(100L, row.coins());
             assertEquals(CookingEconomy.AI_OVERFLOW_REFUND_REASON, row.reason());
             assertTrue(db.listPendingAiChargesForPlayer(player).size() == 1);
+            // B-271 §8.3: the still-unconfirmed charge operation is retained UNKNOWN.
+            var unknownOps = db.operationJournal().findOperationsByChargeKey(row.chargeKey());
+            assertEquals(1, unknownOps.size());
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN, unknownOps.get(0).status());
+            assertEquals("COMMIT_UNKNOWN", unknownOps.get(0).reasonCode());
 
-            // Ledger reports truthfully again: reconciliation replays the same charge key (OK),
-            // refunds exactly once, and deletes the persisted row.
+            // B-271追加修正: ledger reports truthfully again and the same-key replay is OK,
+            // but no GENERATE DENIED/AI_FAILED proof exists yet (generation outcome was never
+            // authoritatively resolved), so reconciliation must NOT auto-refund: the pending
+            // charge row and UNKNOWN op are retained and no refund is posted.
             currency.alwaysUnknownAfterCommit = false;
+            assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "no AI_FAILED proof: confirmed charge alone never refunds");
+            assertEquals(90_000L, currency.balanceMinor, "charge stands; no speculative refund");
+            assertEquals(1, db.listAllPendingAiCharges().size(), "pending charge retained UNKNOWN");
+            assertTrue(db.listAllPendingRefunds().isEmpty());
+            assertFalse(currency.ops.contains(row.refundKey()), "no refund posted without proof");
+            assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN,
+                    db.operationJournal().findOperationsByChargeKey(row.chargeKey()).get(0).status());
+
+            // Authoritative AI_FAILED resolution recorded: now reconciliation replays the same
+            // charge key (OK), refunds exactly once, and deletes the persisted row.
+            seedAiFailedGeneration(db, row);
             assertEquals(1, economy.reconcilePendingChargesAsync(db, player).join());
             assertEquals(100_000L, currency.balanceMinor, "reconciled charge is refunded to net zero");
             assertTrue(db.listAllPendingAiCharges().isEmpty(), "pending charge row deleted after refund");
@@ -591,6 +641,129 @@ class CookingAiAndServiceTest {
                     "sink posted exactly once across the whole incident");
             assertEquals(1, currency.ops.stream().filter(row.refundKey()::equals).count(),
                     "refund posted exactly once");
+            // B-271 revised §8.3: same-key reconciliation refunds via a separate CONFIRMED
+            // compensation child, which records COMPENSATED on the parent charge op (§8.1:
+            // COMPENSATED never erases the original charge effect). Expectation updated
+            // from CONFIRMED on this grounds alone.
+            var confirmedOps = db.operationJournal().findOperationsByChargeKey(row.chargeKey());
+            assertEquals(1, confirmedOps.size());
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.COMPENSATED, confirmedOps.get(0).status());
+        }
+    }
+
+    @Test
+    void paidOverflowRefundCommitUnknownHoldsPendingWithoutSecondRefundAttempt() throws Exception {
+        // B-271 §8.3/§8.7 boundary (c): AI fails after a confirmed charge; the refund
+        // commits at the ledger but its response is COMMIT_UNKNOWN. The pending refund
+        // and both operations are retained (UNKNOWN/REFUND_UNKNOWN), the fallback record
+        // is not a paid success, and no second refund posting is attempted automatically.
+        // 受付e1916442: REFUND_UNKNOWN保持はNOT_GENERATED時のみ。非2xxはUNKNOWNで返金に進まないためシーム駆動。
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        currency.sourceUnknownAfterCommit = true;
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("paid-refund-unknown.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            service.setPaidGenerationForTest(req -> CompletableFuture.completedFuture(
+                    CookingAiClient.GenerationResult.notGenerated("NOT_CONFIGURED")));
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+
+            assertFalse(rec.fromAi());
+            assertFalse(rec.paidOverflow());
+            assertEquals(0L, rec.paidCoins());
+            assertEquals(1, currency.sourceRefundCalls, "exactly one refund attempt was made");
+            assertEquals(1, db.listAllPendingRefunds().size(),
+                    "commit-unknown refund obligation is retained pending");
+            String refundKey = db.listAllPendingRefunds().get(0).idempotencyKey();
+            var ops = db.operationJournal().findOperationsByRefundKey(refundKey);
+            assertEquals(2, ops.size(), "charge op + refund sub-op");
+            assertTrue(ops.stream().allMatch(op ->
+                    op.status() == dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN
+                            && "REFUND_UNKNOWN".equals(op.reasonCode())),
+                    "both operations retained UNKNOWN/REFUND_UNKNOWN: " + ops);
+
+            int refundCallsBefore = currency.sourceRefundCalls;
+            assertEquals(0, economy.retryPendingRefundsAsync(db, player).join(),
+                    "held commit-unknown refund is not re-issued or counted as refunded");
+            assertEquals(refundCallsBefore, currency.sourceRefundCalls);
+            assertEquals(1, db.listAllPendingRefunds().size());
+        }
+    }
+
+    @Test
+    void paidOverflowChargeUnknownSurvivesRestartAndReconcilesBySameKeyOnly() throws Exception {
+        // B-271 §8.7 boundary (c)+(d): charge committed but always reported unknown;
+        // the pending charge + OP_UNKNOWN survive a restart, and reconciliation after
+        // the restart replays only the same charge key (no new charge, refunded once).
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        currency.alwaysUnknownAfterCommit = true;
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("paid-unknown-restart.db");
+        String chargeKey;
+        CookingDatabase.PendingAiChargeRow pendingRow;
+
+        try (CookingDatabase db = new CookingDatabase(dbPath);
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+            assertFalse(rec.paidOverflow(), "unconfirmed charge never reports paid success");
+            pendingRow = db.listAllPendingAiCharges().get(0);
+            chargeKey = pendingRow.chargeKey();
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    db.operationJournal().findOperationsByChargeKey(chargeKey).get(0).status());
+        }
+
+        currency.alwaysUnknownAfterCommit = false;
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    reopened.operationJournal().findOperationsByChargeKey(chargeKey).get(0).status(),
+                    "OP_UNKNOWN is retained across restart");
+            // B-271追加修正: replay OKでもGENERATE DENIED/AI_FAILED証明なしでは自動返金しない。
+            assertEquals(0, economy.reconcilePendingChargesAsync(reopened, player).join(),
+                    "no AI_FAILED proof after restart: no auto refund");
+            assertEquals(90_000L, currency.balanceMinor, "charge stands pending authoritative resolution");
+            assertEquals(1, reopened.listAllPendingAiCharges().size(), "pending charge retained");
+            assertFalse(currency.ops.contains(pendingRow.refundKey()));
+            seedAiFailedGeneration(reopened, pendingRow);
+            assertEquals(1, economy.reconcilePendingChargesAsync(reopened, player).join());
+            assertEquals(100_000L, currency.balanceMinor, "reconciled charge refunded to net zero");
+            assertTrue(reopened.listAllPendingAiCharges().isEmpty());
+            assertEquals(1, currency.ops.stream().filter(chargeKey::equals).count(),
+                    "sink posted exactly once across the restart");
+            // Revised §8.1 grounds (as above): COMPENSATED, not CONFIRMED, after the
+            // confirmed compensation child refunds the reconciled charge.
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.COMPENSATED,
+                    reopened.operationJournal().findOperationsByChargeKey(chargeKey).get(0).status());
+            assertTrue(reopened.operationJournal().findOperationsByChargeKey(chargeKey).stream()
+                    .allMatch(op -> op.chargeKey().equals(chargeKey)),
+                    "no second charge operation was minted");
         }
     }
 
@@ -724,9 +897,18 @@ class CookingAiAndServiceTest {
             assertEquals(List.of(row),
                     new DurabilityJournal(db.durabilityJournal().journalPath()).readUnresolvedAiCharges());
 
-            // Fault clears and the ledger reports truthfully: reconcile refunds the same keys.
+            // Fault clears and the ledger reports truthfully, but without GENERATE
+            // DENIED/AI_FAILED proof reconciliation must still not auto-refund (追加修正):
+            // the journaled pending charge stays unresolved and no refund is posted.
             executeSql(db, "DROP TRIGGER IF EXISTS fail_pending_charge_insert");
             currency.alwaysUnknownAfterCommit = false;
+            assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "no AI_FAILED proof: journaled charge retained, never speculatively refunded");
+            assertEquals(90_000L, currency.balanceMinor);
+            assertEquals(1, db.durabilityJournal().readUnresolvedAiCharges().size(),
+                    "journaled pending charge retained");
+            assertFalse(currency.ops.contains(row.refundKey()));
+            seedAiFailedGeneration(db, row);
             assertEquals(1, economy.reconcilePendingChargesAsync(db, player).join());
             assertEquals(100_000L, currency.balanceMinor, "journaled charge refunded to net zero");
             assertTrue(db.listAllPendingAiCharges().isEmpty());
@@ -744,10 +926,11 @@ class CookingAiAndServiceTest {
 
     @Test
     void pendingRefundInsertFailureFallsBackToJournalThenRetryDrains() throws Exception {
+        // 受付e1916442: pendingRefund永続化はNOT_GENERATED時のみ。非2xxはUNKNOWNのためシーム駆動。
         Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
         CookingConfig cfg = CookingConfig.defaults();
         CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
-                new CookingAiClient.Result(500, "boom"); // AI fails after the charge succeeds
+                new CookingAiClient.Result(200, SUCCESS_JSON);
         FakeCurrencyService currency = new FakeCurrencyService(100_000L);
         currency.failSource = true; // the immediate refund fails too
         CookingEconomy economy = economyWith(currency, cfg);
@@ -757,6 +940,8 @@ class CookingAiAndServiceTest {
         try (CookingDatabase db = new CookingDatabase(temp.resolve("paid-journal-refund.db"));
              CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
             AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            service.setPaidGenerationForTest(req -> CompletableFuture.completedFuture(
+                    CookingAiClient.GenerationResult.notGenerated("NOT_CONFIGURED")));
             exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
             clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
 
@@ -798,6 +983,539 @@ class CookingAiAndServiceTest {
     }
 
     @Test
+    void paidOverflowRefusedBeforeChargeWhenJournalIncomplete() throws Exception {
+        // B-271 (LCO01): seed a corrupt journal line before the DB opens; the paid-overflow
+        // path must then stop before the cooldown reservation, the SINK charge, and the AI
+        // call, returning only the local fallback record.
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        Path caseDir = temp.resolve("paid-overflow-incomplete-journal");
+        Files.createDirectories(caseDir);
+        Files.writeString(caseDir.resolve("cooking-durability-journal.jsonl"), "UNKNOWN_TYPE\tfoo\n",
+                StandardCharsets.UTF_8);
+
+        CookingConfig cfg = CookingConfig.defaults();
+        AtomicInteger calls = new AtomicInteger();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) -> {
+            calls.incrementAndGet();
+            return new CookingAiClient.Result(200, SUCCESS_JSON);
+        };
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(caseDir.resolve("cooking.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            assertTrue(db.durabilityJournal().isLoadIncomplete());
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+
+            assertFalse(rec.fromAi(), "incomplete journal falls back without the AI call");
+            assertFalse(rec.paidOverflow());
+            assertEquals(0, calls.get(), "no AI generation may be attempted");
+            assertEquals(0, currency.sinkChargeCalls, "no SINK charge may be attempted");
+            assertTrue(currency.ops.isEmpty());
+            assertEquals(100_000L, currency.balanceMinor, "no charge may be taken");
+            assertTrue(db.listAllPendingAiCharges().isEmpty(),
+                    "no pending charge may be persisted for a refused generation");
+        }
+    }
+
+    @Test
+    void persistPendingObligationsReturnFalseWhenDbAndJournalBothFail() throws Exception {
+        // B-271 (§7.2): the journal path is a directory (all journal appends fail) and the
+        // DB is closed before the failing calls, so neither store can persist. The
+        // package-private persist helpers must report false instead of swallowing it.
+        Path caseDir = temp.resolve("persist-both-fail");
+        Path journalPath = caseDir.resolve("cooking-durability-journal.jsonl");
+        Files.createDirectories(journalPath);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(caseDir.resolve("cooking.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, null);
+            UUID okNonce = UUID.randomUUID();
+            assertTrue(service.persistPendingRefund(player, okNonce, 100L),
+                    "DB persistence succeeds while the DB is open");
+            assertEquals(1, db.listAllPendingRefunds().size());
+
+            db.close();
+            assertFalse(service.persistPendingRefund(player, UUID.randomUUID(), 100L),
+                    "closed DB + blocked journal must report the refund as not durable");
+            assertFalse(service.persistPendingAiCharge(
+                    "cook-sink-b271", "cook-refund-b271", player, 100L),
+                    "closed DB + blocked journal must report the charge as not durable");
+        }
+    }
+
+    @Test
+    void b271_paidSyncGenerationThrowRetainsPendingChargeAndUnknown() throws Exception {
+        // B-271 P2-4: a synchronous throw from the paid AI call must retain the confirmed
+        // charge as a pending row + UNKNOWN ops and fall back — never strand bare
+        // PROCESSING operations with no reconcilable record.
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-sync-gen-throw.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            service.setPaidGenerationForTest(req -> {
+                throw new IllegalStateException("sync generation failure");
+            });
+
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+            assertFalse(rec.fromAi(), "sync generation failure falls back deterministically");
+            assertFalse(rec.paidOverflow());
+            assertEquals(90_000L, currency.balanceMinor,
+                    "charge stands; an unknown generation outcome is never blindly refunded");
+            assertEquals(1, db.listAllPendingAiCharges().size(),
+                    "pending charge retained for same-key reconciliation");
+            String chargeKey = db.listAllPendingAiCharges().get(0).chargeKey();
+            String nonce = chargeKey.substring("cook-sink-ai_overflow-".length());
+            var chargeOp = db.operationJournal().readOperation(nonce).orElseThrow();
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    chargeOp.status(), "charge op retained UNKNOWN, not bare PROCESSING");
+            var generateOp = db.operationJournal().readOperation(
+                    dev.fugu.cooking.db.CookingOperationJournal.stageOpId(nonce, "GENERATE")).orElseThrow();
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    generateOp.status(), "GENERATE op retained UNKNOWN, not bare PROCESSING");
+            // B-271追加修正: 例外時は返金義務を永続化しない（この経路では返金しない）。
+            assertTrue(db.listAllPendingRefunds().isEmpty(),
+                    "unknown generation outcome must not persist a speculative refund");
+            // Reconciliation now replays the charge OK, but GENERATE is UNKNOWN/AI_PATH_FAILED
+            // (no DENIED/AI_FAILED proof), so it must still not auto-refund.
+            assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "AI_PATH_FAILED unknown: no auto refund on reconcile");
+            assertEquals(90_000L, currency.balanceMinor, "charge stands; refund never issued");
+            assertEquals(1, db.listAllPendingAiCharges().size(), "pending charge retained");
+            assertTrue(db.listAllPendingRefunds().isEmpty());
+            // Only the authoritative AI_FAILED resolution unlocks the refund.
+            seedAiFailedGeneration(db, db.listAllPendingAiCharges().get(0));
+            assertEquals(1, economy.reconcilePendingChargesAsync(db, player).join());
+            assertEquals(100_000L, currency.balanceMinor, "refunded only after AI_FAILED proof");
+        }
+    }
+
+    @Test
+    void b271_paidUsageRuntimeThrowRetainsPendingChargeAndUnknown() throws Exception {
+        // B-271 P2-4: a RuntimeException from paid-usage recording likewise retains the
+        // confirmed charge (pending row + UNKNOWN ops) and falls back without attempting
+        // generation. SQLException keeps the legacy log-and-continue behavior.
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-usage-runtime-throw.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            AtomicInteger generationCalls = new AtomicInteger();
+            service.setPaidUsageRecorderForTest((uuid, dayKey) -> {
+                throw new IllegalStateException("usage recording failure");
+            });
+            service.setPaidGenerationForTest(req -> {
+                generationCalls.incrementAndGet();
+                return CompletableFuture.completedFuture(
+                        CookingAiClient.GenerationResult.notGenerated("AI_FAILED"));
+            });
+
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+            assertFalse(rec.fromAi(), "runtime usage failure falls back deterministically");
+            assertFalse(rec.paidOverflow());
+            assertEquals(0, generationCalls.get(),
+                    "generation must not be attempted after a runtime usage failure");
+            assertEquals(90_000L, currency.balanceMinor, "charge stands pending reconciliation");
+            assertEquals(1, db.listAllPendingAiCharges().size(),
+                    "pending charge retained for same-key reconciliation");
+            String chargeKey = db.listAllPendingAiCharges().get(0).chargeKey();
+            String nonce = chargeKey.substring("cook-sink-ai_overflow-".length());
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    db.operationJournal().readOperation(nonce).orElseThrow().status(),
+                    "charge op retained UNKNOWN, not bare PROCESSING");
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    db.operationJournal().readOperation(
+                            dev.fugu.cooking.db.CookingOperationJournal.stageOpId(nonce, "GENERATE"))
+                            .orElseThrow().status(),
+                    "GENERATE op retained UNKNOWN, not bare PROCESSING");
+            // B-271追加修正: usage例外でも返金義務は永続化せず、reconcileも自動返金しない。
+            assertTrue(db.listAllPendingRefunds().isEmpty(),
+                    "no speculative refund persisted on usage failure");
+            assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "generation unknown: no auto refund on reconcile");
+            assertEquals(90_000L, currency.balanceMinor);
+            assertEquals(1, db.listAllPendingAiCharges().size(), "pending charge retained");
+        }
+    }
+
+    @Test
+    void b271_paidGenerationChainExceptionDoesNotPersistRefund() throws Exception {
+        // B-271追加修正: the paid-generation chain's exceptionally handler must never persist
+        // a speculative refund (この経路では返金しない). A draft that fails record
+        // finalization (null display name) throws inside thenCompose, escaping the chain:
+        // the confirmed charge is retained as pendingAiCharge + UNKNOWN ops (AI_PATH_FAILED),
+        // no pending refund is written, and reconcile does not auto-refund until GENERATE is
+        // authoritatively DENIED/AI_FAILED.
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-chain-exception.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            service.setPaidGenerationForTest(req -> CompletableFuture.completedFuture(
+                    CookingAiClient.GenerationResult.generated(new CookingAiClient.GeneratedDraft(
+                            null, "comment", 3, AiVesselType.BOWL, false))));
+
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+            assertFalse(rec.fromAi(), "chain exception falls back deterministically");
+            assertFalse(rec.paidOverflow());
+            assertEquals(90_000L, currency.balanceMinor,
+                    "charge stands; the exceptional path never refunds speculatively");
+            assertTrue(db.listAllPendingRefunds().isEmpty(),
+                    "exceptionally must not persist a pending refund（この経路では返金しない）");
+            assertEquals(1, db.listAllPendingAiCharges().size(),
+                    "confirmed charge retained as pendingAiCharge");
+            CookingDatabase.PendingAiChargeRow row = db.listAllPendingAiCharges().get(0);
+            String nonce = row.chargeKey().substring("cook-sink-ai_overflow-".length());
+            var generateOp = db.operationJournal().readOperation(
+                    CookingOperationJournal.stageOpId(nonce, "GENERATE")).orElseThrow();
+            assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, generateOp.status(),
+                    "GENERATE retained UNKNOWN, not bare PROCESSING");
+            assertEquals("AI_PATH_FAILED", generateOp.reasonCode());
+            var chargeOp = db.operationJournal().readOperation(nonce).orElseThrow();
+            assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, chargeOp.status());
+            assertEquals("AI_PATH_FAILED", chargeOp.reasonCode());
+
+            assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "GENERATION_UNKNOWN/AI_PATH_FAILED: no auto refund");
+            assertEquals(90_000L, currency.balanceMinor);
+            assertEquals(1, db.listAllPendingAiCharges().size(), "pendingAiCharge retained");
+            assertTrue(db.listAllPendingRefunds().isEmpty());
+            assertFalse(currency.ops.contains(row.refundKey()), "no refund posted");
+
+            seedAiFailedGeneration(db, row);
+            assertEquals(1, economy.reconcilePendingChargesAsync(db, player).join(),
+                    "refund only after GENERATE DENIED/AI_FAILED proof");
+            assertEquals(100_000L, currency.balanceMinor);
+            assertTrue(db.listAllPendingAiCharges().isEmpty());
+        }
+    }
+
+    @Test
+    void b271_paidGenerationConfirmFailureRetainsPendingChargeAndUnknownEffective() throws Exception {
+        // P2: when the GENERATE/charge CONFIRMED cannot be persisted after a draft was
+        // produced, paid success must not be reported, the confirmed charge is retained
+        // as a pending row, and GENERATE/charge must not strand as bare PROCESSING
+        // (effective UNKNOWN). No speculative refund is persisted on this path. The
+        // degraded journal refuses the UNKNOWN appends themselves, so the recorded
+        // PROCESSING basis is preserved for retention (same both-fail boundary as the
+        // operation-journal fsync tests).
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-confirm-fail.db"));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            // Fault injection through the prod paid-generation seam: the draft is produced,
+            // then the operation journal degrades before GENERATE/charge CONFIRMED can land.
+            service.setPaidGenerationForTest(req -> {
+                db.operationJournal().degradeWithReason("test-confirm-failed");
+                return CompletableFuture.completedFuture(CookingAiClient.GenerationResult.generated(
+                        new CookingAiClient.GeneratedDraft(
+                                "特製雑炊", "香り高い一品", 3, AiVesselType.BOWL, false)));
+            });
+
+            AiRecipeRequest req = AiRecipeRequest.from(
+                    DishStation.CAULDRON,
+                    List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                            IngredientToken.ofMaterial("POTATO")),
+                    null);
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", req).join();
+            assertFalse(rec.fromAi(), "confirm failure must not report paid success");
+            assertFalse(rec.paidOverflow());
+            assertEquals(90_000L, currency.balanceMinor, "charge stands exactly once; no refund");
+            assertFalse(currency.ops.stream().anyMatch(k -> k.startsWith("cook-refund-ai_overflow-")),
+                    "no refund posted on the confirm-failure path");
+            assertEquals(1, db.listAllPendingAiCharges().size(),
+                    "confirmed charge retained pending for same-key reconciliation");
+            assertTrue(db.listAllPendingRefunds().isEmpty(),
+                    "no speculative refund persisted on confirm failure");
+            String chargeKey = db.listAllPendingAiCharges().get(0).chargeKey();
+            String nonce = chargeKey.substring("cook-sink-ai_overflow-".length());
+            var chargeOp = db.operationJournal().readOperation(nonce).orElseThrow();
+            assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, chargeOp.status(),
+                    "charge reads effective UNKNOWN, not bare PROCESSING");
+            var generateOp = db.operationJournal().readOperation(
+                    CookingOperationJournal.stageOpId(nonce, "GENERATE")).orElseThrow();
+            assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, generateOp.status(),
+                    "GENERATE reads effective UNKNOWN, not stranded PROCESSING");
+            assertEquals(CookingOperationJournal.OperationStatus.PROCESSING,
+                    db.operationJournal().readRecordedOperation(generateOp.opId()).orElseThrow().status(),
+                    "recorded basis preserved: the degraded journal refused the UNKNOWN append itself");
+        }
+    }
+
+    @Test
+    void typedGenerationDistinguishesGeneratedRejectedAndUnknown() throws Exception {
+        // 受付f9492460: 有料経路は空Optionalへ畳まれた結果でAI_FAILEDを自作できないよう、
+        // クライアントが生成成功/明示的拒否/結果不明を判別可能に返す。
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+
+        CookingAiClient.GenerationResult generated = typedOutcome(cfg,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(200, SUCCESS_JSON));
+        assertEquals(CookingAiClient.GenerationOutcome.GENERATED, generated.outcome());
+        assertTrue(generated.isGenerated());
+        assertTrue(generated.draft().isPresent());
+
+        // 受付e1916442: 非2xxは中継の障害応答であり外部生成の有無を確定できないためUNKNOWN。
+        // 4xxはHTTP_REJECTED_UNKNOWN、5xxはHTTP_ERROR_UNKNOWN（いずれも返金確定の根拠にしない）。
+        for (int status : new int[] {400, 401, 429}) {
+            final int httpStatus = status;
+            CookingAiClient.GenerationResult rejected = typedOutcome(cfg,
+                    (url, bearer, body, timeout) -> new CookingAiClient.Result(httpStatus, "relay error"));
+            assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, rejected.outcome(),
+                    "status " + httpStatus);
+            assertEquals("HTTP_REJECTED_UNKNOWN", rejected.reasonCode(), "status " + httpStatus);
+            assertTrue(rejected.draft().isEmpty(), "status " + httpStatus);
+            assertFalse(rejected.isDefinitivelyNotGenerated(), "status " + httpStatus);
+        }
+        CookingAiClient.GenerationResult serverError = typedOutcome(cfg,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(500, "boom"));
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, serverError.outcome());
+        assertEquals("HTTP_ERROR_UNKNOWN", serverError.reasonCode());
+        assertTrue(serverError.draft().isEmpty());
+
+        // 送信後例外・タイムアウト・null結果・解析不能は、生成有無を確定できないためUNKNOWN。
+        CookingAiClient.Transport ioFailure = (url, bearer, body, timeout) -> {
+            throw new IOException("simulated post-send failure");
+        };
+        CookingAiClient.GenerationResult unknownIo = typedOutcome(cfg, ioFailure);
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, unknownIo.outcome());
+        assertTrue(unknownIo.isUnknown());
+        assertTrue(unknownIo.draft().isEmpty());
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, typedOutcome(cfg,
+                (url, bearer, body, timeout) -> {
+                    throw new HttpTimeoutException("simulated timeout");
+                }).outcome());
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, typedOutcome(cfg,
+                (url, bearer, body, timeout) -> null).outcome());
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, typedOutcome(cfg,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(200, "not json")).outcome());
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, typedOutcome(cfg,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(200, "")).outcome());
+
+        // 旧無料APIは互換維持: UNKNOWNも空Optional（正常完了）へ写像される。
+        try (CookingAiClient client = new CookingAiClient(cfg, temp, null, ioFailure, null)) {
+            assertTrue(client.generateRecipeAsync(onionPotatoRequest()).join().isEmpty());
+        }
+
+        // 設定未構成（キー解決不可・送信前）とAI無効は権威的な未生成。
+        try (CookingAiClient client = new CookingAiClient(cfg, temp.resolve("no-key-dir"), null,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(200, SUCCESS_JSON), null,
+                name -> null)) {
+            assertEquals(CookingAiClient.GenerationOutcome.NOT_GENERATED,
+                    client.generateRecipeTypedAsync(onionPotatoRequest()).join().outcome());
+        }
+        CookingConfig disabledCfg = new CookingConfig(
+                "fugu_coin", 2, true, "pack.zip", 0, "/pack.zip", "", "prompt", false, true,
+                false, "https://api.sarashina.ai/v1", "sarashina3-nano", temp.resolve("sarashina-api-key.txt").toString(),
+                "SARASHINA_API_KEY", "", 384, 5, 2, 30, 10,
+                4, 4, 64, 6, 8, 120, 180, 100, 200, 500, 500, 1000, 3000, 10000, 20000, "三ツ星");
+        assertEquals(CookingAiClient.GenerationOutcome.NOT_GENERATED, typedOutcome(disabledCfg,
+                (url, bearer, body, timeout) -> new CookingAiClient.Result(200, SUCCESS_JSON)).outcome());
+
+        // 中断もUNKNOWN（ワーカーへの割り込みフラグが残るため最後に1回だけ検証する）。
+        assertEquals(CookingAiClient.GenerationOutcome.UNKNOWN, typedOutcome(cfg,
+                (url, bearer, body, timeout) -> {
+                    throw new InterruptedException("simulated interrupt");
+                }).outcome());
+    }
+
+    @Test
+    void b271_paidTransportFailuresRetainChargeUnknownWithoutRefund() throws Exception {
+        // 受付f9492460: transportの送信後例外/タイムアウトはGENERATE/charge UNKNOWNを維持し、
+        // pendingAiChargeのみ残す。pendingRefund・返金投稿・reconcile自動返金はいずれも0。
+        runPaidTransportFailureScenario("b271-transport-io.db",
+                (url, bearer, body, timeout) -> {
+                    throw new IOException("simulated post-send failure");
+                });
+        runPaidTransportFailureScenario("b271-transport-timeout.db",
+                (url, bearer, body, timeout) -> {
+                    throw new HttpTimeoutException("simulated timeout");
+                });
+    }
+
+    @Test
+    void b271_paidNon2xxGenerationRetainsChargeUnknownWithoutRefund() throws Exception {
+        // 受付e1916442: 中継の非2xx（4xx/5xx）は外部生成有無を確定できないためUNKNOWN。
+        // 有料チェーンでは返金されずpendingAiCharge/UNKNOWNを保持し、reconcile自動返金も0
+        // （assertPaidUnknownRetainedがpendingRefundなし・返金投稿なし・残高据置まで固定する）。
+        for (int status : new int[] {400, 401, 429, 500}) {
+            final int httpStatus = status;
+            runPaidTransportFailureScenario("b271-http-" + httpStatus + ".db",
+                    (url, bearer, body, timeout) ->
+                            new CookingAiClient.Result(httpStatus, "relay error"));
+        }
+    }
+
+    @Test
+    void b271_paidUnknownGenerationOutcomesRetainChargeWithoutRefund() throws Exception {
+        // 受付f9492460: future例外完了・null結果・null future(欠落)・UNKNOWN結果でも
+        // 空Optionalへの畳み込みは行わず、返金へ進めない。
+        runPaidUnknownScenario("b271-unknown-future-exception.db",
+                req -> CompletableFuture.failedFuture(new RuntimeException("simulated future failure")),
+                "GENERATION_UNKNOWN");
+        runPaidUnknownScenario("b271-unknown-null-result.db",
+                req -> CompletableFuture.completedFuture(null),
+                "GENERATION_UNKNOWN");
+        runPaidUnknownScenario("b271-unknown-null-future.db",
+                req -> null,
+                "AI_PATH_FAILED");
+        runPaidUnknownScenario("b271-unknown-result.db",
+                req -> CompletableFuture.completedFuture(
+                        CookingAiClient.GenerationResult.unknown("TRANSPORT_FAILED")),
+                "GENERATION_UNKNOWN");
+        runPaidUnknownScenario("b271-unknown-cancelled.db",
+                req -> {
+                    CompletableFuture<CookingAiClient.GenerationResult> future = new CompletableFuture<>();
+                    future.cancel(false);
+                    return future;
+                },
+                "GENERATION_UNKNOWN");
+    }
+
+    @Test
+    void b271_persistFailureLogsCarryNoIdentifiers() throws Exception {
+        // B-271 §8.1(9): failure logs carry only fixed reason codes + exception type
+        // names — no charge/refund keys, player UUIDs, journal paths, exception
+        // messages, or attached throwables (whose stack traces would leak them).
+        Path caseDir = temp.resolve("b271-logcheck");
+        Path journalPath = caseDir.resolve("cooking-durability-journal.jsonl");
+        Files.createDirectories(journalPath);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+        String chargeMarker = "cook-sink-B271CHARGEMARKER";
+        String refundMarker = "cook-refund-B271REFUNDMARKER";
+
+        List<java.util.logging.LogRecord> records = new ArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger svcLogger =
+                java.util.logging.Logger.getLogger(AiRecipeService.class.getName());
+        java.util.logging.Logger journalLogger =
+                java.util.logging.Logger.getLogger(DurabilityJournal.class.getName());
+        boolean svcUseParent = svcLogger.getUseParentHandlers();
+        boolean journalUseParent = journalLogger.getUseParentHandlers();
+        svcLogger.setUseParentHandlers(false);
+        journalLogger.setUseParentHandlers(false);
+        svcLogger.addHandler(handler);
+        journalLogger.addHandler(handler);
+        try {
+            try (CookingDatabase db = new CookingDatabase(caseDir.resolve("cooking.db"));
+                 CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+                AiRecipeService service = new AiRecipeService(cfg, db, client, clock, null);
+                db.close();
+                assertFalse(service.persistPendingAiCharge(chargeMarker, refundMarker, player, 100L),
+                        "closed DB + blocked journal must report the charge as not durable");
+                assertFalse(service.persistPendingRefund(player, UUID.randomUUID(), 100L),
+                        "closed DB + blocked journal must report the refund as not durable");
+            }
+        } finally {
+            svcLogger.removeHandler(handler);
+            journalLogger.removeHandler(handler);
+            svcLogger.setUseParentHandlers(svcUseParent);
+            journalLogger.setUseParentHandlers(journalUseParent);
+            handler.close();
+        }
+
+        assertFalse(records.isEmpty(), "persist failures must log with fixed reason codes");
+        for (java.util.logging.LogRecord record : records) {
+            String message = record.getMessage();
+            assertNull(record.getThrown(),
+                    "no throwable may be attached (its message/stack trace can leak identifiers)");
+            assertFalse(message.contains("B271CHARGEMARKER"), message);
+            assertFalse(message.contains("B271REFUNDMARKER"), message);
+            assertFalse(message.contains(player.toString()), message);
+            assertFalse(message.contains(journalPath.toString()), message);
+            assertFalse(message.contains(caseDir.toString()), message);
+        }
+        assertTrue(records.stream().anyMatch(r -> r.getMessage().contains("reason=")),
+                "logs must carry fixed reason codes");
+    }
+
+    @Test
     void paidOverflowReleaseFailureStillReturnsFallbackSafely() throws Exception {
         Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
         CookingConfig cfg = CookingConfig.defaults();
@@ -833,6 +1551,132 @@ class CookingAiAndServiceTest {
 
             executeSql(db, "DROP TRIGGER IF EXISTS fail_release_update");
         }
+    }
+
+    private static AiRecipeRequest onionPotatoRequest() {
+        return AiRecipeRequest.from(
+                DishStation.CAULDRON,
+                List.of(IngredientToken.ofIngredient(IngredientId.ONION),
+                        IngredientToken.ofMaterial("POTATO")),
+                null);
+    }
+
+    private CookingAiClient.GenerationResult typedOutcome(
+            CookingConfig cfg, CookingAiClient.Transport transport) {
+        try (CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            return client.generateRecipeTypedAsync(onionPotatoRequest()).join();
+        }
+    }
+
+    /**
+     * 受付f9492460の共通検証: 結果不明では確定済み課金がpendingAiChargeとして残り、
+     * GENERATE/chargeがUNKNOWNのまま、pendingRefund・返金API呼び出し・返金投稿・
+     * reconcile自動返金がすべて0であること。
+     */
+    private static void assertPaidUnknownRetained(
+            CookingDatabase db, FakeCurrencyService currency, CookingEconomy economy,
+            UUID player, String expectedReason) throws Exception {
+        assertEquals(90_000L, currency.balanceMinor,
+                "charge stands; unknown generation must never be refunded speculatively");
+        assertEquals(0, currency.sourceRefundCalls,
+                "refund API must not be called when the generation outcome is unknown");
+        assertFalse(currency.ops.stream().anyMatch(k -> k.startsWith("cook-refund-ai_overflow-")),
+                "no refund posted for unknown generation");
+        assertEquals(1, db.listAllPendingAiCharges().size(),
+                "pendingAiCharge retained for same-key reconciliation");
+        assertTrue(db.listAllPendingRefunds().isEmpty(),
+                "no pendingRefund written for unknown generation");
+        CookingDatabase.PendingAiChargeRow row = db.listAllPendingAiCharges().get(0);
+        String nonce = row.chargeKey().substring("cook-sink-ai_overflow-".length());
+        var generateOp = db.operationJournal().readOperation(
+                CookingOperationJournal.stageOpId(nonce, "GENERATE")).orElseThrow();
+        assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, generateOp.status(),
+                "GENERATE retained UNKNOWN, not DENIED/AI_FAILED");
+        assertEquals(expectedReason, generateOp.reasonCode());
+        var chargeOp = db.operationJournal().readOperation(nonce).orElseThrow();
+        assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, chargeOp.status(),
+                "charge op retained UNKNOWN");
+        assertEquals(expectedReason, chargeOp.reasonCode());
+
+        assertEquals(0, economy.reconcilePendingChargesAsync(db, player).join(),
+                "reconcile must not auto-refund an unknown generation outcome");
+        assertEquals(90_000L, currency.balanceMinor, "no refund via reconcile either");
+        assertEquals(0, currency.sourceRefundCalls, "still no refund API call after reconcile");
+        assertFalse(currency.ops.stream().anyMatch(k -> k.startsWith("cook-refund-ai_overflow-")),
+                "still no refund posted after reconcile");
+        assertEquals(1, db.listAllPendingAiCharges().size(), "pendingAiCharge retained after reconcile");
+        assertTrue(db.listAllPendingRefunds().isEmpty(), "still no pendingRefund after reconcile");
+    }
+
+    private void runPaidTransportFailureScenario(
+            String dbFile, CookingAiClient.Transport transport) throws Exception {
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve(dbFile));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", onionPotatoRequest()).join();
+            assertFalse(rec.fromAi(), "unknown generation falls back deterministically");
+            assertFalse(rec.paidOverflow());
+            assertEquals(0L, rec.paidCoins());
+            assertPaidUnknownRetained(db, currency, economy, player, "GENERATION_UNKNOWN");
+        }
+    }
+
+    private void runPaidUnknownScenario(
+            String dbFile,
+            Function<AiRecipeRequest, CompletableFuture<CookingAiClient.GenerationResult>> seam,
+            String expectedReason) throws Exception {
+        Files.writeString(temp.resolve("sarashina-api-key.txt"), "dummy-key", StandardCharsets.UTF_8);
+        CookingConfig cfg = CookingConfig.defaults();
+        CookingAiClient.Transport transport = (url, bearer, body, timeout) ->
+                new CookingAiClient.Result(200, SUCCESS_JSON);
+        FakeCurrencyService currency = new FakeCurrencyService(100_000L);
+        CookingEconomy economy = economyWith(currency, cfg);
+        MutableClock clock = new MutableClock(Instant.parse("2026-12-06T03:00:00Z"));
+        UUID player = UUID.randomUUID();
+
+        try (CookingDatabase db = new CookingDatabase(temp.resolve(dbFile));
+             CookingAiClient client = new CookingAiClient(cfg, temp, null, transport, null)) {
+            AiRecipeService service = new AiRecipeService(cfg, db, client, clock, economy);
+            exhaustFreeQuota(db, player, DailySpecial.dayKey(clock), clock, cfg);
+            clock.advanceMillis(cfg.aiCooldownMs() + 5_000L);
+            service.setPaidGenerationForTest(seam);
+
+            AiRecipeRecord rec = service.getOrGenerateAsync(player, "ChefA", onionPotatoRequest()).join();
+            assertFalse(rec.fromAi(), "unknown generation falls back deterministically");
+            assertFalse(rec.paidOverflow());
+            assertEquals(0L, rec.paidCoins());
+            assertPaidUnknownRetained(db, currency, economy, player, expectedReason);
+        }
+    }
+
+    /**
+     * B-271追加修正: authoritative resolution that generation definitively failed
+     * (GENERATE child of the charge parent recorded DENIED/{@code AI_FAILED}). An existing
+     * GENERATE record (e.g. retained UNKNOWN) is denied directly; otherwise the staged
+     * child is begun/processed first, mirroring {@code AiRecipeService}.
+     */
+    private static void seedAiFailedGeneration(
+            CookingDatabase db, CookingDatabase.PendingAiChargeRow row) {
+        String nonce = row.chargeKey().substring("cook-sink-ai_overflow-".length());
+        CookingOperationJournal journal = db.operationJournal();
+        String generateOpId = CookingOperationJournal.stageOpId(nonce, "GENERATE");
+        if (journal.readRecordedOperation(generateOpId).isEmpty()) {
+            assertTrue(journal.beginOperation(generateOpId, nonce, "GENERATE", "GENERATE",
+                    "-", "-", nonce, row.playerUuid(), CookingEconomy.AI_OVERFLOW_ITEM_KEY,
+                    row.coins(), row.createdAtMs()));
+            assertTrue(journal.markOperationProcessing(generateOpId));
+        }
+        assertTrue(journal.markOperationDenied(generateOpId, "AI_FAILED"));
     }
 
     /** Runs DDL (triggers) on a second connection to the same DB file, like an external fault. */
@@ -877,6 +1721,9 @@ class CookingAiAndServiceTest {
         boolean failSource;
         boolean holdSinkAsync;
         boolean alwaysUnknownAfterCommit;
+        /** B-271 §8.7: commit the source refund but report COMMIT_UNKNOWN (response loss). */
+        boolean sourceUnknownAfterCommit;
+        int sourceRefundCalls;
         int commitUnknownResponsesRemaining;
         int sinkChargeCalls;
         final List<CompletableFuture<PostingResult>> heldSinkFutures = new ArrayList<>();
@@ -895,6 +1742,7 @@ class CookingAiAndServiceTest {
 
         @Override
         public PostingResult postSourceReward(PostingRequest request) {
+            sourceRefundCalls++;
             String key = request.idempotencyKey().value();
             if (seen.containsKey(key)) {
                 return seen.get(key);
@@ -906,6 +1754,9 @@ class CookingAiAndServiceTest {
             ops.add(key);
             PostingResult res = PostingResult.committed(new OperationId("op-" + ops.size()), false);
             seen.put(key, res);
+            if (sourceUnknownAfterCommit) {
+                return PostingResult.error(FuguErrorCode.COMMIT_UNKNOWN);
+            }
             return res;
         }
 

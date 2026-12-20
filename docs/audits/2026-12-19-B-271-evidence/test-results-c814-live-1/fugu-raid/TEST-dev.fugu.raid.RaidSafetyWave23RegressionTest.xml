@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidSafetyWave23RegressionTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-20T05:07:27.888Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="bug119NonAdminCannotSpamRaidTestOrSeedToRebuildOrSupersede()" classname="dev.fugu.raid.RaidSafetyWave23RegressionTest" time="0.003"/>
+  <testcase name="bug122PreflightSplitsAcrossTicksWithinBudget()" classname="dev.fugu.raid.RaidSafetyWave23RegressionTest" time="0.001"/>
+  <testcase name="bug120BuildGuardBlocksExplosionsAndPistonsDuringPlacing()" classname="dev.fugu.raid.RaidSafetyWave23RegressionTest" time="0.007"/>
+  <testcase name="bug123ElevatorRejectsFireLavaWaterAndHazards()" classname="dev.fugu.raid.RaidSafetyWave23RegressionTest" time="0.0"/>
+  <testcase name="bug067EffectiveExtractSlotKeyAdvancesOnlyAfterConfirmedDelivery()" classname="dev.fugu.raid.RaidSafetyWave23RegressionTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -111,13 +111,31 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private boolean isLedgerBlocked() {
+        return rpgService != null && !rpgService.isLedgerWritable();
+    }
+
+    private void sendLedgerBlocked(Player player) {
+        player.sendMessage(
+                PetGearTexts.plain(PetRpgService.LEDGER_BLOCKED_MESSAGE, NamedTextColor.RED));
+    }
+
     private void handleClassic(Player player, String[] args) {
         if (args.length >= 2 && "off".equalsIgnoreCase(args[1])) {
             handleCompanion(player);
             return;
         }
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            hubGui.open(player);
+            return;
+        }
         boolean wasClassic = rpgService.registry().isClassicPreferred(player.getUniqueId());
-        rpgService.registry().setClassicPreferred(player.getUniqueId(), true);
+        if (!rpgService.registry().setClassicPreferredWithResult(player.getUniqueId(), true)) {
+            sendLedgerBlocked(player);
+            hubGui.open(player);
+            return;
+        }
         if (bridge != null) {
             bridge.closeTerminal(player);
         }
@@ -130,7 +148,14 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleCompanion(Player player) {
-        rpgService.registry().setClassicPreferred(player.getUniqueId(), false);
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
+        if (!rpgService.registry().setClassicPreferredWithResult(player.getUniqueId(), false)) {
+            sendLedgerBlocked(player);
+            return;
+        }
         if (bridge != null && bridge.isCompanionCapable(player)) {
             bridge.openTerminal(player, null, null);
         } else {
@@ -186,17 +211,26 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleHud(Player player, String[] args) {
-        boolean next;
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
+        boolean target;
         if (args.length >= 2 && "on".equalsIgnoreCase(args[1])) {
-            next = rpgService.registry().setHudEnabled(player.getUniqueId(), true);
+            target = true;
         } else if (args.length >= 2 && "off".equalsIgnoreCase(args[1])) {
-            next = rpgService.registry().setHudEnabled(player.getUniqueId(), false);
+            target = false;
         } else {
-            boolean current = rpgService.registry().isHudEnabled(player.getUniqueId());
-            next = rpgService.registry().setHudEnabled(player.getUniqueId(), !current);
+            target = !rpgService.registry().isHudEnabled(player.getUniqueId());
+        }
+        // §8.5: explicit applied-and-saved result (never the current value as success).
+        boolean applied = rpgService.registry().setHudEnabledWithResult(player.getUniqueId(), target);
+        if (!applied) {
+            sendLedgerBlocked(player);
+            return;
         }
         player.sendMessage(PetGearTexts.plain(
-                next ? "同行ペットミニHUDを ON にしました" : "同行ペットミニHUDを OFF にしました",
+                target ? "同行ペットミニHUDを ON にしました" : "同行ペットミニHUDを OFF にしました",
                 NamedTextColor.AQUA));
         if (bridge != null) {
             bridge.pushHudNow(player);
@@ -329,7 +363,15 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(texts.playersOnly());
                 return true;
             }
+            if (isLedgerBlocked()) {
+                sendLedgerBlocked(player);
+                return true;
+            }
             int removed = clearDemo(player);
+            if (removed < 0) {
+                player.sendMessage(PetGearTexts.plain(PetRpgService.LEDGER_HELD_MESSAGE, NamedTextColor.RED));
+                return true;
+            }
             player.sendMessage(PetGearTexts.plain(
                     "デモペット・魂記録・結晶を削除しました（" + removed + " 件）",
                     NamedTextColor.AQUA));
@@ -393,9 +435,17 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private void setupDemo(Player player) {
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
         clearDemo(player);
         UUID ownerId = player.getUniqueId();
-        rpgService.registry().setClassicPreferred(ownerId, false);
+        if (!rpgService.registry().setClassicPreferredWithResult(ownerId, false)) {
+            // §8.5: do not proceed on a merely-intended setting; the save result must be confirmed.
+            sendLedgerBlocked(player);
+            return;
+        }
         Location base = player.getLocation();
         World world = base.getWorld();
         if (world == null) {
@@ -481,7 +531,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             world.dropItemNaturally(base, extra);
         }
 
-        rpgService.registry().saveSync();
+        if (!rpgService.registry().saveSyncWithResult()) {
+            player.sendMessage(PetGearTexts.plain(PetRpgService.LEDGER_HELD_MESSAGE, NamedTextColor.RED));
+            return;
+        }
         if (bridge != null) {
             bridge.notifyOwnerUpdated(ownerId);
             bridge.pushHudNow(player);
@@ -492,6 +545,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private void setupDemoBackpacks(Player player) {
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
         setupDemo(player);
         UUID ownerId = player.getUniqueId();
         Location base = player.getLocation();
@@ -530,7 +587,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
         rpgService.syncEntityAttributes(fish, nimo, new ItemStack[PetGearSlot.values().length]);
         setFullHealth(fish, nimo);
 
-        rpgService.registry().saveSync();
+        if (!rpgService.registry().saveSyncWithResult()) {
+            player.sendMessage(PetGearTexts.plain(PetRpgService.LEDGER_HELD_MESSAGE, NamedTextColor.RED));
+            return;
+        }
         if (bridge != null) {
             bridge.notifyOwnerUpdated(ownerId);
             bridge.pushHudNow(player);
@@ -541,6 +601,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private void setupDemoB201(Player player) {
+        if (isLedgerBlocked()) {
+            sendLedgerBlocked(player);
+            return;
+        }
         setupDemo(player);
         UUID ownerId = player.getUniqueId();
         long now = System.currentTimeMillis();
@@ -567,7 +631,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
                 }
             }
         }
-        rpgService.registry().saveSync();
+        if (!rpgService.registry().saveSyncWithResult()) {
+            player.sendMessage(PetGearTexts.plain(PetRpgService.LEDGER_HELD_MESSAGE, NamedTextColor.RED));
+            return;
+        }
         if (bridge != null) {
             bridge.notifyOwnerUpdated(ownerId);
             bridge.pushHudNow(player);
@@ -629,8 +696,16 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
     }
 
     private int clearDemo(Player player) {
+        if (isLedgerBlocked()) {
+            return 0;
+        }
         UUID ownerId = player.getUniqueId();
-        rpgService.registry().setClassicPreferred(ownerId, false);
+        if (!rpgService.registry().setClassicPreferredWithResult(ownerId, false)) {
+            // §8.5 L413: the confirmed-save result gates the cleanup — never proceed on a
+            // discarded/assumed success when the preference write was refused or failed.
+            player.sendMessage(PetGearTexts.plain(PetRpgService.LEDGER_HELD_MESSAGE, NamedTextColor.RED));
+            return 0;
+        }
         Set<UUID> removedUniqueIds = new HashSet<>();
         Set<UUID> toRemoveIds = new HashSet<>();
 
@@ -676,7 +751,10 @@ public final class PetCommand implements CommandExecutor, TabCompleter {
             }
         }
 
-        rpgService.registry().saveSync();
+        if (!rpgService.registry().saveSyncWithResult()) {
+            // Ledger removal was not confirmed (store is held); caller must not report success.
+            return -1;
+        }
         if (bridge != null) {
             bridge.notifyOwnerUpdated(ownerId);
             bridge.pushHudNow(player);

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.playerux.PlayerUxHubPanelProviderTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T13:25:45.861Z" hostname="DESKTOP-JNV844T" time="0.006">
+  <properties/>
+  <testcase name="providerSupportsOnlyDeathCoordsRtpMirrorAndExcludesPet()" classname="dev.fugu.playerux.PlayerUxHubPanelProviderTest" time="0.002"/>
+  <testcase name="rtpAndMirrorOnlyExecuteOnExplicitConfirmAction()" classname="dev.fugu.playerux.PlayerUxHubPanelProviderTest" time="0.002"/>
+  <testcase name="deathCoordsCopyAndOpenDeathKeepActionsWork()" classname="dev.fugu.playerux.PlayerUxHubPanelProviderTest" time="0.002"/>
+  <testcase name="safeBalanceMinorDegradesToUnknownOnExceptions()" classname="dev.fugu.playerux.PlayerUxHubPanelProviderTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

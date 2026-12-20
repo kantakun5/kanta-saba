@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.core.CurrencyCoreTradeTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:15:10.464Z" hostname="DESKTOP-JNV844T" time="0.561">
+  <properties/>
+  <testcase name="holdReleaseReturnsFundsToBuyer()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.071"/>
+  <testcase name="holdCaptureMovesFundsBuyerToSeller()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.073"/>
+  <testcase name="transferImmediatePeerMove()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.069"/>
+  <testcase name="holdInsufficientFundsFailsClosed()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.069"/>
+  <testcase name="holdIdempotentReplayAndConflict()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.069"/>
+  <testcase name="cannotCaptureThenRelease()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.069"/>
+  <testcase name="staleEpochRejectsHold()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.069"/>
+  <testcase name="asyncHoldCaptureRoundTrip()" classname="dev.fugu.core.CurrencyCoreTradeTest" time="0.07"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -10,6 +10,15 @@ import org.bukkit.inventory.ItemStack;
 /** One death escrow session (D-035 / D-050). */
 public final class DeathEscrow {
     public enum Status {
+        /**
+         * B-271 §8.5 revised death-time quarantine row: held <b>in memory and in the operation
+         * journal only</b> ({@code PROCESSING} intent), never written to {@code death-escrow.yml}
+         * whose format stays OPEN/CLOSED only. A PREPARED row must not be paid, collected,
+         * dropped, expired or shown through {@code openFor}/GUI paths; it becomes {@link #OPEN}
+         * only after both-ledger confirmation and the effective death-side result are verified
+         * under the same operation, the OPEN row is saved/read back, and the parent op CONFIRMED.
+         */
+        PREPARED,
         OPEN,
         CLOSED
     }
@@ -106,6 +115,37 @@ public final class DeathEscrow {
         return status == Status.OPEN && System.currentTimeMillis() < expiresAtMs;
     }
 
+    /** B-271 §8.5: true only for the quarantined pre-publication row (never collectible). */
+    public boolean isPrepared() {
+        return status == Status.PREPARED;
+    }
+
+    /**
+     * B-271 §8.5: PREPARED → OPEN publication step. Returns false (no change) unless this row
+     * is still PREPARED; the caller must durably save and read back the OPEN row before the
+     * escrow may be treated as published or any success is notified.
+     */
+    public boolean markOpen() {
+        if (status != Status.PREPARED) {
+            return false;
+        }
+        status = Status.OPEN;
+        return true;
+    }
+
+    /**
+     * Reverts a failed publication back to the quarantined PREPARED row (memory only; an OPEN row
+     * that already landed in {@code death-escrow.yml} is isolated at load by its unconfirmed
+     * DEATH_CREATE op, never rewritten as a PREPARED yml row).
+     */
+    public boolean markPreparedAgain() {
+        if (status != Status.OPEN) {
+            return false;
+        }
+        status = Status.PREPARED;
+        return true;
+    }
+
     public boolean isPaying() {
         return selection.isPaying();
     }
@@ -157,8 +197,11 @@ public final class DeathEscrow {
         return out;
     }
 
-    /** First caller wins. Prevents double-give / double-drop. */
+    /** First caller wins. Prevents double-give / double-drop. PREPARED rows can never settle. */
     public boolean trySettle() {
+        if (status != Status.OPEN) {
+            return false;
+        }
         return selection.trySettle();
     }
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.VillagerPurchaseJournalTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-19T18:36:03.533Z" hostname="DESKTOP-JNV844T" time="0.586">
+  <properties/>
+  <testcase name="deletedDatabaseFailsClosedWithoutRecreatingOrTouchingOriginals()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.021"/>
+  <testcase name="corruptDatabaseFailsClosedAndPreservesBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.022"/>
+  <testcase name="preparedIsDurablyStoredAndReadableFromNewInstance()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.026"/>
+  <testcase name="refundPendingLocksFirstKeyAndPriceAgainstRebinding()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.051"/>
+  <testcase name="transitionsAreDurableAndTerminalOrdersNeverMove()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.045"/>
+  <testcase name="nonTerminalStatesRemainPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.048"/>
+  <testcase name="refundPendingBindsOriginalChargeKeyAndFixedRefundKey()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.032"/>
+  <testcase name="genuineFirstInitializeCreatesMatchingDbAndMarkerAndRefusesExisting()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.039"/>
+  <testcase name="isolatedWalOrShmFailsClosedAndPreservesBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.049"/>
+  <testcase name="deliveredPendingSurvivesRestartAsPendingAndTerminalClearsIt()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.056"/>
+  <testcase name="doubleCreationAndRestartAreIdempotent()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.039"/>
+  <testcase name="missingOrMismatchedMarkerFailsClosedAndPreservesDbBytes()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.045"/>
+  <testcase name="terminalStatesClearPendingAfterRestart()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.057"/>
+  <testcase name="wrongGenerationUserVersionAndOldSchemaFailClosed()" classname="dev.fugu.villager.VillagerPurchaseJournalTest" time="0.055"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

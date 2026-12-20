@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidExtractionTrackerTest" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T12:28:39.655Z" hostname="DESKTOP-JNV844T" time="0.003">
+  <properties/>
+  <testcase name="fiveSecondsAreRequiredRegardlessOfTickCount()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.001"/>
+  <testcase name="clearCancelsEveryChannel()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="verticalDeltaBoundaryIsInclusiveAtExactlyTwoPointFive()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="isWithinZoneHonoursRadiusFloorAndVerticalDelta()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="floorMismatchIsRejected()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="secondaryPointWorksOnItsOwnFloor()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="constructorRejectsInvalidConfiguration()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="updateRecordLegacyConstructorDerivesRemainingNanos()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="elapsedSecondsIsMonotonicAndClampsAtTheRequiredSeconds()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="switchingExtractionPointsRestartsTheChannel()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.001"/>
+  <testcase name="radiusBoundaryIsInclusiveAtExactlyThreeMetres()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="resetCancelsMoveTeleportDamageDeathQuitAndRunEnd()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <testcase name="emptyPointListNeverStartsAChannel()" classname="dev.fugu.raid.RaidExtractionTrackerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

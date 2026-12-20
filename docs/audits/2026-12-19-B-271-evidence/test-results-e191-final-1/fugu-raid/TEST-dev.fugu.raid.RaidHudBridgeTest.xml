@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.raid.RaidHudBridgeTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-19T17:53:43.348Z" hostname="DESKTOP-JNV844T" time="0.009">
+  <properties/>
+  <testcase name="companionSubscribersReceiveNoVanillaBossBarWhileVanillaPlayersKeepBossBar(Path)" classname="dev.fugu.raid.RaidHudBridgeTest" time="0.004"/>
+  <testcase name="bossActiveIsFalseOnLowerFloorsAndTrueOnlyOnTopFloor(Path)" classname="dev.fugu.raid.RaidHudBridgeTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

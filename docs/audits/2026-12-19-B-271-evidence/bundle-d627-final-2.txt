@@ -1,0 +1,29 @@
+B-271 bound test execution bundle
+execution_id=d627-final-2
+started=2026-12-20 07:49:37
+ended=2026-12-20 07:52:05
+command=gradlew.bat :fugu-core-api:test :fugu-villager-bridge:test :fugu-enchant-bridge:test :fugu-bags:test :fugu-cooking:test :fugu-raid:test :fugu-player-ux:test :fugu-core-paper:test --rerun-tasks --no-daemon --console=plain
+head=eafb305271e16c8ff0ea0a12810980d02bb1fbde
+before_manifest=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b271-p0-data-preservation\docs\audits\2026-12-19-B-271-evidence\bundle-d627-final-2-before.txt sha256=6CA2D8FECD8B598B5E34DD0966EA2A922710B245D6A516E640A15C9B0707A574
+after_manifest=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b271-p0-data-preservation\docs\audits\2026-12-19-B-271-evidence\bundle-d627-final-2-after.txt sha256=6CA2D8FECD8B598B5E34DD0966EA2A922710B245D6A516E640A15C9B0707A574
+candidate_unchanged_during_run=True
+gradle_exit_code=0
+log=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b271-p0-data-preservation\docs\audits\2026-12-19-B-271-evidence\unit-tests-d627-final-2.log sha256=4C8EC681F509F86565F4A86D59EDC69CD786E343A7C4BD6689B99FCEB8B008CB
+total_tests=2589 failures=0 errors=0 skipped=16
+xml_results_dir=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b271-p0-data-preservation\docs\audits\2026-12-19-B-271-evidence\test-results-d627-final-2 xml_hashes_sha256=3D20EB7D28BBAE221E775E8C402B4B758F647CC94EDA0C2278CF0CE82A1D1EC7 files=262
+submission_doc=docs\batches\B-271-P0-DATA-PRESERVATION.md sha256=9BD524953AE86B839CE59B1E62A84983E4022E09B6388889F72CCC9051E9AE5F
+submission_doc=docs\audits\2026-12-19-B-271-p0-data-preservation-design.md sha256=A27D4D17D532BC07152FFFA43D1DD7939D37913CF6C3B809CE61F1CCB52E2307
+proof_reference=fugu-core-paper\src\main\java\dev\fugu\core\currency\CurrencyCore.java sha256=ADCA49111D92C27610AA7778C56CEA230ABAF1D15A01A5C601820D5E3A00E48E
+proof_reference=fugu-core-paper\src\main\java\dev\fugu\core\db\SingleWriterSqliteEngine.java sha256=0C66EADB9649DE357B57CA10F547B6414007C6CDD85C614F16250DF037A42ED1
+proof_reference=fugu-core-plugin\src\main\java\dev\fugu\paper\currency\CurrencyServiceRegistrar.java sha256=361902EEB58084EA51EBE930DCCC4FB9AAE3910C7BC02CFF7E67412F80AADBF2
+proof_reference=fugu-core-plugin\src\main\resources\plugin.yml sha256=AA164A569DE3733955ADE8C4D2AFD3433FC1A5FCAD38CB14E913AF79276D72F7
+proof_reference=fugu-core-plugin\src\main\java\dev\fugu\paper\FuguCorePlugin.java sha256=F16C071D07D57524F32F887692A9523650AF116B9E9380246CF03B78D4ECB221
+--- per-module XML summary ---
+fugu-core-api	tests=199	failures=0	errors=0	skipped=0	xmls=30
+fugu-villager-bridge	tests=303	failures=0	errors=0	skipped=3	xmls=36
+fugu-enchant-bridge	tests=208	failures=0	errors=0	skipped=0	xmls=29
+fugu-bags	tests=128	failures=0	errors=0	skipped=5	xmls=10
+fugu-cooking	tests=435	failures=0	errors=0	skipped=0	xmls=31
+fugu-raid	tests=651	failures=0	errors=0	skipped=0	xmls=64
+fugu-player-ux	tests=488	failures=0	errors=0	skipped=8	xmls=34
+fugu-core-paper	tests=177	failures=0	errors=0	skipped=0	xmls=28

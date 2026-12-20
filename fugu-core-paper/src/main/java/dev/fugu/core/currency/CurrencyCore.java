@@ -36,6 +36,15 @@ public final class CurrencyCore implements CurrencyService {
     public static final AccountId SYSTEM_SOURCE = new AccountId("system:source");
     public static final AccountId SYSTEM_SINK = new AccountId("system:sink");
     public static final CurrencyId FIXTURE_CURRENCY = new CurrencyId("fugu_coin");
+    /**
+     * Approved serialized-handoff capability version (see {@link
+     * CurrencyService#serializedHandoffProofVersion()}): the async post entry points offer the
+     * writer task to the single-writer queue synchronously before returning (queue-full fails
+     * before any offer; cancelling the returned handle cannot retract an offered task).
+     * Bump this version whenever that enqueue/return contract changes.
+     */
+    public static final String SERIALIZED_HANDOFF_PROOF_VERSION = "fugu-core-single-writer-enqueue-v1";
+
     public static final String SYSTEM_TREASURY_PLAYER_ID = "00000000-0000-0000-0000-000000000001";
     public static final String SYSTEM_MARKET_ESCROW_PLAYER_ID = "00000000-0000-0000-0000-000000000002";
 
@@ -212,6 +221,11 @@ public final class CurrencyCore implements CurrencyService {
             }
             return mapAsyncFailure(error);
         });
+    }
+
+    @Override
+    public String serializedHandoffProofVersion() {
+        return SERIALIZED_HANDOFF_PROOF_VERSION;
     }
 
     @Override

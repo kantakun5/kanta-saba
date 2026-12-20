@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.villager.ShopCompanionBridgeTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T19:21:15.045Z" hostname="DESKTOP-JNV844T" time="0.123">
+  <properties/>
+  <testcase name="capabilityCheckRequiresOnlineChannelAndNotClassic()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="companionSellEntryMapsAppraisedRaidArtifactAndBlockedLoot()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="haggleServiceEnforcesCooldownTurnsAndMoodBreakdown()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.091"/>
+  <testcase name="callbackToctouAndDayRolloverAndExecutorRejectionDoNotLeakOrCorrupt()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.013"/>
+  <testcase name="wireCodecEncodesSnapshotAndRoundTripsActions()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.004"/>
+  <testcase name="staticCatalogBaselineIsRecordedBeforeBuyAndNeverSelfCertifiesAtBuy()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.001"/>
+  <testcase name="potionBuyEntryMapsDedicatedAlchemyFurnaceMaterialAndNotes()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="computesPreDiscountPriceForOracleAndStandardizesHaggleBreakdown()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="normalV2BuyResolvesByItemKeyOnVariableShelvesWhereLegacyPositionIsForbidden()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <testcase name="rejectsIntOverflowInWireCodecAndChecksBuySellPermissions()" classname="dev.fugu.villager.ShopCompanionBridgeTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

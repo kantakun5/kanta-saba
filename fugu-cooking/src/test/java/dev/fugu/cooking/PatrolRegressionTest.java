@@ -29,6 +29,7 @@ import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.PlacedSkilletRow;
 import dev.fugu.cooking.db.CookingDatabase.PlantedCropRow;
+import dev.fugu.cooking.db.CookingOperationJournal;
 import dev.fugu.cooking.farming.CropManager;
 import dev.fugu.cooking.farming.IngredientDropListener;
 import dev.fugu.cooking.farming.IngredientDropListener.DropEligibility;
@@ -43,11 +44,23 @@ import dev.fugu.cooking.station.DropAbsorptionLogic;
 import dev.fugu.cooking.station.KitchenStationManager;
 import dev.fugu.cooking.station.SkilletCookingManager;
 import dev.fugu.cooking.station.StationListener;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -62,6 +75,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.logging.Logger;
 import org.bukkit.Material;
@@ -1759,6 +1774,11 @@ class PatrolRegressionTest {
                 row -> Optional.of(List.of(row.itemId()));
 
         // ---- Case A: PROGRESS real disk fsync failure (journal path is a directory) ----
+        // B-271 (LCO01) supersedes the R5 expectation for this case: with a directory-blocked
+        // (incomplete/frozen) journal the engine now refuses BEFORE any handover, so no item
+        // or receipt is produced while blocked; the item is handed over exactly once by the
+        // recovery run after the block is removed. Case B below (failure injected mid-run,
+        // after a clean entry) keeps the original receipt-held expectations unchanged.
         {
             UUID player = UUID.randomUUID();
             Path caseDir = temp.resolve("r5-p1-1-case-a");
@@ -1786,29 +1806,30 @@ class PatrolRegressionTest {
                 int run1 = FuguCookingPlugin.processPendingDeliveries(
                         player, FuguCookingPlugin.DeliveryStore.wrapping(db),
                         resolver, handover, receipts, warnings::add, null);
-                assertEquals(0, run1, "PROGRESS fsync failure must keep the row uncompleted");
-                assertEquals(List.of("itemA"), sideEffects, "item 0 handed over exactly once");
-                assertTrue(receipts.hasReceipt(rowA, 0),
-                        "receipt must be HELD when PROGRESS fsync fails (never released early)");
-                assertEquals(1, receipts.size());
+                assertEquals(0, run1, "blocked journal must keep the row uncompleted");
+                assertTrue(sideEffects.isEmpty(),
+                        "B-271: an incomplete journal stops the engine before any handover");
+                assertFalse(receipts.hasReceipt(rowA, 0),
+                        "no receipt is recorded when no handover happened");
+                assertEquals(0, receipts.size());
                 assertEquals(0, db.durabilityJournal().readDeliveryProgressByKey()
                                 .getOrDefault(rowA, 0),
                         "failed PROGRESS must not pollute journal memory");
                 assertFalse(db.durabilityJournal().readCompletedDeliveryKeys().contains(rowA));
                 assertEquals(0, db.findPendingDelivery(rowA).orElseThrow().deliveredCount(),
                         "DB progress must stay 0 when journal PROGRESS fsync fails");
-                assertTrue(warnings.stream().anyMatch(m -> m.contains("disk fsync failed")),
-                        "PROGRESS fsync failure must surface as a warning: " + warnings);
+                assertTrue(warnings.stream().anyMatch(m -> m.contains("incomplete")),
+                        "the incomplete-journal refusal must surface as a warning: " + warnings);
 
-                // Same-process retry while still blocked: receipt prevents any re-handover.
+                // Same-process retry while still blocked: still no handover at all.
                 int retry = FuguCookingPlugin.processPendingDeliveries(
                         player, FuguCookingPlugin.DeliveryStore.wrapping(db),
                         resolver, handover, receipts, warnings::add, null);
                 assertEquals(0, retry);
-                assertEquals(List.of("itemA"), sideEffects,
-                        "still-blocked retry must hand over nothing twice (total stays 1)");
-                assertTrue(receipts.hasReceipt(rowA, 0), "receipt still held while blocked");
-                assertEquals(1, receipts.size());
+                assertTrue(sideEffects.isEmpty(),
+                        "still-blocked retry must hand over nothing (total stays 0)");
+                assertFalse(receipts.hasReceipt(rowA, 0), "no receipt is held while blocked");
+                assertEquals(0, receipts.size());
             }
 
             // Unblock (remove the directory) and reopen DB/Journal; receipts carry over
@@ -1959,6 +1980,472 @@ class PatrolRegressionTest {
                 assertFalse(receipts.hasReceipt(rowB, 0));
             }
         }
+    }
+
+    @Test
+    void b271_deliveryProgressFailureRecordedUnknownReceiptReconcilesWithoutRedelivery() throws Exception {
+        // B-271 §8.3/§8.7 boundary (c): handover happened and its PDC-style receipt was
+        // recorded, then the journal progress append failed. The operation is retained
+        // as recorded UNKNOWN; the next run reconciles from the receipt (progress +
+        // DONE + OP_CONFIRMED) with NO second handover, and only then notifies.
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-op-receipt.db");
+        long now = 1_700_001_400_000L;
+        String rowId = "b271-op-row-receipt";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, now, 0));
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                receipts.recordReceipt(deliveryId, itemIndex);
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA"));
+
+            var failingProgress = new ProgressFailOnceStore(
+                    FuguCookingPlugin.DeliveryStore.wrapping(db));
+            int run1 = FuguCookingPlugin.processPendingDeliveries(
+                    player, failingProgress, resolver, handover, receipts, warnings::add,
+                    row -> notifications.add(row.id()));
+            assertEquals(0, run1, "progress fsync failure must not complete the row");
+            assertEquals(List.of("itemA"), sideEffects, "item handed over exactly once");
+            assertTrue(receipts.hasReceipt(rowId, 0), "receipt held while progress is not durable");
+            assertTrue(notifications.isEmpty(), "no success notification before durable completion");
+            assertTrue(db.operationJournal().isOperationUnknownRecorded(operationId),
+                    "post-handover journal failure records OP_UNKNOWN instead of exception-retry");
+            assertEquals(0, db.durabilityJournal().readDeliveryProgressByKey().getOrDefault(rowId, 0));
+
+            int run2 = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db), resolver, handover, receipts,
+                    warnings::add, row -> notifications.add(row.id()));
+            assertEquals(1, run2, "receipt-covered UNKNOWN reconciles to completion");
+            assertEquals(List.of("itemA"), sideEffects, "receipt reconciliation never re-hands the item");
+            assertEquals(List.of(rowId), notifications,
+                    "notification fires only after DONE + OP_CONFIRMED are durable");
+            assertTrue(db.listPendingDeliveries(player).isEmpty());
+            assertEquals(0, receipts.size(), "receipt released after durable completion");
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.CONFIRMED,
+                    db.operationJournal().readOperation(operationId).orElseThrow().status());
+        }
+    }
+
+    @Test
+    void b271_deliveryUnknownWithoutReceiptIsRetainedWithoutRedelivery() throws Exception {
+        // B-271 §8.3/§8.7 boundary (c): same progress failure, but no recipient receipt
+        // exists for the handed item. The recorded UNKNOWN operation is retained: the
+        // next run must not re-deliver, complete, or notify; the row stays pending.
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-op-noreceipt.db");
+        long now = 1_700_001_500_000L;
+        String rowId = "b271-op-row-noreceipt";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, now, 0));
+            // Handover side effect without recording a receipt (legacy-style deliverer).
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA"));
+
+            var failingProgress = new ProgressFailOnceStore(
+                    FuguCookingPlugin.DeliveryStore.wrapping(db));
+            int run1 = FuguCookingPlugin.processPendingDeliveries(
+                    player, failingProgress, resolver, handover, receipts, message -> {},
+                    row -> notifications.add(row.id()));
+            assertEquals(0, run1);
+            assertEquals(List.of("itemA"), sideEffects);
+            assertFalse(receipts.hasReceipt(rowId, 0));
+            assertTrue(db.operationJournal().isOperationUnknownRecorded(operationId));
+
+            int run2 = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db), resolver, handover, receipts,
+                    message -> {}, row -> notifications.add(row.id()));
+            assertEquals(0, run2, "UNKNOWN without receipt coverage never auto-redelivers");
+            assertEquals(List.of("itemA"), sideEffects, "no second handover attempt");
+            assertTrue(notifications.isEmpty(), "no success notification for a retained UNKNOWN");
+            assertEquals(1, db.listPendingDeliveries(player).size(), "row retained pending");
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    db.operationJournal().readOperation(operationId).orElseThrow().status());
+        }
+    }
+
+    @Test
+    void b271_deliveryPartialHandoverThrowingAfterReceiptRetainsUnknownThenReconciles() throws Exception {
+        // B-271 revised §8.3/§8.7 partial handover: item 0 is handed over with durable
+        // progress; item 1's handover records its receipt and then throws (side effect may
+        // have landed). The operation is retained UNKNOWN/HANDOVER_UNKNOWN with NO progress
+        // for item 1, no completion, and no notification. The next run reconciles item 1
+        // from its receipt by persisting progress + DONE (both read back) and only then
+        // CONFIRMED + notification — neither item is ever handed over twice.
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-op-partial.db");
+        long now = 1_700_001_600_000L;
+        String rowId = "b271-op-row-partial";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        java.util.concurrent.atomic.AtomicBoolean throwOnSecond = new java.util.concurrent.atomic.AtomicBoolean(true);
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, now, 0));
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                receipts.recordReceipt(deliveryId, itemIndex);
+                if (itemIndex == 1 && throwOnSecond.get()) {
+                    throw new IllegalStateException("boom after receipt");
+                }
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA", "itemB"));
+
+            int run1 = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db), resolver, handover, receipts,
+                    message -> {}, row -> notifications.add(row.id()));
+            assertEquals(0, run1, "partial handover must not complete the row");
+            assertEquals(List.of("itemA", "itemB"), sideEffects, "each item attempted exactly once");
+            assertEquals(1, db.durabilityJournal().readDeliveryProgressByKey().getOrDefault(rowId, 0),
+                    "only the durably-progressed first item is recorded");
+            assertTrue(notifications.isEmpty(), "no success notification for a partial handover");
+            var unknown = db.operationJournal().readOperation(operationId).orElseThrow();
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    unknown.status());
+            assertEquals("HANDOVER_UNKNOWN", unknown.reasonCode());
+
+            throwOnSecond.set(false);
+            int run2 = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db), resolver, handover, receipts,
+                    message -> {}, row -> notifications.add(row.id()));
+            assertEquals(1, run2, "receipt-covered partial handover reconciles to completion");
+            assertEquals(List.of("itemA", "itemB"), sideEffects,
+                    "reconciliation never re-hands either item");
+            assertEquals(List.of(rowId), notifications,
+                    "notification fires only after progress + DONE readbacks and CONFIRMED");
+            assertTrue(db.listPendingDeliveries(player).isEmpty());
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.CONFIRMED,
+                    db.operationJournal().readOperation(operationId).orElseThrow().status());
+        }
+    }
+
+    @Test
+    void b271_deliveryReceiptAloneNeverCompletesBeforeDurableProgress() throws Exception {
+        // B-271 revised §8.3/§8.7 receipt-only (先書き票だけ): a recipient receipt exists
+        // before any handover in this run. While progress persistence keeps failing, the
+        // receipt alone must not progress, complete, confirm, or notify (UNKNOWN retained).
+        // Only a later run that persists + reads back progress and DONE may confirm —
+        // and the handover itself is never called on the receipt path (R3 contract).
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-receipt-only.db");
+        long now = 1_700_001_700_000L;
+        String rowId = "b271-op-row-receipt-only";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+        receipts.recordReceipt(rowId, 0); // pre-written receipt, no handover has happened
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, now, 0));
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                receipts.recordReceipt(deliveryId, itemIndex);
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA"));
+
+            var failingProgress = new ProgressFailOnceStore(
+                    FuguCookingPlugin.DeliveryStore.wrapping(db));
+            int run1 = FuguCookingPlugin.processPendingDeliveries(
+                    player, failingProgress, resolver, handover, receipts, message -> {},
+                    row -> notifications.add(row.id()));
+            assertEquals(0, run1, "a receipt alone never completes a delivery");
+            assertTrue(sideEffects.isEmpty(), "receipt path never calls the handover");
+            assertTrue(notifications.isEmpty(), "no success notification on receipt alone");
+            assertFalse(db.durabilityJournal().readCompletedDeliveryKeys().contains(rowId),
+                    "no completion is persisted while progress cannot be persisted");
+            var unknown = db.operationJournal().readOperation(operationId).orElseThrow();
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    unknown.status());
+            assertEquals("JOURNAL_PROGRESS_FAILED", unknown.reasonCode());
+            assertEquals(1, db.listPendingDeliveries(player).size(), "row retained pending");
+
+            int run2 = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db), resolver, handover, receipts,
+                    message -> {}, row -> notifications.add(row.id()));
+            assertEquals(1, run2, "completion follows only from persisted + read-back progress/DONE");
+            assertTrue(sideEffects.isEmpty(), "still no handover on the receipt path");
+            assertEquals(List.of(rowId), notifications);
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.CONFIRMED,
+                    db.operationJournal().readOperation(operationId).orElseThrow().status());
+        }
+    }
+
+    @Test
+    void b271_deliveryGateClosesBeforeSecondHandover() throws Exception {
+        // B-271 P2-5: the lifecycle is re-checked immediately before each item handover.
+        // Closing the gate after the first item must retain the op UNKNOWN and hand over
+        // nothing further (no completion, no notification, row kept).
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-gate.db");
+        String rowId = "b271-gate-row";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        var gateClosed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, 1_700_002_000_000L, 0));
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                receipts.recordReceipt(deliveryId, itemIndex);
+                gateClosed.set(true); // lifecycle closes right after the first handover
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA", "itemB"));
+            var gated = new GateAndVerifyStore(
+                    FuguCookingPlugin.DeliveryStore.wrapping(db), gateClosed, false);
+            int run = FuguCookingPlugin.processPendingDeliveries(
+                    player, gated, resolver, handover, receipts, warnings::add,
+                    row -> notifications.add(row.id()));
+            assertEquals(0, run, "a gate closing mid-row must not complete the row");
+            assertEquals(List.of("itemA"), sideEffects,
+                    "the second item must not be handed over once the lifecycle is blocked");
+            assertTrue(db.operationJournal().isOperationUnknownRecorded(operationId),
+                    "blocked handover retains the operation UNKNOWN");
+            assertEquals(1, db.listPendingDeliveries(player).size(), "row kept pending");
+            assertTrue(notifications.isEmpty(), "no success notification for a retained UNKNOWN");
+            assertTrue(warnings.stream().anyMatch(w -> w.contains("reason=DELIVERY_BLOCKED")),
+                    warnings.toString());
+            for (String w : warnings) {
+                assertFalse(w.contains(rowId), w);
+                assertFalse(w.contains(player.toString()), w);
+            }
+        }
+    }
+
+    @Test
+    void b271_deliveryProgressDiskReadbackMismatchRetainsUnknown() throws Exception {
+        // B-271 P2-1: when the on-disk progress readback does not verify, the handed-over
+        // item's row stays pending with the operation retained UNKNOWN — no next-item
+        // handover, no completion, no notification.
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-delivery-readback.db");
+        String rowId = "b271-readback-row";
+        FuguCookingPlugin.BoundedReceiptStore receipts = new FuguCookingPlugin.BoundedReceiptStore(256);
+        List<String> sideEffects = new ArrayList<>();
+        List<String> notifications = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        String operationId = FuguCookingPlugin.deliveryOperationId(rowId);
+
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "thing", 1, 0L, 1_700_002_100_000L, 0));
+            FuguCookingPlugin.ItemHandover<String> handover = (deliveryId, itemIndex, item) -> {
+                sideEffects.add(item);
+                receipts.recordReceipt(deliveryId, itemIndex);
+                return true;
+            };
+            Function<CookingDatabase.PendingDeliveryRow, Optional<List<String>>> resolver =
+                    row -> Optional.of(List.of("itemA", "itemB"));
+            var failingVerify = new GateAndVerifyStore(
+                    FuguCookingPlugin.DeliveryStore.wrapping(db),
+                    new java.util.concurrent.atomic.AtomicBoolean(false), true);
+            int run = FuguCookingPlugin.processPendingDeliveries(
+                    player, failingVerify, resolver, handover, receipts, warnings::add,
+                    row -> notifications.add(row.id()));
+            assertEquals(0, run, "a progress readback mismatch must not complete the row");
+            assertEquals(List.of("itemA"), sideEffects,
+                    "the next item must not be handed over on a readback mismatch");
+            assertTrue(db.operationJournal().isOperationUnknownRecorded(operationId),
+                    "readback mismatch retains the operation UNKNOWN");
+            assertEquals("JOURNAL_PROGRESS_FAILED",
+                    db.operationJournal().readOperation(operationId).orElseThrow().reasonCode());
+            assertEquals(1, db.listPendingDeliveries(player).size(), "row kept pending");
+            assertTrue(notifications.isEmpty(), "no success notification on a readback mismatch");
+            assertTrue(warnings.stream().anyMatch(w -> w.contains("reason=PROGRESS_READBACK_FAILED")),
+                    warnings.toString());
+            for (String w : warnings) {
+                assertFalse(w.contains(rowId), w);
+                assertFalse(w.contains(player.toString()), w);
+            }
+        }
+    }
+
+    @Test
+    void b271_onlineHandoverThrowRecordsUnknownChildAndParent() throws Exception {
+        // B-271 P2-5: a throwing online give/drop records UNKNOWN on the DELIVERY child
+        // and the charge parent (never bare PROCESSING, never success) and logs only the
+        // fixed reason code + exception type name.
+        UUID player = UUID.randomUUID();
+        UUID nonce = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-online-handover.db");
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            var journal = db.operationJournal();
+            String parentOpId = UUID.randomUUID().toString();
+            assertTrue(journal.beginOperation(parentOpId, "ONLINE_PURCHASE",
+                    "cook-sink-custom_thing-" + nonce, "-",
+                    player.toString(), "custom_thing", 100L, 1_700_002_200_000L));
+            assertTrue(journal.markOperationProcessing(parentOpId));
+            String childOpId = dev.fugu.cooking.db.CookingOperationJournal.stageOpId(parentOpId, "DELIVERY");
+            assertTrue(journal.beginOperation(childOpId, parentOpId, "DELIVERY", "DELIVERY", "-", "-",
+                    "cook-deliver-" + nonce, player.toString(), "custom_thing", 100L, 1_700_002_200_000L));
+            assertTrue(journal.markOperationProcessing(childOpId));
+
+            java.util.logging.Logger logger =
+                    java.util.logging.Logger.getLogger("b271-online-handover-test");
+            List<String> messages = new ArrayList<>();
+            java.util.logging.Handler handler = new java.util.logging.Handler() {
+                @Override
+                public void publish(java.util.logging.LogRecord record) {
+                    messages.add(record.getMessage());
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            boolean useParent = logger.getUseParentHandlers();
+            logger.setUseParentHandlers(false);
+            logger.addHandler(handler);
+            boolean handedOver;
+            try {
+                handedOver = FuguCookingPlugin.handoverOnlinePurchaseOrUnknown(
+                        () -> {
+                            throw new IllegalStateException("handover-secret-" + nonce);
+                        },
+                        journal, childOpId, parentOpId, logger);
+            } finally {
+                logger.removeHandler(handler);
+                logger.setUseParentHandlers(useParent);
+                handler.close();
+            }
+            assertFalse(handedOver, "a throwing handover must not report success");
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    journal.readOperation(childOpId).orElseThrow().status(),
+                    "DELIVERY child retained UNKNOWN, not bare PROCESSING");
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.UNKNOWN,
+                    journal.readOperation(parentOpId).orElseThrow().status(),
+                    "charge parent retained UNKNOWN, not bare PROCESSING");
+            assertFalse(messages.isEmpty(), "handover failure must log a fixed reason code");
+            for (String message : messages) {
+                assertFalse(message.contains("handover-secret"), message);
+                assertFalse(message.contains(nonce.toString()), message);
+                assertFalse(message.contains(player.toString()), message);
+            }
+
+            // Success path: no UNKNOWN recorded, both ops stay PROCESSING.
+            String parent2 = UUID.randomUUID().toString();
+            String child2 = dev.fugu.cooking.db.CookingOperationJournal.stageOpId(parent2, "DELIVERY");
+            assertTrue(journal.beginOperation(parent2, "ONLINE_PURCHASE",
+                    "cook-sink-custom_thing-" + UUID.randomUUID(), "-",
+                    player.toString(), "custom_thing", 100L, 1_700_002_200_001L));
+            assertTrue(journal.markOperationProcessing(parent2));
+            assertTrue(journal.beginOperation(child2, parent2, "DELIVERY", "DELIVERY", "-", "-",
+                    "cook-deliver-" + UUID.randomUUID(), player.toString(), "custom_thing", 100L,
+                    1_700_002_200_001L));
+            assertTrue(journal.markOperationProcessing(child2));
+            assertTrue(FuguCookingPlugin.handoverOnlinePurchaseOrUnknown(
+                    () -> {
+                    }, journal, child2, parent2, logger));
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.PROCESSING,
+                    journal.readOperation(child2).orElseThrow().status());
+            assertEquals(dev.fugu.cooking.db.CookingOperationJournal.OperationStatus.PROCESSING,
+                    journal.readOperation(parent2).orElseThrow().status());
+        }
+    }
+
+    @Test
+    void b271_deliveryResolverFailureLogCarriesNoIdentifiers() throws Exception {
+        // B-271 §8.1(9): engine warnings carry fixed reason codes + exception type names
+        // only — no delivery id, player UUID, item id, or exception message.
+        UUID player = UUID.randomUUID();
+        Path dbPath = temp.resolve("b271-resolver-log.db");
+        String rowId = "b271-resolver-secret-row";
+        List<String> warnings = new ArrayList<>();
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertPendingDelivery(new CookingDatabase.PendingDeliveryRow(
+                    rowId, player.toString(), "custom", "secretItem", 1, 0L, 1_700_002_300_000L, 0));
+            int run = FuguCookingPlugin.processPendingDeliveries(
+                    player, FuguCookingPlugin.DeliveryStore.wrapping(db),
+                    row -> {
+                        throw new IllegalStateException("SECRET-RESOLVE-" + rowId + "-" + player);
+                    },
+                    (String item) -> {
+                    }, warnings::add);
+            assertEquals(0, run);
+            assertFalse(warnings.isEmpty(), "resolver failure must warn with a fixed reason code");
+            for (String w : warnings) {
+                assertFalse(w.contains("SECRET"), w);
+                assertFalse(w.contains(rowId), w);
+                assertFalse(w.contains(player.toString()), w);
+                assertFalse(w.contains("secretItem"), w);
+            }
+            assertTrue(warnings.stream().anyMatch(w -> w.contains("reason=RESOLVE_FAILED")),
+                    warnings.toString());
+            assertEquals(1, db.listPendingDeliveries(player).size(), "row kept for retry");
+        }
+    }
+
+    @Test
+    void b271_laneBSourcesCarryNoIdentifierLogs() throws Exception {
+        // B-271 §8.1(9) source guard for the Lane-B files changed for P0 preservation:
+        // no log/exception message may be built from keys, UUIDs, delivery ids,
+        // exception messages, or journal paths. (Pre-existing untouched logs in other
+        // files are out of scope for this guard, per the patrol assignment.)
+        Path base = Path.of("src/main/java/dev/fugu/cooking");
+        if (!Files.exists(base)) {
+            base = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking");
+        }
+        assumeTrue(Files.exists(base), "cooking sources not on disk (test working dir differs)");
+        List<String> files = List.of(
+                "economy/CookingEconomy.java",
+                "ai/AiRecipeService.java",
+                "db/DurabilityJournal.java",
+                "db/CookingDatabase.java",
+                "db/CookingOperationJournal.java",
+                "FuguCookingPlugin.java");
+        List<String> forbidden = List.of(
+                "getMessage()", "chargeKey=", "refundKey=", "idempotencyKey=", "playerUuid=", "delivery=");
+        for (String rel : files) {
+            String text = Files.readString(base.resolve(rel));
+            for (String marker : forbidden) {
+                assertFalse(text.contains(marker), rel + " must not contain log marker: " + marker);
+            }
+        }
+        String journal = Files.readString(base.resolve("db/DurabilityJournal.java"));
+        assertFalse(journal.contains("+ journalPath"),
+                "DurabilityJournal logs must not carry the journal path");
+        assertFalse(journal.contains("this.journalPath +"),
+                "DurabilityJournal logs must not carry the journal path");
+        String database = Files.readString(base.resolve("db/CookingDatabase.java"));
+        assertFalse(database.contains("durabilityJournal.journalPath()"),
+                "CookingDatabase logs must not carry the journal path");
     }
 
     @Test
@@ -2208,6 +2695,188 @@ class PatrolRegressionTest {
         }
     }
 
+    /**
+     * B-271 delivery decorator: delegate everything (including the §8.3 operation methods)
+     * but fail the FIRST {@code appendDeliveryProgress} with a genuine fsync-style exception,
+     * modeling a journal write failure immediately after a successful handover.
+     */
+    private static final class ProgressFailOnceStore implements FuguCookingPlugin.DeliveryStore {
+        private final FuguCookingPlugin.DeliveryStore delegate;
+        private boolean failNextProgress = true;
+
+        ProgressFailOnceStore(FuguCookingPlugin.DeliveryStore delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public List<CookingDatabase.PendingDeliveryRow> listPendingDeliveries(UUID playerUuid)
+                throws SQLException {
+            return delegate.listPendingDeliveries(playerUuid);
+        }
+
+        @Override
+        public boolean deletePendingDelivery(String deliveryId) throws SQLException {
+            return delegate.deletePendingDelivery(deliveryId);
+        }
+
+        @Override
+        public boolean updatePendingDeliveryProgress(String deliveryId, int deliveredCount)
+                throws SQLException {
+            return delegate.updatePendingDeliveryProgress(deliveryId, deliveredCount);
+        }
+
+        @Override
+        public void appendDeliveryProgress(String deliveryId, int deliveredCount) {
+            if (failNextProgress) {
+                failNextProgress = false;
+                throw new IllegalStateException(
+                        "durability journal appendDeliveryProgress disk fsync failed delivery=" + deliveryId);
+            }
+            delegate.appendDeliveryProgress(deliveryId, deliveredCount);
+        }
+
+        @Override
+        public void appendDeliveryCompleted(String deliveryId) {
+            delegate.appendDeliveryCompleted(deliveryId);
+        }
+
+        @Override
+        public Map<String, Integer> readDeliveryProgress() {
+            return delegate.readDeliveryProgress();
+        }
+
+        @Override
+        public Set<String> readCompletedDeliveryIds() {
+            return delegate.readCompletedDeliveryIds();
+        }
+
+        @Override
+        public boolean isDurabilityJournalIncomplete() {
+            return delegate.isDurabilityJournalIncomplete();
+        }
+
+        @Override
+        public String beginDeliveryOperation(CookingDatabase.PendingDeliveryRow row) {
+            return delegate.beginDeliveryOperation(row);
+        }
+
+        @Override
+        public boolean markDeliveryProcessing(String operationId) {
+            return delegate.markDeliveryProcessing(operationId);
+        }
+
+        @Override
+        public boolean markDeliveryConfirmed(String operationId) {
+            return delegate.markDeliveryConfirmed(operationId);
+        }
+
+        @Override
+        public boolean markDeliveryUnknown(String operationId, String reasonCode) {
+            return delegate.markDeliveryUnknown(operationId, reasonCode);
+        }
+
+        @Override
+        public boolean isDeliveryOperationUnknown(String operationId) {
+            return delegate.isDeliveryOperationUnknown(operationId);
+        }
+    }
+
+    /**
+     * B-271 P2-1/P2-5 delivery decorator: delegates everything to the real store, but the
+     * lifecycle gate can be closed externally (simulating generation/shutdown/ops
+     * degradation mid-run) and the on-disk progress verification can be forced to fail
+     * (simulating a readback mismatch) while all other operations hit the real journals.
+     */
+    private static final class GateAndVerifyStore implements FuguCookingPlugin.DeliveryStore {
+        private final FuguCookingPlugin.DeliveryStore delegate;
+        private final java.util.concurrent.atomic.AtomicBoolean gateClosed;
+        private final boolean failProgressVerify;
+
+        GateAndVerifyStore(FuguCookingPlugin.DeliveryStore delegate,
+                java.util.concurrent.atomic.AtomicBoolean gateClosed, boolean failProgressVerify) {
+            this.delegate = delegate;
+            this.gateClosed = gateClosed;
+            this.failProgressVerify = failProgressVerify;
+        }
+
+        @Override
+        public List<CookingDatabase.PendingDeliveryRow> listPendingDeliveries(UUID playerUuid)
+                throws SQLException {
+            return delegate.listPendingDeliveries(playerUuid);
+        }
+
+        @Override
+        public boolean deletePendingDelivery(String deliveryId) throws SQLException {
+            return delegate.deletePendingDelivery(deliveryId);
+        }
+
+        @Override
+        public boolean updatePendingDeliveryProgress(String deliveryId, int deliveredCount)
+                throws SQLException {
+            return delegate.updatePendingDeliveryProgress(deliveryId, deliveredCount);
+        }
+
+        @Override
+        public void appendDeliveryProgress(String deliveryId, int deliveredCount) {
+            delegate.appendDeliveryProgress(deliveryId, deliveredCount);
+        }
+
+        @Override
+        public void appendDeliveryCompleted(String deliveryId) {
+            delegate.appendDeliveryCompleted(deliveryId);
+        }
+
+        @Override
+        public Map<String, Integer> readDeliveryProgress() {
+            return delegate.readDeliveryProgress();
+        }
+
+        @Override
+        public Set<String> readCompletedDeliveryIds() {
+            return delegate.readCompletedDeliveryIds();
+        }
+
+        @Override
+        public boolean isDurabilityJournalIncomplete() {
+            return (gateClosed != null && gateClosed.get()) || delegate.isDurabilityJournalIncomplete();
+        }
+
+        @Override
+        public String beginDeliveryOperation(CookingDatabase.PendingDeliveryRow row) {
+            return delegate.beginDeliveryOperation(row);
+        }
+
+        @Override
+        public boolean markDeliveryProcessing(String operationId) {
+            return delegate.markDeliveryProcessing(operationId);
+        }
+
+        @Override
+        public boolean markDeliveryConfirmed(String operationId) {
+            return delegate.markDeliveryConfirmed(operationId);
+        }
+
+        @Override
+        public boolean markDeliveryUnknown(String operationId, String reasonCode) {
+            return delegate.markDeliveryUnknown(operationId, reasonCode);
+        }
+
+        @Override
+        public boolean isDeliveryOperationUnknown(String operationId) {
+            return delegate.isDeliveryOperationUnknown(operationId);
+        }
+
+        @Override
+        public boolean verifyDeliveryProgressOnDisk(String deliveryId, int deliveredCount) {
+            return !failProgressVerify && delegate.verifyDeliveryProgressOnDisk(deliveryId, deliveredCount);
+        }
+
+        @Override
+        public boolean verifyDeliveryCompletedOnDisk(String deliveryId) {
+            return delegate.verifyDeliveryCompletedOnDisk(deliveryId);
+        }
+    }
+
     /** DeliveryStore decorator injecting delete failures (false or SQLException) for selected ids. */
     private static final class FailingDeleteStore implements FuguCookingPlugin.DeliveryStore {
         private final FuguCookingPlugin.DeliveryStore delegate;
@@ -2390,6 +3059,2682 @@ class PatrolRegressionTest {
         String source = Files.readString(guiSource, StandardCharsets.UTF_8);
         assertFalse(source.contains("優遇魚(B-184)"));
         assertTrue(source.contains("相性の良い魚: "));
+    }
+
+    // ---- B-271 Dot監査 e0986325: dependent-operation-only startup gate ----
+
+    @Test
+    void b271_startupGateHoldsDependentOperationsButStillPublishesNormalCooking() throws Exception {
+        // Healthy generation: dependent operations run, startup retry fires.
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-gate-healthy.db"))) {
+            assertFalse(db.isOperationLifecycleBlocked());
+            assertFalse(FuguCookingPlugin.isStartupPublicationBlocked(db));
+            assertFalse(FuguCookingPlugin.isDependentOperationBlocked(db));
+            assertTrue(FuguCookingPlugin.shouldPublishNormalCooking(db));
+            assertTrue(FuguCookingPlugin.shouldRetryPendingRefundsOnEnable(db),
+                    "healthy startup fires the retained-first pending-refund retry");
+        }
+        // Blocked generation (Dot監査 e0986325 user judgement): journal-dependent
+        // operations are held and the startup retry is skipped, but normal cooking
+        // publication is NOT stopped — onEnable must not early-return, so commands,
+        // listeners, services and managers still publish.
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-gate-blocked.db"))) {
+            db.operationJournal().degradeWithReason("test-lifecycle-blocked");
+            assertTrue(db.operationJournal().isDegraded());
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertTrue(FuguCookingPlugin.isStartupPublicationBlocked(db),
+                    "compat helper keeps the blocked verdict");
+            assertTrue(FuguCookingPlugin.isDependentOperationBlocked(db),
+                    "journal-dependent operations are held while blocked");
+            assertTrue(FuguCookingPlugin.shouldPublishNormalCooking(db),
+                    "normal cooking features still publish while blocked (no whole-plugin stop)");
+            assertFalse(FuguCookingPlugin.shouldRetryPendingRefundsOnEnable(db),
+                    "startup pending-refund retry must not fire while blocked");
+        }
+        // Null database: dependent operations fail closed; retry never fires.
+        assertTrue(FuguCookingPlugin.isStartupPublicationBlocked(null));
+        assertTrue(FuguCookingPlugin.isDependentOperationBlocked(null));
+        assertFalse(FuguCookingPlugin.shouldRetryPendingRefundsOnEnable(null));
+        assertFalse(FuguCookingPlugin.shouldPublishNormalCooking(null),
+                "no database means enable already aborted in the constructor path");
+    }
+
+    @Test
+    void b271_onEnableDoesNotEarlyReturnWhenLifecycleBlocked() throws Exception {
+        // Source pin (headless onEnable cannot run without Bukkit): between the fixed
+        // STARTUP_LIFECYCLE_BLOCKED log and the first normal-cooking publication
+        // (resource pack service) there must be no return, and the startup retry must
+        // be guarded by shouldRetryPendingRefundsOnEnable. Root cause note
+        // (Dot監査 e0986325): the old gate returned from onEnable, stopping commands,
+        // listeners, services and delivery publication along with dependent ops.
+        Path pluginSource = Path.of("src/main/java/dev/fugu/cooking/FuguCookingPlugin.java");
+        if (!Files.exists(pluginSource)) {
+            pluginSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/FuguCookingPlugin.java");
+        }
+        assumeTrue(Files.exists(pluginSource),
+                "FuguCookingPlugin source not on disk (test working dir differs)");
+        String source = Files.readString(pluginSource, StandardCharsets.UTF_8);
+        int gateLog = source.indexOf("reason=STARTUP_LIFECYCLE_BLOCKED");
+        int publication = source.indexOf("resourcePackService = new CookingResourcePackService");
+        assertTrue(gateLog >= 0 && publication > gateLog, "blocked log precedes normal publication");
+        String between = source.substring(gateLog, publication);
+        assertFalse(between.contains("return;"),
+                "blocked startup must fall through to normal publication, never early-return");
+        assertFalse(source.contains("no retry, delivery, periodic or user operation started"),
+                "old whole-publication-stop log must stay removed");
+        assertTrue(source.contains("if (economy != null && shouldRetryPendingRefundsOnEnable(database))"),
+                "startup refund retry is suppressed while dependent operations are blocked");
+        assertTrue(source.contains("dependent operations held; normal cooking published"));
+    }
+
+    // ---- B-271 Dot監査 c2181385: feast maintenance held while lifecycle blocked ----
+
+    @Test
+    void b271_feastMaintenanceBlockedMatchesLifecycleGate() throws Exception {
+        // Headless pin for FeastDisplayManager.isMaintenanceBlocked: healthy DB passes,
+        // degraded (blocked) DB is held, and a null database fails closed.
+        assertTrue(FeastDisplayManager.isMaintenanceBlocked(null),
+                "null database must fail closed");
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-healthy.db"))) {
+            assertFalse(db.isOperationLifecycleBlocked());
+            assertFalse(FeastDisplayManager.isMaintenanceBlocked(db),
+                    "healthy generation must not block feast maintenance");
+        }
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-blocked.db"))) {
+            db.operationJournal().degradeWithReason("test-blocked");
+            assertTrue(db.isOperationLifecycleBlocked());
+            assertTrue(FeastDisplayManager.isMaintenanceBlocked(db),
+                    "blocked generation must hold feast maintenance");
+        }
+    }
+
+    @Test
+    void b271_feastManagerGuardsPrecedeWorldAndDbSideEffects() throws Exception {
+        // Source pin (headless Bukkit execution is impractical): in every change path of
+        // FeastDisplayManager the isLifecycleBlocked() guard must precede the world/DB
+        // side effect it protects — startup uses the fixed FEAST_MAINTENANCE_BLOCKED log
+        // and skips cleanup/delete/sync/periodic entirely, tick re-checks per row, and
+        // CookingDatabase.deleteFeast refuses before preparing its DELETE.
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        assertTrue(source.contains("public static boolean isMaintenanceBlocked(CookingDatabase database)"));
+        assertTrue(source.contains("return database == null || database.isOperationLifecycleBlocked();"));
+        assertTrue(source.contains(
+                "b271-feast reason=FEAST_MAINTENANCE_BLOCKED startup cleanup/sync/periodic skipped"));
+        // B-271 (受付244d64ef): feast mutations are staged over the operation journal
+        // (parent + DB child + HANDOFF child) and unresolved FEAST_* ops hold their feast.
+        assertTrue(source.contains("public static FeastStageOutcome executeStagedOperation("));
+        assertTrue(source.contains("public static Set<String> collectHeldFeastIds("));
+        assertTrue(source.contains("b271-feast reason=FEAST_HELD"));
+        assertTrue(source.contains("b271-feast reason=FEAST_PARTIAL_UNKNOWN"));
+        assertTrue(source.contains("synchronized (ops)"));
+        // B-271 P2/P3: held collection reports failure (fail closed, never an
+        // empty set), onEntitiesLoad skips held feast entities, and no handoff
+        // executed under synchronized(ops) may call the database.
+        assertTrue(source.contains("private boolean refreshHeldFeasts()"));
+        assertTrue(source.contains(
+                "b271-feast reason=FEAST_HELD_COLLECT_FAILED startup cleanup/sync/periodic skipped"));
+        assertTrue(source.contains("isFeastHeld(optId.get())"));
+        int applyEatHandoff = source.indexOf("private void applyEatHandoff(");
+        int reclaimMethod = source.indexOf("public boolean reclaimFeast(Player player");
+        assertTrue(applyEatHandoff >= 0 && reclaimMethod > applyEatHandoff,
+                "applyEatHandoff/reclaimFeast source segments must exist");
+        String eatHandoffBody = source.substring(applyEatHandoff, reclaimMethod);
+        assertFalse(eatHandoffBody.contains("database."),
+                "eat handoff under synchronized(ops) must not call the database");
+        assertFalse(eatHandoffBody.contains("recordFeastHospitality"),
+                "hospitality DB write must move out of the eat handoff");
+        assertFalse(eatHandoffBody.contains("reconstructDishMeta"),
+                "dish meta must be pre-resolved before the eat handoff");
+        int eatMethod = source.indexOf("public boolean eatServing(Player player");
+        int eatStaged = source.indexOf("executeStagedOperation(", eatMethod);
+        int eatMetaResolve = source.indexOf("reconstructDishMeta(row)", eatMethod);
+        int eatHospitality = source.indexOf("recordFeastHospitality(row", eatMethod);
+        assertTrue(eatMethod >= 0 && eatMetaResolve >= 0 && eatMetaResolve < eatStaged,
+                "eat dish meta must be resolved before the staged operation");
+        assertTrue(eatHospitality > eatStaged,
+                "hospitality record must run after the staged operation confirms");
+        int reclaimStaged = source.indexOf("executeStagedOperation(", reclaimMethod);
+        int reclaimResolve = source.indexOf("reconstructDishItem(row)", reclaimMethod);
+        assertTrue(reclaimResolve >= 0 && reclaimResolve < reclaimStaged,
+                "reclaimed dish item must be rebuilt before the staged operation");
+
+        assertFeastLifecycleGuardBefore(source, "public void start()", "cleanupOrphanEntitiesInLoadedWorlds();");
+        assertFeastLifecycleGuardBefore(source, "public void start()", "database.deleteFeast(row.id())");
+        assertFeastLifecycleGuardBefore(source, "public void start()", "syncLoadedFeast(world, row)");
+        assertFeastLifecycleGuardBefore(source, "public void start()", "runTaskTimer");
+        assertFeastLifecycleGuardBefore(source, "public void stop()", "removeEntityByUuid(visuals.itemDisplayUuid)");
+        assertFeastLifecycleGuardBefore(source, "public void stop()", "cleanupOrphanEntitiesInLoadedWorlds();");
+        assertFeastLifecycleGuardBefore(source, "public boolean placeFeast(Player player", "database.tryInsertFeast(row)");
+        assertFeastLifecycleGuardBefore(source, "public boolean placeFeast(Player player", "spawnVisuals(world, row)");
+        assertFeastLifecycleGuardBefore(source, "public boolean eatServing(Player player", "database.tryUpdateFeastServings");
+        assertFeastLifecycleGuardBefore(source, "public boolean eatServing(Player player", "database.deleteFeast(feastId)");
+        assertFeastLifecycleGuardBefore(source, "public boolean reclaimFeast(Player player", "database.deleteFeast(feastId)");
+        assertFeastLifecycleGuardBefore(source, "public int clearAllFeasts()", "database.deleteFeast(row.id())");
+        assertFeastLifecycleGuardBefore(source, "public int clearAllFeasts()", "cleanupOrphanEntitiesInLoadedWorlds();");
+        assertFeastLifecycleGuardBefore(source, "public void onEntitiesLoad(EntitiesLoadEvent event)", "entity.remove()");
+        assertFeastLifecycleGuardBefore(source, "public void onEntitiesLoad(EntitiesLoadEvent event)", "syncLoadedFeast(world, row)");
+        assertFeastLifecycleGuardBefore(source, "private void tickAmbientEffects()", "spawnParticle");
+        assertFeastLifecycleGuardBefore(source, "public int clearVisualIdOnPlacedFeasts(String visualKey)", "database.updatePlacedFeastVisualId");
+
+        Path dbSource = Path.of("src/main/java/dev/fugu/cooking/db/CookingDatabase.java");
+        if (!Files.exists(dbSource)) {
+            dbSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/db/CookingDatabase.java");
+        }
+        assumeTrue(Files.exists(dbSource), "CookingDatabase source not on disk (test working dir differs)");
+        String dbText = Files.readString(dbSource, StandardCharsets.UTF_8);
+        int deleteFeast = dbText.indexOf("public synchronized boolean deleteFeast(String id)");
+        int guard = dbText.indexOf("isOperationLifecycleBlocked()", deleteFeast);
+        int delete = dbText.indexOf("DELETE FROM placed_feasts", deleteFeast);
+        assertTrue(deleteFeast >= 0 && guard > deleteFeast && delete > guard,
+                "deleteFeast lifecycle guard must precede the DELETE statement");
+        assertTrue(dbText.contains("b271-cooking-db reason=FEAST_DELETE_REFUSED_BLOCKED"));
+        // B-271 (受付244d64ef): tryUpdateFeastServings refuses before its UPDATE while blocked.
+        int tryUpdate = dbText.indexOf("public synchronized boolean tryUpdateFeastServings");
+        int updGuard = dbText.indexOf("isOperationLifecycleBlocked()", tryUpdate);
+        int updSql = dbText.indexOf("UPDATE placed_feasts SET servings_left", tryUpdate);
+        assertTrue(tryUpdate >= 0 && updGuard > tryUpdate && updSql > updGuard,
+                "tryUpdateFeastServings lifecycle guard must precede the UPDATE statement");
+        assertTrue(dbText.contains("b271-cooking-db reason=FEAST_UPDATE_REFUSED_BLOCKED"));
+    }
+
+    // ---- B-271 受付244d64ef: feast operations staged over the operation journal ----
+
+    private static CookingDatabase.PlacedFeastRow feastRow(
+            String id, UUID owner, int servingsLeft, int maxServings, long now) {
+        return new CookingDatabase.PlacedFeastRow(
+                id, "world", 10, 65, -20, 90.0f, owner.toString(), "Chef",
+                "fugu_nabe_party", "ふぐ鍋パーティー", 3, servingsLeft, maxServings,
+                "feast_fugu_nabe_party_full", "", "OVERWORLD",
+                "", List.of(), now, List.of(), false, false, "");
+    }
+
+    private static CookingDatabase.PlacedFeastRow copyFeastRow(
+            CookingDatabase.PlacedFeastRow row, String id, int servingsLeft, List<String> eaters) {
+        return new CookingDatabase.PlacedFeastRow(
+                id, row.world(), row.x(), row.y(), row.z(), row.yaw(),
+                row.ownerUuid(), row.ownerName(), row.dishId(), row.displayName(),
+                row.stars(), servingsLeft, row.maxServings(), row.vesselKey(),
+                row.fishCredit(), row.fishHabitat(), row.aiComboHash(), eaters,
+                row.placedAtMs(), row.buffs(), row.satiety(), row.bizarre(),
+                row.aiComment(), row.visualId());
+    }
+
+    private static List<CookingOperationJournal.OperationRecord> opsByKind(
+            CookingDatabase db, String kind, String feastId) {
+        return db.operationJournal().readOperations().stream()
+                .filter(r -> kind.equals(r.kind()) && feastId.equals(r.fixedKey()))
+                .toList();
+    }
+
+    @Test
+    void b271_feastStagedEatConfirmsParentDbAndHandoffInBothBranches() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_000_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-staged.db"))) {
+            // Remaining-servings branch: durable update, then handoff.
+            db.insertFeast(feastRow("feast-eat-rest", owner, 3, 6, now));
+            AtomicInteger handoffs = new AtomicInteger();
+            FeastDisplayManager.FeastStageOutcome rest = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-eat-rest", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> db.tryUpdateFeastServings("feast-eat-rest", 2, List.of(eater.toString())),
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.CONFIRMED, rest);
+            assertEquals(1, handoffs.get(), "handoff runs exactly once after the durable stage");
+            assertEquals(2, db.findFeast("feast-eat-rest").orElseThrow().servingsLeft());
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "a fully confirmed eat never holds the feast");
+            List<CookingOperationJournal.OperationRecord> restOps = opsByKind(db, "FEAST_EAT", "feast-eat-rest");
+            assertEquals(3, restOps.size(), "parent + DB child + HANDOFF child");
+            assertTrue(restOps.stream().allMatch(r ->
+                    r.status() == CookingOperationJournal.OperationStatus.CONFIRMED));
+
+            // Last-serving branch: durable delete, then handoff.
+            db.insertFeast(feastRow("feast-eat-last", owner, 1, 6, now));
+            FeastDisplayManager.FeastStageOutcome last = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-eat-last", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-eat-last"),
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.CONFIRMED, last);
+            assertEquals(2, handoffs.get());
+            assertTrue(db.findFeast("feast-eat-last").isEmpty(), "last serving deletes the durable row");
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty());
+        }
+    }
+
+    @Test
+    void b271_feastStagedDbFailureDeniesWithoutHandoff() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_100_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-db-fail.db"))) {
+            db.insertFeast(feastRow("feast-deny", owner, 3, 6, now));
+            AtomicInteger handoffs = new AtomicInteger();
+
+            // DB answers false (missing row): DENIED, no handoff, nothing held.
+            FeastDisplayManager.FeastStageOutcome missing = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-absent", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> db.tryUpdateFeastServings("feast-absent", 2, List.of()),
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, missing);
+            assertEquals(0, handoffs.get(), "a refused durable stage must never hand off");
+
+            // 受付2e7a8185 P1: a DB stage that throws SQLException after the DB was
+            // called is NOT a proven non-application, so it is UNKNOWN/held (see
+            // b271_feastStagedDbSqlExceptionStaysUnknownHeldAcrossRestart), never
+            // DENIED. Only the explicit applied == false above is DENIED.
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "DENIED-only feasts are not held");
+
+            // Lifecycle already blocked at entry: DENIED before any journal line.
+            int opCount = db.operationJournal().readOperations().size();
+            FeastDisplayManager.FeastStageOutcome blocked = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-deny", eater.toString(), "serving", now,
+                    () -> false,
+                    () -> db.tryUpdateFeastServings("feast-deny", 2, List.of()),
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, blocked);
+            assertEquals(opCount, db.operationJournal().readOperations().size(),
+                    "entry refusal persists no operation lines");
+            assertEquals(0, handoffs.get());
+        }
+    }
+
+    @Test
+    void b271_feastStagedDbSqlExceptionStaysUnknownHeldAcrossRestart() throws Exception {
+        // 受付2e7a8185 P1: an SQLException from the DB stage does not prove the
+        // write was not applied, so child/parent must stay UNKNOWN (held) with
+        // zero handoffs — unlike the explicit applied == false DENIED case.
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_150_000L;
+        Path dbPath = temp.resolve("b271-feast-sql-unknown.db");
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-sql-throw", owner, 3, 6, now));
+            db.insertFeast(feastRow("feast-sql-applied", owner, 3, 6, now));
+            AtomicInteger handoffs = new AtomicInteger();
+
+            // DB stage throws before writing: UNKNOWN, no handoff.
+            FeastDisplayManager.FeastStageOutcome thrown = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-sql-throw", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> { throw new SQLException("injected db failure"); },
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, thrown,
+                    "SQLException after calling the DB must never be DENIED (non-application is unproven)");
+            assertEquals(0, handoffs.get(), "DB-stage exception must never hand off");
+            assertEquals(3, db.findFeast("feast-sql-throw").orElseThrow().servingsLeft());
+
+            // DB stage writes, then throws: still UNKNOWN — the applied write is
+            // one-sided evidence and is never auto-rolled-back or re-granted.
+            FeastDisplayManager.FeastStageOutcome appliedThenThrown = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-sql-applied", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> {
+                        db.tryUpdateFeastServings("feast-sql-applied", 2, List.of(eater.toString()));
+                        throw new SQLException("injected post-write failure");
+                    },
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, appliedThenThrown);
+            assertEquals(0, handoffs.get());
+            assertEquals(2, db.findFeast("feast-sql-applied").orElseThrow().servingsLeft(),
+                    "the one-sided durable write stays applied, never rolled back");
+
+            for (String feastId : List.of("feast-sql-throw", "feast-sql-applied")) {
+                List<CookingOperationJournal.OperationRecord> ops = opsByKind(db, "FEAST_EAT", feastId);
+                assertEquals(2, ops.size(), feastId + ": parent + DB child only (no handoff child)");
+                for (CookingOperationJournal.OperationRecord op : ops) {
+                    assertEquals(CookingOperationJournal.OperationStatus.UNKNOWN, op.status(), feastId);
+                    assertEquals("DB".equals(op.stage()) ? "FEAST_DB_UNKNOWN" : "FEAST_PARTIAL_DB_ONLY",
+                            op.reasonCode(), feastId + " stage=" + op.stage());
+                }
+            }
+            assertEquals(Set.of("feast-sql-throw", "feast-sql-applied"),
+                    FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()),
+                    "both SQLException feasts are held in-session");
+        }
+        // Restart: both stay UNKNOWN-held; nothing is re-executed, repaired or re-granted.
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            assertEquals(Set.of("feast-sql-throw", "feast-sql-applied"),
+                    FeastDisplayManager.collectHeldFeastIds(reopened.operationJournal().readOperations()),
+                    "unresolved FEAST_* operations hold their feasts across restart");
+            assertEquals(3, reopened.findFeast("feast-sql-throw").orElseThrow().servingsLeft());
+            assertEquals(2, reopened.findFeast("feast-sql-applied").orElseThrow().servingsLeft(),
+                    "no automatic repair rewrites the one-sided durable stage");
+        }
+    }
+
+    @Test
+    void b271_feastStagedPartialDbOnlyStaysUnknownHeldAndSurvivesRestart() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_200_000L;
+        Path dbPath = temp.resolve("b271-feast-partial.db");
+        // Case A: lifecycle blocks after the durable stage landed, before handoff.
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-partial-block", owner, 3, 6, now));
+            db.insertFeast(feastRow("feast-partial-throw", owner, 3, 6, now));
+            AtomicBoolean current = new AtomicBoolean(true);
+            AtomicInteger handoffs = new AtomicInteger();
+            FeastDisplayManager.FeastStageOutcome blockedAfterDb = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-partial-block", eater.toString(), "serving", now,
+                    current::get,
+                    () -> {
+                        boolean applied = db.tryUpdateFeastServings(
+                                "feast-partial-block", 2, List.of(eater.toString()));
+                        current.set(false); // lifecycle expires after the durable write
+                        return applied;
+                    },
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, blockedAfterDb);
+            assertEquals(0, handoffs.get(), "expired lifecycle must suppress the handoff entirely");
+            assertEquals(2, db.findFeast("feast-partial-block").orElseThrow().servingsLeft(),
+                    "the durable stage stays applied (one-sided), never rolled back");
+
+            // Case B: handoff itself fails after the durable stage landed.
+            FeastDisplayManager.FeastStageOutcome handoffFailed = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-partial-throw", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-partial-throw"),
+                    () -> { throw new IllegalStateException("injected handoff failure"); });
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, handoffFailed);
+            assertTrue(db.findFeast("feast-partial-throw").isEmpty(),
+                    "durable delete stays applied; nothing is auto re-granted");
+            Set<String> held = FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations());
+            assertEquals(Set.of("feast-partial-block", "feast-partial-throw"), held,
+                    "both one-sided feasts are held in-session");
+        }
+        // Restart: a fresh journal load still holds both feasts; nothing is re-executed.
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            Set<String> held = FeastDisplayManager.collectHeldFeastIds(reopened.operationJournal().readOperations());
+            assertEquals(Set.of("feast-partial-block", "feast-partial-throw"), held,
+                    "unresolved FEAST_* operations hold their feasts across restart");
+            assertEquals(2, reopened.findFeast("feast-partial-block").orElseThrow().servingsLeft(),
+                    "no automatic repair rewrites the one-sided durable stage");
+        }
+    }
+
+    @Test
+    void b271_feastStagedRuntimeDbAndChildConfirmFailuresStayUnknownHeldAcrossRestart() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_250_000L;
+        Path dbPath = temp.resolve("b271-feast-unknown-variants.db");
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-db-runtime", owner, 3, 6, now));
+            db.insertFeast(feastRow("feast-child-confirm", owner, 3, 6, now));
+            AtomicInteger handoffs = new AtomicInteger();
+
+            // DB stage throws RuntimeException: UNKNOWN, no handoff, row untouched.
+            FeastDisplayManager.FeastStageOutcome runtime = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-db-runtime", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> { throw new IllegalStateException("injected db runtime failure"); },
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, runtime);
+            assertEquals(0, handoffs.get(), "runtime DB failure must never hand off");
+            assertEquals(3, db.findFeast("feast-db-runtime").orElseThrow().servingsLeft(),
+                    "a runtime failure before the write applies nothing");
+
+            // DB-child confirm failure: the durable write landed, then the journal
+            // degrades before the child confirm, so the parent stays UNKNOWN and
+            // nothing hands off (the one-sided write is never rolled back).
+            FeastDisplayManager.FeastStageOutcome childConfirm = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-child-confirm", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> {
+                        boolean applied = db.tryUpdateFeastServings(
+                                "feast-child-confirm", 2, List.of(eater.toString()));
+                        db.operationJournal().degradeWithReason("test-child-confirm-failed");
+                        return applied;
+                    },
+                    () -> handoffs.incrementAndGet());
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, childConfirm);
+            assertEquals(0, handoffs.get(), "child-confirm failure must suppress the handoff");
+            assertEquals(2, db.findFeast("feast-child-confirm").orElseThrow().servingsLeft(),
+                    "the one-sided durable write stays applied, never rolled back");
+
+            Set<String> held = FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations());
+            assertEquals(Set.of("feast-db-runtime", "feast-child-confirm"), held,
+                    "both unresolved feasts are held in-session");
+        }
+        // Restart: both feasts stay UNKNOWN-held; nothing is re-executed or repaired.
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            Set<String> held = FeastDisplayManager.collectHeldFeastIds(reopened.operationJournal().readOperations());
+            assertEquals(Set.of("feast-db-runtime", "feast-child-confirm"), held,
+                    "unresolved FEAST_* operations hold their feasts across restart");
+            assertEquals(3, reopened.findFeast("feast-db-runtime").orElseThrow().servingsLeft());
+            assertEquals(2, reopened.findFeast("feast-child-confirm").orElseThrow().servingsLeft(),
+                    "no automatic repair rewrites the one-sided durable stage");
+        }
+    }
+
+    @Test
+    void b271_feastHeldFeastsRefusedByManagerAndKeptAtStartup() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_004_300_000L;
+        Path dbPath = temp.resolve("b271-feast-held-startup.db");
+        String heldExpired = UUID.randomUUID().toString();
+        String heldLive = UUID.randomUUID().toString();
+        String freeExpired = UUID.randomUUID().toString();
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow(heldExpired, owner, 0, 6, now));
+            db.insertFeast(feastRow(heldLive, owner, 2, 6, now));
+            db.insertFeast(feastRow(freeExpired, owner, 0, 6, now));
+            // Simulate crashed FEAST_EAT operations (durable PROCESSING, never resolved).
+            CookingOperationJournal ops = db.operationJournal();
+            for (String feastId : List.of(heldExpired, heldLive)) {
+                String opId = UUID.randomUUID().toString();
+                assertTrue(ops.beginOperation(opId, "-", "FEAST_EAT", "FEAST_EAT", "-", "-", feastId,
+                        eater.toString(), "serving", 0L, now));
+                assertTrue(ops.markOperationProcessing(opId));
+            }
+        }
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            // Headless: never initialize CookingBuffManager (PotionEffectType clinit
+            // needs a registry); the production 4-arg ctor still requires it.
+            FeastDisplayManager manager = FeastDisplayManager.withoutBuffManagerForHeadlessTest(
+                    stubPlugin(), CookingConfig.defaults(), reopened);
+            manager.start();
+            assertTrue(reopened.findFeast(heldExpired).isPresent(),
+                    "startup must not expired-delete a held feast");
+            assertTrue(reopened.findFeast(heldLive).isPresent());
+            assertTrue(reopened.findFeast(freeExpired).isEmpty(),
+                    "non-held expired rows keep the existing startup cleanup");
+            assertTrue(manager.findFeast(heldLive).isPresent(), "held row loads for position ownership");
+            Player player = stubPlayer(eater, false, false);
+            assertFalse(manager.eatServing(player, heldLive), "held feast refuses eat");
+            assertFalse(manager.reclaimFeast(player, heldLive), "held feast refuses reclaim");
+            assertEquals(2, reopened.findFeast(heldLive).orElseThrow().servingsLeft(),
+                    "refused held operations never touch the durable row");
+            assertEquals(0, manager.clearAllFeasts(),
+                    "clearAll skips held feasts (the expired free row was already cleaned at startup)");
+            assertTrue(reopened.findFeast(heldLive).isPresent(), "clearAll leaves held rows untouched");
+        }
+    }
+
+    // ---- B-271 P2-3: feast recovery snapshot before destructive deletes ----
+
+    @Test
+    void p2_3_feastRecoverySnapshotEncodeDecodeRowAndItemBytesHeadless() {
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        CookingDatabase.PlacedFeastRow row = new CookingDatabase.PlacedFeastRow(
+                "feast-p23-snap", "world", 10, 65, -20, 90.5f,
+                owner.toString(), "Chef\tName\nX",
+                "fugu_nabe_party", "ふぐ鍋\tパーティー\n最高", 3, 1, 6,
+                "feast_fugu_nabe_party_full", "big-catch", "OVERWORLD",
+                "ai:hash123", List.of(eater.toString()), 1_700_005_000_000L,
+                List.of(new BuffSpec("SPEED", 1, 240, true), BuffSpec.satietyOnly(180)),
+                true, false, "comment\twith\nnewline", "visual:abc");
+        String itemB64 = Base64.getEncoder().encodeToString("dish-item-bytes".getBytes(StandardCharsets.UTF_8));
+        // 受付2e7a8185 P1: the snapshot carries the expected post-image row too
+        // (here the decremented row of a remaining-servings eat).
+        CookingDatabase.PlacedFeastRow expectedAfter =
+                copyFeastRow(row, row.id(), 0, List.of(eater.toString(), owner.toString()));
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                UUID.randomUUID().toString(), "FEAST_EAT", row.id(), eater.toString(),
+                "serving", row, itemB64, null, expectedAfter, false);
+
+        String encoded = FeastDisplayManager.encodeFeastRecoverySnapshot(snap);
+        assertFalse(encoded.contains("\n"), "encoded snapshot must carry no raw newline in any field");
+        assertFalse(encoded.contains("\r"), "encoded snapshot must carry no raw CR in any field");
+        FeastDisplayManager.FeastRecoverySnapshot decoded =
+                FeastDisplayManager.decodeFeastRecoverySnapshot(encoded).orElseThrow();
+        assertEquals(snap, decoded, "full row + item bytes must round-trip exactly");
+        assertEquals("Chef\tName\nX", decoded.row().ownerName(),
+                "tab/newline inside values survive via Base64 fields");
+        assertEquals(2, decoded.row().buffs().size());
+        assertEquals("SPEED", decoded.row().buffs().get(0).effectType());
+        assertTrue(decoded.row().buffs().get(0).satiety());
+        assertEquals("", decoded.row().buffs().get(1).effectType());
+        assertEquals(List.of(eater.toString()), decoded.row().eaters());
+        assertEquals(expectedAfter, decoded.expectedRow(),
+                "expected post-image row must round-trip (servings/eaters changed, rest verbatim)");
+        assertFalse(decoded.expectedDeleted());
+        assertEquals(itemB64, decoded.itemBase64());
+        assertEquals(snap, FeastDisplayManager.decodeFeastRecoverySnapshot(
+                FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap)).orElseThrow());
+
+        // Headless row-only form: no item bytes, fixed unavailable reason.
+        FeastDisplayManager.FeastRecoverySnapshot headless = FeastDisplayManager.snapshotOf(
+                snap.parentOpId(), "FEAST_EAT", row.id(), eater.toString(), "serving", row, null);
+        assertNull(headless.itemBase64());
+        assertEquals("ITEM_UNAVAILABLE", headless.itemUnavailableReason());
+        assertEquals(headless, FeastDisplayManager.decodeFeastRecoverySnapshot(
+                FeastDisplayManager.encodeFeastRecoverySnapshot(headless)).orElseThrow(),
+                "headless row-only snapshot must round-trip with its reason");
+
+        // DELETED expected form (last-serving / reclaim / clear deletes).
+        FeastDisplayManager.FeastRecoverySnapshot deleted = new FeastDisplayManager.FeastRecoverySnapshot(
+                snap.parentOpId(), "FEAST_RECLAIM", row.id(), owner.toString(),
+                "feast-item", row, itemB64, null, null, true);
+        FeastDisplayManager.FeastRecoverySnapshot decodedDeleted =
+                FeastDisplayManager.decodeFeastRecoverySnapshot(
+                        FeastDisplayManager.encodeFeastRecoverySnapshot(deleted)).orElseThrow();
+        assertEquals(deleted, decodedDeleted);
+        assertTrue(decodedDeleted.expectedDeleted());
+        assertNull(decodedDeleted.expectedRow());
+
+        // Legacy 32-field lines (no expected-image suffix) still decode.
+        assertEquals(32, FeastDisplayManager.encodeFeastRecoverySnapshot(headless).split("\t", -1).length);
+        assertNull(headless.expectedRow());
+        assertFalse(headless.expectedDeleted());
+
+        // 受付2e7a8185 P3: a Base64 field holding invalid UTF-8 bytes is corruption
+        // (strict REPORT decoding), so the whole snapshot reads as empty.
+        String[] parts = encoded.split("\t", -1);
+        parts[13] = Base64.getEncoder().encodeToString(new byte[] {(byte) 0xFF, (byte) 0xFE});
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot(String.join("\t", parts)).isEmpty(),
+                "invalid UTF-8 inside a field must read as empty, never replacement characters");
+
+        // Corruption reads as empty, never as a partial snapshot.
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot("garbage").isEmpty());
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot((String) null).isEmpty());
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot(new byte[0]).isEmpty());
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot(encoded + "\n").isEmpty(),
+                "an embedded newline is corruption for the single-line form");
+        assertTrue(FeastDisplayManager.decodeFeastRecoverySnapshot(
+                encoded.substring(0, encoded.length() / 2)).isEmpty());
+    }
+
+    @Test
+    void p2_3_feastSnapshotSavedBeforeLastEatAndReclaimDeletesAndSurvivesRestart() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        long now = 1_700_005_100_000L;
+        Path dbPath = temp.resolve("b271-feast-p23-snapshot.db");
+        List<String> parentIds = new ArrayList<>();
+        List<FeastDisplayManager.FeastRecoverySnapshot> expectedSnaps = new ArrayList<>();
+        String[][] cases = {
+                {"FEAST_EAT", "feast-p23-eat", "serving"},
+                {"FEAST_RECLAIM", "feast-p23-reclaim", "feast-item"},
+        };
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-p23-eat", owner, 1, 6, now));
+            db.insertFeast(feastRow("feast-p23-reclaim", owner, 6, 6, now + 1));
+            for (String[] c : cases) {
+                String kind = c[0];
+                String feastId = c[1];
+                String itemKey = c[2];
+                CookingDatabase.PlacedFeastRow rowBefore = db.findFeast(feastId).orElseThrow();
+                String expectedItemB64 = Base64.getEncoder().encodeToString(
+                        ("item-" + feastId).getBytes(StandardCharsets.UTF_8));
+                java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                java.util.concurrent.atomic.AtomicBoolean existedAtDelete = new java.util.concurrent.atomic.AtomicBoolean();
+                java.util.concurrent.atomic.AtomicReference<FeastDisplayManager.FeastRecoverySnapshot>
+                        decodedAtDelete = new java.util.concurrent.atomic.AtomicReference<>();
+                AtomicInteger handoffs = new AtomicInteger();
+                FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                        db.operationJournal(), kind, feastId, player.toString(), itemKey, now,
+                        () -> true,
+                        () -> {
+                            Path snapPath = FeastDisplayManager.feastRecoverySnapshotPath(
+                                    db.operationJournal(), parentRef.get());
+                            existedAtDelete.set(snapPath != null && Files.exists(snapPath));
+                            decodedAtDelete.set(snapPath == null ? null
+                                    : FeastDisplayManager.readFeastRecoverySnapshot(snapPath).orElse(null));
+                            return db.deleteFeast(feastId);
+                        },
+                        () -> handoffs.incrementAndGet(),
+                        parentId -> {
+                            parentRef.set(parentId);
+                            return new FeastDisplayManager.FeastRecoverySnapshot(parentId, kind, feastId,
+                                    player.toString(), itemKey, rowBefore, expectedItemB64, null, null, true);
+                        },
+                        FeastDisplayManager.DEFAULT_FEAST_SNAPSHOT_STORE);
+                String parentId = parentRef.get();
+                assertNotNull(parentId);
+                FeastDisplayManager.FeastRecoverySnapshot expected =
+                        new FeastDisplayManager.FeastRecoverySnapshot(parentId, kind, feastId,
+                                player.toString(), itemKey, rowBefore, expectedItemB64, null, null, true);
+                assertEquals(FeastDisplayManager.FeastStageOutcome.CONFIRMED, outcome, kind);
+                assertEquals(1, handoffs.get(), kind + " handoff runs once after the delete");
+                assertTrue(existedAtDelete.get(),
+                        kind + ": snapshot file must exist before the destructive delete runs");
+                assertEquals(expected, decodedAtDelete.get(),
+                        kind + ": snapshot readable inside the DB stage must match the pre-delete row");
+                assertTrue(db.findFeast(feastId).isEmpty(), kind + " row deleted after snapshot");
+                CookingOperationJournal.OperationRecord parent = db.operationJournal().readOperations().stream()
+                        .filter(r -> parentId.equals(r.opId()))
+                        .findFirst().orElseThrow();
+                assertEquals(itemKey + "+snapshot:" + parentId, parent.itemKey(),
+                        "parent op carries the snapshot reference for manual reconciliation");
+                assertEquals(CookingOperationJournal.OperationStatus.CONFIRMED, parent.status());
+                parentIds.add(parentId);
+                expectedSnaps.add(expected);
+            }
+        }
+        // Restart: snapshots are still readable and carry the full recovery data.
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            for (int i = 0; i < cases.length; i++) {
+                Path snapPath = FeastDisplayManager.feastRecoverySnapshotPath(
+                        reopened.operationJournal(), parentIds.get(i));
+                FeastDisplayManager.FeastRecoverySnapshot restored =
+                        FeastDisplayManager.readFeastRecoverySnapshot(snapPath).orElseThrow();
+                assertEquals(expectedSnaps.get(i), restored, "snapshot survives restart: " + cases[i][0]);
+                assertEquals(cases[i][1], restored.row().id());
+                assertTrue(restored.expectedDeleted(), "delete snapshots carry DELETED as expected post-image");
+                assertNull(restored.expectedRow());
+                assertEquals(owner.toString(), restored.row().ownerUuid());
+                assertEquals("fugu_nabe_party", restored.row().dishId());
+                assertNotNull(restored.itemBase64());
+            }
+        }
+    }
+
+    @Test
+    void p2_3_feastSnapshotSaveFailureBlocksDeleteAndHandoffDenied() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        long now = 1_700_005_200_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-p23-fail.db"))) {
+            db.insertFeast(feastRow("feast-p23-false", owner, 1, 6, now));
+            db.insertFeast(feastRow("feast-p23-throw", owner, 6, 6, now + 1));
+            db.insertFeast(feastRow("feast-p23-provider", owner, 6, 6, now + 2));
+            AtomicInteger handoffs = new AtomicInteger();
+
+            // Store seam refuses: no delete, no handoff, parent DENIED.
+            CookingDatabase.PlacedFeastRow falseRow = db.findFeast("feast-p23-false").orElseThrow();
+            java.util.concurrent.atomic.AtomicReference<String> falseParent =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastStageOutcome falseOutcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-p23-false", player.toString(), "serving", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-p23-false"),
+                    () -> handoffs.incrementAndGet(),
+                    parentId -> {
+                        falseParent.set(parentId);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(parentId, "FEAST_EAT",
+                                "feast-p23-false", player.toString(), "serving", falseRow, null, "ITEM_UNAVAILABLE", null, true);
+                    },
+                    (target, content) -> false);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, falseOutcome);
+            assertEquals(0, handoffs.get(), "snapshot failure must never hand off");
+            assertEquals(1, db.findFeast("feast-p23-false").orElseThrow().servingsLeft(),
+                    "snapshot failure must never delete the row");
+            assertSnapshotDenied(db, falseParent.get(), "feast-p23-false");
+            assertFalse(Files.exists(FeastDisplayManager.feastRecoverySnapshotPath(
+                    db.operationJournal(), falseParent.get())));
+
+            // Store seam throws: same fail-closed outcome.
+            CookingDatabase.PlacedFeastRow throwRow = db.findFeast("feast-p23-throw").orElseThrow();
+            java.util.concurrent.atomic.AtomicReference<String> throwParent =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastStageOutcome throwOutcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_RECLAIM", "feast-p23-throw", player.toString(), "feast-item", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-p23-throw"),
+                    () -> handoffs.incrementAndGet(),
+                    parentId -> {
+                        throwParent.set(parentId);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(parentId, "FEAST_RECLAIM",
+                                "feast-p23-throw", player.toString(), "feast-item", throwRow, null, "ITEM_UNAVAILABLE", null, true);
+                    },
+                    (target, content) -> { throw new IllegalStateException("injected snapshot store failure"); });
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, throwOutcome);
+            assertEquals(0, handoffs.get());
+            assertTrue(db.findFeast("feast-p23-throw").isPresent(),
+                    "throwing snapshot store must never delete the row");
+            assertSnapshotDenied(db, throwParent.get(), "feast-p23-throw");
+
+            // Provider itself throws: DENIED before any DB child/handoff.
+            FeastDisplayManager.FeastStageOutcome providerOutcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_RECLAIM", "feast-p23-provider", player.toString(), "feast-item", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-p23-provider"),
+                    () -> handoffs.incrementAndGet(),
+                    parentId -> { throw new IllegalStateException("injected snapshot provider failure"); },
+                    FeastDisplayManager.DEFAULT_FEAST_SNAPSHOT_STORE);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, providerOutcome);
+            assertEquals(0, handoffs.get());
+            assertTrue(db.findFeast("feast-p23-provider").isPresent());
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "snapshot-DENIED feasts are not held (nothing was applied)");
+        }
+    }
+
+    @Test
+    void p1_feastRemainingEatSnapshotPreAndExpectedPostSurviveRestartAndFailureDenies() throws Exception {
+        // 受付2e7a8185 P1-2: the remaining-servings decrement (tryUpdateFeastServings)
+        // is preceded by the same durable snapshot as the deletes, carrying the
+        // pre-image row and the expected post-image row (servings-1, updated eaters).
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_005_400_000L;
+        Path dbPath = temp.resolve("b271-feast-p1-remaining-snapshot.db");
+        AtomicInteger handoffs = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean existedAtUpdate = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicReference<FeastDisplayManager.FeastRecoverySnapshot>
+                decodedAtUpdate = new java.util.concurrent.atomic.AtomicReference<>();
+        String itemB64 = Base64.getEncoder().encodeToString("remaining-item".getBytes(StandardCharsets.UTF_8));
+        CookingDatabase.PlacedFeastRow rowBefore = null;
+        CookingDatabase.PlacedFeastRow expectedAfter = null;
+        String parentId = null;
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-p1-rest", owner, 3, 6, now));
+            rowBefore = db.findFeast("feast-p1-rest").orElseThrow();
+            expectedAfter = copyFeastRow(rowBefore, rowBefore.id(), 2, List.of(eater.toString()));
+            final CookingDatabase.PlacedFeastRow capturedRowBefore = rowBefore;
+            final CookingDatabase.PlacedFeastRow capturedExpectedAfter = expectedAfter;
+            FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-p1-rest", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> {
+                        Path snapPath = FeastDisplayManager.feastRecoverySnapshotPath(
+                                db.operationJournal(), parentRef.get());
+                        existedAtUpdate.set(snapPath != null && Files.exists(snapPath));
+                        decodedAtUpdate.set(snapPath == null ? null
+                                : FeastDisplayManager.readFeastRecoverySnapshot(snapPath).orElse(null));
+                        return db.tryUpdateFeastServings(
+                                "feast-p1-rest", 2, List.of(eater.toString()));
+                    },
+                    () -> handoffs.incrementAndGet(),
+                    pid -> {
+                        parentRef.set(pid);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT",
+                                "feast-p1-rest", eater.toString(), "serving", capturedRowBefore, itemB64, null,
+                                capturedExpectedAfter, false);
+                    },
+                    FeastDisplayManager.DEFAULT_FEAST_SNAPSHOT_STORE);
+            parentId = parentRef.get();
+            assertEquals(FeastDisplayManager.FeastStageOutcome.CONFIRMED, outcome);
+            assertEquals(1, handoffs.get(), "handoff runs once after the decrement");
+            assertTrue(existedAtUpdate.get(),
+                    "snapshot file must exist before tryUpdateFeastServings runs");
+            FeastDisplayManager.FeastRecoverySnapshot atUpdate = decodedAtUpdate.get();
+            assertNotNull(atUpdate, "snapshot must decode inside the DB stage");
+            assertEquals(rowBefore, atUpdate.row(), "snapshot pre-image is the row before the decrement");
+            assertEquals(expectedAfter, atUpdate.expectedRow(),
+                    "snapshot expected post-image is the decremented row");
+            assertFalse(atUpdate.expectedDeleted());
+            assertEquals(2, db.findFeast("feast-p1-rest").orElseThrow().servingsLeft());
+            assertEquals(List.of(eater.toString()),
+                    db.findFeast("feast-p1-rest").orElseThrow().eaters());
+            final String parentIdForFilter = parentId;
+            CookingOperationJournal.OperationRecord parent = db.operationJournal().readOperations().stream()
+                    .filter(r -> parentIdForFilter.equals(r.opId()))
+                    .findFirst().orElseThrow();
+            assertEquals("serving+snapshot:" + parentId, parent.itemKey());
+            assertEquals(CookingOperationJournal.OperationStatus.CONFIRMED, parent.status());
+
+            // Snapshot-save refusal on the remaining branch: no decrement, no handoff.
+            db.insertFeast(feastRow("feast-p1-rest-fail", owner, 3, 6, now + 1));
+            CookingDatabase.PlacedFeastRow failRow = db.findFeast("feast-p1-rest-fail").orElseThrow();
+            CookingDatabase.PlacedFeastRow failExpected =
+                    copyFeastRow(failRow, failRow.id(), 2, List.of(eater.toString()));
+            java.util.concurrent.atomic.AtomicReference<String> failParent =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastStageOutcome failOutcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-p1-rest-fail", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> db.tryUpdateFeastServings("feast-p1-rest-fail", 2, List.of(eater.toString())),
+                    () -> handoffs.incrementAndGet(),
+                    pid -> {
+                        failParent.set(pid);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT",
+                                "feast-p1-rest-fail", eater.toString(), "serving", failRow, itemB64, null,
+                                failExpected, false);
+                    },
+                    (target, content) -> false);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, failOutcome,
+                    "snapshot failure must deny before the decrement");
+            assertEquals(1, handoffs.get(), "snapshot failure must never hand off");
+            assertEquals(3, db.findFeast("feast-p1-rest-fail").orElseThrow().servingsLeft(),
+                    "snapshot failure must never decrement servings");
+            assertSnapshotDenied(db, failParent.get(), "feast-p1-rest-fail");
+        }
+        // Restart: the decrement snapshot is still readable with pre/post images intact.
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            Path snapPath = FeastDisplayManager.feastRecoverySnapshotPath(
+                    reopened.operationJournal(), parentId);
+            FeastDisplayManager.FeastRecoverySnapshot restored =
+                    FeastDisplayManager.readFeastRecoverySnapshot(snapPath).orElseThrow();
+            assertEquals(parentId, restored.parentOpId());
+            assertEquals("FEAST_EAT", restored.kind());
+            assertEquals("feast-p1-rest", restored.feastId());
+            assertEquals(eater.toString(), restored.playerUuid());
+            assertEquals("serving", restored.itemKey());
+            assertEquals(rowBefore, restored.row());
+            assertEquals(expectedAfter, restored.expectedRow());
+            assertFalse(restored.expectedDeleted());
+            assertEquals(itemB64, restored.itemBase64());
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(reopened.operationJournal().readOperations()).isEmpty(),
+                    "confirmed/denied-only feasts are not held after restart");
+        }
+    }
+
+    @Test
+    void p1_feastRemainingEatSnapshotSurvivesRestartWhenDbThrowsUnknown() throws Exception {
+        // 受付2e7a8185 P1-1+P1-2 combined: decrement lands, then the DB stage
+        // throws SQLException. The outcome is UNKNOWN/held (never DENIED, no
+        // handoff, no repair) and the pre-decrement snapshot — pre-image plus
+        // expected post-image — is still readable after restart.
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_005_450_000L;
+        Path dbPath = temp.resolve("b271-feast-p1-remaining-unknown.db");
+        java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        AtomicInteger handoffs = new AtomicInteger();
+        CookingDatabase.PlacedFeastRow rowBefore = null;
+        CookingDatabase.PlacedFeastRow expectedAfter = null;
+        try (CookingDatabase db = new CookingDatabase(dbPath)) {
+            db.insertFeast(feastRow("feast-p1-rest-unknown", owner, 3, 6, now));
+            rowBefore = db.findFeast("feast-p1-rest-unknown").orElseThrow();
+            expectedAfter = copyFeastRow(rowBefore, rowBefore.id(), 2, List.of(eater.toString()));
+            final CookingDatabase.PlacedFeastRow capturedRowBefore = rowBefore;
+            final CookingDatabase.PlacedFeastRow capturedExpectedAfter = expectedAfter;
+            String itemB64 = Base64.getEncoder().encodeToString("remaining-unknown-item".getBytes(StandardCharsets.UTF_8));
+            FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-p1-rest-unknown", eater.toString(), "serving", now,
+                    () -> true,
+                    () -> {
+                        db.tryUpdateFeastServings("feast-p1-rest-unknown", 2, List.of(eater.toString()));
+                        throw new SQLException("injected post-decrement failure");
+                    },
+                    () -> handoffs.incrementAndGet(),
+                    pid -> {
+                        parentRef.set(pid);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT",
+                                "feast-p1-rest-unknown", eater.toString(), "serving", capturedRowBefore,
+                                itemB64, null, capturedExpectedAfter, false);
+                    },
+                    FeastDisplayManager.DEFAULT_FEAST_SNAPSHOT_STORE);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.UNKNOWN, outcome);
+            assertEquals(0, handoffs.get(), "UNKNOWN decrement must never hand off");
+            assertEquals(2, db.findFeast("feast-p1-rest-unknown").orElseThrow().servingsLeft(),
+                    "the one-sided decrement stays applied, never rolled back");
+            assertEquals(Set.of("feast-p1-rest-unknown"),
+                    FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()));
+        }
+        try (CookingDatabase reopened = new CookingDatabase(dbPath)) {
+            assertEquals(Set.of("feast-p1-rest-unknown"),
+                    FeastDisplayManager.collectHeldFeastIds(reopened.operationJournal().readOperations()),
+                    "UNKNOWN decrement stays held across restart");
+            assertEquals(2, reopened.findFeast("feast-p1-rest-unknown").orElseThrow().servingsLeft(),
+                    "no automatic repair rewrites the one-sided decrement");
+            FeastDisplayManager.FeastRecoverySnapshot restored =
+                    FeastDisplayManager.readFeastRecoverySnapshot(
+                            FeastDisplayManager.feastRecoverySnapshotPath(
+                                    reopened.operationJournal(), parentRef.get())).orElseThrow();
+            assertEquals(rowBefore, restored.row(), "pre-decrement snapshot survives restart");
+            assertEquals(expectedAfter, restored.expectedRow(),
+                    "expected post-decrement snapshot survives restart");
+            assertFalse(restored.expectedDeleted());
+        }
+    }
+
+    @Test
+    void p1_feastSnapshotMismatchPlayerItemKeyRowIdOrMissingExpectedDeniesWithoutDbOrHandoff() throws Exception {
+        // 受付2e7a8185 P3: snapshot binding covers row.id/player/itemKey (plus the
+        // expected post-image); any mismatch DENIES before DB child/write/handoff.
+        UUID owner = UUID.randomUUID();
+        UUID eater = UUID.randomUUID();
+        long now = 1_700_005_500_000L;
+        String[][] cases = {
+                {"feast-p1-mismatch-player", "player"},
+                {"feast-p1-mismatch-item", "item"},
+                {"feast-p1-mismatch-row", "row"},
+                {"feast-p1-mismatch-none", "none"},
+        };
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-p1-mismatch.db"))) {
+            AtomicInteger handoffs = new AtomicInteger();
+            for (String[] c : cases) {
+                String feastId = c[0];
+                String mode = c[1];
+                db.insertFeast(feastRow(feastId, owner, 3, 6, now));
+                CookingDatabase.PlacedFeastRow rowBefore = db.findFeast(feastId).orElseThrow();
+                CookingDatabase.PlacedFeastRow snapRow = "row".equals(mode)
+                        ? copyFeastRow(rowBefore, "feast-other", 3, List.of())
+                        : rowBefore;
+                String snapPlayer = "player".equals(mode) ? UUID.randomUUID().toString() : eater.toString();
+                String snapItem = "item".equals(mode) ? "serving-wrong" : "serving";
+                CookingDatabase.PlacedFeastRow snapExpected = "none".equals(mode) ? null
+                        : copyFeastRow(rowBefore, feastId, 2, List.of(eater.toString()));
+                java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                        new java.util.concurrent.atomic.AtomicReference<>();
+                FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                        db.operationJournal(), "FEAST_EAT", feastId, eater.toString(), "serving", now,
+                        () -> true,
+                        () -> db.tryUpdateFeastServings(feastId, 2, List.of(eater.toString())),
+                        () -> handoffs.incrementAndGet(),
+                        pid -> {
+                            parentRef.set(pid);
+                            return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT", feastId,
+                                    snapPlayer, snapItem, snapRow, null, "ITEM_UNAVAILABLE",
+                                    snapExpected, false);
+                        },
+                        FeastDisplayManager.DEFAULT_FEAST_SNAPSHOT_STORE);
+                assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, outcome, mode);
+                assertEquals(3, db.findFeast(feastId).orElseThrow().servingsLeft(),
+                        mode + ": mismatched snapshot must never decrement");
+                assertSnapshotDenied(db, parentRef.get(), feastId);
+                assertFalse(Files.exists(FeastDisplayManager.feastRecoverySnapshotPath(
+                        db.operationJournal(), parentRef.get())),
+                        mode + ": mismatched snapshot must never be saved");
+            }
+            assertEquals(0, handoffs.get(), "mismatched snapshots must never hand off");
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "snapshot-DENIED feasts are not held (nothing was applied)");
+        }
+    }
+
+    private static void assertSnapshotDenied(CookingDatabase db, String parentId, String feastId) {
+        CookingOperationJournal.OperationRecord parent = db.operationJournal().readOperations().stream()
+                .filter(r -> parentId != null && parentId.equals(r.opId()))
+                .findFirst().orElseThrow();
+        assertEquals(feastId, parent.fixedKey());
+        assertEquals(CookingOperationJournal.OperationStatus.DENIED, parent.status());
+        assertEquals("FEAST_SNAPSHOT_FAILED", parent.reasonCode());
+    }
+
+    @Test
+    void p2_3_feastSnapshotStoreCreateNewReuseConflictOwnerOnlyAndSourcePin() throws Exception {
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_005_300_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-p23-store", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path target = temp.resolve("snapshots").resolve(
+                "cooking-feast-recovery-" + parentId + ".snapshot");
+
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "first durable save (CREATE_NEW + force + read-back) must succeed");
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertEquals(snap, FeastDisplayManager.readFeastRecoverySnapshot(target).orElseThrow());
+
+        // Identical content: reused without rewriting.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "identical existing snapshot must be reusable");
+        assertArrayEquals(content, Files.readAllBytes(target));
+
+        // Conflicting content: refused, original evidence untouched.
+        FeastDisplayManager.FeastRecoverySnapshot conflicting =
+                new FeastDisplayManager.FeastRecoverySnapshot(parentId, "FEAST_RECLAIM", row.id(),
+                        owner.toString(), "feast-item",
+                        feastRow("feast-p23-other", owner, 5, 6, now), snap.itemBase64(), null, null, true);
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(target,
+                FeastDisplayManager.encodeFeastRecoverySnapshotBytes(conflicting)),
+                "conflicting snapshot content must be refused");
+        assertArrayEquals(content, Files.readAllBytes(target),
+                "conflict must never overwrite the preserved snapshot");
+
+        // Owner-only restriction applies without throwing (strict ACL content is
+        // platform-specific; POSIX mode is asserted exactly where available).
+        assertDoesNotThrow(() -> FeastDisplayManager.restrictFeastSnapshotAccessBestEffort(target));
+        java.nio.file.attribute.PosixFileAttributeView posixView = Files.getFileAttributeView(
+                target, java.nio.file.attribute.PosixFileAttributeView.class);
+        if (posixView != null) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    posixView.readAttributes().permissions()));
+        }
+
+        // Source pin: CREATE_NEW + force(true) + read-back, owner-only ACL/POSIX
+        // restriction, and the snapshot stage preceding the DB stage.
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        assertTrue(source.contains("StandardOpenOption.CREATE_NEW"));
+        assertTrue(source.contains("createdChannel.force(true)"));
+        int reuseEnforce = source.indexOf("enforceOwnerOnly(effectivePermissions, target, log)");
+        int reuseRead = source.indexOf("byte[] existing = readFeastSnapshotBytesNoFollow(target)");
+        assertTrue(reuseEnforce >= 0 && reuseRead > reuseEnforce,
+                "identical-content reuse must re-tighten before reading existing bytes "
+                        + "(a widened Windows ACL can deny the read channel while still allowing ACL replacement)");
+        assertTrue(source.contains("AclFileAttributeView"));
+        assertTrue(source.contains("rw-------"));
+        assertTrue(source.contains("cooking-feast-recovery-"));
+        assertTrue(source.contains("FEAST_SNAPSHOT_FAILED"));
+        assertTrue(source.contains("+snapshot:"));
+        int snapshotStage = source.indexOf("snapshotProvider.snapshotFor(parentId)");
+        int dbStage = source.indexOf("dbStage.apply()");
+        assertTrue(snapshotStage >= 0 && dbStage > snapshotStage,
+                "snapshot must be taken before the destructive DB stage applies");
+        assertTrue(source.contains("buildFeastRecoverySnapshot(parentId, KIND_FEAST_EAT"));
+        assertTrue(source.contains("KIND_FEAST_RECLAIM, feastId"));
+        assertTrue(source.contains("KIND_FEAST_CLEAR, row.id()"));
+        // 受付2e7a8185 P1/P3 pins: SQLException is UNKNOWN (never DENIED), the
+        // remaining-servings eat also snapshots (with its expected row), and
+        // snapshot matching binds row.id/player/itemKey plus the expected image.
+        assertTrue(source.contains("ops.markOperationUnknown(dbChildId, \"FEAST_DB_UNKNOWN\")"));
+        assertFalse(source.contains("FEAST_DB_FAILED"), "the old DB-failed DENIED branch must stay removed");
+        assertFalse(source.contains("nextServings > 0 ? null"),
+                "remaining-servings eat must snapshot too, not skip the snapshot stage");
+        assertTrue(source.contains("feastRowAfterServing(row, nextServings, gathering.updatedEaters())"));
+        assertTrue(source.contains("feastSnapshotMatches("));
+        assertTrue(source.contains("expectedRow"));
+        assertTrue(source.contains("\"DELETED\""));
+        assertTrue(source.contains("CodingErrorAction.REPORT"));
+        int eatMethod = source.indexOf("public boolean eatServing(Player player");
+        int eatSnapshot = source.indexOf("buildFeastRecoverySnapshot(parentId, KIND_FEAST_EAT", eatMethod);
+        int eatUpdate = source.indexOf("database.tryUpdateFeastServings", eatMethod);
+        assertTrue(eatMethod >= 0 && eatSnapshot > eatMethod && eatUpdate > eatSnapshot,
+                "eat snapshot (pre-image + expected post-image) must precede the servings decrement");
+        // No snapshot path/content may be logged.
+        assertFalse(source.contains("FEAST_SNAPSHOT_FAILED ex=\" + snapshotTarget"),
+                "snapshot logs must never carry the snapshot path");
+    }
+
+    /** Asserts measured owner-only effective access (exact POSIX mode, or owner-only ALLOW ACL). */
+    private static void assertOwnerOnlyEffective(Path target) throws Exception {
+        java.nio.file.attribute.PosixFileAttributeView posixView = Files.getFileAttributeView(
+                target, java.nio.file.attribute.PosixFileAttributeView.class);
+        if (posixView != null) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    posixView.readAttributes().permissions()),
+                    "POSIX effective permissions must be owner read/write only");
+            return;
+        }
+        java.nio.file.attribute.AclFileAttributeView aclView = Files.getFileAttributeView(
+                target, java.nio.file.attribute.AclFileAttributeView.class);
+        assertNotNull(aclView, "snapshot file must expose a POSIX or ACL view");
+        java.nio.file.attribute.UserPrincipal owner = aclView.getOwner();
+        assertNotNull(owner, "snapshot file owner must be known");
+        java.util.List<java.nio.file.attribute.AclEntry> acl = aclView.getAcl();
+        assertFalse(acl.isEmpty(), "snapshot ACL must grant the owner");
+        boolean ownerRead = false;
+        for (java.nio.file.attribute.AclEntry entry : acl) {
+            assertEquals(java.nio.file.attribute.AclEntryType.ALLOW, entry.type(),
+                    "owner-only ACL must contain ALLOW entries only");
+            assertNotNull(entry.principal());
+            assertTrue(owner.getName().equalsIgnoreCase(entry.principal().getName()),
+                    "every ACL entry must belong to the owner principal alone");
+            if (entry.permissions().contains(java.nio.file.attribute.AclEntryPermission.READ_DATA)) {
+                ownerRead = true;
+            }
+        }
+        assertTrue(ownerRead, "owner READ_DATA must be granted by the ACL");
+    }
+
+    @Test
+    void p2_3_feastSnapshotStrictOwnerOnlyNewReuseAndPermissionFailureHasNoSideEffects() throws Exception {
+        // Dot 受付65da006d (feast): owner-only effective permission is a save success
+        // condition. New files prove permissions BEFORE any content byte is written;
+        // identical-content reuse proves them too (content match alone never succeeds);
+        // an unverifiable permission store refuses with no content/file success claim.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_005_700_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-perm-store", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path target = temp.resolve("snapshots-perm").resolve(
+                "cooking-feast-recovery-" + parentId + ".snapshot");
+
+        // Normal new save: succeeds only with proven owner-only effective access.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "new durable save with proven owner-only permissions must succeed");
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertOwnerOnlyEffective(target);
+        assertTrue(FeastDisplayManager.restrictFeastSnapshotAccessStrict(target),
+                "strict owner-only proof must hold on the saved snapshot");
+
+        // Identical-content reuse with proven permissions: succeeds without rewriting.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "identical reuse with proven owner-only permissions must succeed");
+        assertArrayEquals(content, Files.readAllBytes(target));
+
+        // Identical content but unverifiable permissions: refused, evidence untouched.
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(target, content, p -> false),
+                "content match alone must never succeed without owner-only proof");
+        assertArrayEquals(content, Files.readAllBytes(target),
+                "permission-refused reuse must leave the preserved snapshot untouched");
+
+        // New file with pre-write permission failure: no content, no file left behind.
+        Path freshTarget = temp.resolve("snapshots-perm").resolve(
+                "cooking-feast-recovery-fresh-" + UUID.randomUUID() + ".snapshot");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(freshTarget, content, p -> false),
+                "unverifiable permissions must refuse a new save before writing content");
+        assertFalse(Files.exists(freshTarget),
+                "pre-write permission failure must leave no snapshot file behind");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(freshTarget, content,
+                p -> { throw new IllegalStateException("injected permission failure"); }),
+                "throwing permission store must refuse a new save before writing content");
+        assertFalse(Files.exists(freshTarget),
+                "throwing permission store must leave no snapshot file behind");
+
+        // Non-regular target (directory): refused, untouched.
+        Path dirTarget = temp.resolve("snapshots-perm").resolve("snapshot-as-directory");
+        Files.createDirectories(dirTarget);
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(dirTarget, content),
+                "a non-regular snapshot target must be refused");
+        assertTrue(Files.isDirectory(dirTarget));
+
+        // Symlink target: refused, link victim untouched (creation may be unavailable
+        // on unprivileged Windows accounts -- then this sub-case simply does not run).
+        Path victim = temp.resolve("snapshots-perm").resolve("victim.txt");
+        Files.createDirectories(victim.getParent());
+        Files.write(victim, content);
+        Path linkTarget = temp.resolve("snapshots-perm").resolve("link.snapshot");
+        boolean symlinkCreated = false;
+        try {
+            Files.createSymbolicLink(linkTarget, victim);
+            symlinkCreated = true;
+        } catch (IOException | UnsupportedOperationException | SecurityException ignored) {
+            symlinkCreated = false;
+        }
+        if (symlinkCreated) {
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(linkTarget, content),
+                    "a symlinked snapshot target must be refused even on content match");
+            assertArrayEquals(content, Files.readAllBytes(victim),
+                    "symlink refusal must never modify the link victim");
+        }
+
+        // Source pin (受付f9492460): creation-time proof gates the durable save —
+        // proven parent BEFORE CREATE_NEW, read-only created-file verification
+        // before the held-channel write; strict post-creation enforcement remains
+        // reuse-only (its call site sits after the new-file write path).
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        assertTrue(source.contains("restrictFeastSnapshotAccessStrict"));
+        assertTrue(source.contains("FEAST_SNAPSHOT_PERMISSION_FAILED"));
+        assertTrue(source.contains("deleteCreatedSnapshotIfSameEntity(target, trustedFileKey)"),
+                "failed new-file saves must clean up only by the held trusted fileKey "
+                        + "(any size, non-null trusted match only; 受付e1916442)");
+        assertTrue(source.contains("Object trustedFileKey = feastSnapshotTrustedFileKey(target)"),
+                "creation must capture the trusted fileKey that alone may authorize cleanup");
+        int core = source.indexOf("FeastSnapshotCreationPermissionStore creationPermissionStore) {");
+        assertTrue(core >= 0, "creation-aware durable save core not found");
+        int ensureParent = source.indexOf(
+                "ensureCreationParentOwnerOnly(effectiveCreationPermissions, parent, log)", core);
+        int createNew = source.indexOf("StandardOpenOption.CREATE_NEW", core);
+        int verifyCreated = source.indexOf("verifyCreationFileOwnerOnly(", core);
+        int contentWrite = source.indexOf("ByteBuffer.wrap(content)", verifyCreated);
+        int reuseEnforce = source.indexOf("enforceOwnerOnly(effectivePermissions, target, log)", core);
+        int reuseGuard = source.indexOf("if (!created) {", core);
+        int newBranch = source.indexOf("// New file: the CREATE_NEW channel stays open", core);
+        assertTrue(ensureParent > core && createNew > ensureParent && verifyCreated > createNew
+                && contentWrite > verifyCreated,
+                "new snapshot: parent proof before CREATE_NEW, read-only created-file "
+                        + "verification before content write; enforceOwnerOnly stays reuse-only");
+        assertTrue(reuseGuard >= 0 && reuseGuard < reuseEnforce && reuseEnforce < newBranch
+                && newBranch >= 0 && newBranch < verifyCreated,
+                "strict enforcement must sit inside the !created reuse block, before/outside "
+                        + "the new-file branch (never between creation and write)");
+        assertFalse(source.substring(newBranch, contentWrite).contains(
+                "enforceOwnerOnly(effectivePermissions, target, log)"),
+                "the new-file branch must never post-tighten via enforceOwnerOnly");
+        assertTrue(source.contains("feastSnapshotCreationFileAttributes()"));
+        assertTrue(source.contains("verifyFeastSnapshotCreatedOwnerOnly"));
+        assertTrue(source.contains("ensureFeastSnapshotParentOwnerOnly"));
+    }
+
+    private static AclEntry feastAclEntry(AclEntryType type, UserPrincipal principal,
+            AclEntryPermission... permissions) {
+        return AclEntry.newBuilder().setType(type).setPrincipal(principal)
+                .setPermissions(permissions).build();
+    }
+
+    /** After a strict-proven save, every present view must measure owner-only effective access. */
+    private static void assertFeastSnapshotStrictInvariant(Path target) throws Exception {
+        PosixFileAttributeView posixView = Files.getFileAttributeView(
+                target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (posixView != null) {
+            assertEquals("rw-------", PosixFilePermissions.toString(
+                    posixView.readAttributes().permissions()),
+                    "POSIX effective permissions must be owner read/write only");
+        }
+        AclFileAttributeView aclView = Files.getFileAttributeView(
+                target, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (aclView != null) {
+            try {
+                UserPrincipal owner = aclView.getOwner();
+                assertNotNull(owner, "snapshot file owner must be known");
+                assertTrue(FeastDisplayManager.isOwnerOnlyAclEffective(owner, aclView.getAcl()),
+                        "ACL effective access must be owner-only (no other principal read/write)");
+            } catch (IOException | RuntimeException ignored) {
+                // ACL view present but inoperative on this filesystem (no ACL
+                // support): the POSIX invariant above is the operative proof there.
+            }
+        }
+    }
+
+    /** Asserts the snapshot destination directory measures owner-only effective (POSIX rwx------ / owner-only ACL). */
+    private static void assertFeastSnapshotParentOwnerOnly(Path directory) throws Exception {
+        PosixFileAttributeView posixView = Files.getFileAttributeView(
+                directory, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (posixView != null) {
+            assertEquals("rwx------", PosixFilePermissions.toString(
+                    posixView.readAttributes().permissions()),
+                    "snapshot destination directory must be owner-only (rwx------)");
+        }
+        AclFileAttributeView aclView = Files.getFileAttributeView(
+                directory, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (aclView != null) {
+            try {
+                UserPrincipal owner = aclView.getOwner();
+                assertNotNull(owner, "snapshot directory owner must be known");
+                assertTrue(FeastDisplayManager.isOwnerOnlyAclEffective(owner, aclView.getAcl()),
+                        "snapshot destination directory ACL must be owner-only effective");
+            } catch (IOException | RuntimeException ignored) {
+                // ACL view present but inoperative on this filesystem (no ACL
+                // support): the POSIX invariant above is the operative proof there.
+            }
+        }
+    }
+
+    @Test
+    void p2_feastSnapshotAclEffectiveOwnerOnlyPureCheck() {
+        // Patrol P2 core, platform-independent: an ACL that still grants another
+        // principal READ_DATA must never read as owner-only effective access --
+        // including on dual POSIX+ACL systems where POSIX rw------- measures fine.
+        UserPrincipal owner = () -> "owner-principal";
+        UserPrincipal other = () -> "other-principal";
+        AclEntry ownerReadWrite = feastAclEntry(AclEntryType.ALLOW, owner,
+                AclEntryPermission.READ_DATA, AclEntryPermission.WRITE_DATA);
+
+        assertTrue(FeastDisplayManager.isOwnerOnlyAclEffective(owner, List.of(ownerReadWrite)),
+                "single owner ALLOW with READ_DATA is owner-only effective");
+        // Inert POSIX-ACL group/other entries (granting neither read nor write,
+        // as a Linux ACL view always reports) must not break the proof.
+        assertTrue(FeastDisplayManager.isOwnerOnlyAclEffective(owner, List.of(
+                ownerReadWrite,
+                feastAclEntry(AclEntryType.ALLOW, () -> "group-principal"),
+                feastAclEntry(AclEntryType.ALLOW, () -> "other-principal"))),
+                "inert group/other entries without read/write bits are not a leak");
+
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.ALLOW, other, AclEntryPermission.READ_DATA))),
+                "another principal's READ_DATA must fail even when POSIX bits are owner-only");
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.ALLOW, other, AclEntryPermission.WRITE_DATA))));
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.ALLOW, other, AclEntryPermission.READ_ACL))));
+        // Control permissions for another principal are a leak even with no
+        // content read/write bit: they can rewrite the ACL, alter metadata, or
+        // delete the snapshot file (patrol P2).
+        for (AclEntryPermission control : List.of(
+                AclEntryPermission.WRITE_ACL,
+                AclEntryPermission.WRITE_ATTRIBUTES,
+                AclEntryPermission.WRITE_NAMED_ATTRS,
+                AclEntryPermission.READ_ATTRIBUTES,
+                AclEntryPermission.READ_NAMED_ATTRS,
+                AclEntryPermission.DELETE,
+                AclEntryPermission.DELETE_CHILD,
+                AclEntryPermission.EXECUTE)) {
+            assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                    List.of(ownerReadWrite,
+                            feastAclEntry(AclEntryType.ALLOW, other, control))),
+                    "another principal's control permission must fail: " + control);
+        }
+        // A lone SYNCHRONIZE bit grants nothing by itself and stays inert.
+        assertTrue(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.ALLOW, other, AclEntryPermission.SYNCHRONIZE))),
+                "a non-owner SYNCHRONIZE-only entry grants no access or control");
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(feastAclEntry(AclEntryType.ALLOW, owner, AclEntryPermission.WRITE_DATA))),
+                "owner without READ_DATA is not proven");
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.DENY, other, AclEntryPermission.READ_DATA))),
+                "a DENY touching read is never proven owner-only");
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner,
+                List.of(ownerReadWrite,
+                        feastAclEntry(AclEntryType.AUDIT, other, AclEntryPermission.READ_DATA))));
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(null, List.of(ownerReadWrite)));
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner, null));
+        assertFalse(FeastDisplayManager.isOwnerOnlyAclEffective(owner, List.of()));
+    }
+
+    @Test
+    void p2_feastSnapshotStrictProvenViewsAndReuseTightening() throws Exception {
+        // POSIX/ACL coexistence + reuse regression: a pre-existing identical
+        // snapshot is reused only after re-tightening and proving every present
+        // view owner-only; widening either view afterwards must be tightened
+        // back by the next identical-content reuse, never silently trusted.
+        // 受付e1916442: re-tightening requires a non-null trusted fileKey; without
+        // one an unproven/widened file is refused untouched (already-proven
+        // read-only owner-only files may still reuse).
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_005_900_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-dual-view", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path target = temp.resolve("snapshots-dual").resolve(
+                "cooking-feast-recovery-" + parentId + ".snapshot");
+        Files.createDirectories(target.getParent());
+
+        // Pre-existing identical file (default permissions/ACL): capture a
+        // non-owner principal from its default ACL where one is exposed.
+        Files.write(target, content);
+        AclFileAttributeView aclViewBefore = Files.getFileAttributeView(
+                target, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        UserPrincipal otherPrincipal = null;
+        if (aclViewBefore != null) {
+            UserPrincipal fileOwner = aclViewBefore.getOwner();
+            for (AclEntry entry : aclViewBefore.getAcl()) {
+                if (entry.principal() != null && fileOwner != null
+                        && !fileOwner.getName().equalsIgnoreCase(entry.principal().getName())) {
+                    otherPrincipal = entry.principal();
+                    break;
+                }
+            }
+        }
+
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+        boolean alreadyOwnerOnly = isFeastSnapshotOwnerOnlyEffectiveForTest(target);
+        boolean firstReused = FeastDisplayManager.saveFeastSnapshotDurably(target, content);
+        if (fileKeyAvailable || alreadyOwnerOnly) {
+            assertTrue(firstReused,
+                    "identical reuse must re-tighten (trusted fileKey) or rely on an "
+                            + "already-proven read-only owner-only measurement");
+            assertFeastSnapshotStrictInvariant(target);
+        } else {
+            // 受付e1916442: without a trusted fileKey an unproven pre-existing file
+            // is refused and never permission-changed (no creationTime substitute).
+            assertFalse(firstReused,
+                    "without a trusted fileKey an unproven pre-existing file must be refused");
+            assertArrayEquals(content, Files.readAllBytes(target));
+            assertFalse(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                    "no-key refusal must leave the pre-existing file untouched");
+            // Test-side setup only: normalize to strict so the widening sub-case
+            // below stays deterministic; production cleanup is not involved.
+            restoreFeastSnapshotStrictOnlyForTest(target);
+            assertFeastSnapshotStrictInvariant(target);
+        }
+
+        // Widen one present view (POSIX 644, else another principal's ACL read),
+        // then identical reuse must tighten it back rather than trust content.
+        boolean widened = false;
+        PosixFileAttributeView posixView = Files.getFileAttributeView(
+                target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (posixView != null) {
+            try {
+                posixView.setPermissions(PosixFilePermissions.fromString("rw-r--r--"));
+                widened = true;
+            } catch (IOException | RuntimeException ignored) {
+                widened = false;
+            }
+        }
+        if (!widened && aclViewBefore != null && otherPrincipal != null) {
+            try {
+                UserPrincipal fileOwner = aclViewBefore.getOwner();
+                aclViewBefore.setAcl(List.of(
+                        feastAclEntry(AclEntryType.ALLOW, fileOwner,
+                                AclEntryPermission.READ_DATA, AclEntryPermission.WRITE_DATA),
+                        feastAclEntry(AclEntryType.ALLOW, otherPrincipal,
+                                AclEntryPermission.READ_DATA)));
+                widened = true;
+            } catch (IOException | RuntimeException ignored) {
+                widened = false;
+            }
+        }
+        if (widened) {
+            try {
+                boolean widenReused = FeastDisplayManager.saveFeastSnapshotDurably(target, content);
+                if (fileKeyAvailable) {
+                    assertTrue(widenReused,
+                            "identical reuse after widening must re-tighten every present view");
+                    assertFeastSnapshotStrictInvariant(target);
+                } else {
+                    // 受付e1916442: widened + no trusted fileKey = refuse, file untouched.
+                    assertFalse(widenReused,
+                            "without a trusted fileKey a widened file must be refused without tightening");
+                    assertFalse(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                            "widened file must stay widened (untouched) without a trusted fileKey");
+                    // Test-side normalization only, for the dual-view sub-case below.
+                    // The content check must run after this restore: the widened
+                    // Windows ACL (owner READ/WRITE_DATA without SYNCHRONIZE)
+                    // denies even the owner's read (AccessDeniedException), so
+                    // reading while widened would fail before the restore.
+                    restoreFeastSnapshotStrictOnlyForTest(target);
+                    assertFeastSnapshotStrictInvariant(target);
+                    assertArrayEquals(content, Files.readAllBytes(target));
+                }
+            } finally {
+                // Test-side cleanup guarantee: never leave the file widened
+                // (owner without DELETE/SYNCHRONIZE) for @TempDir deletion.
+                if (!fileKeyAvailable) {
+                    restoreFeastSnapshotStrictOnlyForTest(target);
+                }
+            }
+        }
+
+        // Dual-view core (runs only where both views exist, e.g. Linux/macOS):
+        // POSIX rw------- plus another principal's ACL READ_DATA must never let
+        // the strict proof succeed while that ACL read remains.
+        PosixFileAttributeView posixNow = Files.getFileAttributeView(
+                target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        AclFileAttributeView aclNow = Files.getFileAttributeView(
+                target, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        UserPrincipal dualOther = otherPrincipal;
+        if (dualOther == null && posixNow != null && aclNow != null) {
+            try {
+                dualOther = java.nio.file.FileSystems.getDefault()
+                        .getUserPrincipalLookupService().lookupPrincipalByName("nobody");
+            } catch (IOException | RuntimeException ignored) {
+                dualOther = null;
+            }
+        }
+        boolean dualManipulated = false;
+        UserPrincipal dualOwner = null;
+        if (posixNow != null && aclNow != null && dualOther != null) {
+            try {
+                posixNow.setPermissions(PosixFilePermissions.fromString("rw-------"));
+                dualOwner = aclNow.getOwner();
+                aclNow.setAcl(List.of(
+                        feastAclEntry(AclEntryType.ALLOW, dualOwner,
+                                AclEntryPermission.READ_DATA, AclEntryPermission.WRITE_DATA),
+                        feastAclEntry(AclEntryType.ALLOW, dualOther,
+                                AclEntryPermission.READ_DATA)));
+                dualManipulated = true;
+            } catch (IOException | RuntimeException ignored) {
+                dualManipulated = false;
+            }
+        }
+        if (dualManipulated) {
+            boolean strict = FeastDisplayManager.restrictFeastSnapshotAccessStrict(target);
+            boolean aclSafe = FeastDisplayManager.isOwnerOnlyAclEffective(
+                    dualOwner, aclNow.getAcl());
+            assertFalse(strict && !aclSafe,
+                    "strict success must never coexist with another principal's ACL read "
+                            + "(POSIX rw------- alone is not sufficient on dual-view systems)");
+            if (strict) {
+                assertEquals("rw-------", PosixFilePermissions.toString(
+                        posixNow.readAttributes().permissions()),
+                        "a successful dual-view proof must leave POSIX owner-only too");
+            }
+        }
+
+        // Test-side cleanup: leave the snapshot strict owner-only so
+        // @TempDir deletion cannot fail secondarily (best effort).
+        restoreFeastSnapshotStrictOnlyForTest(target);
+    }
+
+    @Test
+    void p2_feastSnapshotSaveNoFollowSymlinkVictimUntouched() throws Exception {
+        // Symlink TOCTOU regression: a symlinked snapshot target (live or
+        // dangling) is refused via NOFOLLOW handling and its victim is never
+        // written, permission-changed through the link, or read back as a snapshot.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_006_000_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-nofollow", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path dir = temp.resolve("snapshots-nofollow");
+        Files.createDirectories(dir);
+
+        byte[] victimBytes = "VICTIM-DO-NOT-OVERWRITE".getBytes(StandardCharsets.UTF_8);
+        Path victim = dir.resolve("victim.txt");
+        Files.write(victim, victimBytes);
+        Path linkTarget = dir.resolve("link.snapshot");
+        boolean symlinkCreated = false;
+        try {
+            Files.createSymbolicLink(linkTarget, victim);
+            symlinkCreated = true;
+        } catch (IOException | RuntimeException ignored) {
+            symlinkCreated = false;
+        }
+        if (symlinkCreated) {
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(linkTarget, content),
+                    "a symlinked snapshot target must be refused");
+            assertArrayEquals(victimBytes, Files.readAllBytes(victim),
+                    "symlink refusal must never write snapshot content into the victim");
+            assertFalse(FeastDisplayManager.restrictFeastSnapshotAccessStrict(linkTarget),
+                    "strict proof must refuse a symlinked target");
+            assertTrue(FeastDisplayManager.readFeastRecoverySnapshot(linkTarget).isEmpty(),
+                    "a symlinked snapshot must never be read back through the link");
+            assertTrue(Files.isSymbolicLink(linkTarget), "the link itself must be left in place");
+        }
+
+        Path danglingVictim = dir.resolve("dangling-victim.snapshot");
+        Path danglingLink = dir.resolve("dangling.snapshot");
+        boolean danglingCreated = false;
+        try {
+            Files.createSymbolicLink(danglingLink, danglingVictim);
+            danglingCreated = true;
+        } catch (IOException | RuntimeException ignored) {
+            danglingCreated = false;
+        }
+        if (danglingCreated) {
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(danglingLink, content),
+                    "a dangling symlinked snapshot target must be refused");
+            assertFalse(Files.exists(danglingVictim),
+                    "the dangling link victim must not be created through the link");
+            assertTrue(Files.isSymbolicLink(danglingLink), "the dangling link must be left in place");
+        }
+
+        // Source pin: NOFOLLOW attributes/opens, NOFOLLOW identity re-checks, and
+        // content written only through the held CREATE_NEW channel (never a
+        // by-path re-open that a swapped-in symlink could redirect).
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        assertTrue(source.contains("LinkOption.NOFOLLOW_LINKS"));
+        assertTrue(source.contains("StandardOpenOption.CREATE_NEW"));
+        assertTrue(source.contains("feastSnapshotStrictIdentity"));
+        assertTrue(source.contains("feastSnapshotFileIdentity"));
+        assertTrue(source.contains("readFeastSnapshotBytesNoFollow"));
+        assertTrue(source.contains("isOwnerOnlyAclEffective"));
+        assertTrue(source.contains("createdChannel.write(buffer)"),
+                "snapshot content must be written through the held CREATE_NEW channel");
+        assertFalse(source.contains("FileChannel.open(target, StandardOpenOption.WRITE)"),
+                "snapshot content must never be written via a by-path re-open");
+        assertFalse(source.contains("!Files.isRegularFile(target)"),
+                "snapshot paths must use NOFOLLOW attributes, not link-following isRegularFile");
+        assertFalse(source.contains("Files.readAllBytes(target)"),
+                "snapshot read-back must go through NOFOLLOW channels");
+        int core = source.indexOf("FeastSnapshotCreationPermissionStore creationPermissionStore) {");
+        assertTrue(core >= 0, "creation-aware durable save core not found");
+        int ensureParent = source.indexOf(
+                "ensureCreationParentOwnerOnly(effectiveCreationPermissions, parent, log)", core);
+        int createNew = source.indexOf("StandardOpenOption.CREATE_NEW", core);
+        int verifyCreated = source.indexOf("verifyCreationFileOwnerOnly(", core);
+        int heldWrite = source.indexOf("createdChannel.write(buffer)", verifyCreated);
+        assertTrue(ensureParent > core && createNew > ensureParent && verifyCreated > createNew
+                && heldWrite > verifyCreated,
+                "proven parent must precede CREATE_NEW, whose held channel must precede "
+                        + "read-only created-file verification, which must precede the content write");
+    }
+
+    @Test
+    void p1_feastSnapshotPermissionFailureBeforeWriteDeniesWithoutDbOrHandoff() throws Exception {
+        // Dot 受付65da006d (feast): when owner-only proof fails before content is
+        // written, the staged operation DENIES with no DB change, no handoff and no
+        // snapshot file -- exactly like every other pre-DB snapshot failure.
+        UUID owner = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        long now = 1_700_005_800_000L;
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-perm-fail.db"))) {
+            db.insertFeast(feastRow("feast-perm-fail", owner, 1, 6, now));
+            CookingDatabase.PlacedFeastRow rowBefore = db.findFeast("feast-perm-fail").orElseThrow();
+            AtomicInteger handoffs = new AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastSnapshotStore permissionFailingStore = (target, content) ->
+                    FeastDisplayManager.saveFeastSnapshotDurably(target, content, p -> false);
+            FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-perm-fail", player.toString(), "serving", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-perm-fail"),
+                    () -> handoffs.incrementAndGet(),
+                    parentId -> {
+                        parentRef.set(parentId);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(parentId, "FEAST_EAT",
+                                "feast-perm-fail", player.toString(), "serving", rowBefore, null,
+                                "ITEM_UNAVAILABLE", null, true);
+                    },
+                    permissionFailingStore);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, outcome);
+            assertEquals(0, handoffs.get(), "permission failure must never hand off");
+            assertEquals(1, db.findFeast("feast-perm-fail").orElseThrow().servingsLeft(),
+                    "permission failure must never delete the row");
+            assertSnapshotDenied(db, parentRef.get(), "feast-perm-fail");
+            assertFalse(Files.exists(FeastDisplayManager.feastRecoverySnapshotPath(
+                    db.operationJournal(), parentRef.get())),
+                    "pre-write permission failure must leave no snapshot file");
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "permission-DENIED feasts are not held (nothing was applied)");
+        }
+    }
+
+    @Test
+    void p1_feastSnapshotCreationTimeProofParentCreatedFileAndIdentityBeforeWrite() throws Exception {
+        // Dot 受付f9492460 (feast): a new snapshot must be owner-only from the
+        // first instant — (a) destination parent proven owner-only BEFORE
+        // CREATE_NEW, (b) the created file itself owner-only from creation
+        // (POSIX creation attributes / parent-inherited ACL) measured read-only,
+        // (c) verified parent/file identity is the entity written through the
+        // held CREATE_NEW channel. Post-creation tightening of a new file is
+        // never relied on. Every creation-proof failure (injected parent
+        // failure, injected created-file mismatch, throwing stores, symlink /
+        // non-directory parent) refuses with no content and — staged — no DB
+        // change or handoff; identical reuse keeps the strict re-proof.
+        UUID owner = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        long now = 1_700_006_100_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-creation-proof", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path dir = temp.resolve("snapshots-creation-proof");
+        Path target = dir.resolve("cooking-feast-recovery-" + parentId + ".snapshot");
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+
+        // Success: parent prepared and proven before creation; file owner-only from creation.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "new durable save with creation-time owner-only proof must succeed");
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertFeastSnapshotParentOwnerOnly(dir);
+        assertFeastSnapshotStrictInvariant(target);
+        assertEquals(snap, FeastDisplayManager.readFeastRecoverySnapshot(target).orElseThrow(),
+                "created snapshot must read back exactly");
+        // Identical reuse: strict re-verification/re-tightening (reuse path) still succeeds.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "identical reuse with proven owner-only permissions must succeed");
+
+        // Parent-proof injection failure: refused before CREATE_NEW, no file at all.
+        Path parentFailTarget = dir.resolve("cooking-feast-recovery-parent-fail.snapshot");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(parentFailTarget, content,
+                null, parent -> false),
+                "parent-proof failure must refuse a new save before creation");
+        assertFalse(Files.exists(parentFailTarget),
+                "parent-proof failure must leave no snapshot file behind");
+        Path parentThrowTarget = dir.resolve("cooking-feast-recovery-parent-throw.snapshot");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(parentThrowTarget, content,
+                null, parent -> { throw new IllegalStateException("injected parent proof failure"); }),
+                "throwing parent-proof store must refuse a new save before creation");
+        assertFalse(Files.exists(parentThrowTarget));
+
+        // Created-file verification mismatch: no content written; the empty created
+        // file is removed only on a trusted fileKey match, else retained (e1916442).
+        FeastDisplayManager.FeastSnapshotCreationPermissionStore mismatchStore =
+                new FeastDisplayManager.FeastSnapshotCreationPermissionStore() {
+                    @Override
+                    public boolean ensureAndVerifyParentOwnerOnly(Path parent) {
+                        return FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(parent);
+                    }
+
+                    @Override
+                    public boolean verifyCreatedFileOwnerOnly(Path parent, Path created) {
+                        return false;
+                    }
+                };
+        Path mismatchTarget = dir.resolve("cooking-feast-recovery-created-mismatch.snapshot");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(
+                mismatchTarget, content, null, mismatchStore),
+                "created-file owner-only mismatch must refuse before any content byte");
+        assertFeastRefusedCreatedFileOutcome(mismatchTarget, fileKeyAvailable,
+                "unverified created file");
+        cleanupRetainedFeastSnapshotForTest(mismatchTarget);
+
+        // Throwing created-file verification: same fail-closed cleanup.
+        FeastDisplayManager.FeastSnapshotCreationPermissionStore verifyThrowStore =
+                new FeastDisplayManager.FeastSnapshotCreationPermissionStore() {
+                    @Override
+                    public boolean ensureAndVerifyParentOwnerOnly(Path parent) {
+                        return FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(parent);
+                    }
+
+                    @Override
+                    public boolean verifyCreatedFileOwnerOnly(Path parent, Path created) {
+                        throw new IllegalStateException("injected created-file verification failure");
+                    }
+                };
+        Path verifyThrowTarget = dir.resolve("cooking-feast-recovery-verify-throw.snapshot");
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(
+                verifyThrowTarget, content, null, verifyThrowStore),
+                "throwing created-file verification must refuse before any content byte");
+        assertFeastRefusedCreatedFileOutcome(verifyThrowTarget, fileKeyAvailable,
+                "throwing created-file verification");
+        cleanupRetainedFeastSnapshotForTest(verifyThrowTarget);
+
+        // Unprotectable parents: symlinked destination directory, regular-file destination.
+        Path realDir = temp.resolve("snapshots-creation-proof-real");
+        Files.createDirectories(realDir);
+        Path linkParent = temp.resolve("snapshots-creation-proof-parent-link");
+        boolean linkCreated = false;
+        try {
+            Files.createSymbolicLink(linkParent, realDir);
+            linkCreated = true;
+        } catch (IOException | RuntimeException ignored) {
+            linkCreated = false;
+        }
+        if (linkCreated) {
+            Path underLink = linkParent.resolve("cooking-feast-recovery-under-link.snapshot");
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(underLink, content),
+                    "a symlinked destination parent must be refused");
+            assertFalse(Files.exists(realDir.resolve("cooking-feast-recovery-under-link.snapshot")),
+                    "no snapshot file may be created through a symlinked parent");
+        }
+        Path fileParent = temp.resolve("snapshots-creation-proof-file-parent");
+        Files.write(fileParent, new byte[] {1});
+        assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(
+                fileParent.resolve("child.snapshot"), content),
+                "a non-directory destination parent must be refused");
+        assertFalse(Files.exists(fileParent.resolve("child.snapshot")));
+
+        // Staged: created-file proof failure DENIES with no DB change, no handoff;
+        // the refused file is removed only on a trusted fileKey match (e1916442).
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-creation-proof.db"))) {
+            db.insertFeast(feastRow("feast-creation-proof-db", owner, 1, 6, now));
+            CookingDatabase.PlacedFeastRow rowBefore = db.findFeast("feast-creation-proof-db").orElseThrow();
+            AtomicInteger handoffs = new AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastSnapshotStore creationFailingStore = (t, c) ->
+                    FeastDisplayManager.saveFeastSnapshotDurably(t, c, null, mismatchStore);
+            FeastDisplayManager.FeastStageOutcome outcome = FeastDisplayManager.executeStagedOperation(
+                    db.operationJournal(), "FEAST_EAT", "feast-creation-proof-db", player.toString(), "serving", now,
+                    () -> true,
+                    () -> db.deleteFeast("feast-creation-proof-db"),
+                    () -> handoffs.incrementAndGet(),
+                    pid -> {
+                        parentRef.set(pid);
+                        return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT",
+                                "feast-creation-proof-db", player.toString(), "serving", rowBefore, null,
+                                "ITEM_UNAVAILABLE", null, true);
+                    },
+                    creationFailingStore);
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, outcome,
+                    "created-file proof failure must deny the staged operation");
+            assertEquals(0, handoffs.get(), "created-file proof failure must never hand off");
+            assertEquals(1, db.findFeast("feast-creation-proof-db").orElseThrow().servingsLeft(),
+                    "created-file proof failure must never delete the row");
+            assertSnapshotDenied(db, parentRef.get(), "feast-creation-proof-db");
+            Path stagedSnapshot = FeastDisplayManager.feastRecoverySnapshotPath(
+                    db.operationJournal(), parentRef.get());
+            assertFeastRefusedCreatedFileOutcome(stagedSnapshot, fileKeyAvailable,
+                    "staged created-file proof failure");
+            cleanupRetainedFeastSnapshotForTest(stagedSnapshot);
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "creation-proof-DENIED feasts are not held (nothing was applied)");
+        }
+
+        // Source pins: parent proof before CREATE_NEW; read-only created-file
+        // verification (no permission mutation) before the held-channel write;
+        // creation attributes + dedicated directory; enforcement stays reuse-only.
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        int core = source.indexOf("FeastSnapshotCreationPermissionStore creationPermissionStore) {");
+        assertTrue(core >= 0, "creation-aware durable save core not found");
+        int ensureParent = source.indexOf(
+                "ensureCreationParentOwnerOnly(effectiveCreationPermissions, parent, log)", core);
+        int createNew = source.indexOf("StandardOpenOption.CREATE_NEW", core);
+        int verifyCreated = source.indexOf("verifyCreationFileOwnerOnly(", core);
+        int heldWrite = source.indexOf("createdChannel.write(buffer)", verifyCreated);
+        assertTrue(ensureParent > core && createNew > ensureParent && verifyCreated > createNew
+                && heldWrite > verifyCreated,
+                "new snapshot: proven parent before CREATE_NEW, read-only created-file "
+                        + "verification before the held-channel write");
+        int reuseEnforce = source.indexOf("enforceOwnerOnly(effectivePermissions, target, log)", core);
+        int reuseGuard = source.indexOf("if (!created) {", core);
+        int newBranch = source.indexOf("// New file: the CREATE_NEW channel stays open", core);
+        assertTrue(reuseGuard >= 0 && reuseGuard < reuseEnforce && reuseEnforce < newBranch
+                && newBranch >= 0 && newBranch < verifyCreated,
+                "post-creation enforcement must remain reuse-only (inside the !created "
+                        + "block, outside the new-file creation/write branch)");
+        assertFalse(source.substring(newBranch, heldWrite).contains(
+                "enforceOwnerOnly(effectivePermissions, target, log)"),
+                "the new-file branch must never post-tighten via enforceOwnerOnly");
+        assertTrue(source.contains("feastSnapshotCreationFileAttributes()"));
+        assertTrue(source.contains("PosixFilePermissions.asFileAttribute"));
+        assertTrue(source.contains("feastSnapshotDirectoryIdentity(parent)"));
+        assertTrue(source.contains("\"feast-recovery-snapshots\""),
+                "snapshots live in the dedicated protected directory below the journal directory");
+        int verifyDef = source.indexOf("public static boolean verifyFeastSnapshotCreatedOwnerOnly");
+        int ensureDef = source.indexOf("public static boolean ensureFeastSnapshotParentOwnerOnly", verifyDef);
+        assertTrue(verifyDef >= 0 && ensureDef > verifyDef, "creation verification definition not found");
+        String verifyBody = source.substring(verifyDef, ensureDef);
+        assertFalse(verifyBody.contains(".setAcl("),
+                "created-file verification must be read-only (never tightens after creation)");
+        assertFalse(verifyBody.contains(".setPermissions("),
+                "created-file verification must be read-only (never tightens after creation)");
+    }
+
+    @Test
+    void p2_feastSnapshotAlwaysTrueCreationStoreStillRequiresMeasuredOwnerOnlyProof() throws Exception {
+        // Patrol P2: a custom FeastSnapshotCreationPermissionStore is only an
+        // additional gate. Even a store that always returns true must fail when
+        // the production read-only owner-only measurement of the parent or the
+        // created file is unproven; the failing direction (false/throwing
+        // store) stays unchanged, and true passes only when actually measured.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_006_200_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-always-true-store", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        UserPrincipal discoveredOther = probeOtherPrincipalForTest(temp);
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+
+        FeastDisplayManager.FeastSnapshotCreationPermissionStore alwaysTrueStore =
+                new FeastDisplayManager.FeastSnapshotCreationPermissionStore() {
+                    @Override
+                    public boolean ensureAndVerifyParentOwnerOnly(Path parent) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean verifyCreatedFileOwnerOnly(Path parent, Path created) {
+                        return true;
+                    }
+                };
+
+        // (a) Unproven parent: the always-true store must not create the file.
+        Path unprovenDir = temp.resolve("snapshots-always-true-parent");
+        Files.createDirectories(unprovenDir);
+        boolean parentWidened = widenFeastSnapshotPathForTest(unprovenDir, discoveredOther);
+        Path unprovenTarget = unprovenDir.resolve("cooking-feast-recovery-always-true-parent.snapshot");
+        try {
+            boolean unprovenSaved = FeastDisplayManager.saveFeastSnapshotDurably(
+                    unprovenTarget, content, null, alwaysTrueStore);
+            if (parentWidened) {
+                assertFalse(unprovenSaved,
+                        "always-true creation store must fail against an unproven parent");
+                assertFalse(Files.exists(unprovenTarget),
+                        "unproven parent: no snapshot file may be created");
+            } else if (unprovenSaved) {
+                assertFeastSnapshotStrictInvariant(unprovenTarget);
+            }
+        } finally {
+            // Test cleanup only (after the assertions above): widening replaced
+            // the directory ACL with owner READ/WRITE only (no DELETE), which
+            // blocks JUnit @TempDir deletion of snapshots-always-true-parent.
+            // Restore strict owner-only access (owner DELETE included) so the
+            // temp directory is deletable; a leftover file from a failed
+            // assertion is restored and removed best-effort first.
+            if (parentWidened) {
+                restoreWidenedFeastSnapshotFileForTest(unprovenTarget);
+            }
+            FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(unprovenDir);
+        }
+
+        // (b) Tampered created file: verification widens the just-created file
+        // and then lies true -- the production read-only measurement must still
+        // refuse; the created file is removed only on a trusted fileKey match
+        // and otherwise retained widened/untouched (受付e1916442).
+        Path tamperDir = temp.resolve("snapshots-always-true-created");
+        Files.createDirectories(tamperDir);
+        assertTrue(FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(tamperDir));
+        boolean[] tampered = {false};
+        FeastDisplayManager.FeastSnapshotCreationPermissionStore tamperStore =
+                new FeastDisplayManager.FeastSnapshotCreationPermissionStore() {
+                    @Override
+                    public boolean ensureAndVerifyParentOwnerOnly(Path parent) {
+                        return FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(parent);
+                    }
+
+                    @Override
+                    public boolean verifyCreatedFileOwnerOnly(Path parent, Path created) {
+                        tampered[0] = widenFeastSnapshotPathForTest(created, discoveredOther);
+                        return true;
+                    }
+                };
+        Path tamperTarget = tamperDir.resolve("cooking-feast-recovery-always-true-created.snapshot");
+        try {
+            boolean tamperSaved = FeastDisplayManager.saveFeastSnapshotDurably(
+                    tamperTarget, content, null, tamperStore);
+            if (tampered[0]) {
+                assertFalse(tamperSaved,
+                        "always-true created-file verification must not pass an actually widened file");
+                if (fileKeyAvailable) {
+                    assertFalse(Files.exists(tamperTarget),
+                            "refused created file must be removed (trusted fileKey cleanup)");
+                } else {
+                    assertTrue(Files.exists(tamperTarget),
+                            "without a trusted fileKey the refused file must be retained");
+                    assertFalse(isFeastSnapshotOwnerOnlyEffectiveForTest(tamperTarget),
+                            "without a trusted fileKey cleanup must not strict-restore "
+                                    + "(file stays widened/untouched)");
+                }
+            } else if (tamperSaved) {
+                assertFeastSnapshotStrictInvariant(tamperTarget);
+            }
+        } finally {
+            // Normally the production same-entity cleanup already deleted the
+            // refused file. This failure-path guard only runs when a widened
+            // leftover (owner without DELETE) remains, so @TempDir deletion
+            // cannot fail secondarily and mask the assertion above.
+            if (tampered[0]) {
+                restoreWidenedFeastSnapshotFileForTest(tamperTarget);
+            }
+        }
+
+        // (c) Positive control: the same always-true store succeeds only because
+        // the parent and created file genuinely measure owner-only.
+        Path okDir = temp.resolve("snapshots-always-true-ok");
+        Files.createDirectories(okDir);
+        assertTrue(FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(okDir));
+        Path okTarget = okDir.resolve("cooking-feast-recovery-always-true-ok.snapshot");
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(okTarget, content, null, alwaysTrueStore),
+                "custom true plus measured owner-only proof must succeed");
+        assertArrayEquals(content, Files.readAllBytes(okTarget));
+        assertFeastSnapshotStrictInvariant(okTarget);
+
+        // Source pins: both creation gates AND the production read-only proof.
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        int ensureWrapper = source.indexOf("private static boolean ensureCreationParentOwnerOnly(");
+        int verifyWrapper = source.indexOf("private static boolean verifyCreationFileOwnerOnly(", ensureWrapper);
+        assertTrue(ensureWrapper >= 0 && verifyWrapper > ensureWrapper,
+                "creation parent/verify wrappers not found");
+        assertTrue(source.substring(ensureWrapper, verifyWrapper)
+                        .contains("isFeastSnapshotParentOwnerOnlyReadOnly(parent)"),
+                "custom parent gate must be ANDed with the production read-only parent measurement");
+        int verifyWrapperEnd = source.indexOf("\n    /**", verifyWrapper);
+        assertTrue(source.substring(verifyWrapper, verifyWrapperEnd)
+                        .contains("verifyFeastSnapshotCreatedOwnerOnly(parent, target)"),
+                "custom created-file gate must be ANDed with the production read-only verification");
+    }
+
+    @Test
+    void p2_feastSnapshotAlwaysTrueReuseStoreStillRequiresProductionStrictProof() throws Exception {
+        // Patrol P2 (additional): the identical-content reuse path must not
+        // trust a custom FeastSnapshotPermissionStore returning true on its
+        // own. The custom store is only an additional gate; the production
+        // strict owner-only re-tightening + read-back
+        // (restrictFeastSnapshotAccessStrict) must always run ANDed. A
+        // pre-existing file with correct content but an ACL widened to
+        // another principal's READ must therefore either be re-tightened by
+        // that production proof before acceptance, or refused when the
+        // production proof cannot verify -- never accepted unverified.
+        // 受付e1916442: re-tightening additionally requires a non-null trusted
+        // fileKey; without one the widened file is refused untouched.
+        // 追加P2: without a trusted fileKey a non-production custom store is
+        // refused without being called at all (its contract may change
+        // permissions), even when the file is already owner-only -- only the
+        // production store may reuse there, on the read-only measurement.
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_006_500_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-reuse-always-true", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path dir = temp.resolve("snapshots-reuse-always-true");
+        Files.createDirectories(dir);
+        Path target = dir.resolve("cooking-feast-recovery-" + parentId + ".snapshot");
+
+        // Existing correct-content file, strictly owner-only proven.
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                "initial durable save must succeed with proven owner-only permissions");
+        assertArrayEquals(content, Files.readAllBytes(target));
+        assertFeastSnapshotStrictInvariant(target);
+
+        // Widen its effective access (POSIX other-read, else another
+        // principal's ACL READ_DATA), then try identical-content reuse
+        // through a store that unconditionally returns true.
+        UserPrincipal discoveredOther = probeOtherPrincipalForTest(temp);
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+        boolean widened = widenFeastSnapshotPathForTest(target, discoveredOther);
+        try {
+            AtomicBoolean alwaysTrueCalled = new AtomicBoolean();
+            boolean reused = FeastDisplayManager.saveFeastSnapshotDurably(target, content, p -> {
+                alwaysTrueCalled.set(true);
+                return true;
+            });
+            if (fileKeyAvailable) {
+                assertTrue(alwaysTrueCalled.get(),
+                        "with a trusted fileKey the custom store runs as the additional gate");
+                assertTrue(reused,
+                        "always-true reuse store must succeed only after production strict"
+                                + " re-tightening re-proves owner-only access");
+                assertArrayEquals(content, Files.readAllBytes(target));
+                assertFeastSnapshotStrictInvariant(target);
+            } else {
+                // 追加P2: no trusted fileKey = the non-production custom store is
+                // never called and never authorizes reuse (its contract may
+                // change permissions) -- widened or already owner-only alike.
+                assertFalse(alwaysTrueCalled.get(),
+                        "without a trusted fileKey a non-production custom store must never be called");
+                assertFalse(reused,
+                        "without a trusted fileKey a non-production custom store must be refused "
+                                + "without any permission change");
+                if (widened) {
+                    assertFalse(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                            "widened file must remain untouched (still widened) without a trusted fileKey");
+                    // Test-side strict restore before the content check: the
+                    // widened Windows ACL (owner READ/WRITE_DATA without
+                    // SYNCHRONIZE) denies even the owner's read
+                    // (AccessDeniedException). The finally below then removes
+                    // the restored file, keeping @TempDir cleanup reliable.
+                    restoreFeastSnapshotStrictOnlyForTest(target);
+                }
+                assertFeastSnapshotStrictInvariant(target);
+                assertArrayEquals(content, Files.readAllBytes(target));
+            }
+            // Failure direction maintained: false/throwing custom stores refuse.
+            AtomicBoolean falseCalled = new AtomicBoolean();
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(target, content, p -> {
+                falseCalled.set(true);
+                return false;
+            }), "false-returning reuse store must refuse identical-content reuse");
+            AtomicBoolean throwingCalled = new AtomicBoolean();
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(target, content, p -> {
+                throwingCalled.set(true);
+                throw new IllegalStateException("injected reuse permission failure");
+            }), "throwing reuse store must refuse identical-content reuse");
+            if (fileKeyAvailable) {
+                assertTrue(falseCalled.get() && throwingCalled.get(),
+                        "with a trusted fileKey false/throwing stores are consulted and refuse");
+            } else {
+                assertFalse(falseCalled.get(),
+                        "without a trusted fileKey a false custom store must never be called");
+                assertFalse(throwingCalled.get(),
+                        "without a trusted fileKey a throwing custom store must never be called");
+            }
+            assertFeastSnapshotStrictInvariant(target);
+            assertArrayEquals(content, Files.readAllBytes(target));
+            // Production positive control: the DEFAULT store reuses the strict
+            // file in both environments (trusted strict re-proof, or the
+            // read-only measurement without a trusted fileKey).
+            assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                    "production DEFAULT reuse must succeed on the proven strict file");
+            assertFeastSnapshotStrictInvariant(target);
+            assertArrayEquals(content, Files.readAllBytes(target));
+        } finally {
+            // Test cleanup only (after the assertions above): if production
+            // tightening left the widened ACL in place, restore strict
+            // owner-only access so @TempDir deletion cannot fail secondarily
+            // and mask the result; on the success path this simply removes
+            // the strict temp snapshot.
+            if (widened) {
+                restoreWidenedFeastSnapshotFileForTest(target);
+            }
+        }
+
+        // Source pin: the reuse wrapper ANDs the custom store gate with the
+        // production strict restriction + read-back (custom first, so the
+        // failing direction still short-circuits to refusal). That ANDing
+        // applies only in the trusted-fileKey branch (追加P2 pins below).
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        int reuseWrapper = source.indexOf(
+                "private static boolean enforceOwnerOnly(FeastSnapshotPermissionStore store, Path target, Logger log)");
+        assertTrue(reuseWrapper >= 0, "reuse permission wrapper not found");
+        int reuseWrapperEnd = source.indexOf("\n    /**", reuseWrapper);
+        assertTrue(reuseWrapperEnd > reuseWrapper, "reuse permission wrapper end not found");
+        String reuseBody = source.substring(reuseWrapper, reuseWrapperEnd).replace("\r\n", "\n");
+        int customGate = reuseBody.indexOf("store.enforceOwnerOnly(target)");
+        int productionGate = reuseBody.indexOf("restrictFeastSnapshotAccessStrict(target)");
+        assertTrue(customGate >= 0 && productionGate > customGate,
+                "reuse must AND the custom store gate with production strict"
+                        + " owner-only re-tightening + read-back");
+        // 受付e1916442 pins: trusted fileKey confirmation precedes every reuse
+        // permission change; without one only the read-only measurement may
+        // authorize reuse, and the trusted key is re-confirmed afterwards.
+        int trustedGate = reuseBody.indexOf("feastSnapshotTrustedFileKey(target)");
+        int readOnlyGate = reuseBody.indexOf(
+                "isFeastSnapshotOwnerOnlyEffective(\n                    target, FEAST_SNAPSHOT_FILE_POSIX_PERMISSIONS)");
+        assertTrue(trustedGate >= 0 && trustedGate < customGate,
+                "reuse must confirm the trusted fileKey before any permission change");
+        assertTrue(readOnlyGate > trustedGate && readOnlyGate < customGate,
+                "without a trusted fileKey only the read-only owner-only measurement may authorize reuse");
+        // 追加P2 pin: in the no-fileKey branch a non-production custom store is
+        // refused before any call (never invoked, never re-measured); the only
+        // custom call left in the wrapper is the trusted-fileKey branch.
+        String noKeyBranch = reuseBody.substring(trustedGate, customGate);
+        assertTrue(noKeyBranch.contains("store != DEFAULT_FEAST_SNAPSHOT_PERMISSION_STORE"),
+                "without a trusted fileKey a non-production custom store must be refused");
+        assertFalse(noKeyBranch.contains("store.enforceOwnerOnly(target)"),
+                "without a trusted fileKey the custom store must never be called");
+        int trustedRecheck = reuseBody.indexOf(
+                "hasSameTrustedFeastSnapshotFileKey(target, trustedFileKey)", productionGate);
+        assertTrue(trustedRecheck > productionGate,
+                "the trusted fileKey must be re-confirmed after production re-tightening");
+    }
+
+    @Test
+    void p1_feastSnapshotWriteForceFailureRemovesPartialFileAndDeniesWithoutDbChange() throws Exception {
+        // Patrol P1: a failure mid-write or in force(true) must not leave a
+        // partial/complete snapshot file behind -- under a trusted identity
+        // only (受付e1916442). The created file is removed regardless of size
+        // only while the non-null trusted fileKey captured at creation still
+        // matches; a replaced path is never deleted, and where no trusted
+        // fileKey exists (Windows) creationTime never substitutes, so the
+        // refused file is retained creation-time owner-only for manual
+        // reconciliation (test-side cleanup then removes it). The staged
+        // operation must DENY with no DB change and no handoff either way.
+        UUID owner = UUID.randomUUID();
+        UUID player = UUID.randomUUID();
+        long now = 1_700_006_300_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-write-fail", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        Path dir = temp.resolve("snapshots-write-fail");
+        Files.createDirectories(dir);
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+        byte[] partial = "PARTIAL".getBytes(StandardCharsets.UTF_8);
+
+        // Write-loop IOException after a partial write.
+        Path writeIoTarget = dir.resolve("cooking-feast-recovery-write-io.snapshot");
+        assertFeastSaveFailsWithHook(writeIoTarget, content,
+                new FeastDisplayManager.FeastSnapshotChannelHook() {
+                    @Override
+                    public void beforeWrite(Path target, FileChannel channel) throws IOException {
+                        channel.write(ByteBuffer.wrap(partial));
+                        throw new IOException("injected write failure");
+                    }
+                });
+        assertFeastRefusedCreatedFileOutcome(writeIoTarget, fileKeyAvailable,
+                "partial file from a failed write");
+        cleanupRetainedFeastSnapshotForTest(writeIoTarget);
+
+        // Write-loop RuntimeException after a partial write.
+        Path writeRuntimeTarget = dir.resolve("cooking-feast-recovery-write-runtime.snapshot");
+        assertFeastSaveFailsWithHook(writeRuntimeTarget, content,
+                new FeastDisplayManager.FeastSnapshotChannelHook() {
+                    @Override
+                    public void beforeWrite(Path target, FileChannel channel) throws IOException {
+                        channel.write(ByteBuffer.wrap(partial));
+                        throw new IllegalStateException("injected write runtime failure");
+                    }
+                });
+        assertFeastRefusedCreatedFileOutcome(writeRuntimeTarget, fileKeyAvailable,
+                "partial file from a throwing write hook");
+        cleanupRetainedFeastSnapshotForTest(writeRuntimeTarget);
+
+        // force(true) IOException after the complete content was written.
+        Path forceIoTarget = dir.resolve("cooking-feast-recovery-force-io.snapshot");
+        assertFeastSaveFailsWithHook(forceIoTarget, content,
+                new FeastDisplayManager.FeastSnapshotChannelHook() {
+                    @Override
+                    public void beforeWrite(Path target, FileChannel channel) {
+                    }
+
+                    @Override
+                    public void beforeForce(Path target, FileChannel channel) throws IOException {
+                        throw new IOException("injected force failure");
+                    }
+                });
+        assertFeastRefusedCreatedFileOutcome(forceIoTarget, fileKeyAvailable,
+                "complete file from a failed force");
+        cleanupRetainedFeastSnapshotForTest(forceIoTarget);
+
+        // force LinkageError after the complete content was written.
+        Path forceLinkTarget = dir.resolve("cooking-feast-recovery-force-linkage.snapshot");
+        assertFeastSaveFailsWithHook(forceLinkTarget, content,
+                new FeastDisplayManager.FeastSnapshotChannelHook() {
+                    @Override
+                    public void beforeWrite(Path target, FileChannel channel) {
+                    }
+
+                    @Override
+                    public void beforeForce(Path target, FileChannel channel) {
+                        throw new LinkageError("injected force linkage failure");
+                    }
+                });
+        assertFeastRefusedCreatedFileOutcome(forceLinkTarget, fileKeyAvailable,
+                "complete file from a LinkageError at force");
+        cleanupRetainedFeastSnapshotForTest(forceLinkTarget);
+
+        // Replaced path: cleanup must never delete a different entity -- the
+        // trusted fileKey mismatch (where replacement is possible) preserves
+        // it. (On Windows the open held-channel file cannot be unlinked, so
+        // the replacement simply does not happen there; with no trusted
+        // fileKey the original is then retained untouched instead of removed.)
+        Path replacedTarget = dir.resolve("cooking-feast-recovery-replaced.snapshot");
+        byte[] replacementBytes = "REPLACEMENT-DO-NOT-DELETE".getBytes(StandardCharsets.UTF_8);
+        boolean[] replaced = {false};
+        assertFeastSaveFailsWithHook(replacedTarget, content,
+                new FeastDisplayManager.FeastSnapshotChannelHook() {
+                    @Override
+                    public void beforeWrite(Path target, FileChannel channel) throws IOException {
+                        channel.write(ByteBuffer.wrap(partial));
+                        try {
+                            Files.delete(target);
+                            Files.write(target, replacementBytes);
+                            replaced[0] = true;
+                        } catch (IOException | RuntimeException ignored) {
+                            // Replacement unavailable on this platform (e.g. the
+                            // open file cannot be unlinked on Windows).
+                        }
+                        throw new IOException("injected write failure after replacement attempt");
+                    }
+                });
+        if (replaced[0]) {
+            assertArrayEquals(replacementBytes, Files.readAllBytes(replacedTarget),
+                    "cleanup must never delete a replaced different entity "
+                            + "(trusted fileKey mismatch leaves it untouched)");
+        } else if (fileKeyAvailable) {
+            assertFalse(Files.exists(replacedTarget),
+                    "same-entity partial file must be removed when replacement was impossible");
+        } else {
+            assertFeastRefusedCreatedFileOutcome(replacedTarget, fileKeyAvailable,
+                    "same-entity partial file when replacement was impossible");
+            cleanupRetainedFeastSnapshotForTest(replacedTarget);
+        }
+
+        // Staged: force failure DENIES with no DB change, no handoff; the refused
+        // file is removed only on a trusted fileKey match, else retained (e1916442).
+        try (CookingDatabase db = new CookingDatabase(temp.resolve("b271-feast-write-fail.db"))) {
+            db.insertFeast(feastRow("feast-write-fail-db", owner, 1, 6, now));
+            CookingDatabase.PlacedFeastRow rowBefore = db.findFeast("feast-write-fail-db").orElseThrow();
+            AtomicInteger handoffs = new AtomicInteger();
+            java.util.concurrent.atomic.AtomicReference<String> parentRef =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            FeastDisplayManager.FeastSnapshotStore writeFailingStore =
+                    (t, c) -> FeastDisplayManager.saveFeastSnapshotDurably(t, c);
+            FeastDisplayManager.setFeastSnapshotChannelHookForTest(
+                    new FeastDisplayManager.FeastSnapshotChannelHook() {
+                        @Override
+                        public void beforeWrite(Path target, FileChannel channel) {
+                        }
+
+                        @Override
+                        public void beforeForce(Path target, FileChannel channel) throws IOException {
+                            throw new IOException("injected staged force failure");
+                        }
+                    });
+            FeastDisplayManager.FeastStageOutcome outcome;
+            try {
+                outcome = FeastDisplayManager.executeStagedOperation(
+                        db.operationJournal(), "FEAST_EAT", "feast-write-fail-db", player.toString(),
+                        "serving", now,
+                        () -> true,
+                        () -> db.deleteFeast("feast-write-fail-db"),
+                        () -> handoffs.incrementAndGet(),
+                        pid -> {
+                            parentRef.set(pid);
+                            return new FeastDisplayManager.FeastRecoverySnapshot(pid, "FEAST_EAT",
+                                    "feast-write-fail-db", player.toString(), "serving", rowBefore, null,
+                                    "ITEM_UNAVAILABLE", null, true);
+                        },
+                        writeFailingStore);
+            } finally {
+                FeastDisplayManager.setFeastSnapshotChannelHookForTest(null);
+            }
+            assertEquals(FeastDisplayManager.FeastStageOutcome.DENIED, outcome,
+                    "write/force failure must deny the staged operation");
+            assertEquals(0, handoffs.get(), "write/force failure must never hand off");
+            assertEquals(1, db.findFeast("feast-write-fail-db").orElseThrow().servingsLeft(),
+                    "write/force failure must never delete the row");
+            assertSnapshotDenied(db, parentRef.get(), "feast-write-fail-db");
+            Path stagedSnapshot = FeastDisplayManager.feastRecoverySnapshotPath(
+                    db.operationJournal(), parentRef.get());
+            assertFeastRefusedCreatedFileOutcome(stagedSnapshot, fileKeyAvailable,
+                    "staged write/force failure");
+            cleanupRetainedFeastSnapshotForTest(stagedSnapshot);
+            assertTrue(FeastDisplayManager.collectHeldFeastIds(db.operationJournal().readOperations()).isEmpty(),
+                    "write-failure-DENIED feasts are not held (nothing was applied)");
+        }
+
+        // Hook cleared: a normal durable save succeeds again.
+        Path okTarget = dir.resolve("cooking-feast-recovery-write-fail-ok.snapshot");
+        assertTrue(FeastDisplayManager.saveFeastSnapshotDurably(okTarget, content),
+                "durable save must succeed again once the failure hook is cleared");
+        assertArrayEquals(content, Files.readAllBytes(okTarget));
+
+        // Source pins: trusted-fileKey any-size cleanup + inner catch coverage.
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        int deleteStart = source.indexOf("private static void deleteCreatedSnapshotIfSameEntity(");
+        int deleteEnd = source.indexOf("private static Object feastSnapshotFileIdentity(", deleteStart);
+        assertTrue(deleteStart >= 0 && deleteEnd > deleteStart, "same-entity cleanup method not found");
+        String deleteBody = source.substring(deleteStart, deleteEnd);
+        assertFalse(deleteBody.contains("attrs.size()"),
+                "cleanup must not be limited to empty files");
+        assertTrue(deleteBody.contains(
+                        "hasSameTrustedFeastSnapshotFileKey(target, expectedTrustedFileKey)"),
+                "cleanup must require the held non-null trusted fileKey (NOFOLLOW)");
+        assertFalse(deleteBody.contains("feastSnapshotFileIdentity"),
+                "cleanup must never authorize via the creationTime-fallback identity token");
+        assertFalse(deleteBody.contains("creationTime"),
+                "cleanup must never authorize via creationTime (受付e1916442)");
+        assertTrue(source.contains("Object trustedFileKey = feastSnapshotTrustedFileKey(target)"),
+                "the trusted fileKey must be captured at creation for cleanup authorization");
+        int writeStart = source.indexOf("createdChannel.write(buffer)");
+        int cleanupCall = source.indexOf("deleteCreatedSnapshotIfSameEntity(target, trustedFileKey)", writeStart);
+        assertTrue(writeStart >= 0 && cleanupCall > writeStart, "write-to-cleanup region not found");
+        assertTrue(source.substring(writeStart, cleanupCall)
+                        .contains("catch (IOException | RuntimeException | LinkageError ex)"),
+                "inner write/force catch must cover RuntimeException/LinkageError and reach the same cleanup");
+    }
+
+    @Test
+    void p2_feastSnapshotCleanupRestoresStrictOwnerOnlyAndDeletesAclWidenedRefusedFile() throws Exception {
+        // Cleanup regression: when the just-created file's ACL/Permissions were
+        // widened after creation (owner lost DELETE on ACL platforms), the
+        // first same-entity delete fails with AccessDenied and the refused
+        // empty/partial file used to survive (also breaking JUnit temp
+        // cleanup). Cleanup must re-prove the held trusted fileKey, restore
+        // strict owner-only access for cleanup only, re-prove the trusted
+        // fileKey, and retry the delete -- the save still refuses. A symlinked,
+        // non-regular or replaced path fails every trusted re-check and is
+        // never touched (no restrict, no delete). 受付e1916442: where no trusted
+        // fileKey exists (Windows) none of that runs -- the refused file is
+        // retained untouched (still widened if the hook widened it) and only
+        // the test-side cleanup below restores/removes it. This scenario
+        // reaches the same cleanup through a force failure; the
+        // verification-refusal path is covered by
+        // p2_feastSnapshotAlwaysTrueCreationStore... (b).
+        UUID owner = UUID.randomUUID();
+        long now = 1_700_006_400_000L;
+        CookingDatabase.PlacedFeastRow row = feastRow("feast-cleanup-acl", owner, 2, 6, now);
+        String parentId = UUID.randomUUID().toString();
+        FeastDisplayManager.FeastRecoverySnapshot snap = new FeastDisplayManager.FeastRecoverySnapshot(
+                parentId, "FEAST_RECLAIM", row.id(), owner.toString(), "feast-item", row,
+                Base64.getEncoder().encodeToString("stored-item".getBytes(StandardCharsets.UTF_8)), null, null, true);
+        byte[] content = FeastDisplayManager.encodeFeastRecoverySnapshotBytes(snap);
+        UserPrincipal discoveredOther = probeOtherPrincipalForTest(temp);
+        boolean fileKeyAvailable = probeFeastSnapshotFileKeyAvailableForTest();
+        Path dir = temp.resolve("snapshots-cleanup-acl");
+        Files.createDirectories(dir);
+        assertTrue(FeastDisplayManager.ensureFeastSnapshotParentOwnerOnly(dir));
+        Path target = dir.resolve("cooking-feast-recovery-cleanup-acl.snapshot");
+        boolean[] widened = {false};
+        try {
+            assertFeastSaveFailsWithHook(target, content,
+                    new FeastDisplayManager.FeastSnapshotChannelHook() {
+                        @Override
+                        public void beforeWrite(Path hookTarget, FileChannel channel) {
+                        }
+
+                        @Override
+                        public void beforeForce(Path hookTarget, FileChannel channel) throws IOException {
+                            widened[0] = widenFeastSnapshotPathForTest(hookTarget, discoveredOther);
+                            throw new IOException("injected force failure after widening");
+                        }
+                    });
+            // With a trusted fileKey the file must be gone whether or not
+            // widening was available here: on POSIX the widened mode still
+            // deletes directly, on ACL platforms the cleanup-only strict
+            // restore + retry is what removes it. Without a trusted fileKey
+            // (受付e1916442) production cleanup must not delete and must not
+            // strict-restore: the file is retained exactly as left.
+            if (fileKeyAvailable) {
+                assertFalse(Files.exists(target),
+                        "refused created file must be removed even after its ACL was widened"
+                                + " (widened=" + widened[0] + ")");
+            } else {
+                assertTrue(Files.exists(target),
+                        "without a trusted fileKey cleanup must retain the refused file untouched");
+                if (widened[0]) {
+                    assertFalse(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                            "without a trusted fileKey cleanup must not strict-restore "
+                                    + "(file stays widened/untouched)");
+                } else {
+                    assertTrue(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                            "retained file must stay creation-time owner-only");
+                }
+            }
+        } finally {
+            // Normally the production cleanup already deleted the refused
+            // file (trusted fileKey environments). Test-side cleanup only:
+            // any retained/widened leftover (owner without DELETE) is
+            // restored and removed here so @TempDir deletion cannot fail
+            // secondarily and mask the assertion above.
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                restoreWidenedFeastSnapshotFileForTest(target);
+            }
+        }
+
+        // Source pins: inside trusted cleanup only, order must be
+        // delete attempt -> trusted re-proof -> strict restore -> trusted
+        // re-proof -> delete retry (受付e1916442).
+        Path feastSource = Path.of("src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        if (!Files.exists(feastSource)) {
+            feastSource = Path.of("fugu-cooking/src/main/java/dev/fugu/cooking/feast/FeastDisplayManager.java");
+        }
+        assumeTrue(Files.exists(feastSource), "FeastDisplayManager source not on disk (test working dir differs)");
+        String source = Files.readString(feastSource, StandardCharsets.UTF_8);
+        int deleteStart = source.indexOf("private static void deleteCreatedSnapshotIfSameEntity(");
+        int deleteEnd = source.indexOf("private static Object feastSnapshotFileIdentity(", deleteStart);
+        assertTrue(deleteStart >= 0 && deleteEnd > deleteStart, "same-entity cleanup method not found");
+        String deleteBody = source.substring(deleteStart, deleteEnd);
+        int firstDelete = deleteBody.indexOf("Files.deleteIfExists(target)");
+        int restrictCleanup = deleteBody.indexOf("restrictFeastSnapshotAccessStrict(target)");
+        int recheckBeforeRestrict = deleteBody.lastIndexOf(
+                "hasSameTrustedFeastSnapshotFileKey(target, expectedTrustedFileKey)", restrictCleanup);
+        int recheckAfterRestrict = deleteBody.indexOf(
+                "hasSameTrustedFeastSnapshotFileKey(target, expectedTrustedFileKey)", restrictCleanup);
+        int retryDelete = deleteBody.indexOf("Files.deleteIfExists(target)", restrictCleanup);
+        assertTrue(firstDelete >= 0 && recheckBeforeRestrict > firstDelete
+                        && restrictCleanup > recheckBeforeRestrict
+                        && recheckAfterRestrict > restrictCleanup
+                        && retryDelete > recheckAfterRestrict,
+                "cleanup must re-prove the trusted fileKey, restore strict owner-only "
+                        + "(cleanup only), re-prove it, then retry the delete");
+        assertFalse(deleteBody.contains("feastSnapshotFileIdentity"),
+                "cleanup must never authorize via the creationTime-fallback identity token");
+        assertFalse(deleteBody.contains("creationTime"),
+                "cleanup must never authorize via creationTime (受付e1916442)");
+        // Trusted-key helper pin: only a non-null provider fileKey, never a fallback.
+        int trustedDef = source.indexOf("private static Object feastSnapshotTrustedFileKey(");
+        int trustedEnd = source.indexOf("private static boolean hasSameTrustedFeastSnapshotFileKey(",
+                trustedDef);
+        assertTrue(trustedDef >= 0 && trustedEnd > trustedDef, "trusted fileKey helper not found");
+        String trustedBody = source.substring(trustedDef, trustedEnd);
+        assertTrue(trustedBody.contains("return attrs.fileKey()"),
+                "trusted identity must be the provider fileKey only");
+        assertFalse(trustedBody.contains("creationTime"),
+                "trusted identity must never fall back to creationTime");
+    }
+
+    private static void assertFeastSaveFailsWithHook(
+            Path target, byte[] content, FeastDisplayManager.FeastSnapshotChannelHook hook) {
+        try {
+            FeastDisplayManager.setFeastSnapshotChannelHookForTest(hook);
+            assertFalse(FeastDisplayManager.saveFeastSnapshotDurably(target, content),
+                    "injected write/force failure must refuse the save");
+        } finally {
+            FeastDisplayManager.setFeastSnapshotChannelHookForTest(null);
+        }
+    }
+
+    /**
+     * 受付e1916442 environment probe: {@code true} only when this filesystem's
+     * provider exposes a non-null {@code fileKey()} for a regular file
+     * (Windows JDK 25 measured {@code null}). Cleanup/reuse permission-change
+     * expectations branch on this; creation-time proof and held-channel
+     * writes must work in both environments.
+     */
+    private boolean probeFeastSnapshotFileKeyAvailableForTest() {
+        try {
+            Path probe = temp.resolve("filekey-probe-" + UUID.randomUUID() + ".txt");
+            Files.write(probe, new byte[] {1});
+            boolean available = Files.readAttributes(
+                    probe, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).fileKey() != null;
+            Files.deleteIfExists(probe);
+            return available;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Read-only strict owner-only measurement for tests (every present view must prove). */
+    private static boolean isFeastSnapshotOwnerOnlyEffectiveForTest(Path target) throws Exception {
+        boolean proven = false;
+        PosixFileAttributeView posixView = Files.getFileAttributeView(
+                target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (posixView != null) {
+            try {
+                if (!"rw-------".equals(PosixFilePermissions.toString(
+                        posixView.readAttributes().permissions()))) {
+                    return false;
+                }
+                proven = true;
+            } catch (IOException | RuntimeException ignored) {
+                return false;
+            }
+        }
+        AclFileAttributeView aclView = Files.getFileAttributeView(
+                target, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (aclView != null) {
+            try {
+                UserPrincipal owner = aclView.getOwner();
+                if (owner == null || !FeastDisplayManager.isOwnerOnlyAclEffective(
+                        owner, aclView.getAcl())) {
+                    return false;
+                }
+                proven = true;
+            } catch (IOException | RuntimeException ignored) {
+                return false;
+            }
+        }
+        return proven;
+    }
+
+    /**
+     * Failed-save cleanup outcome (受付e1916442): with a trusted fileKey the
+     * refused created file is removed on match; without one it is retained
+     * untouched and still creation-time owner-only. Caller runs the test-side
+     * cleanup helper after asserting.
+     */
+    private static void assertFeastRefusedCreatedFileOutcome(
+            Path target, boolean fileKeyAvailable, String label) throws Exception {
+        if (fileKeyAvailable) {
+            assertFalse(Files.exists(target, LinkOption.NOFOLLOW_LINKS),
+                    label + ": trusted fileKey match must remove the refused created file");
+        } else {
+            assertTrue(Files.exists(target, LinkOption.NOFOLLOW_LINKS),
+                    label + ": without a trusted fileKey the refused file must be retained untouched");
+            assertTrue(isFeastSnapshotOwnerOnlyEffectiveForTest(target),
+                    label + ": retained file must stay creation-time owner-only");
+        }
+    }
+
+    /** Test-only cleanup: removes a production-retained refused file so @TempDir can be cleaned. */
+    private static void cleanupRetainedFeastSnapshotForTest(Path target) {
+        try {
+            if (target != null && Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                Files.deleteIfExists(target);
+            }
+        } catch (IOException | RuntimeException ignored) {
+            restoreWidenedFeastSnapshotFileForTest(target);
+        }
+    }
+
+    /** Test-only setup/cleanup: strict-restores a file without deleting it (mid-test normalization). */
+    private static void restoreFeastSnapshotStrictOnlyForTest(Path target) {
+        try {
+            if (target != null && Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                FeastDisplayManager.restrictFeastSnapshotAccessStrict(target);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Best effort only; the following invariant assertion decides.
+        }
+    }
+
+    /** Discovers a real non-owner principal from a default-ACL probe file, where one is exposed. */
+    private static UserPrincipal probeOtherPrincipalForTest(Path probeDirectory) {
+        try {
+            Path probe = probeDirectory.resolve("acl-probe-" + UUID.randomUUID() + ".txt");
+            Files.write(probe, new byte[] {1});
+            AclFileAttributeView aclView = Files.getFileAttributeView(
+                    probe, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (aclView == null) {
+                return null;
+            }
+            UserPrincipal probeOwner = aclView.getOwner();
+            for (AclEntry entry : aclView.getAcl()) {
+                if (entry.principal() != null && probeOwner != null
+                        && !probeOwner.getName().equalsIgnoreCase(entry.principal().getName())) {
+                    return entry.principal();
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // No discoverable other principal on this platform.
+        }
+        return null;
+    }
+
+    /** Widens a path for tests (POSIX other-read, else an ACL READ_DATA grant to a non-owner). */
+    private static boolean widenFeastSnapshotPathForTest(Path path, UserPrincipal otherPrincipal) {
+        try {
+            PosixFileAttributeView posixView = Files.getFileAttributeView(
+                    path, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (posixView != null) {
+                posixView.setPermissions(PosixFilePermissions.fromString("rw-r--r--"));
+                return true;
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Fall through to the ACL widening below.
+        }
+        try {
+            AclFileAttributeView aclView = Files.getFileAttributeView(
+                    path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (aclView != null && otherPrincipal != null) {
+                UserPrincipal fileOwner = aclView.getOwner();
+                if (fileOwner != null) {
+                    aclView.setAcl(List.of(
+                            feastAclEntry(AclEntryType.ALLOW, fileOwner,
+                                    AclEntryPermission.READ_DATA, AclEntryPermission.WRITE_DATA),
+                            feastAclEntry(AclEntryType.ALLOW, otherPrincipal,
+                                    AclEntryPermission.READ_DATA)));
+                    return true;
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // Widening unavailable on this platform.
+        }
+        return false;
+    }
+
+    /**
+     * Test cleanup only: a path widened by {@link #widenFeastSnapshotPathForTest}
+     * lost the owner's DELETE permission, so JUnit {@code @TempDir} cannot
+     * delete it. Restores strict owner-only access (owner DELETE included) and
+     * removes the file best-effort. Never throws, so it cannot mask the test's
+     * own result. Call only after the test's assertions have run.
+     */
+    private static void restoreWidenedFeastSnapshotFileForTest(Path path) {
+        try {
+            if (path != null && Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                FeastDisplayManager.restrictFeastSnapshotAccessStrict(path);
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException | RuntimeException ignored) {
+                    // Best effort: @TempDir cleanup reports any remainder.
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Best effort only; never mask the test's own result.
+        }
+    }
+
+    private static void assertFeastLifecycleGuardBefore(String source, String methodSignature, String tokenAfterGuard) {
+        int method = source.indexOf(methodSignature);
+        assertTrue(method >= 0, "method not found: " + methodSignature);
+        int guard = source.indexOf("isLifecycleBlocked()", method);
+        int token = source.indexOf(tokenAfterGuard, method);
+        assertTrue(guard >= 0, "isLifecycleBlocked() guard not found in " + methodSignature);
+        assertTrue(token >= 0, "token not found after " + methodSignature + ": " + tokenAfterGuard);
+        assertTrue(guard < token,
+                "guard must precede " + tokenAfterGuard + " in " + methodSignature);
     }
 
     private static Plugin stubPlugin() {
