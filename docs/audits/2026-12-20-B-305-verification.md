@@ -68,3 +68,10 @@
 - **ライブ検証済み**: Paper 26.2 全プラグイン同時起動（`FuguRpg` + `FuguCombat` + `RpgTreeBridge` 接続、`fuguOrViaErrorCount=0`）、実マルチプレイヤー `players.yml`・`lifetime-xp.yml`・`attack-tree.yml`・`catch-up.yml` の厳格読込と連続再起動を跨いだ原子保存（`combat-reborn-p3` 連続2回完全PASS、および先行診断での現物 `SkillForge` 分解/強化/進化・紙スキル移行 `migratePaperSkills`・`CombatModeService` 切替・`autoequip` 実機動作）。
 - **単体テストで検証（実機ライブでは未注入）**: 破損 YAML / 0バイト / 重複キー / 非通常ファイル / symlink の注入と `.corrupt-<epochMillis>` 退避、保存失敗時のロールバック、および `FuguRpg` OPパネル/コマンドでの XP 付与・設定・攻撃ツリー解放の劣化遮断（これらは `fugu-rpg` 409件・`fugu-combat` 348件の非skip単体テストで検証済み、実機破損注入ライブや人間実クライアント目視は未実施）。
 - **保護境界**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`slot-1`（`Desktop\26.2`）、`pins.json`、本番データ、`secrets/`、`ai-worker/`、人間OP名5名への接触なし。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチ上では未編集（ユーザー承認後の `main` 統合時に `merge` リース下で更新）。
+
+---
+
+## 5. main 統合・クローズ記録（2026-12-20）
+
+- ユーザー承認を受け、merge リース（$(@{ok=True; leaseId=lease-cb5c456db22c; slot=; targetPath=; serverPort=0; rconPort=0; resources=System.Object[]; expiresAt=2026-12-20T08:34:23.5769432+00:00; reservationId=}.leaseId)）および check-main-clean（clean=true）確認のもと eat/b305-p0-combat-rpg（77f471b3）を main へ --no-ff 統合（マージコミット $mergeSha）。
+- 計画書を CLOSED PASS へ更新し、docs/STATUS.md および docs/NEXT-CONTEXT.md を更新済み。次順の LP10（ugu-potions）は並行レーン採番（B-306/B-307）と衝突しない **B-308** として実施する。

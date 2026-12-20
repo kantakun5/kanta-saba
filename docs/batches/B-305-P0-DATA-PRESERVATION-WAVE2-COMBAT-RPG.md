@@ -1,12 +1,12 @@
 # B-305: じならし P0 原本保全 Wave 2A（CB05 fugu-combat / CB101 fugu-rpg）
 
-- **状態**: `検証完了（main統合承認待ち）`
+- **状態**: `CLOSED PASS（2026-12-20・main 統合 35af94be）`
 - **作成日**: 2026-12-20
 - **起点 main HEAD**: `e5716648a96b05e670fd1edbdb78c5d09ae9ac8f` / 作業ブランチ: `feat/b305-p0-combat-rpg` / 専用 worktree: `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b305-p0-combat-rpg`
 - **関連監査**: `docs/audits/2026-12-19-jinarashi-recheck/01-P0-再検証.md`（CB05 / CB101）、先行 Wave 1 [B-271-P0-DATA-PRESERVATION.md](B-271-P0-DATA-PRESERVATION.md)
 - **設計メモ**: [2026-12-20-B-305-p0-combat-rpg-design.md](../audits/2026-12-20-B-305-p0-combat-rpg-design.md)
 - **ユーザー確定方針（2026-12-20 15:48 JST）**:
-  1. 稼働中レーン `B-304` と `fugu-potions` が重複するため、重複ゼロの **`CB05`（`fugu-combat`）＋`CB101`（`fugu-rpg`）を `B-305` として先行**し、`LP10`（`fugu-potions`）は直後の `B-306` で順番に実施する（1-A）。
+  1. 稼働中レーン `B-304` と `fugu-potions` が重複するため、重複ゼロの **`CB05`（`fugu-combat`）＋`CB101`（`fugu-rpg`）を `B-305` として先行**し、`LP10`（`fugu-potions`）は直後の `B-308`（※`B-306`/`B-307` は並行レーン採番済み） で順番に実施する（1-A）。
   2. **Store 原本保全（厳格読込分類・保存抑止・非上書き `.corrupt-*` 保全コピー・`fsync` 原子保存＋読戻し・世代フェンス）＋ 劣化時・保存失敗時の呼出元副作用ゲート（素材/スキル現物消費・`0 XP` / 空攻撃ノード誤移行・未保存変更の成功通知遮断）** まで実施し、新規操作ジャーナル（TSV/SQLite）は追加しない（2-A）。
   3. `AGENTS.md` 標準品質ゲート（計画書 → Ember×3＋Savant×1 独立パトロール `P0/P1=0` → 単体テスト `--rerun-tasks` 全実行＋隔離スロット代表ライブ連続 2 回 PASS → ユーザー承認後 `main` 統合）で進行する（3-A）。
 
@@ -35,7 +35,7 @@
 
 ## 非ゴール
 
-- `LP10`（`fugu-potions`: `AlchemyProgressStore` / `AlchemyCauldronStore`）の修正 — 稼働中 `B-304` との重複を避け、直後の **`B-306`** で実施する。
+- `LP10`（`fugu-potions`: `AlchemyProgressStore` / `AlchemyCauldronStore`）の修正 — 稼働中 `B-304` との重複を避け、直後の **`B-308`** で実施する。
 - 破損 YAML の自動修復、新規管理コマンド・新規設定キー・新規操作ジャーナル（TSV/SQLite）の追加、既存の正常 YAML スキーマ変更。
 - `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` の作業ブランチ上での編集（`main` 統合時に `merge` リース下で更新）。
 - 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`pins.json`、本番プレイヤーデータ、`secrets/`、`ai-worker/`、人 OP 名 5 名への接触。
@@ -72,4 +72,4 @@
 - [x] `fugu-rpg`（409件） / `fugu-combat`（348件）全単体テスト `--rerun-tasks` PASS（計757件、失敗 0・エラー 0・skip 0、下流 `fugu-raid` 714件・`fugu-core-plugin` 397件 `--rerun-tasks` PASS）
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）全員 `P0=0 / P1=0`（[2026-12-20-B-305-patrol.md](../audits/2026-12-20-B-305-patrol.md)）
 - [x] 隔離スロット（`slot-3`）代表ライブテスト `combat-reborn-p3` 2 回連続 PASS（`fuguOrViaErrorCount=0`）＋ 130 エントリ SHA-256 完全復元・リース解放
-- [ ] 検証記録 [2026-12-20-B-305-verification.md](../audits/2026-12-20-B-305-verification.md) 作成済み、ユーザー承認後に `merge` リース＋`check-main-clean` 経由で `main` 統合・`CLOSED PASS` 化・`STATUS.md`/`NEXT-CONTEXT.md` 更新
+- [x] 検証記録 [2026-12-20-B-305-verification.md](../audits/2026-12-20-B-305-verification.md) 作成済み、ユーザー承認後に `merge` リース＋`check-main-clean` 経由で `main` 統合・`CLOSED PASS` 化・`STATUS.md`/`NEXT-CONTEXT.md` 更新
