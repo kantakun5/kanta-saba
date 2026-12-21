@@ -57,6 +57,7 @@ class StubEl {
     this._attrs[name] = String(value);
     if (name === 'value') this.value = String(value);
     if (name === 'max') this.max = String(value);
+    if (name === 'class') this.className = String(value);
   }
 
   getAttribute(name) {
@@ -78,10 +79,26 @@ class StubEl {
   select() {}
 }
 
-function makeDocument() {
+function makeMemoryStorage(initial) {
+  const map = new Map(Object.entries(initial || {}));
+  return {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+  };
+}
+
+function makeDocument(localStorageImpl) {
   const doc = {
     readyState: 'loading',
     activeElement: null,
+    localStorage: localStorageImpl || null,
     _listeners: {},
     addEventListener(type, fn) {
       if (!this._listeners[type]) this._listeners[type] = [];
@@ -89,6 +106,11 @@ function makeDocument() {
     },
     createElement(tag) {
       return new StubEl(tag, doc);
+    },
+    createElementNS(namespaceURI, tag) {
+      const node = new StubEl(tag, doc);
+      node._namespaceURI = namespaceURI;
+      return node;
     },
     createTextNode(text) {
       const node = new StubEl('#text', doc);
@@ -104,6 +126,7 @@ function makeDocument() {
     body: null,
   };
   doc.body = new StubEl('body', doc);
+  doc.documentElement = new StubEl('html', doc);
   return doc;
 }
 
@@ -122,6 +145,10 @@ const EXPOSE = [
   '  loadOverviewEvents: loadOverviewEvents,',
   '  renderOverview: renderOverview,',
   '  renderSystemMetrics: renderSystemMetrics,',
+  '  renderSystemCharts: renderSystemCharts,',
+  '  loadStoredTheme: loadStoredTheme,',
+  '  applyTheme: applyTheme,',
+  '  toggleTheme: toggleTheme,',
   '  renderLogRow: renderLogRow,',
   '  renderErrorDetailInto: renderErrorDetailInto,',
   '  renderErrorList: renderErrorList,',
@@ -143,12 +170,14 @@ const EXPOSE = [
   '};',
 ].join('\n');
 
-function loadApp(fetchImpl) {
-  const doc = makeDocument();
+function loadApp(fetchImpl, options) {
+  const storage = (options && options.localStorage) ? options.localStorage : makeMemoryStorage();
+  const doc = makeDocument(storage);
   const sandbox = {
     console,
     document: doc,
     fetch: fetchImpl,
+    localStorage: storage,
     setTimeout,
     clearTimeout,
     setInterval,
@@ -164,8 +193,8 @@ function loadApp(fetchImpl) {
 
 const EL_IDS = [
   'metaTarget', 'metaVersion', 'serverBadge', 'playerCount', 'sseDot', 'sseText',
-  'lastUpdated', 'btnRefresh', 'authBanner', 'ownerBanner', 'summaryBanner',
-  'bannerText', 'bannerTop', 'overviewCards', 'systemMetrics', 'overviewErrors', 'overviewEvents',
+  'lastUpdated', 'btnTheme', 'btnRefresh', 'authBanner', 'ownerBanner', 'summaryBanner',
+  'bannerText', 'bannerTop', 'overviewCards', 'systemCharts', 'systemMetrics', 'overviewErrors', 'overviewEvents',
   'logSource', 'logSearch', 'logErrorsOnly', 'logFollow', 'btnLogRefresh',
   'logPending', 'logCount', 'logList', 'errorPanel', 'errorPanelBody',
   'btnPanelClose', 'btnErrorsRefresh', 'errorsCount', 'errorList', 'errorDetail',
@@ -1096,4 +1125,356 @@ test('ホスト稼働時間が1日未満のとき Xh Ym 形式になる', async 
   const el = setupEls(app, doc);
   app.renderOverview(makeSystemState({ host: { uptimeSeconds: 3661 } }));
   assert.equal(rowValue(el.systemMetrics, 'ホスト稼働時間'), '1h 1m');
+});
+
+/* ---------- B-318 テーマ＆使用率グラフ ---------- */
+function chartCards(root) {
+  return (root.children || []).filter((c) => hasClass(c, 'chart-card'));
+}
+
+function chartSvgs(root) {
+  return findNodes(root, (n) => n.tagName === 'SVG' && hasClass(n, 'usage-chart-svg'));
+}
+
+function chartPaths(root, cls) {
+  return findNodes(root, (n) => n.tagName === 'PATH' && hasClass(n, cls));
+}
+
+function chartCircles(root, cls) {
+  return findNodes(root, (n) => n.tagName === 'CIRCLE' && hasClass(n, cls));
+}
+
+function chartTextValues(root) {
+  return findNodes(root, (n) => n.tagName === 'TEXT').map((n) => n.textContent);
+}
+
+function assertNoNaNCoords(root) {
+  for (const node of walkAll(root)) {
+    const attrs = node._attrs || {};
+    for (const value of Object.values(attrs)) {
+      assert.ok(!String(value).includes('NaN'), `座標に NaN がある: ${JSON.stringify(attrs)}`);
+      assert.ok(!String(value).includes('Infinity'), `座標に Infinity がある: ${JSON.stringify(attrs)}`);
+    }
+  }
+}
+
+function chartCurrent(card) {
+  const found = findNodes(card, (n) => hasClass(n, 'chart-current'));
+  return found.length ? found[0] : null;
+}
+
+test('B-318 テーマは既定 dark で toggleTheme が light/dark を切り替え保存・ボタンを更新する', async () => {
+  const storage = makeMemoryStorage();
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl, { localStorage: storage });
+  const el = setupEls(app, doc);
+
+  assert.equal(app.loadStoredTheme(), 'dark', '未設定時は既定 dark');
+  app.applyTheme(app.loadStoredTheme(), false);
+  assert.equal(doc.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(el.btnTheme.textContent, 'ライト表示');
+  assert.equal(el.btnTheme.getAttribute('aria-pressed'), 'false');
+  assert.equal(el.btnTheme.title, 'ライトテーマに切替');
+
+  assert.equal(app.toggleTheme(), 'light');
+  assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+  assert.equal(storage.getItem('fuguConsoleTheme'), 'light', 'light が保存される');
+  assert.equal(el.btnTheme.textContent, 'ダーク表示');
+  assert.equal(el.btnTheme.getAttribute('aria-pressed'), 'true');
+  assert.equal(el.btnTheme.title, 'ブラック基調（ダークテーマ）に切替');
+
+  assert.equal(app.toggleTheme(), 'dark');
+  assert.equal(doc.documentElement.getAttribute('data-theme'), 'dark');
+  assert.equal(storage.getItem('fuguConsoleTheme'), 'dark', 'dark が保存される');
+  assert.equal(el.btnTheme.textContent, 'ライト表示');
+  assert.equal(el.btnTheme.getAttribute('aria-pressed'), 'false');
+});
+
+test('B-318 テーマは保存済み light を読み、破損・例外 storage でも dark へフォールバックする', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  {
+    const { app, doc } = loadApp(fetchImpl, {
+      localStorage: makeMemoryStorage({ fuguConsoleTheme: 'light' }),
+    });
+    const el = setupEls(app, doc);
+    assert.equal(app.loadStoredTheme(), 'light');
+    app.applyTheme(app.loadStoredTheme(), false);
+    assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+    assert.equal(el.btnTheme.textContent, 'ダーク表示');
+    assert.equal(el.btnTheme.getAttribute('aria-pressed'), 'true');
+  }
+  {
+    const { app, doc } = loadApp(fetchImpl, {
+      localStorage: makeMemoryStorage({ fuguConsoleTheme: 'blue' }),
+    });
+    setupEls(app, doc);
+    assert.equal(app.loadStoredTheme(), 'dark', '不正値は dark');
+    app.applyTheme(app.loadStoredTheme(), false);
+    assert.equal(doc.documentElement.getAttribute('data-theme'), 'dark');
+  }
+  {
+    const throwing = {
+      getItem() { throw new Error('blocked'); },
+      setItem() { throw new Error('blocked'); },
+    };
+    const { app, doc } = loadApp(fetchImpl, { localStorage: throwing });
+    const el = setupEls(app, doc);
+    assert.equal(app.loadStoredTheme(), 'dark', '例外時は dark');
+    app.applyTheme('dark', false);
+    assert.equal(app.toggleTheme(), 'light', '保存失敗でも切替できる');
+    assert.equal(doc.documentElement.getAttribute('data-theme'), 'light');
+    assert.equal(el.btnTheme.textContent, 'ダーク表示');
+  }
+});
+
+test('B-318 グラフは history 複数点から CPU/メモリ 2 枚・現在値・ピーク・平均・点数を描く', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const points = [
+    { at: '2026-12-19T11:55:00.000Z', cpuPercent: 10, memoryPercent: 20 },
+    { at: '2026-12-19T11:56:00.000Z', cpuPercent: 30, memoryPercent: 40 },
+    { at: '2026-12-19T11:57:00.000Z', cpuPercent: 50, memoryPercent: 60 },
+    { at: '2026-12-19T11:58:00.000Z', cpuPercent: 80, memoryPercent: 70 },
+  ];
+  app.renderOverview(makeSystemState({
+    history: { maxPoints: 60, intervalMs: 5000, points },
+  }));
+
+  const cards = chartCards(el.systemCharts);
+  assert.equal(cards.length, 2, 'グラフカードは 2 枚');
+  assert.ok(leafTexts(cards[0]).includes('CPU 使用率（直近 5 分）'));
+  assert.ok(leafTexts(cards[1]).includes('メモリ使用率（直近 5 分）'));
+
+  const cpuCurrent = chartCurrent(cards[0]);
+  assert.equal(cpuCurrent.textContent, '80%');
+  assert.ok(hasClass(cpuCurrent, 'is-warn'), 'CPU 80% は is-warn');
+  assert.ok(!hasClass(cpuCurrent, 'is-high'));
+  const memCurrent = chartCurrent(cards[1]);
+  assert.equal(memCurrent.textContent, '70%');
+  assert.ok(!hasClass(memCurrent, 'is-warn'));
+
+  const cpuTexts = leafTexts(cards[0]);
+  assert.ok(cpuTexts.includes('ピーク: 80%'), `CPU ピーク: ${cpuTexts.join('|')}`);
+  assert.ok(cpuTexts.includes('平均: 42.5%'), `CPU 平均: ${cpuTexts.join('|')}`);
+  assert.ok(cpuTexts.includes('サンプル: 4 / 60 点'));
+  const memTexts = leafTexts(cards[1]);
+  assert.ok(memTexts.includes('ピーク: 70%'));
+  assert.ok(memTexts.includes('平均: 47.5%'));
+  assert.ok(memTexts.includes('サンプル: 4 / 60 点'));
+
+  const svgs = chartSvgs(el.systemCharts);
+  assert.equal(svgs.length, 2, 'SVG は 2 件');
+  for (const svg of svgs) {
+    assert.equal(svg.getAttribute('viewBox'), '0 0 420 144');
+    assert.equal(svg.getAttribute('role'), 'img');
+  }
+  assert.ok(svgs[0].getAttribute('aria-label').includes('80%'), 'CPU aria-label に現在値');
+  assert.ok(svgs[0].getAttribute('aria-label').includes('ピーク 80%'), 'CPU aria-label にピーク');
+
+  assert.equal(chartPaths(el.systemCharts, 'chart-line-cpu').length, 1);
+  assert.equal(chartPaths(el.systemCharts, 'chart-area-cpu').length, 1);
+  assert.equal(chartPaths(el.systemCharts, 'chart-line-mem').length, 1);
+  assert.equal(chartPaths(el.systemCharts, 'chart-area-mem').length, 1);
+  const gridLines = findNodes(el.systemCharts, (n) => n.tagName === 'LINE' && hasClass(n, 'chart-grid-line'));
+  assert.equal(gridLines.length, 10, 'グリッド線は 2 枚で 10 本 (0/25/50/75/100%)');
+
+  const cpuDots = chartCircles(el.systemCharts, 'chart-dot-cpu');
+  assert.equal(cpuDots.length, 1, 'CPU 最新ドットは 1 件');
+  assert.equal(cpuDots[0].getAttribute('cx'), '410', '最新点は右端');
+  assert.equal(cpuDots[0].getAttribute('cy'), '33.2');
+  assert.equal(cpuDots[0].getAttribute('r'), '3.5');
+  const memDots = chartCircles(el.systemCharts, 'chart-dot-mem');
+  assert.equal(memDots.length, 1);
+  assert.equal(memDots[0].getAttribute('cx'), '410');
+  assert.equal(memDots[0].getAttribute('cy'), '43.8');
+
+  const texts = chartTextValues(el.systemCharts);
+  for (const expected of ['100%', '50%', '0%', '5分前', '2.5分前']) {
+    assert.ok(texts.includes(expected), `軸ラベル ${expected} がある: ${texts.join('|')}`);
+  }
+  assert.ok(texts.some((t) => /^\d{2}:\d{2}:\d{2}$/.test(t)), '右端に最新時刻ラベルがある');
+  assertNoNaNCoords(el.systemCharts);
+});
+
+test('B-318 グラフは null 混在点を安全にスキップし NaN を出さず高負荷色分けをする', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const points = [
+    { at: '2026-12-19T11:55:00.000Z', cpuPercent: 10, memoryPercent: null },
+    { at: '2026-12-19T11:56:00.000Z', cpuPercent: null, memoryPercent: 60 },
+    { at: '2026-12-19T11:57:00.000Z', cpuPercent: 50, memoryPercent: null },
+    { at: '2026-12-19T11:58:00.000Z', cpuPercent: null, memoryPercent: null },
+    { at: '2026-12-19T11:59:00.000Z', cpuPercent: 95, memoryPercent: null },
+  ];
+  app.renderSystemMetrics(makeSystemState({
+    history: { maxPoints: 60, intervalMs: 5000, points },
+  }).system, {});
+
+  const cards = chartCards(el.systemCharts);
+  assert.equal(cards.length, 2);
+  const cpuCurrent = chartCurrent(cards[0]);
+  assert.equal(cpuCurrent.textContent, '95%');
+  assert.ok(hasClass(cpuCurrent, 'is-high'), 'CPU 95% は is-high');
+  assert.ok(leafTexts(cards[0]).includes('ピーク: 95%'));
+  assert.ok(leafTexts(cards[0]).includes('平均: 51.7%'));
+  assert.ok(leafTexts(cards[0]).includes('サンプル: 5 / 60 点'));
+
+  const memCurrent = chartCurrent(cards[1]);
+  assert.equal(memCurrent.textContent, '60%', '末尾 null でも最新有効値を現在値にする');
+  assert.ok(leafTexts(cards[1]).includes('ピーク: 60%'));
+  assert.ok(leafTexts(cards[1]).includes('平均: 60%'));
+
+  assert.equal(chartPaths(el.systemCharts, 'chart-line-cpu').length, 0, '孤立点のみでは折れ線なし');
+  assert.equal(chartCircles(el.systemCharts, 'chart-dot-cpu').length, 3, 'CPU 孤立点と最新点を描く');
+  assert.equal(chartCircles(el.systemCharts, 'chart-dot-mem').length, 1);
+  assertNoNaNCoords(el.systemCharts);
+});
+
+test('B-318 グラフは 1 点のみ・0 点・history 欠落旧形式・sys:null を安全に描く', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+
+  // 1 点のみ（右端にドット）
+  app.renderSystemMetrics(makeSystemState({
+    history: {
+      maxPoints: 60,
+      intervalMs: 5000,
+      points: [{ at: '2026-12-19T11:59:00.000Z', cpuPercent: 42, memoryPercent: 99 }],
+    },
+  }).system, {});
+  {
+    const cards = chartCards(el.systemCharts);
+    assert.equal(cards.length, 2);
+    assert.equal(chartCurrent(cards[0]).textContent, '42%');
+    assert.ok(!hasClass(chartCurrent(cards[0]), 'is-warn'));
+    assert.equal(chartCurrent(cards[1]).textContent, '99%');
+    assert.ok(hasClass(chartCurrent(cards[1]), 'is-high'));
+    assert.ok(leafTexts(cards[0]).includes('サンプル: 1 / 60 点'));
+    assert.equal(chartCircles(el.systemCharts, 'chart-dot-cpu').length, 1);
+    assert.equal(chartCircles(el.systemCharts, 'chart-dot-cpu')[0].getAttribute('cx'), '410');
+    assert.equal(chartCircles(el.systemCharts, 'chart-dot-mem').length, 1);
+    assertNoNaNCoords(el.systemCharts);
+  }
+
+  // 0 点（空状態）
+  app.renderSystemMetrics(makeSystemState({
+    history: { maxPoints: 60, intervalMs: 5000, points: [] },
+  }).system, {});
+  {
+    const texts = chartTextValues(el.systemCharts);
+    assert.equal(texts.filter((t) => t === 'データ収集中…').length, 2, '空状態を 2 枚表示');
+    const cards = chartCards(el.systemCharts);
+    assert.equal(chartCurrent(cards[0]).textContent, '--');
+    assert.ok(leafTexts(cards[0]).includes('ピーク: --'));
+    assert.ok(leafTexts(cards[0]).includes('サンプル: 0 / 60 点'));
+    assert.equal(chartCircles(el.systemCharts, 'chart-dot-cpu').length, 0);
+    assertNoNaNCoords(el.systemCharts);
+  }
+
+  // history 欠落の旧形式（現在値 1 点フォールバック）
+  app.renderSystemMetrics(makeSystemState().system, {});
+  {
+    const cards = chartCards(el.systemCharts);
+    assert.equal(chartCurrent(cards[0]).textContent, '82.5%');
+    assert.ok(hasClass(chartCurrent(cards[0]), 'is-warn'));
+    assert.equal(chartCurrent(cards[1]).textContent, '95%');
+    assert.ok(hasClass(chartCurrent(cards[1]), 'is-high'));
+    assert.ok(leafTexts(cards[0]).includes('サンプル: 1 / 60 点'));
+    assert.equal(chartCircles(el.systemCharts, 'chart-dot-cpu').length, 1);
+    assertNoNaNCoords(el.systemCharts);
+  }
+
+  // sys:null（未取得）
+  app.renderSystemMetrics(null, {});
+  {
+    const cards = chartCards(el.systemCharts);
+    assert.equal(cards.length, 2, 'sys:null でも 2 枚の空状態カード');
+    assert.equal(chartTextValues(el.systemCharts).filter((t) => t === 'データ収集中…').length, 2);
+    assert.equal(chartCurrent(cards[0]).textContent, '--');
+    assertNoNaNCoords(el.systemCharts);
+  }
+});
+
+test('B-318 グラフは maxPoints 超の入力を最新 maxPoints 件へ切り詰める (8 点→5 点)', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const cpuValues = [0, 10, 20, 30, 40, 50, 60, 70];
+  const memValues = [5, 15, 25, 35, 45, 55, 65, 75];
+  const points = cpuValues.map((cpuPercent, i) => ({
+    at: `2026-12-19T11:52:0${i}.000Z`,
+    cpuPercent,
+    memoryPercent: memValues[i],
+  }));
+  app.renderSystemMetrics(makeSystemState({
+    history: { maxPoints: 5, intervalMs: 5000, points },
+  }).system, {});
+
+  const cards = chartCards(el.systemCharts);
+  assert.equal(cards.length, 2);
+  // 最新 5 点 (CPU 30..70 / メモリ 35..75) のみで集計する
+  assert.equal(chartCurrent(cards[0]).textContent, '70%');
+  assert.ok(leafTexts(cards[0]).includes('ピーク: 70%'), `CPU ピーク: ${leafTexts(cards[0]).join('|')}`);
+  assert.ok(leafTexts(cards[0]).includes('平均: 50%'), `CPU 平均: ${leafTexts(cards[0]).join('|')}`);
+  assert.ok(leafTexts(cards[0]).includes('サンプル: 5 / 5 点'), 'サンプル表示は maxPoints 以下');
+  assert.equal(chartCurrent(cards[1]).textContent, '75%');
+  assert.ok(hasClass(chartCurrent(cards[1]), 'is-warn'), 'メモリ 75% は境界で is-warn');
+  assert.ok(leafTexts(cards[1]).includes('ピーク: 75%'));
+  assert.ok(leafTexts(cards[1]).includes('平均: 55%'));
+  assert.ok(leafTexts(cards[1]).includes('サンプル: 5 / 5 点'));
+
+  // 左端重畳なし: CPU 折れ線の x 座標は 5 スロットとも相異なり左端 38 から始まる
+  const cpuLines = chartPaths(el.systemCharts, 'chart-line-cpu');
+  assert.equal(cpuLines.length, 1, '最新 5 点の連続区間は折れ線 1 本');
+  const xs = [...cpuLines[0].getAttribute('d').matchAll(/[ML] ([0-9.]+),/g)].map((m) => Number(m[1]));
+  assert.deepEqual(xs, [38, 131, 224, 317, 410], `x 座標が重畳していない: ${xs.join(',')}`);
+  assert.equal(new Set(xs).size, xs.length, 'x 座標に重複 (左端重畳) がない');
+  assertNoNaNCoords(el.systemCharts);
+});
+
+test('B-318 グラフは負値・100 超・Infinity 混在でも 0..100 クランプ/スキップし NaN/Infinity を出さない', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const points = [
+    { at: '2026-12-19T11:55:00.000Z', cpuPercent: -20, memoryPercent: 150 },
+    { at: '2026-12-19T11:56:00.000Z', cpuPercent: Infinity, memoryPercent: -Infinity },
+    { at: '2026-12-19T11:57:00.000Z', cpuPercent: 120, memoryPercent: -5 },
+    { at: '2026-12-19T11:58:00.000Z', cpuPercent: NaN, memoryPercent: 50 },
+    { at: '2026-12-19T11:59:00.000Z', cpuPercent: 40, memoryPercent: 60 },
+  ];
+  app.renderSystemMetrics(makeSystemState({
+    history: { maxPoints: 60, intervalMs: 5000, points },
+  }).system, {});
+
+  const cards = chartCards(el.systemCharts);
+  assert.equal(cards.length, 2);
+  // CPU: -20→0 / Infinity→skip / 120→100 / NaN→skip / 40
+  assert.equal(chartCurrent(cards[0]).textContent, '40%');
+  assert.ok(leafTexts(cards[0]).includes('ピーク: 100%'), `CPU ピーク: ${leafTexts(cards[0]).join('|')}`);
+  assert.ok(leafTexts(cards[0]).includes('平均: 46.7%'), `CPU 平均: ${leafTexts(cards[0]).join('|')}`);
+  assert.ok(leafTexts(cards[0]).includes('サンプル: 5 / 60 点'));
+  // メモリ: 150→100 / -Infinity→skip / -5→0 / 50 / 60
+  assert.equal(chartCurrent(cards[1]).textContent, '60%');
+  assert.ok(leafTexts(cards[1]).includes('ピーク: 100%'));
+  assert.ok(leafTexts(cards[1]).includes('平均: 52.5%'), `メモリ平均: ${leafTexts(cards[1]).join('|')}`);
+  assert.ok(leafTexts(cards[1]).includes('サンプル: 5 / 60 点'));
+
+  // クランプ端点の座標: CPU 最古ドットは 0% (cy=118)、メモリ連続区間に 100% (y=12) を含む
+  const cpuDots = chartCircles(el.systemCharts, 'chart-dot-cpu')
+    .slice()
+    .sort((a, b) => Number(a.getAttribute('cx')) - Number(b.getAttribute('cx')));
+  assert.equal(cpuDots.length, 3, 'CPU 有効点 3 件は孤立ドットになる');
+  assert.equal(cpuDots[0].getAttribute('cy'), '118', '負値は 0% へクランプ');
+  const memLines = chartPaths(el.systemCharts, 'chart-line-mem');
+  assert.equal(memLines.length, 1, 'メモリ末尾の連続区間は折れ線になる');
+  const memDots = chartCircles(el.systemCharts, 'chart-dot-mem');
+  assert.ok(
+    memDots.some((d) => d.getAttribute('cy') === '12'),
+    '100% 超は 100% へクランプ (孤立ドットの y=12)',
+  );
+  assertNoNaNCoords(el.systemCharts);
 });

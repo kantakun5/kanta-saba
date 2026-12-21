@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,6 +26,7 @@
     </div>
     <div class="header-side">
       <span id="last-updated" class="updated-text">最終更新: --</span>
+      <button type="button" id="btn-theme" class="btn btn-theme" aria-pressed="false">ライト表示</button>
       <button type="button" id="btn-refresh" class="btn btn-primary">手動更新</button>
     </div>
   </div>
@@ -52,6 +53,7 @@
     <div id="overview-cards" class="card-grid"></div>
     <section aria-labelledby="system-metrics-title">
       <h2 id="system-metrics-title" class="section-title">システムメトリクス</h2>
+      <div id="system-charts" class="charts-grid" aria-label="CPU・メモリ使用率グラフ"></div>
       <div id="system-metrics" class="card-grid metrics-grid"></div>
     </section>
     <div class="two-col">
