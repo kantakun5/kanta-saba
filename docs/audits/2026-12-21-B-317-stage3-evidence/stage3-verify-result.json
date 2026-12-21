@@ -1,0 +1,197 @@
+{
+    "timestampUtc":  "2026-12-20T23:57:02Z",
+    "headCommit":  "e07efa9777cbd3ace71f3257f13e8afbff2f56a3",
+    "outputDir":  "C:\\Users\\12100f\\Desktop\\26.2 beta\\client-installer-beta",
+    "placedFiles":  [
+                        {
+                            "name":  "beta-installer-build-summary.json",
+                            "bytes":  1129,
+                            "sha256":  "20eaf4cb9a645498ede6b6cb349f32ca9b89006af5356fc7dba2378724950e19"
+                        },
+                        {
+                            "name":  "FuguBetaInstaller.zip",
+                            "bytes":  58245294,
+                            "sha256":  "41b01aa3b2f979e1c54250e0482db3a60a800352d6ade18ce43828d9a760797d"
+                        },
+                        {
+                            "name":  "FuguBetaInstaller.zip.sha256",
+                            "bytes":  88,
+                            "sha256":  "6361f07d547a7b034b55b4746d7b8160e8aeaf15cbc932eb0f2e883ce3bf2210"
+                        }
+                    ],
+    "sha256FileLine":  "41b01aa3b2f979e1c54250e0482db3a60a800352d6ade18ce43828d9a760797d  FuguBetaInstaller.zip",
+    "summaryZipSha256":  "41b01aa3b2f979e1c54250e0482db3a60a800352d6ade18ce43828d9a760797d",
+    "manifest":  {
+                     "sourceCommit":  "e07efa9777cbd3ace71f3257f13e8afbff2f56a3",
+                     "packVersion":  "0.1.0-beta.20261221",
+                     "memoryGb":  6,
+                     "includeVoxy":  true,
+                     "modCount":  12,
+                     "configCount":  2,
+                     "servers":  [
+                                     {
+                                         "name":  "Fugu Beta",
+                                         "ip":  "mc.knt5.com",
+                                         "acceptTextures":  1
+                                     },
+                                     {
+                                         "name":  "Fugu Beta LAN",
+                                         "ip":  "192.168.11.10",
+                                         "acceptTextures":  1
+                                     }
+                                 ]
+                 },
+    "crossCheckVsClientModsBeta":  {
+                                       "totalChecked":  14,
+                                       "exactShaMatches":  10,
+                                       "equivalentMatches":  4,
+                                       "realMismatches":  0,
+                                       "details":  [
+                                                       {
+                                                           "file":  "mods/FuguCompanion-0.1.6-S9.jar",
+                                                           "zipSha256":  "c9d72ad2ed348047321c8c44443d6e9d120182d5b2fb014a441f9e1e65d0ae6e",
+                                                           "betaModsSha256":  "c652646491543c864f11245725d025b789e6d64d9eb705c0847b4d01e3a4518a",
+                                                           "exactShaMatch":  false,
+                                                           "note":  "classes_100pct_identical_eol_only_in_13_json_resources"
+                                                       },
+                                                       {
+                                                           "file":  "mods/fabric-api-0.156.0+26.2.jar",
+                                                           "zipSha256":  "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99",
+                                                           "betaModsSha256":  "8de18d9f6a8a2a5b2120ef9e8bffb79cc9b75989c0c022c39c9dfc1bc3a29a99",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/sodium-fabric-0.9.4+mc26.2.jar",
+                                                           "zipSha256":  "bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9",
+                                                           "betaModsSha256":  "bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/yet_another_config_lib_v3-3.9.12+26.2-fabric.jar",
+                                                           "zipSha256":  "21c0bafcc789a38b3c6d6243e9b01287170888ec0d4598c2b67b245e1a67416a",
+                                                           "betaModsSha256":  "21c0bafcc789a38b3c6d6243e9b01287170888ec0d4598c2b67b245e1a67416a",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/fabric-language-kotlin-1.14.4+kotlin.2.5.0.jar",
+                                                           "zipSha256":  "d26682a52384a51f63d5e052e62d18629c4465edaa39a6d2d094046a3add277b",
+                                                           "betaModsSha256":  "d26682a52384a51f63d5e052e62d18629c4465edaa39a6d2d094046a3add277b",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/swinginglanterns-fabric-26.2-2.1.3.jar",
+                                                           "zipSha256":  "4ff603617957c479e34a0dd34114fd14862083191db48b9f57f06078772f5153",
+                                                           "betaModsSha256":  "4ff603617957c479e34a0dd34114fd14862083191db48b9f57f06078772f5153",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/better-boat-movement-3.2.0-26.1+fabric.jar",
+                                                           "zipSha256":  "ee8f89ebb984e11081e6b22e26abd8770058b65e0089048a37aa5699f1ac6b19",
+                                                           "betaModsSha256":  "ee8f89ebb984e11081e6b22e26abd8770058b65e0089048a37aa5699f1ac6b19",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/legacyfreecam-fabric-2.0.0+mc26.2.jar",
+                                                           "zipSha256":  "466ca86798769d3b5d8f9cc22714b2cd3a18c0cad688f82dfcfffede12ca631b",
+                                                           "betaModsSha256":  "466ca86798769d3b5d8f9cc22714b2cd3a18c0cad688f82dfcfffede12ca631b",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/NotEnoughGlints-1.5.5-mc26.2-Fabric.jar",
+                                                           "zipSha256":  "3a67a4611e095541c25a30d792107c951cf2963d3e81f852e3520183191345f0",
+                                                           "betaModsSha256":  "3a67a4611e095541c25a30d792107c951cf2963d3e81f852e3520183191345f0",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/voxy-0.2.19-beta.jar",
+                                                           "zipSha256":  "a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12",
+                                                           "betaModsSha256":  "a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/voxy-server-side-fabric-0.24.0.jar",
+                                                           "zipSha256":  "e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5",
+                                                           "betaModsSha256":  "e364a743177aacfa7350af86299a715f707a707319438965c2a5d99a29463ba5",
+                                                           "exactShaMatch":  true,
+                                                           "note":  "exact_sha256"
+                                                       },
+                                                       {
+                                                           "file":  "mods/fugu-voxy-sodium094-compat-1.0.0.jar",
+                                                           "zipSha256":  "68878a83ac35dece4df8a10de988a671b606bc876e22f472ed09cdd9ff5be643",
+                                                           "betaModsSha256":  "a4959013151602c520a48323de31978c096462715031a3ea972bc6d348c859d3",
+                                                           "exactShaMatch":  false,
+                                                           "note":  "zip_entries_100pct_byte_identical_timestamp_only"
+                                                       },
+                                                       {
+                                                           "file":  "config/fabric_loader_dependencies.json",
+                                                           "zipSha256":  "9b01006709bccbe58db2272945bcacf1b7f75140febb4e86da6953eafca754fa",
+                                                           "betaModsSha256":  "8bfa623e8c02c08b4b6b9774c9af12db1e8d6efea4ca591e8566b3f648f80e78",
+                                                           "exactShaMatch":  false,
+                                                           "note":  "normalized_eol_100pct_identical"
+                                                       },
+                                                       {
+                                                           "file":  "config/voxy-config.json",
+                                                           "zipSha256":  "fc2b95ad611c29a6ddefe5d01c15dbd972e12edaa6bb12f55c3c648cc682a406",
+                                                           "betaModsSha256":  "4ae11ddb3684793d054e7538e317fb8b5da6396f1ec119b19e301ea64a38cc9b",
+                                                           "exactShaMatch":  false,
+                                                           "note":  "normalized_eol_100pct_identical"
+                                                       }
+                                                   ]
+                                   },
+    "companionInspection":  {
+                                "botHits":  0,
+                                "jijBotHits":  0,
+                                "featureClasses":  {
+                                                       "AdventureGuideScreen":  true,
+                                                       "MenuReturnCoordinator":  true,
+                                                       "HubBackButtons":  true,
+                                                       "HubMenuReturnGuard":  true,
+                                                       "VanillaStationOverlay":  true
+                                                   }
+                            },
+    "syntheticE2EFromPlacedZip":  {
+                                      "exitCode":  0,
+                                      "prodProfileUnchanged":  true,
+                                      "betaProfileOk":  true,
+                                      "updateCheckFalse":  true,
+                                      "installedModJars":  12,
+                                      "installedModMismatches":  0,
+                                      "installedConfigMismatches":  0,
+                                      "serversDatExists":  true,
+                                      "hasMcKnt5":  true,
+                                      "hasLanIp":  true
+                                  },
+    "betaIntegrity":  {
+                          "beforeCount":  597,
+                          "afterCount":  600,
+                          "changedCount":  0,
+                          "removedCount":  0,
+                          "addedFiles":  [
+                                             "client-installer-beta/FuguBetaInstaller.zip.sha256",
+                                             "client-installer-beta/FuguBetaInstaller.zip",
+                                             "client-installer-beta/beta-installer-build-summary.json"
+                                         ]
+                      },
+    "clientInstallerUnchanged":  true,
+    "clientInstallerFileCount":  41,
+    "runtimeCheckAfter":  {
+                              "ok":  true,
+                              "status":  "READY",
+                              "adventurePlazaEnabled":  true,
+                              "paperHeap":  "16G",
+                              "opsCount":  5
+                          },
+    "consoleCheckAfter":  {
+                              "ok":  true,
+                              "status":  "READY"
+                          }
+}

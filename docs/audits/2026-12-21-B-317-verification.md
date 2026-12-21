@@ -63,5 +63,5 @@
 ## 5. 未検証事項・次段階
 
 - **実 `.minecraft` / 実 Minecraft Launcher での最終手触り確認**: 自動テストは合成 `.minecraft`＋`FUGU_BETA_INSTALLER_TEST_MODE=1` で実施。実機ランチャーでの `Install-Beta.bat` ダブルクリック、初回 Java 25 / Fabric Loader 0.19.3 自動導入、`Fugu Beta` プロファイル起動（`-Xmx6G`）、`mc.knt5.com` 接続確認はユーザー担当。
-- **Stage 3（実ベータ配布用 ZIP 出力・友達への案内）**: ユーザー指定のタイミングで `distribution\scripts\build-beta-client-installer.ps1 -OutputDir "C:\Users\12100f\Desktop\26.2 beta\client-installer-beta" -CleanOutputDir`（または任意の配布先）を実行して `FuguBetaInstaller.zip` を配置する。
+- **Stage 3（実ベータ配布用 ZIP 出力・友達への案内）**: ユーザー指定のタイミングで `distribution\scripts\build-beta-client-installer.ps1 -OutputDir "C:\Users\12100f\Desktop\26.2 beta\client-installer-beta" -CleanOutputDir`（または任意の配布先）を実行して `FuguBetaInstaller.zip` を配置する。2026-12-21 実施完了（`C:\Users\12100f\Desktop\26.2 beta\client-installer-beta\FuguBetaInstaller.zip`、`58,245,294` bytes、`sha256=41b01aa3...`、`B-304`＋`B-237` 最新 Companion 込み）であり、詳細は [2026-12-21-B-317-stage3-verification.md](2026-12-21-B-317-stage3-verification.md) に記録した。
 - **Stage 4（本番 `pins.json` / `knt5.com` 反映）**: 本番明記 OK まで完全待機。

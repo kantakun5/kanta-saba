@@ -1,0 +1,63 @@
+B-243d client mods verified 8 pinned artifacts
+B-243d-2 VSS client mod verified 1 pinned artifact
+Fabric API jar found in Gradle cache: C:\gradle-home-fugu\caches\modules-2\files-2.1\net.fabricmc.fabric-api\fabric-api\0.156.0+26.2\d96e0d9ef8ea3604fac4ca7495d7c6148f3ac816\fabric-api-0.156.0+26.2.jar
+Fabric Installer jar found: C:\Users\12100f\AppData\Local\fugu-beta-cache\fabric-installer-1.1.2.jar
+Building :fugu-companion-fabric:jar ...
+SkipDownload: adding --offline to gradle build
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava UP-TO-DATE
+> Task :fugu-core-api:compileJava
+> Task :fugu-map-core:compileJava UP-TO-DATE
+> Task :fugu-companion-bridge:compileJava UP-TO-DATE
+> Task :fugu-companion-client:compileJava UP-TO-DATE
+> Task :fugu-jukebox-core:compileJava UP-TO-DATE
+> Task :fugu-life-core:compileJava UP-TO-DATE
+> Task :fugu-tv-core:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:compileJava UP-TO-DATE
+> Task :fugu-companion-fabric:processResources UP-TO-DATE
+> Task :fugu-companion-fabric:classes UP-TO-DATE
+> Task :fugu-companion-fabric:compileClientJava UP-TO-DATE
+> Task :fugu-companion-fabric:processClientResources UP-TO-DATE
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes UP-TO-DATE
+> Task :fugu-companion-bridge:jar UP-TO-DATE
+> Task :fugu-companion-client:processResources UP-TO-DATE
+> Task :fugu-companion-client:classes UP-TO-DATE
+> Task :fugu-companion-client:jar UP-TO-DATE
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes UP-TO-DATE
+> Task :fugu-contracts:jar UP-TO-DATE
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes UP-TO-DATE
+> Task :fugu-jukebox-core:jar UP-TO-DATE
+> Task :fugu-life-core:processResources NO-SOURCE
+> Task :fugu-life-core:classes UP-TO-DATE
+> Task :fugu-life-core:jar UP-TO-DATE
+> Task :fugu-map-core:processResources NO-SOURCE
+> Task :fugu-map-core:classes UP-TO-DATE
+> Task :fugu-map-core:jar UP-TO-DATE
+> Task :fugu-tv-core:processResources NO-SOURCE
+> Task :fugu-tv-core:classes UP-TO-DATE
+> Task :fugu-tv-core:jar UP-TO-DATE
+> Task :fugu-companion-fabric:processIncludeJars
+> Task :fugu-companion-fabric:jar
+
+BUILD SUCCESSFUL in 12s
+22 actionable tasks: 3 executed, 19 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+Building Voxy/Sodium 0.9.4 compatibility shim ...
+SkipDownload: using local clientbot launch spec: C:\Users\12100f\AppData\Local\Temp\fugu-build\b260-jukebox-mob-headban-98ef3498\fugu-companion-fabric\clientbot-launch-spec.json
+Pinned jar verified sodium-fabric-0.9.4+mc26.2.jar sha256=bfafc72a526a9d4860c26f12ed3d17726785d8828f25a65991c28d49071448c9
+Pinned jar verified voxy-0.2.19-beta.jar sha256=a06e4d93db88dc22d6cde6dfe1e58d8428ae271d1f432bbb430735336f4b5c12
+Launch spec used: C:\Users\12100f\AppData\Local\Temp\fugu-build\b260-jukebox-mob-headban-98ef3498\fugu-companion-fabric\clientbot-launch-spec.json classpath entries=165
+Compiling Voxy/Sodium 0.9.4 compatibility shim ...
+Creating jar: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-installer-stage-d819eda131724ceebcf0a857f423a475\content\payload\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Voxy/Sodium 0.9.4 compatibility shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-installer-stage-d819eda131724ceebcf0a857f423a475\content\payload\mods\fugu-voxy-sodium094-compat-1.0.0.jar size=5897 sha256=68878a83ac35dece4df8a10de988a671b606bc876e22f472ed09cdd9ff5be643
+Compat shim built: C:\Users\12100f\AppData\Local\Temp\opencode\fugu-beta-installer-stage-d819eda131724ceebcf0a857f423a475\content\payload\mods\fugu-voxy-sodium094-compat-1.0.0.jar
+Creating FuguBetaInstaller.zip ...
+Beta client installer build complete: output=C:\Users\12100f\Desktop\26.2 beta\client-installer-beta packVersion=0.1.0-beta.20261221 memoryGb=6 includeVoxy=True modJars=12 zipSha256=41b01aa3b2f979e1c54250e0482db3a60a800352d6ade18ce43828d9a760797d

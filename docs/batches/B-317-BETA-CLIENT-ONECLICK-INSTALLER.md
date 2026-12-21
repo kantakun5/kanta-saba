@@ -184,3 +184,13 @@ ZIP 直下（または展開フォルダ直下）に以下を配置する:
 - [x] 独立パトロール 4 体（`opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1）全員 **PASS（`P0=0 / P1=0`）**
 - [x] 検証記録 `docs/audits/2026-12-21-B-317-verification.md` 作成 → `main` 統合 → `CLOSED PASS` 化
 - [x] 未検証事項（実 `.minecraft` / 公式ランチャーでの友達 PC 相当の最終目視・手触り確認、Stage 3 実ベータ配布先配置）を明記
+
+---
+
+## 6. Stage 3 実ベータ配布先配置（2026-12-21 追記）
+
+- **配置先**: `C:\Users\12100f\Desktop\26.2 beta\client-installer-beta\FuguBetaInstaller.zip`
+- **ZIP**: `58,245,294` bytes、`sha256=41b01aa3b2f979e1c54250e0482db3a60a800352d6ade18ce43828d9a760797d`
+- **基準**: `sourceCommit=e07efa9777cbd3ace71f3257f13e8afbff2f56a3`（最新 `main` から `:fugu-companion-fabric:jar` フルビルド）
+- **確認結果**: `client-mods-beta` との全 14 ファイルクロスチェック `realMismatches=0`、`BOT_HITS=0 / JIJ_BOT_HITS=0`、配置済み実 ZIP 展開からの合成 E2E **PASS**、`node distribution/scripts/test-b317-beta-client-installer.mjs` **59/59 2 回連続 PASS**、実ベータ既存 597 件不変（追加は `client-installer-beta/` の 3 ファイルのみ計 600 件）。
+- **検証記録**: [2026-12-21-B-317-stage3-verification.md](../audits/2026-12-21-B-317-stage3-verification.md)
