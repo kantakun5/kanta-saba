@@ -457,6 +457,7 @@ export function createSystemMetrics({
   env = process.env,
   targetRoot = null,
   intervalMs = 5000,
+  maxHistoryPoints = 60,
   powershellTimeoutMs = 3500,
   lhmHttpUrl = 'http://127.0.0.1:8085/data.json',
   lhmHttpTimeoutMs = 1000,
@@ -496,6 +497,13 @@ export function createSystemMetrics({
     const n = toFiniteNumber(noteDemandMinIntervalMs);
     return n !== null && n >= 0 ? Math.round(n) : NOTE_DEMAND_MIN_INTERVAL_MS;
   })();
+  const maxHistory = (() => {
+    const n = toFiniteNumber(maxHistoryPoints);
+    if (n === null) {
+      return 60;
+    }
+    return Math.round(Math.min(360, Math.max(1, n)));
+  })();
 
   let timer = null;
   let stopped = false;
@@ -511,6 +519,7 @@ export function createSystemMetrics({
   let currentChild = null;
   let currentPsCancel = null;
   let currentFetchController = null;
+  let historyPoints = [];
 
   function safeNowValue() {
     try {
@@ -518,6 +527,21 @@ export function createSystemMetrics({
       return v !== null ? v : Date.now();
     } catch {
       return Date.now();
+    }
+  }
+
+  function historySnapshot() {
+    return historyPoints.map((point) => ({
+      at: point.at,
+      cpuPercent: point.cpuPercent,
+      memoryPercent: point.memoryPercent,
+    }));
+  }
+
+  function appendHistoryPoint(point) {
+    historyPoints.push(point);
+    while (historyPoints.length > maxHistory) {
+      historyPoints.shift();
     }
   }
 
@@ -1260,6 +1284,14 @@ export function createSystemMetrics({
     }
     const network = { rxBytesPerSec: rx, txBytesPerSec: tx };
 
+    if (!stale) {
+      appendHistoryPoint({
+        at: sampledAt,
+        cpuPercent: cpuInfo?.usagePercent ?? null,
+        memoryPercent: memory.usedPercent,
+      });
+    }
+
     return {
       sampledAt,
       stale,
@@ -1271,6 +1303,11 @@ export function createSystemMetrics({
       network,
       process: processSnapshot,
       temps,
+      history: {
+        maxPoints: maxHistory,
+        intervalMs: intervalClamped,
+        points: historySnapshot(),
+      },
     };
   }
 
@@ -1292,6 +1329,11 @@ export function createSystemMetrics({
         const staleSnapshot = cloneSnapshot(lastSnapshot);
         staleSnapshot.stale = true;
         staleSnapshot.errorCode = 'COUNTERS_UNAVAILABLE';
+        staleSnapshot.history = {
+          maxPoints: maxHistory,
+          intervalMs: intervalClamped,
+          points: historySnapshot(),
+        };
         lastSnapshot = staleSnapshot;
         return staleSnapshot;
       }
@@ -1365,6 +1407,11 @@ export function createSystemMetrics({
           const staleSnapshot = cloneSnapshot(lastSnapshot);
           staleSnapshot.stale = true;
           staleSnapshot.errorCode = 'COUNTERS_UNAVAILABLE';
+          staleSnapshot.history = {
+            maxPoints: maxHistory,
+            intervalMs: intervalClamped,
+            points: historySnapshot(),
+          };
           lastSnapshot = staleSnapshot;
           return staleSnapshot;
         }
@@ -1487,6 +1534,7 @@ export function createSystemMetrics({
     prevCpuTimes = null;
     prevProcess = null;
     counterPrimed = false;
+    historyPoints = [];
   }
 
   return { start, stop, refresh, noteDemand, setServerPid, get, invalidate };

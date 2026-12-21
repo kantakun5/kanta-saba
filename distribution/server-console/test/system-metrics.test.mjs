@@ -1306,3 +1306,188 @@ test(
     assert.ok(snap.cpu.cores > 0);
   },
 );
+
+test('B-318 history: 正常refreshごとに古い→新しい順で蓄積しmaxPoints/intervalMsが付く', async () => {
+  const osFake = makeOs(1);
+  osFake.cpusData = [
+    { model: 'Test CPU', times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } },
+  ];
+  const { metrics, nowRef } = makeMetrics({
+    osFake,
+    payloads: [psJson(), psJson(), psJson()],
+    extra: { intervalMs: 7000 },
+  });
+  const first = await metrics.refresh();
+  assert.equal(first.stale, false);
+  assert.equal(first.history.maxPoints, 60);
+  assert.equal(first.history.intervalMs, 7000);
+  assert.deepEqual(first.history.points, [
+    { at: new Date(T0).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+  ]);
+
+  nowRef.t += 5000;
+  osFake.cpusData = [
+    { model: 'Test CPU', times: { user: 100, nice: 0, sys: 0, idle: 100, irq: 0 } },
+  ];
+  osFake.freememValue = 500;
+  const second = await metrics.refresh();
+  assert.deepEqual(second.history.points, [
+    { at: new Date(T0).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+    { at: new Date(T0 + 5000).toISOString(), cpuPercent: 50, memoryPercent: 50 },
+  ]);
+
+  nowRef.t += 5000;
+  osFake.cpusData = [
+    { model: 'Test CPU', times: { user: 300, nice: 0, sys: 0, idle: 100, irq: 0 } },
+  ];
+  osFake.freememValue = 750;
+  const third = await metrics.refresh();
+  assert.equal(third.history.maxPoints, 60);
+  assert.equal(third.history.intervalMs, 7000);
+  assert.deepEqual(third.history.points, [
+    { at: new Date(T0).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+    { at: new Date(T0 + 5000).toISOString(), cpuPercent: 50, memoryPercent: 50 },
+    { at: new Date(T0 + 10000).toISOString(), cpuPercent: 100, memoryPercent: 25 },
+  ]);
+});
+
+test('B-318 history: メモリ使用率が算出できない正常サンプルはmemoryPercent=nullで残る', async () => {
+  const osFake = makeOs(1);
+  osFake.totalmemValue = Number.NaN;
+  osFake.freememValue = Number.POSITIVE_INFINITY;
+  const { metrics } = makeMetrics({ osFake });
+  const snap = await metrics.refresh();
+  assert.equal(snap.stale, false);
+  assert.deepEqual(snap.history.points, [
+    { at: new Date(T0).toISOString(), cpuPercent: 0, memoryPercent: null },
+  ]);
+});
+
+test('B-318 history: maxHistoryPoints超過で古い点が押し出され最新分のみ残る', async () => {
+  const { metrics, nowRef } = makeMetrics({
+    payloads: [psJson()],
+    extra: { maxHistoryPoints: 3 },
+  });
+  for (let i = 0; i < 5; i += 1) {
+    if (i > 0) {
+      nowRef.t += 5000;
+    }
+    await metrics.refresh();
+  }
+  const snap = metrics.get();
+  assert.equal(snap.history.maxPoints, 3);
+  assert.equal(snap.history.points.length, 3);
+  assert.deepEqual(
+    snap.history.points.map((p) => p.at),
+    [
+      new Date(T0 + 10000).toISOString(),
+      new Date(T0 + 15000).toISOString(),
+      new Date(T0 + 20000).toISOString(),
+    ],
+  );
+});
+
+test('B-318 history: maxHistoryPoints境界クランプ（0→1・9999→360・不正→60）', async () => {
+  const cases = [
+    [0, 1],
+    [9999, 360],
+    ['invalid', 60],
+    [Number.NaN, 60],
+    [Number.POSITIVE_INFINITY, 60],
+  ];
+  for (const [input, expected] of cases) {
+    const { metrics } = makeMetrics({ extra: { maxHistoryPoints: input } });
+    const snap = await metrics.refresh();
+    assert.equal(snap.history.maxPoints, expected, `input=${String(input)}`);
+  }
+
+  const { metrics, nowRef } = makeMetrics({ extra: { maxHistoryPoints: 0 } });
+  await metrics.refresh();
+  nowRef.t += 5000;
+  const second = await metrics.refresh();
+  assert.equal(second.history.points.length, 1);
+  assert.equal(second.history.points[0].at, new Date(T0 + 5000).toISOString());
+});
+
+test('B-318 history: stale（PS失敗）では履歴が増えず既存履歴が保持される', async () => {
+  const { metrics, nowRef } = makeMetrics({
+    payloads: [psJson(), 'this is not json', psJson()],
+  });
+  const first = await metrics.refresh();
+  assert.equal(first.history.points.length, 1);
+
+  nowRef.t += 5000;
+  const stale = await metrics.refresh();
+  assert.equal(stale.stale, true);
+  assert.equal(stale.history.maxPoints, 60);
+  assert.equal(stale.history.intervalMs, 5000);
+  assert.deepEqual(stale.history.points, first.history.points);
+  assert.equal(stale.history.points.length, 1);
+
+  nowRef.t += 5000;
+  const third = await metrics.refresh();
+  assert.equal(third.stale, false);
+  assert.equal(third.history.points.length, 2);
+  assert.equal(third.history.points[1].at, new Date(T0 + 10000).toISOString());
+
+  const noPrev = makeMetrics({ payloads: ['nope'] });
+  const snap = await noPrev.metrics.refresh();
+  assert.equal(snap.stale, true);
+  assert.deepEqual(snap.history.points, []);
+  assert.equal(snap.history.maxPoints, 60);
+  assert.equal(snap.history.intervalMs, 5000);
+});
+
+test('B-318 history: invalidateで履歴が空へリセットされる', async () => {
+  const { metrics, nowRef } = makeMetrics({
+    payloads: [psJson(), psJson(), psJson()],
+  });
+  await metrics.refresh();
+  nowRef.t += 5000;
+  const second = await metrics.refresh();
+  assert.equal(second.history.points.length, 2);
+
+  metrics.invalidate();
+  assert.equal(metrics.get(), null);
+
+  nowRef.t += 5000;
+  const third = await metrics.refresh();
+  assert.deepEqual(third.history.points, [
+    { at: new Date(T0 + 10000).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+  ]);
+
+  const failing = makeMetrics({ payloads: [psJson(), 'nope', psJson()] });
+  await failing.metrics.refresh();
+  failing.metrics.invalidate();
+  const stale = await failing.metrics.refresh();
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.history.points, []);
+});
+
+test('B-318 history: 返却snapshotの外部push/要素変更が内部履歴へ影響しない', async () => {
+  const { metrics, nowRef } = makeMetrics({
+    payloads: [psJson(), psJson(), 'nope'],
+  });
+  const first = await metrics.refresh();
+  first.history.points.push({ at: 'fake', cpuPercent: 999, memoryPercent: 999 });
+  first.history.points[0].cpuPercent = 999;
+  first.history.points[0].memoryPercent = 999;
+  first.history.points[0].at = 'fake';
+  metrics.get().history.points.push({ at: 'fake2', cpuPercent: 999, memoryPercent: 999 });
+  metrics.get().history.points[0].cpuPercent = 888;
+
+  nowRef.t += 5000;
+  const second = await metrics.refresh();
+  const pristine = [
+    { at: new Date(T0).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+    { at: new Date(T0 + 5000).toISOString(), cpuPercent: 0, memoryPercent: 75 },
+  ];
+  assert.deepEqual(second.history.points, pristine);
+
+  second.history.points.push({ at: 'fake', cpuPercent: 999, memoryPercent: 999 });
+  second.history.points[0].cpuPercent = 999;
+  second.history.points[0].memoryPercent = 999;
+  const stale = await metrics.refresh();
+  assert.equal(stale.stale, true);
+  assert.deepEqual(stale.history.points, pristine);
+});

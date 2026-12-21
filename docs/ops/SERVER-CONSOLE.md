@@ -1,6 +1,6 @@
 # Fugu サーバー運営 Web コンソール（Phase 1）
 
-- バッチ: [B-282](../batches/B-282-SERVER-ADMIN-CONSOLE.md) / [B-293](../batches/B-293-CONSOLE-SYSTEM-METRICS.md) / [B-299](../batches/B-299-CONSOLE-METRICS-UI-SIMPLIFY.md) / [B-315](../batches/B-315-CONSOLE-TARGETS-AND-AUTOSTART.md)
+- バッチ: [B-282](../batches/B-282-SERVER-ADMIN-CONSOLE.md) / [B-293](../batches/B-293-CONSOLE-SYSTEM-METRICS.md) / [B-299](../batches/B-299-CONSOLE-METRICS-UI-SIMPLIFY.md) / [B-315](../batches/B-315-CONSOLE-TARGETS-AND-AUTOSTART.md) / [B-318](../batches/B-318-CONSOLE-DARK-THEME-AND-USAGE-GRAPHS.md)
 - 設計: [B-282 設計](../audits/2026-12-19-B-282-server-admin-console-design.md) / [B-293 設計](../audits/2026-12-19-B-293-console-system-metrics-design.md) / [B-315 設計](../audits/2026-12-20-B-315-console-targets-autostart-design.md)
 - 配置: `distribution/server-console/`（Node.js 24・外部依存 0）、起動ラッパー `distribution/scripts/start-server-console.ps1`・バックグラウンド起動 `distribution/scripts/start-server-console-detached.ps1`・環境構成 `distribution/scripts/configure-console-target.ps1`
 - 対象: **検証 3 スロット `slot-1` / `slot-2` / `slot-3` およびベータ `beta`（`C:\Users\12100f\Desktop\26.2 beta`）**（本番 `C:\Users\12100f\Desktop\26.2 - コピー` はファイル ID 同一性判定を含め常に起動拒否 `TARGET_REFUSED`）
@@ -83,14 +83,16 @@ node distribution\server-console\server.mjs --target <slot-1|slot-2|slot-3|beta>
 
 | タブ | 内容 |
 |---|---|
-| 概要 | サーバー状態（稼働/停止・ポート・RCON・session.lock 保持・PID）、プレイヤー数、TPS、スロット予約/所有リース、直近エラー上位、重要イベント（最新 10 件） |
+| 概要 | サーバー状態（稼働/停止・ポート・RCON・session.lock 保持・PID）、プレイヤー数、TPS、スロット予約/所有リース、CPU/メモリ使用率 5 分間推移グラフ（60 点・SVG・2 枚並べ）、システムメトリクス、直近エラー上位、重要イベント（最新 10 件） |
 | ログ | `logs/latest.log` の追尾。レベル（ALL/ERROR/WARN/INFO）・ソース・検索・ERROR のみ・自動追尾。例外はスタックトレースを 1 レコードに結合して展開可能。ERROR 行クリックで右パネル（fingerprint・件数・日本語要約・推奨アクション・コピー） |
 | エラー | fingerprint で集約したエラーカード一覧（新規/既知・件数・最終発生・日本語タイトル）。詳細＋推奨アクションボタン |
 | 操作 | 許可アクション一覧（危険度・実行可否・実行不可理由）。確認ダイアログ（confirmToken 60 秒・1 回限り）→実行→結果表示 |
 | 監査 | 操作履歴（時刻・アクション・phase・成否・所要時間・lease 取得/解放・summary） |
 
 - サマリーバナー: 直近 15 分の ERROR/FATAL 件数（新規/既知）、最頻エラー、最終発生。赤=新規あり／黄=既知のみ／緑=なし。
-- 配色は `distribution/patchnotes-site/DESIGN.md` のライトテーマ・非ネオン基調。ERROR `#b42318` / WARN `#8a5a00` / 成功 `#166534`。
+- テーマ（B-318）: **ブラック基調（ダーク）が既定**（`<html data-theme="dark">`・純黒〜ダークチャコール・非ネオン・マット）。ヘッダー右の「ライト表示」ボタンで従来のライトテーマへ切替でき、選択は `localStorage`（`fuguConsoleTheme`）に保存されます（保存なし・破損・例外時はダークへフォールバック）。ボタンはライト時は「ダーク表示」になり、`aria-pressed` / `title` とライブアナウンスが連動します。ダーク／ライトとも全タブ・ログ行・バッジ・入力・ダイアログ・`<progress>`・グラフで WCAG AA（4.5:1 以上）を確保し、`color-scheme` でネイティブ部品も馴染ませます。
+- 使用率グラフ（B-318）: 概要タブのシステムメトリクス上部に **CPU 使用率（左・ブルー系）とメモリ使用率（右・エメラルド系）の 2 枚並べ SVG グラフ**（狭幅では 1 列）を表示します。サーバー側履歴（5 秒 × 60 点 = 直近 5 分、右詰め時間軸・左端「5分前」〜右端に最新時刻）から、現在値（75%以上で注意色・90%以上で高負荷色）・ピーク値・平均値・サンプル点数を併記し、最新点ハイライトドット、欠損 `null` 点の安全なスキップ（座標 `NaN` ゼロ）、0 点時は「データ収集中…」プレースホルダーを表示します。`history` を持たない旧形式スナップショットでも現在値 1 点でフォールバック描画します。グラフは `<linearGradient>` や外部ライブラリを使わず、CSS 変数色の純 SVG（`createElementNS` のみ・CSP 準拠）です。
+- 配色は `distribution/patchnotes-site/DESIGN.md` のライトテーマ・非ネオン基調をライト側で再現し、ダーク側はその落ち着いた明色化です。ERROR `#b42318` / WARN `#8a5a00` / 成功 `#166534`（ライト時）。
 - UI は `textContent` のみで描画（`innerHTML` 等禁止・`test/ui-guard.test.mjs` で静的検査）。CSP `default-src 'self'` 準拠（インライン script/style なし）。
 - SSE（`/api/events`）で state 5 秒・新規ログ・アクション結果を配信。切断時はポーリングへフォールバックし再接続。
 
@@ -184,7 +186,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 
 ## 9. システムメトリクス（B-293・B-299 UI 簡素化）
 
-概要タブ下部の「システムメトリクス」にホストとサーバーの状態を表示します（5 秒ごと更新・最新スナップショットのみ）。
+概要タブ下部の「システムメトリクス」にホストとサーバーの状態を表示します（5 秒ごと更新。B-318 以降は直近 5 分・60 点の履歴グラフもあわせて表示）。
 
 | カード | 内容 | 取得元 |
 |---|---|---|
@@ -240,7 +242,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 ### 9.2 性能目安・既知の制限
 
 - 実測（この PC）: 実 PowerShell サンプル 1,120〜2,146ms（p95 2,146ms < 目標 2.5 秒）。`/api/state` はキャッシュ返却で 2〜18ms（初回コールドのみ約 1.3 秒）。
-- メトリクスは最新スナップショットのみで履歴グラフ・長期保存なし。
+- メトリクス履歴はサーバー側インメモリ（直近 5 分・60 点）のみで長期保存なし（B-318）。コンソール再起動で履歴は空に戻り、ブラウザを開いた直後は「データ収集中…」から蓄積します。
 - CPU 使用率の初回サンプルは基準取得のみで 0% になり、2 回目（5 秒後）から実値。`server.mjs` 起動直後に閲覧した場合も同様。
 - 停止中サーバーでは `PID/ワーキングセット/プライベート/CPU使用率` は `--`、`mspt` は `--`。
 - 詳細・証跡: `docs/audits/2026-12-19-B-293-verification.md` / `docs/audits/2026-12-19-B-293-evidence/` / UI 簡素化 `docs/audits/2026-12-20-B-299-verification.md` / `docs/audits/2026-12-20-B-299-evidence/`。

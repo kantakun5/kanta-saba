@@ -40,6 +40,7 @@ var lastSSEMessageAt = 0;
 /* ダイアログ */
 var dialogState = { actionId: null, token: null, mode: "result", retryFromPrepare: false };
 var dialogReturnFocus = null;
+var currentTheme = "dark";
 
 /* DOM 参照（init で束ねる） */
 var byId = function (id) { return document.getElementById(id); };
@@ -121,6 +122,68 @@ function errorMessageOf(err) {
   if (err && err.messageJa) return String(err.messageJa);
   if (err && err.message) return String(err.message);
   return "通信エラーが発生しました";
+}
+
+/* ---------------- テーマ（ブラック既定＋ライト切替, B-318） ---------------- */
+function loadStoredTheme() {
+  try {
+    var stored = null;
+    if (typeof localStorage !== "undefined" && localStorage) {
+      stored = localStorage.getItem("fuguConsoleTheme");
+    }
+    if (stored === "dark" || stored === "light") return stored;
+  } catch (e) { /* 保存値が読めない場合は既定へ */ }
+  return "dark";
+}
+
+function getCurrentThemeName() {
+  try {
+    if (document && document.documentElement && document.documentElement.getAttribute) {
+      var attr = document.documentElement.getAttribute("data-theme");
+      if (attr === "dark" || attr === "light") return attr;
+    }
+  } catch (e) { /* ignore */ }
+  return currentTheme === "light" ? "light" : "dark";
+}
+
+function applyTheme(theme, persist) {
+  var next = theme === "light" ? "light" : "dark";
+  currentTheme = next;
+  try {
+    if (document && document.documentElement && document.documentElement.setAttribute) {
+      document.documentElement.setAttribute("data-theme", next);
+    }
+  } catch (e) { /* ignore */ }
+  var btn = el.btnTheme || null;
+  if (!btn) {
+    try { btn = byId("btn-theme"); } catch (e) { btn = null; }
+  }
+  if (btn) {
+    if (next === "dark") {
+      btn.textContent = "ライト表示";
+      btn.setAttribute("aria-pressed", "false");
+      btn.title = "ライトテーマに切替";
+    } else {
+      btn.textContent = "ダーク表示";
+      btn.setAttribute("aria-pressed", "true");
+      btn.title = "ブラック基調（ダークテーマ）に切替";
+    }
+  }
+  if (persist) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) {
+        localStorage.setItem("fuguConsoleTheme", next);
+      }
+    } catch (e) { /* 保存できない場合は表示だけ切り替える */ }
+  }
+  return next;
+}
+
+function toggleTheme() {
+  var next = getCurrentThemeName() === "light" ? "dark" : "light";
+  applyTheme(next, true);
+  announce(next === "light" ? "ライトテーマに切替しました。" : "ダークテーマに切替しました。");
+  return next;
 }
 
 /* ---------------- API ---------------- */
@@ -493,10 +556,268 @@ function tempsUnavailableText(code) {
   return "未取得";
 }
 
+/* ---------------- 使用率グラフ（直近 5 分・60 点, B-318） ---------------- */
+function clampHistoryMaxPoints(v) {
+  var n = Math.floor(Number(v));
+  if (!isFinite(n)) return 60;
+  if (n < 1) n = 1;
+  if (n > 360) n = 360;
+  return n;
+}
+
+function fmtChartCoord(n) {
+  var v = Math.round(Number(n) * 100) / 100;
+  if (!isFinite(v)) return "0";
+  return String(v);
+}
+
+function svgNode(tag, className, attrs, text) {
+  var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  if (className) node.setAttribute("class", className);
+  if (attrs) {
+    for (var key in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, key)) {
+        node.setAttribute(key, String(attrs[key]));
+      }
+    }
+  }
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function fmtMinutesAgoLabel(msValue) {
+  var mins = Number(msValue) / 60000;
+  if (!isFinite(mins) || mins < 0) mins = 5;
+  var rounded = Math.round(mins * 10) / 10;
+  var label = String(rounded);
+  if (label.slice(-2) === ".0") label = label.slice(0, -2);
+  return label + "分前";
+}
+
+function chartPointValue(point, kind) {
+  if (!point || typeof point !== "object") return null;
+  if (kind === "cpu") return clampPercentValue(point.cpuPercent);
+  return clampPercentValue(point.memoryPercent);
+}
+
+function buildUsageChartCard(title, kind, points, maxPoints, intervalMs) {
+  var left = 38;
+  var right = 410;
+  var top = 12;
+  var bottom = 118;
+  var plotWidth = right - left;
+  var plotHeight = bottom - top;
+  var list = Array.isArray(points) ? points : [];
+  maxPoints = clampHistoryMaxPoints(maxPoints);
+  if (list.length > maxPoints) list = list.slice(-maxPoints);
+  var lineClass = kind === "cpu" ? "chart-line chart-line-cpu" : "chart-line chart-line-mem";
+  var areaClass = kind === "cpu" ? "chart-area chart-area-cpu" : "chart-area chart-area-mem";
+  var dotClass = kind === "cpu" ? "chart-dot chart-dot-cpu" : "chart-dot chart-dot-mem";
+
+  var coords = [];
+  var validValues = [];
+  var latestValidIndex = -1;
+  var latestValid = null;
+  var i;
+  var slot;
+  var x;
+  var y;
+  var value;
+  for (i = 0; i < list.length; i++) {
+    value = chartPointValue(list[i], kind);
+    slot = maxPoints - list.length + i;
+    if (slot < 0) slot = 0;
+    if (slot > maxPoints - 1) slot = maxPoints - 1;
+    if (maxPoints === 1) {
+      x = right;
+    } else {
+      x = left + (slot / Math.max(1, maxPoints - 1)) * plotWidth;
+    }
+    if (value === null) {
+      coords.push(null);
+    } else {
+      y = bottom - (value / 100) * plotHeight;
+      var coord = { index: i, x: x, y: y, value: value };
+      coords.push(coord);
+      validValues.push(value);
+      latestValidIndex = i;
+      latestValid = coord;
+    }
+  }
+
+  var current = latestValid ? latestValid.value : null;
+  var peak = null;
+  var total = 0;
+  for (i = 0; i < validValues.length; i++) {
+    total += validValues[i];
+    if (peak === null || validValues[i] > peak) peak = validValues[i];
+  }
+  var average = validValues.length ? total / validValues.length : null;
+
+  var card = createEl("div", "card chart-card");
+  var head = createEl("div", "chart-head");
+  head.appendChild(createEl("h3", "chart-title", title));
+  var currentClass = "chart-current";
+  if (current !== null && current >= 90) currentClass += " is-high";
+  else if (current !== null && current >= 75) currentClass += " is-warn";
+  head.appendChild(createEl("span", currentClass, fmtPercentValue(current)));
+  card.appendChild(head);
+
+  var stats = createEl("div", "chart-stats");
+  stats.appendChild(createEl("span", null, "ピーク: " + fmtPercentValue(peak)));
+  stats.appendChild(createEl("span", null, "平均: " + fmtPercentValue(average)));
+  stats.appendChild(createEl("span", null,
+    "サンプル: " + list.length + " / " + maxPoints + " 点"));
+  card.appendChild(stats);
+
+  var ariaLabel = title + " 現在値 " + fmtPercentValue(current) +
+    " ピーク " + fmtPercentValue(peak);
+  var svg = svgNode("svg", "usage-chart-svg", {
+    "viewBox": "0 0 420 144",
+    "role": "img",
+    "aria-label": ariaLabel
+  });
+
+  var gridPcts = [0, 25, 50, 75, 100];
+  for (i = 0; i < gridPcts.length; i++) {
+    var gy = bottom - (gridPcts[i] / 100) * plotHeight;
+    var gyText = fmtChartCoord(gy);
+    var lineCls = gridPcts[i] === 75 ? "chart-grid-line chart-grid-line-threshold" : "chart-grid-line";
+    svg.appendChild(svgNode("line", lineCls, {
+      "x1": fmtChartCoord(left),
+      "x2": fmtChartCoord(right),
+      "y1": gyText,
+      "y2": gyText
+    }));
+  }
+  var yLabels = [
+    { pct: 100, text: "100%" },
+    { pct: 50, text: "50%" },
+    { pct: 0, text: "0%" }
+  ];
+  for (i = 0; i < yLabels.length; i++) {
+    var ly = bottom - (yLabels[i].pct / 100) * plotHeight;
+    svg.appendChild(svgNode("text", "chart-axis-text", {
+      "x": fmtChartCoord(left - 6),
+      "y": fmtChartCoord(ly + 4),
+      "text-anchor": "end"
+    }, yLabels[i].text));
+  }
+
+  if (!validValues.length) {
+    svg.appendChild(svgNode("text", "chart-empty-text", {
+      "x": fmtChartCoord(left + plotWidth / 2),
+      "y": fmtChartCoord(top + plotHeight / 2),
+      "text-anchor": "middle"
+    }, "データ収集中…"));
+  } else {
+    var runs = [];
+    var run = [];
+    for (i = 0; i < coords.length; i++) {
+      if (coords[i]) {
+        run.push(coords[i]);
+      } else if (run.length) {
+        runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length) runs.push(run);
+    for (i = 0; i < runs.length; i++) {
+      var seg = runs[i];
+      if (seg.length >= 2) {
+        var lineParts = [];
+        var areaParts = [];
+        areaParts.push("M " + fmtChartCoord(seg[0].x) + "," + fmtChartCoord(bottom));
+        for (var j = 0; j < seg.length; j++) {
+          var pt = fmtChartCoord(seg[j].x) + "," + fmtChartCoord(seg[j].y);
+          lineParts.push(j === 0 ? ("M " + pt) : ("L " + pt));
+          areaParts.push("L " + pt);
+        }
+        areaParts.push("L " + fmtChartCoord(seg[seg.length - 1].x) + "," + fmtChartCoord(bottom) + " Z");
+        svg.appendChild(svgNode("path", areaClass, { "d": areaParts.join(" ") }));
+        svg.appendChild(svgNode("path", lineClass, { "d": lineParts.join(" ") }));
+      } else if (seg.length === 1 && seg[0].index !== latestValidIndex) {
+        svg.appendChild(svgNode("circle", dotClass, {
+          "cx": fmtChartCoord(seg[0].x),
+          "cy": fmtChartCoord(seg[0].y),
+          "r": "3"
+        }));
+      }
+    }
+    if (latestValid) {
+      svg.appendChild(svgNode("circle", dotClass, {
+        "cx": fmtChartCoord(latestValid.x),
+        "cy": fmtChartCoord(latestValid.y),
+        "r": "3.5"
+      }));
+    }
+  }
+
+  var axisY = fmtChartCoord(bottom + 16);
+  var leftLabelText = fmtMinutesAgoLabel(intervalMs * maxPoints);
+  var midLabelText = fmtMinutesAgoLabel((intervalMs * maxPoints) / 2);
+  var lastPoint = list.length ? list[list.length - 1] : null;
+  var rightLabelText = "現在";
+  if (lastPoint && typeof lastPoint === "object" && lastPoint.at !== undefined && lastPoint.at !== null) {
+    var formattedAt = fmtLogTime(lastPoint.at);
+    if (formattedAt && formattedAt !== "--") rightLabelText = formattedAt;
+  }
+  svg.appendChild(svgNode("text", "chart-axis-text", {
+    "x": fmtChartCoord(left),
+    "y": axisY,
+    "text-anchor": "start"
+  }, leftLabelText));
+  svg.appendChild(svgNode("text", "chart-axis-text", {
+    "x": fmtChartCoord(left + plotWidth / 2),
+    "y": axisY,
+    "text-anchor": "middle"
+  }, midLabelText));
+  svg.appendChild(svgNode("text", "chart-axis-text", {
+    "x": fmtChartCoord(right),
+    "y": axisY,
+    "text-anchor": "end"
+  }, rightLabelText));
+
+  card.appendChild(svg);
+  return card;
+}
+
+function renderSystemCharts(sys) {
+  var root = el.systemCharts || byId("system-charts");
+  if (!root) return;
+  clearNode(root);
+  var points = [];
+  var maxPoints = 60;
+  var intervalMs = 5000;
+  if (sys && typeof sys === "object") {
+    if (sys.history && Array.isArray(sys.history.points)) {
+      points = sys.history.points;
+      maxPoints = clampHistoryMaxPoints(sys.history.maxPoints);
+      if (isFiniteNumberValue(sys.history.intervalMs) && Number(sys.history.intervalMs) > 0) {
+        intervalMs = Number(sys.history.intervalMs);
+      }
+    } else {
+      var fallbackCpu = (sys.cpu && sys.cpu.usagePercent !== undefined && sys.cpu.usagePercent !== null) ?
+        sys.cpu.usagePercent : null;
+      var fallbackMem = (sys.memory && sys.memory.usedPercent !== undefined && sys.memory.usedPercent !== null) ?
+        sys.memory.usedPercent : null;
+      points = [{
+        at: sys.sampledAt || null,
+        cpuPercent: fallbackCpu,
+        memoryPercent: fallbackMem
+      }];
+    }
+  }
+  if (points.length > maxPoints) points = points.slice(-maxPoints);
+  root.appendChild(buildUsageChartCard("CPU 使用率（直近 5 分）", "cpu", points, maxPoints, intervalMs));
+  root.appendChild(buildUsageChartCard("メモリ使用率（直近 5 分）", "mem", points, maxPoints, intervalMs));
+}
+
 function renderSystemMetrics(sys, st) {
   var root = el.systemMetrics || byId("system-metrics");
   if (!root) return;
   if (!st || typeof st !== "object") st = {};
+  renderSystemCharts(sys);
   clearNode(root);
   if (!sys || typeof sys !== "object") {
     var loadingNetCard = makeMetricCard("ネットワーク・TPS");
@@ -1980,6 +2301,7 @@ function init() {
   el.sseDot = byId("sse-dot");
   el.sseText = byId("sse-text");
   el.lastUpdated = byId("last-updated");
+  el.btnTheme = byId("btn-theme");
   el.btnRefresh = byId("btn-refresh");
   el.authBanner = byId("auth-banner");
   el.ownerBanner = byId("owner-banner");
@@ -1987,6 +2309,7 @@ function init() {
   el.bannerText = byId("banner-text");
   el.bannerTop = byId("banner-top");
   el.overviewCards = byId("overview-cards");
+  el.systemCharts = byId("system-charts");
   el.systemMetrics = byId("system-metrics");
   el.overviewErrors = byId("overview-errors");
   el.overviewEvents = byId("overview-events");
@@ -2045,6 +2368,14 @@ function init() {
         tabButtons[next].focus();
       });
     })(tabButtons[t]);
+  }
+
+  /* テーマ（保存済みを適用し、ボタンで切替） */
+  applyTheme(loadStoredTheme(), false);
+  if (el.btnTheme) {
+    el.btnTheme.addEventListener("click", function () {
+      toggleTheme();
+    });
   }
 
   /* ヘッダ更新 */
